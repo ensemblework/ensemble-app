@@ -1,0 +1,112 @@
+# AGENTS.md
+
+Rules for every coding agent working in this repo (Claude Code, Codex, Cursor, GitHub Copilot, Grok). `CLAUDE.md` and `.github/copilot-instructions.md` point here.
+
+## What this is
+
+The Ensemble phone app: **Ensemble** (Today, Agents, Needs me, Pages & Boards, More) and **Ensemble Node** (chats with nodes and crews) in **one** Expo / React Native app. iPhone first, Android from the same code. For the owner and friends, installed by hand; no store releases.
+
+The backend is **not** here. The app is a client of the existing hub API (`ensemblework/ensemble`, `apps/hub-api`), which serves both Ensemble (`/api/*`) and Node (`/api/node/*`).
+
+## Read before you start
+
+1. [docs/PLAN.md](docs/PLAN.md): milestones and how work is done.
+2. [docs/SCREENS.md](docs/SCREENS.md): every screen, its design file, its API, its status.
+3. [docs/SYSTEM_DESIGN.md](docs/SYSTEM_DESIGN.md): architecture, auth, live events, server changes (S1–S5).
+4. [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md): tokens, components, product rules.
+5. [docs/TECH_STACK.md](docs/TECH_STACK.md) and [docs/PROJECT_STRUCTURE.md](docs/PROJECT_STRUCTURE.md).
+6. [design/README.md](design/README.md): the approved mockups. **The mockups are the source of truth for UI.**
+
+## Hard rules
+
+- **Build from the design.** Open the screen's PNG in `design/` and its HTML in `design/source/html/` for exact sizes (1 CSS px = 1 pt). When a generic skill and the mockup disagree, the mockup wins.
+- **Product rules** (DESIGN_SYSTEM.md): code and agent output are view-only; documents (PDF, Office, images) open only through the native share menu; terminal only behind its setting; one tag per board card; Node has no new-chat page; Create is Node and Crew only; orange is only send/stop; amber is only "Needs you".
+- **Don't build what wasn't asked for.** Features marked later (Room, "Work here", push, voice) stay unbuilt and unlinked. Never link to a screen that isn't in SCREENS.md.
+- **Expo Go first.** Everything must keep running in Expo Go (the owner has no paid Apple account). Before adding a library with native code, check it is in Expo Go (`npx @expo/agent-cli status`). If it isn't, stop and say so in the PR.
+- **No backend code here.** A needed server change is a separate PR to `ensemblework/ensemble`; list it in SYSTEM_DESIGN.md section 13.
+- **API calls only through `src/api`.** Screens never call `fetch`. Every endpoint gets a zod schema of the fields used, a fetcher, query keys and a hook, plus a mock in `src/mocks` (the `ensemble-app-api` skill).
+- **Tokens only.** No hard-coded colours, radii or font sizes in screens; use `src/theme`.
+- **No secrets** in the repo, ever. `EXPO_PUBLIC_*` values are public. The sign-in key lives in SecureStore only.
+- **Docs change with the code.** Update SCREENS.md status and any affected doc in the same PR. Docs describe the current state; no history, and **no dates, timelines or deadlines in plans**.
+- **Copy:** short plain sentences, British spelling, no em dashes or `--` in text users see.
+
+## Expo has changed: do not trust your training data
+
+Expo ships breaking changes every SDK release. APIs you remember are likely renamed, moved, or removed. Before writing any code that touches an Expo, EAS, or React Native API:
+
+1. Read the major version of the `expo` package in `package.json` (now **58**).
+2. Fetch the matching versioned docs: `https://docs.expo.dev/versions/v58.0.0/`
+3. For anything else, fetch https://docs.expo.dev/llms.txt (an index of all Expo docs with corrections to common LLM misconceptions). Follow its links to the page you need; never answer from memory.
+
+## Commands
+
+```bash
+pnpm install                 # dependencies (pnpm 12, hoisted node_modules)
+pnpm start                   # dev server; scan the QR code with Expo Go
+pnpm start:tunnel            # same, when the phone is not on the same Wi-Fi
+pnpm web                     # rough look in a browser (not a target platform)
+pnpm check                   # typecheck + lint + tests: run before every PR
+npx expo install <package>   # ALWAYS use this to add packages (SDK-compatible versions)
+npx expo install --fix       # fix incompatible versions
+pnpm doctor                  # expo-doctor
+npx @expo/agent-cli status   # Expo Go compatibility, devices, builds
+pnpm build:android           # EAS cloud build: installable Android APK
+pnpm skills:restore          # restore agent skills from skills-lock.json
+```
+
+## Navigation and routing
+
+- **Expo Router.** Routes live in `src/app/`: every file there is a screen, `_layout.tsx` files define navigators. Keep non-route code (components, hooks, utils) outside `src/app/`.
+- Import `Link`, `router`, `Stack` and `useLocalSearchParams` from `expo-router`. In SDK 56+ never import from `@react-navigation/*`; use `expo-router/react-navigation`.
+- Tabs are native tabs (`expo-router/native-tabs`); each tab has its own Stack. Needs me, Settings, Create and the sheets open from the root Stack (`src/app/_layout.tsx`).
+- Docs: https://docs.expo.dev/router/introduction.md
+
+## Building with EAS
+
+Builds run in the cloud with EAS (`eas build`); no local Xcode or Android Studio. Profiles are in `eas.json`: `preview` (installable Android APK), `development` (dev client), `device-ios` (needs a paid Apple account). There are **no** store submissions and **no** over-the-air update channels; don't add them. See [docs/RUNNING_ON_DEVICES.md](docs/RUNNING_ON_DEVICES.md).
+
+- `ios/` and `android/` are generated (Continuous Native Generation). Never create or edit them by hand; configure native behaviour in `app.json` and config plugins.
+- Expo Go only includes its bundled native modules. A library with other native code needs a development build.
+- Prefer Expo modules over third-party libraries, and check your skills before adding a dependency.
+
+## Skills
+
+Installed in `.agents/skills/` (Codex, Cursor, Copilot), linked into `.claude/skills/` (Claude Code) and `.grok/skills/` (Grok), pinned in `skills-lock.json`. Load the one that fits before you start:
+
+| Task | Skill |
+| --- | --- |
+| Build or change a screen from the design | **`ensemble-app-build-screen`** (project) |
+| Add or change an API call, live event or mock | **`ensemble-app-api`** (project) |
+| Anything Expo; which Expo skill to use | `expo-overview` |
+| Routes, tabs, stacks, sheets, headers | `expo-router` |
+| Native-feeling UI, glass, SF Symbols, colours | `expo-native-ui` |
+| Native controls (switch, segmented, menu, sheet) | `expo-ui` |
+| Tokens and reusable components | `expo-design-system` |
+| Motion, gestures, keyboard, haptics | `expo-animation` |
+| Fetching, caching, loading / error / empty states | `expo-data-fetching` |
+| Page editor (TipTap in a DOM component) | `expo-dom` |
+| Native module (Quick Look, later) | `expo-module` |
+| Development builds | `expo-dev-client` |
+| Expo SDK upgrade | `expo-upgrade` |
+| Folder layout | `expo-project-structure` |
+| Third-party library setup | `expo-examples` |
+| See the iOS app from Linux / the cloud | `eas-simulator` |
+| React Native performance (lists, renders) | `vercel-react-native-skills` |
+| React patterns and composition | `vercel-react-best-practices`, `vercel-composition-patterns` |
+| UI/UX review, accessibility, colour, type | `ui-ux-pro-max` |
+| A bug you can't explain | `systematic-debugging` |
+| Before saying "done" | `verification-before-completion` |
+| Find or write more skills | `find-skills`, `skill-creator` |
+
+## Done means
+
+1. `pnpm check` passes (typecheck, lint, tests).
+2. The screen was looked at on a phone (Expo Go on the iPhone) or, if you cannot run one, in `pnpm web` at 393 × 852, and you say which. Attach screenshots to the PR.
+3. Loading, error, empty and content states exist for anything that loads data.
+4. It still runs in Expo Go.
+5. SCREENS.md and any affected doc are updated in the same PR.
+
+## Git
+
+- Branch from `main`; PRs go to `main`. A fresh-eyes review before merging.
+- Never commit `.env*` (except `.env.example`), keys, signing files, or `node_modules`.

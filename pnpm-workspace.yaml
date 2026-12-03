@@ -1,0 +1,6 @@
+# Single-package repo. pnpm reads its settings from this file.
+# Expo and React Native work best with a flat, npm-style node_modules.
+nodeLinker: hoisted
+
+allowBuilds:
+  "@parcel/watcher": false

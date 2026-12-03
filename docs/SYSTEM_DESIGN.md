@@ -1,0 +1,278 @@
+# System design
+
+This is the system design for the Ensemble phone app: one app that holds both **Ensemble** (Today, Agents, Needs me, Pages & Boards, More) and **Ensemble Node** (chats with nodes and crews). It is iPhone first, with Android built from the same code.
+
+It is for the owner and friends, installed by hand. It is not going to the App Store or Google Play, and there is no update pipeline. See [RUNNING_ON_DEVICES.md](RUNNING_ON_DEVICES.md).
+
+Related: [TECH_STACK.md](TECH_STACK.md) (why each library), [PLAN.md](PLAN.md) (milestones), [SCREENS.md](SCREENS.md) (every screen, its design and its API), [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md).
+
+## 1. The big picture
+
+The phone is a thin client of the backend that already exists. There is **no new server**. Ensemble and Ensemble Node share one API (the hub API) on the owner's home server. The phone talks to that API, exactly as the two websites do.
+
+```mermaid
+flowchart LR
+  subgraph Phone["Phone app (Expo / React Native)"]
+    UI[Screens] --> Q[TanStack Query cache]
+    Q --> C[API client: fetch + bearer key]
+    L[Live events: SSE] --> Q
+    K[(Keychain / Keystore: key)]
+  end
+
+  subgraph Home["Home server"]
+    T[Cloudflare Tunnel] --> API["hub API (Fastify + Prisma)<br/>api.ensemblework.com<br/>/api/* and /api/node/*"]
+    API --> PG[(Postgres 16)]
+    API --> R[(Redis)]
+    API --> RT["agent runtime<br/>(model providers)"]
+  end
+
+  subgraph PC["Paired computer"]
+    CLI["Ensemble CLI (runner)"] --> AG["Claude Code · Codex ·<br/>Cursor · Copilot"]
+  end
+
+  C -- HTTPS JSON --> T
+  L -- HTTPS text/event-stream --> T
+  CLI <-- relay --> API
+
+  W1["app.ensemblework.com<br/>(web, Vercel)"] --> T
+  W2["node.ensemblework.com<br/>(web, Vercel)"] --> T
+```
+
+What runs where:
+
+| Piece | Where | Repo |
+| --- | --- | --- |
+| Phone app | iPhone / Android | this repo, `ensemblework/ensemble-app` |
+| Hub API (Ensemble **and** Node routes) | home server, systemd unit, port 14000, behind a Cloudflare Tunnel | `ensemblework/ensemble`, `apps/hub-api` |
+| Postgres, Redis, `cloudflared` | home server, Docker | `ensemblework/ensemble`, `infra/deploy/home` |
+| Agent runtime (model calls for the assistant and nodes) | home server, port 15055 | `ensemblework/ensemble`, `apps/agent-runtime` |
+| Coding agents | the user's paired computer, run by the Ensemble CLI | `ensemblework/ensemble`, `apps/cli` |
+| Web apps | Vercel | `apps/hub-web` (Ensemble), `ensemblework/ensemble-node` (Node) |
+
+Design rules that follow from this:
+
+1. **No backend in this repo.** Any server change (new endpoint, new token scope, push) is a pull request to `ensemblework/ensemble` (`apps/hub-api`). The list of changes the phone needs is in [section 13](#13-server-changes-the-phone-needs).
+2. **Same rules as the web.** The phone reads the same endpoints and obeys the same server rules (save conflicts, verified email to post, spaces). It never invents data the server doesn't have.
+3. **Expo Go first.** Everything in the first version runs inside the Expo Go app, because the owner has no paid Apple Developer account. A feature that needs custom native code waits for a development build (see [section 12](#12-what-needs-a-development-build)).
+
+## 2. Inside the app
+
+```mermaid
+flowchart TB
+  R["src/app — routes only (Expo Router)"] --> S["src/screens — screen bodies"]
+  S --> CMP["src/components — shared UI built on src/theme tokens"]
+  S --> H["src/api/hub · src/api/node — query hooks + fetchers"]
+  H --> CL["src/api/client.ts — apiFetch (bearer key, errors, zod)"]
+  H --> M["src/mocks — design fixtures (mock mode)"]
+  LE["src/api/live-events.ts — SSE → invalidate queries"] --> QC["src/api/query-client.ts"]
+  H --> QC
+  CL --> A["src/auth/auth-store.ts — key in SecureStore"]
+```
+
+- **Routes** (`src/app`) are thin: read URL params, render a screen.
+- **Screens** (`src/screens/<area>`) own layout and call hooks.
+- **Hooks** (`src/api/...`) are the only place that knows endpoints. Each module has a zod schema of the fields the app reads, a fetch function, a query-key factory and hooks. `src/api/hub/decisions.ts` is the reference.
+- **Mock mode** (`EXPO_PUBLIC_USE_MOCKS=1`, the default) makes every hook return the fixtures in `src/mocks`, so screens can be built and shown with no account and no server.
+- **Server state** lives in TanStack Query. **Client state** (drafts, UI toggles) lives in small Zustand stores or component state. There is no global Redux-style store.
+
+## 3. Navigation
+
+Five native tabs, each with its own stack, plus screens that open over the tabs. This follows `design/README.md` ("Tab structure and navigation").
+
+```mermaid
+flowchart LR
+  Root["Root Stack (sign-in gate)"] --> Tabs
+  Root --> NM["needs-me (modal)"]
+  Root --> ST["settings (modal)"]
+  Root --> CR["create (modal): Node / Crew"]
+  Root --> AC["account (sheet)"]
+  Root --> NT["new-thread (sheet)"]
+  Root --> FV["file/[id] (sheet, view only)"]
+  Tabs --> Today --> |banner| NM
+  Tabs --> Agents --> Thread["agents/[threadId]"]
+  Tabs --> Node --> Chat["node/[roomId]"] --> Profiles["node-profile · crew/[roomId]/…"]
+  Tabs --> Pages --> Page["pages/[pageId]"] & Board["pages/board/[boardId]"]
+  Tabs --> More --> Runs & Routines & Metrics & Recap & Files
+```
+
+- **Needs me is not a tab.** It opens from the Agents badge / Needs you group and from Today's banner.
+- **Settings opens only from the account sheet** (the "A" avatar on Today, Agents and Node).
+- **Node has no new-chat page.** Tapping a row opens that chat; **+** opens Create (Node or Crew; no Room in v1).
+- Deep links use the `ensemble://` scheme. Ensemble already names records as `ensemble://task/<id>`; the app can route those later.
+
+The tab bar is Expo Router's **native tabs**: on iOS 26 the system draws the floating liquid-glass bar the designs show, with the amber badge on Agents. Android gets a Material bottom bar. Headers are native stack headers: on iOS 26 their bar buttons are the 44 pt glass circles from the mockups. Chat and thread titles use a custom header capsule component as the header title.
+
+## 4. Authentication
+
+### What the server has today
+
+From `apps/hub-api/src/lib/auth.ts`, `routes/auth.ts`, `routes/cli-auth.ts` and `node/routes.ts` in `ensemblework/ensemble`:
+
+- The websites use an **HttpOnly session cookie** (domain `ensemblework.com`, 30 days). Sign-in is email/password or Google / GitHub / Microsoft OAuth, which only redirects back to the websites.
+- The API also accepts **`Authorization: Bearer ens_…` keys**. A `full` key works everywhere, including every Node route. Keys are made with `POST /api/tokens`, which only a browser session may call (Settings → Editors in the web app).
+- The CLI's **device flow** (`/api/cli/auth/start` → approve on the web → `/api/cli/auth/token`) only issues `bridge`, `device` or `transfer` keys. Node routes refuse those.
+- Some routes refuse **any** key and want a browser session: making keys, pairing a computer, listing paired computers, and the Code relay (`/api/devices/:id/code`, used for Changes review and commit/push).
+
+### Stage 1 (now): paste a key
+
+The sign-in screen (`src/app/sign-in.tsx`) takes a full-access key made in the web app, checks it with `GET /api/shell`, and stores it with `expo-secure-store` (iOS Keychain, Android Keystore). Every request sends it as a bearer key. A `401` signs the app out.
+
+This works today for Today, Needs me, threads, Node, Pages, Boards, Runs, Routines, Metrics, Files and Settings. It does **not** work for Changes review, commit/push, the terminal, or pairing (browser-session only).
+
+### Stage 2: phone sign-in (server change S1)
+
+Extend the existing CLI device flow with a `mobile` scope, so no new sign-in system is needed:
+
+```mermaid
+sequenceDiagram
+  participant P as Phone app
+  participant B as In-app browser (ASWebAuthenticationSession)
+  participant API as hub API
+  P->>API: POST /api/cli/auth/start {scope: "mobile", name: "Akash's iPhone"}
+  API-->>P: {deviceCode, userCode, verificationUri}
+  P->>B: open verificationUri?code=userCode (expo-web-browser)
+  B->>API: user is already signed in (Safari cookies) and approves
+  B-->>P: redirect ensemble://auth/done
+  P->>API: POST /api/cli/auth/token {deviceCode}
+  API-->>P: {token: "ens_…", scope: "mobile"}
+  P->>P: store in Keychain
+```
+
+Server side: a `mobile` key behaves like `full` except it cannot mint keys or approve other sign-ins; it is listed and revocable in web Settings with the phone's name; `nodeAccount()` accepts it. Only `src/auth/auth-store.ts` and `src/app/sign-in.tsx` change in the app.
+
+### Stage 3: phone-only actions (server change S2)
+
+Let `mobile` keys call the browser-only routes the phone needs: the Code relay (`/api/devices/:id/code` for reviews, diff, accept/discard, commit, push; the Origin check applies to cookies only), `GET /api/devices` (computer picker), and `POST /api/devices/pair` ("Pair a computer").
+
+## 5. Data access
+
+- **Transport:** HTTPS + JSON to `EXPO_PUBLIC_ENSEMBLE_API` (default `https://api.ensemblework.com`). `expo/fetch` is used everywhere (it supports streaming).
+- **Errors:** the API answers `{error, code?}`. `apiFetch` throws `ApiError(status, message, code)`. Queries do not retry 4xx.
+- **Validation:** each module validates the fields it reads with zod and keeps the rest (`.loose()`), so a new server field never breaks the app, and a missing one fails loudly in one place.
+- **Types:** there is no published client. `@ensemble/shared-types` (zod) in `ensemblework/ensemble` and `apps/node-web/lib/types.ts` in `ensemblework/ensemble-node` are the references to copy fields from. Copy, don't import: they are private TypeScript-source packages.
+- **Spaces:** a key can work in another space the account owns with the `x-ensemble-space` header (`apiFetch(..., { space })`).
+- **Saves:** some saves (pages) send `_base` and get `409 SAVE_CONFLICT` when someone else changed the record. The app keeps the user's draft and offers reload or overwrite.
+
+## 6. Live updates
+
+The web apps keep fresh with **server-sent events**, and so does the phone (`src/api/sse.ts`, `src/api/live-events.ts`):
+
+| Stream | How to open | Events the phone uses |
+| --- | --- | --- |
+| Hub | `POST /api/events/ticket` (60 s ticket), then `GET /api/events?ticket=…` | `decision`, `permission`, `question` (Needs me), `agent` (threads, runs), `task`, `page`, `board`, `labels`, `routine`, `notification`, `settings.changed`, `device` |
+| Node | `GET /api/node/events` (pings every 25 s) | `node.message`, `node.message.updated`, `node.frame` (streaming reply), `node.status`, `node.room`, `node.needs`, `node.files`, `node.cards` |
+
+Rules:
+
+- Each event **invalidates** the queries it affects (a map in `live-events.ts`), like the web's React Query setup. Streaming frames (`node.frame`: `delta{text}`, `tool{call}`, `status`, `refs`) are merged into the in-progress message in the cache instead.
+- Streams reconnect with backoff. Events missed while disconnected are not replayed, so **refetch after every reconnect**.
+- Streams run only while the app is in the foreground; on return to the foreground the app refetches active queries. iOS does not keep connections open in the background.
+- Needs me also polls every 30 s, like the web.
+- The API fans events out in one process (`src/lib/sse.ts`), and the Cloudflare Tunnel already carries the web's streams, so the phone needs no proxy change.
+
+## 7. Caching, drafts and offline
+
+- **v1:** in-memory query cache (`staleTime` 30 s). Pull to refresh on lists.
+- **Later (M8):** persist the query cache with `expo-sqlite`'s key-value store so the app opens instantly with the last data, then refreshes.
+- **Drafts:** composer text per thread or room, and page edits, are kept locally until sent or saved. A failed send keeps the draft and shows a retry.
+- **No offline writes queue.** Actions (Allow, Send, Save) need a connection and say so when there is none.
+
+## 8. Feature by feature
+
+| Area | Reads | Writes | Notes |
+| --- | --- | --- | --- |
+| Today | `GET /api/today/home`, `GET /api/brief/today`, `GET /api/shell` | — | Banner count is `shell.needsMe` |
+| Agents home | `GET /api/agent/threads`, `GET /api/decisions?surface=hub`, `GET /api/devices` (S2) | `POST /api/decisions/:id/decide` | Composer opens New thread |
+| Thread | `GET /api/agent/threads/:id` (`turns`, `asks`), `agent` events | `POST /api/agent/threads/:id/steer`, `POST /api/agent/jobs/:id/stop`, decide | Thought/steps summary rows, Allow card |
+| Changes review | `POST /api/devices/:id/code` → `reviews`, `diff` (S2) | `reviews/:id/accept\|discard`, `scm/commit`, `push` (S2) | Read-only diff; review actions only |
+| Terminal | Code relay terminal (S2) | — | Only when Settings → "Show terminal in threads" is on |
+| New thread | — | `POST /api/agent/threads`, `POST /api/documents` (images) | |
+| Needs me | `GET /api/decisions?surface=hub`, `GET /api/node/approvals` | `POST /api/decisions/:id/decide {decision, scope, reason}`, `POST /api/assistant/apply` | `scope`: once / session / always |
+| Node chats | `GET /api/node/bootstrap` | — | Rooms: `dm`, `crew` (`room` is out of v1) |
+| Node chat | `GET /api/node/rooms/:id/messages` | send (`clientId`, `replyToId`, `files`), read, stop, reactions (8 emoji), pins, delete own | Posting needs a verified email |
+| Search | `GET /api/node/search` | — | |
+| Create node / crew | bootstrap (templates, models) | `POST /api/node/nodes`, `POST /api/node/crews` | See open issue: avatar values |
+| Crew settings | bootstrap | `PATCH /api/node/rooms/:id`, add/remove members, export, delete | |
+| Pages | `GET /api/pages?all=true`, `GET /api/pages/:id` | `PUT /api/pages/:id` with `_base` | TipTap / ProseMirror JSON (`page-schema.json`) |
+| Board | `GET /api/boards/:id`, `GET /api/labels` | `POST /api/tasks/:id/move` | One tag per card |
+| Runs | `GET /api/runs`, `GET /api/runs/:id`, `GET /api/agent/jobs/:id/logs` | stop | |
+| Routines | `GET /api/routines` | `POST /api/routines/:id/run` | |
+| Metrics | `GET /api/subscriptions/usage`, `GET /api/metrics/summary` | — | Limits, usage, resets, one or two small charts |
+| Weekly recap | `GET /api/recap/week` | — | Optional in v1 |
+| Files | `GET /api/documents`, `GET /api/documents/:id/original` | `POST /api/documents` (base64 JSON, 25 MiB hosted) | See section 10 |
+| Settings | `GET /api/settings`, `GET /api/preferences/:key` | `PATCH /api/settings`, preferences | |
+| Pair a computer | `GET /api/devices` (S2) | `POST /api/devices/pair` (S2) | 10-minute code shown on the phone |
+
+Every screen has four states: loading, error (with retry), empty, content. Never show "empty" while the first load is still running.
+
+## 9. Chat rendering (Agents threads and Node chats)
+
+- **List:** `@shopify/flash-list` v2, anchored to the bottom, with a "jump to latest" button (the ↓ in the mockups).
+- **Send:** optimistic. The message appears at once with a `clientId`; the server echo replaces it.
+- **Streaming:** `node.frame` deltas append to the in-progress reply; tool frames update the "Used N tools" row; the final `node.message` replaces the draft.
+- **Markdown:** Node bodies are a Markdown subset (`apps/node-web/lib/markdown.ts`). Render with `marked`'s lexer and our own React Native components, so links become the globe link chips, code becomes mono blocks, and lists match the design. Agent output in threads uses the same renderer.
+- **Message actions:** long-press opens a native context menu (`@expo/ui`): React, Reply, Copy, Pin, Trace, and Delete on your own messages.
+- **Keyboard:** `react-native-keyboard-controller` keeps the composer above the keyboard.
+
+## 10. Files and documents
+
+Product rule from the design: **PDFs, Office files and images are never opened inside the app.** Only Markdown, text and code get the in-app view-only sheet (`/file/[id]`).
+
+| File | In Expo Go (v1) | With a development build |
+| --- | --- | --- |
+| Markdown, text, code | View-only sheet: rendered Markdown, or highlighted code (`prism-react-renderer`), Share button | same |
+| PDF, Word, PowerPoint, Excel, images | Download to the cache (`expo-file-system`), then the system share sheet (`expo-sharing`), which includes **Save to Files** and **Open in…** | Add **Quick Look** with a small local Expo module (`modules/quick-look`, `QLPreviewController` on iOS, an intent on Android) |
+
+Only the sender can download a Node attachment; others see the name only. Uploads are JSON with base64 (`POST /api/documents`), up to 8 files per Node message.
+
+## 11. Node faces
+
+Nodes have character faces (9 shapes, 8 colours, 3 eye styles, and idle / thinking / working / error / sleeping states). The web draws them on a 2D canvas in `apps/node-web/lib/node-face.js` (ensemble-node). The phone ports that file to **Skia** (`@shopify/react-native-skia`, in Expo Go) in `src/components/node-face.tsx`, so both draw the same faces. The current file is a placeholder orb. A static PNG export of a face is also needed for the Node tab icon.
+
+## 12. What needs a development build
+
+Expo Go runs only the native modules it ships with. These features need custom native code, so they wait for a development build (a Mac with Xcode, or a paid Apple account for EAS iPhone builds; Android EAS builds are free):
+
+- **Quick Look** for documents (a local Expo module).
+- **Push notifications.** Android works with an EAS build and free FCM credentials. iPhone needs APNs, which needs a paid Apple Developer account.
+- **Voice input** for the mic button (speech recognition module). Until then the mic is hidden or uses the keyboard's own dictation.
+
+Everything else in [SCREENS.md](SCREENS.md) is built inside Expo Go.
+
+## 13. Server changes the phone needs
+
+All of these are pull requests to `ensemblework/ensemble` (`apps/hub-api`), following that repo's rules (docs in the same PR, a fresh review before merge).
+
+| # | Change | Needed for |
+| --- | --- | --- |
+| S1 | `mobile` scope on the device flow (`/api/cli/auth/*`), treated as `full` except minting keys and approving sign-ins; accepted by `nodeAccount()`; listed and revocable in Settings | Proper phone sign-in |
+| S2 | Accept `mobile` keys on the Code relay (`/api/devices/:id/code`), `GET /api/devices`, `POST /api/devices/pair`; Origin check only for cookie requests | Changes review, commit & push, terminal, computer picker, Pair a computer |
+| S3 | Push: store Expo push tokens (`POST/DELETE /api/push/devices`), send through the Expo Push Service on Needs me, failed runs and finished work | Notifications (after a development build) |
+| S4 | Fix the Node avatar mismatch: the server accepts eyes `dot\|line\|wide` and 8 shapes; the web (and the design) use `dot\|happy\|sleepy` and a 9th shape `gumdrop` (`apps/hub-api/src/node/routes.ts`, `helpers.ts`) | Create node with the new looks |
+| S5 | Only if measured slow: small combined endpoints (for example Agents home in one call) | Speed on mobile networks |
+
+## 14. Security
+
+- The key lives only in the Keychain / Keystore (`expo-secure-store`). Never in AsyncStorage, SQLite, logs or analytics.
+- `EXPO_PUBLIC_*` values are compiled into the app and readable by anyone with it. They hold URLs and flags only.
+- HTTPS only for real data. A local API over plain HTTP is for development (`EXPO_PUBLIC_ENSEMBLE_API=http://<computer LAN IP>:4000`).
+- Keys are revoked from the web app's Settings. A `401` signs the phone out at once.
+- The repo is public: no secrets, `.env*` files, signing files or account data are committed (`.gitignore` covers them).
+
+## 15. Environments
+
+| Name | API | Use |
+| --- | --- | --- |
+| Mock | none (`EXPO_PUBLIC_USE_MOCKS=1`) | Building screens; default |
+| Production | `https://api.ensemblework.com` | Daily use |
+| Testing | `https://api-test.ensemblework.com` | Server changes before production (currently paused) |
+| Local | `http://<LAN IP>:4000` | Working on the API and app together |
+
+## 16. Risks and open questions
+
+- **Expo Go follows the newest SDK.** The App Store's Expo Go runs only the latest Expo SDK. When Expo ships the next SDK, this app must upgrade before it opens in the updated Expo Go (use the `expo-upgrade` skill). A development build removes this tie.
+- **No paid Apple account.** iPhone EAS builds need one. Until then the iPhone uses Expo Go, or the Mac with Xcode and a free Apple ID (re-sign every 7 days). See [RUNNING_ON_DEVICES.md](RUNNING_ON_DEVICES.md).
+- **Browser-only routes** block Changes review and pairing until S2 lands.
+- **"Work here"** in the crew header has no design yet; **Room** is out of v1; the Node **Library** row in profiles has no server feature.
+- **Node profile rows** are inferred in the design; check them against live node settings before building.
+- **pnpm on EAS:** the cloud build uses corepack to get pnpm 12 (`eas.json`). Confirm on the first build.

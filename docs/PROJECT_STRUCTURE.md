@@ -1,0 +1,89 @@
+# Project structure
+
+Where things go. Based on Expo's own layout for new Expo Router apps (the `expo-project-structure` skill), plus folders for the API layer, sign-in and mocks.
+
+```
+ensemble-app/
+├── AGENTS.md                 # Rules for every coding agent (CLAUDE.md and Copilot point here)
+├── README.md
+├── LICENSE.md                # FSL-1.1-MIT, same as ensemblework/ensemble
+├── app.json                  # Expo config: name, bundle ids, plugins, scheme "ensemble"
+├── eas.json                  # EAS cloud build profiles (Android APKs; iOS simulator)
+├── package.json              # Scripts: start, check, test, build:android …
+├── pnpm-workspace.yaml       # pnpm settings: hoisted node_modules, allowed build scripts
+├── skills-lock.json          # Pinned agent skills (restore with `pnpm skills:restore`)
+├── .env.example              # Copy to .env.local; EXPO_PUBLIC_* only, no secrets
+│
+├── design/                   # Approved mockups (PNG) + HTML sources. Source of truth for UI
+├── docs/                     # Plan, system design, tech stack, screens, design system, devices
+├── assets/                   # App icon, splash, fonts, images used by the app
+│
+├── src/
+│   ├── app/                  # Expo Router: ROUTES ONLY. Every file is a screen or a layout
+│   │   ├── _layout.tsx       #   Root: providers, sign-in gate, modals and sheets
+│   │   ├── index.tsx         #   Opens the Today tab
+│   │   ├── sign-in.tsx
+│   │   ├── account.tsx       #   Account sheet (the "A" avatar)
+│   │   ├── settings.tsx      #   Modal
+│   │   ├── new-thread.tsx    #   Sheet
+│   │   ├── file/[id].tsx     #   View-only sheet (Markdown, code)
+│   │   ├── needs-me/         #   Modal stack: list, detail
+│   │   ├── create/           #   Modal stack: Create Node / Crew
+│   │   └── (tabs)/           #   The five tabs, each with its own Stack
+│   │       ├── _layout.tsx   #     Native tabs + Agents badge
+│   │       ├── today/
+│   │       ├── agents/       #     index, [threadId]
+│   │       ├── node/         #     index, search, [roomId], node-profile/, crew/
+│   │       ├── pages/        #     index, [pageId], board/[boardId]
+│   │       └── more/         #     index, runs/, routines/, metrics, recap, files
+│   │
+│   ├── screens/              # Screen bodies that routes render, one folder per screen
+│   │   └── today/index.tsx   #   (+ components only that screen uses, next to it)
+│   │
+│   ├── components/           # Shared UI used by 2+ screens (kebab-case files)
+│   ├── theme/                # Design tokens and type scale from the mockups
+│   │
+│   ├── api/                  # Everything that talks to the hub API
+│   │   ├── config.ts         #   API URL, web URL, mock mode
+│   │   ├── client.ts         #   apiFetch: bearer key, errors, zod validation
+│   │   ├── sse.ts            #   Server-sent events over expo/fetch
+│   │   ├── live-events.ts    #   Event name → which queries to refresh
+│   │   ├── query-client.ts   #   TanStack Query defaults
+│   │   ├── hub/              #   Ensemble endpoints: one file per area (decisions.ts is the pattern)
+│   │   └── node/             #   Ensemble Node endpoints (/api/node/*)
+│   │
+│   ├── auth/                 # Sign-in state; key in SecureStore
+│   ├── mocks/                # Fixtures copied from the mockups (mock mode)
+│   ├── hooks/                # Shared hooks
+│   └── utils/                # Pure helpers + their *.test.ts next to them
+│
+├── modules/                  # (later) Local Expo modules with native code, e.g. quick-look
+│
+├── .agents/skills/           # Installed agent skills (Codex, Cursor, Copilot read here)
+├── .claude/skills/           # Links to .agents/skills for Claude Code
+├── .grok/skills/             # Links to .agents/skills for Grok
+└── .github/                  # Copilot instructions, CI workflow
+```
+
+## Where does … go?
+
+| Thing | Place |
+| --- | --- |
+| A new screen | Route file in `src/app/…`; its body in `src/screens/<name>/index.tsx` once it is more than a few lines |
+| A component only one screen uses | Next to that screen: `src/screens/<name>/<part>.tsx` |
+| A component two screens use | `src/components/<name>.tsx` (or a folder with `index.tsx`) |
+| A colour, radius, size or font | `src/theme/tokens.ts` / `typography.ts` |
+| A new icon | Add it to the map in `src/components/icon.tsx` (SF Symbol + Material name) |
+| A call to the API | `src/api/hub/<area>.ts` or `src/api/node/<area>.ts`: schema, fetcher, keys, hook (see the `ensemble-app-api` skill) |
+| A live event that should refresh a screen | The map in `src/api/live-events.ts` |
+| Data to build a screen before the API is wired | `src/mocks/<area>.ts` |
+| A pure function | `src/utils/<name>.ts` with `<name>.test.ts` beside it |
+| Native config (permissions, plugins) | `app.json`, never `ios/` or `android/` |
+| A secret | Nowhere in the repo. The sign-in key is typed on the phone |
+| A decision or design note | `docs/` (update the doc in the same pull request as the code) |
+
+## Naming
+
+- Files and folders: `kebab-case` (`glass-button.tsx`). Route params: `[threadId]`.
+- One named export per component file; routes use a default export.
+- Imports use the `@/` alias for `src/` (for example `@/components/icon`).
