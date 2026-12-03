@@ -74,6 +74,7 @@ On Node, **tapping a node or crew in the Chats list opens that chat**. The **+**
 7. In **Changes**, **Accept**, **Reject**, and **Commit & push** are **review actions**, not code editing.
 8. **Metrics** shows each connected agent’s **limits and usage**, reset times, and **one or two small charts** — not the full web Metrics page.
 9. Files is in v1, under More.
+10. **No emoji in the app's own UI.** Page icons, pinned tiles and page headers use monochrome line icons. Emoji stay only in what a person typed: Node chat messages, and reactions.
 
 ## Canonical Today and Agents home
 
@@ -81,7 +82,7 @@ On Node, **tapping a node or crew in the Chats list opens that chat**. The **+**
 
 `01-today/02-today-full-scroll.png` is the v3 Today layout, **re-rendered with that same live Node tab** so the Today folder is consistent.
 
-Other v3 screens that still show a tab bar (Pages, More, Runs, and similar) keep the earlier reserved Node icon. Only the tab glyph differs; the rest of those screens is the approved v3 design. When building the app, use the **live Node tab** from Today / Agents home / Node everywhere.
+Every screen that shows a tab bar uses that same Node icon: the coral face and the amber attention dot. Runs, routines, a thread, a page and Needs me have no tab bar.
 
 ## Screen index
 
@@ -89,8 +90,8 @@ Other v3 screens that still show a tab bar (Pages, More, Runs, and similar) keep
 
 | Path | Screen | What it shows | Key interactions | Source |
 | --- | --- | --- | --- | --- |
-| `00-overviews/final-overview.png` | Final overview | A contact sheet of the canonical screens across every tab | Index only | Combined from the PNGs in this package |
-| `00-overviews/v3-overview.png` | v3 Hub overview | The v3 Hub set. Agents home and Today still show the reserved Node tab | Index only | Design pass v3 |
+| `00-overviews/final-overview.png` | Final overview | A contact sheet. Build from the screen PNGs in the numbered folders | Index only | Combined from an earlier render of those screens |
+| `00-overviews/v3-overview.png` | v3 Hub overview | The v3 Hub pass, kept as that pass | Index only | Design pass v3 |
 | `00-overviews/v5-node-overview.png` | v5 Node overview | The full Node and Crew set | Index only | Design pass v5 |
 
 ### 01 — Today
@@ -154,7 +155,7 @@ Character avatars are placeholders. Account shown: Akash sharma. Crew used: **En
 
 | Path | Screen | What it shows | Key interactions | Source |
 | --- | --- | --- | --- | --- |
-| `05-pages-and-boards/01-pages-list.png` | Pages | Notion-style tree, emoji, favourites | Open a page; switch to the Board | Notion iOS |
+| `05-pages-and-boards/01-pages-list.png` | Pages | Notion-style tree, monochrome line icons, favourites | Open a page; switch to the Board | Notion iOS |
 | `05-pages-and-boards/02-page-doc.png` | Page (editable) | Properties at the top, document blocks, hand-off to an agent | Edit (allowed here); hand off | Notion iOS |
 | `05-pages-and-boards/03-board.png` | Board | One column per swipe; **exactly one tag per card** | Swipe columns; open a card | Notion iOS; one-tag rule as specified |
 
@@ -177,8 +178,16 @@ Character avatars are placeholders. Account shown: Akash sharma. Crew used: **En
 
 | Path | Screen | What it shows | Key interactions | Source |
 | --- | --- | --- | --- | --- |
-| `07-settings/01-avatar-sheet.png` | Avatar sheet | Account, Settings, Pair a computer, Notifications, Help, Sign out | The only way into Settings | App IA |
+| `07-settings/01-avatar-sheet.png` | Avatar sheet | Account, Settings, Pair a computer, Notifications, Help, Sign out | The only way into Settings. Sign out opens the confirmation | App IA |
 | `07-settings/02-settings.png` | Settings | Includes **“Show terminal in threads”** in the AI group, off by default | Toggle the terminal; other account and AI settings | Ensemble Settings, phone layout |
+| `07-settings/03-sign-out.png` | Sign out | Confirmation over the account sheet. Warns that paired computers keep their own key, and lists them | Sign out, or Cancel. A computer row opens Connected computers on the web | App IA. The list is every paired computer |
+| `07-settings/04-pair-computer.png` | Pair a computer | A 10-minute code, Copy, and a one-line note | The computer enters the code | `POST /api/devices/pair` |
+| `07-settings/05-sign-in.png` | Sign in | Start. Approve this phone on the web | Sign in, or Paste a key instead | Device flow, `POST /api/cli/auth/start` with scopes `["mobile"]` |
+| `07-settings/06-sign-in-waiting.png` | Sign in · waiting | The code, Copy, Open Ensemble on the web, and a waiting indicator | The web page stays open. This screen waits. The code lasts 10 minutes | Poll `POST /api/cli/auth/token` |
+| `07-settings/07-sign-in-approved.png` | Sign in · approved | Signed in, with the account | The key stays on this phone | Token returns scopes `["mobile"]`. The web page does not redirect back |
+| `07-settings/08-sign-in-expired.png` | Sign in · expired | The code has expired | Try again, or Paste a key instead | Poll error `expired_token` |
+| `07-settings/09-sign-in-denied.png` | Sign in · not approved | This sign-in was declined | Try again, or Paste a key instead | Poll error `access_denied` |
+| `07-settings/10-sign-in-paste.png` | Paste a key | Secondary path: a key from Settings, Editors | Sign in, or Use a code instead | `GET /api/shell` |
 
 ## Mock or inferred items
 
@@ -191,6 +200,8 @@ Call these out so they are not treated as live product copy or confirmed setting
 - Search results for the query “papers”
 - Agent names, thread titles, diffs, file names, and metrics numbers on the Hub screens
 - The PDF preview *filename and size* on the native sheet (the paper itself is never shown in-app)
+- Sign-in code `BCDF-GHJK` and pairing code `K7NP-4H2Q`. Both use the real alphabets (user code and pairing code). They are examples, not live codes
+- The sign-out sheet lists one computer, Akash’s-HomeServer, because the account sheet says “1 paired”. The list is every paired computer. The API does not say which phone paired one, so the sheet does not filter or label them that way. Unpair opens Connected computers on the web
 
 **Inferred or borrowed, and marked where the screen allows it:**
 
@@ -210,8 +221,7 @@ When you start building, or in a later design pass:
 3. **Real character art** — replace the placeholder blob avatars with the final Node faces.
 4. **Node settings** — open live node settings (read-only) and verify or replace the inferred profile rows (Routines, Library, Instructions, Model).
 5. **Markdown / code viewer in a Node chat** — the rule is already specified (in-app view-only for code and Markdown, same idea as `06-more/08` and `09`). A Node-chat example was not drawn because the Researcher thread only had PDFs.
-6. **Live Node tab on the remaining v3 tab bars** — Pages, More, and the other Hub screens in this pack still show the reserved Node icon. Use the live tab from Today / Agents home / Node when implementing.
-7. **Implement the app** — these mockups are the source of truth for a later Cursor implementation phase. No application code is included here.
+6. **Implement the app** — these mockups are the source of truth for a later implementation. No application code is included here.
 
 ## References
 

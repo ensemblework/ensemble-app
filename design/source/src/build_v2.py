@@ -370,25 +370,26 @@ def today(h=852):
 # ---------------- PAGES & BOARDS ----------------
 def tr(level, tw, em, nm, n=''):
     t = {'o':ic('chev-d',12,2.4),'c':ic('chev-r',12,2.4),'':''}[tw]
-    return f'<div class="tr" style="padding-left:{4+level*22}px"><span class="tw">{t}</span><span class="em">{em}</span><span class="nm">{nm}</span><span class="n">{n}</span></div>'
+    icon = f'<span class="em" style="display:flex;align-items:center;justify-content:center;color:var(--mu)">{ic(em,18,1.8)}</span>'
+    return f'<div class="tr" style="padding-left:{4+level*22}px"><span class="tw">{t}</span>{icon}<span class="nm">{nm}</span><span class="n">{n}</span></div>'
 
 def pages_list():
     c = f'''
 <div class="seg2" style="margin-top:2px"><div class="on">Pages</div><div>Boards</div></div>
 <div class="ul" style="margin-top:20px">Favorites</div>
 <div class="tree">
-{tr(0,'','📱','iPhone app research')}
-{tr(0,'','🎯','Q1 goals')}
+{tr(0,'','phone','iPhone app research')}
+{tr(0,'','target','Q1 goals')}
 </div>
 <div class="ul">Workspace <span class="n">97</span></div>
 <div class="tree">
-{tr(0,'o','📋','Ensemble board','69')}
-{tr(1,'','🧭','Agents tab spec')}
-{tr(1,'c','🧩','Board redesign','4')}
-{tr(1,'','🔁','Routines ideas')}
-{tr(0,'c','🧠','Deep Learning Prep','27')}
-{tr(0,'','🚀','Release notes')}
-{tr(0,'','✍️','Writing drafts')}
+{tr(0,'o','columns','Ensemble board','69')}
+{tr(1,'','compass','Agents tab spec')}
+{tr(1,'c','puzzle','Board redesign','4')}
+{tr(1,'','repeat','Routines ideas')}
+{tr(0,'c','book','Deep Learning Prep','27')}
+{tr(0,'','plane','Release notes')}
+{tr(0,'','compose','Writing drafts')}
 </div>'''
     body = f'''
 <div class="toprow">{avatar()}<div class="rr">{rb('search')}{rb('compose',19)}</div></div>
@@ -401,10 +402,10 @@ def pages_list():
 def page_doc():
     body = f'''
 <div class="nav"><div class="rbtn">{ic('chev-l',20,2)}</div>
-<div class="mid"><div class="b" style="font-size:13px">📋 Ensemble board <span style="color:var(--mu2)">/</span></div></div>
+<div class="mid"><div class="b" style="font-size:13px;display:flex;align-items:center;gap:6px">{ic('columns',14,1.8)}Ensemble board <span style="color:var(--mu2)">/</span></div></div>
 <div style="display:flex;gap:10px">{rb('share',18)}{rb('more',20)}</div></div>
 <div class="body" style="top:118px;padding:8px 22px">
-<div class="emj" style="font-size:44px;line-height:1">🧩</div>
+<div class="emj" style="color:var(--tx2);line-height:1">{ic('puzzle',36,1.7)}</div>
 <div style="font-size:27px;font-weight:700;letter-spacing:-.025em;line-height:1.2;margin:12px 0 14px">Board columns swipe one at a time</div>
 <div class="prop"><span class="k">{ic('sparkle',15,1.8)}Status</span><span class="v"><span class="lbl2" style="background:rgba(106,167,255,.16);color:#9cc3ff">● In progress</span></span></div>
 <div class="prop"><span class="k">{ic('person',15,1.8)}Owner</span><span class="v">{glyph('Codex',20)}Codex <span style="color:var(--mu2);font-size:13px">· working</span></span></div>

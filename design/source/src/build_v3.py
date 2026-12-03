@@ -29,6 +29,7 @@ CSS3 = """
 .tab{border-radius:27px;justify-content:center;gap:2px;font-size:10px}
 .tab.on{background:rgba(255,255,255,.12)}
 .tab .badge{top:2px;left:calc(50% + 4px);border:2px solid #1c1c1f}
+.ndot{position:absolute;right:-1px;top:-1px;width:13px;height:13px;border-radius:50%;background:var(--amber);border:3px solid #000;box-sizing:content-box}
 .composer{bottom:104px;left:14px;right:14px;height:54px;background:rgba(32,32,35,.78);border:1px solid var(--gline);backdrop-filter:blur(30px) saturate(1.5);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 10px 34px rgba(0,0,0,.6);padding:0 7px 0 7px}
 .composer.low{bottom:34px}
 .composer .b{background:rgba(255,255,255,.1);width:40px;height:40px}
@@ -135,12 +136,28 @@ def page3(body, h=852, top=True):
     return (f'<!doctype html><html><head><meta charset="utf-8"><style>{CSS}{CSS2}{CSS3}body{{height:{h}px}}.screen{{height:{h}px}}</style></head>'
             f'<body><div class="screen">{tf}{statusbar()}{body}<div class="homeind"></div></div></body></html>')
 
+# Same coral spark the Node screens use (04-node). Amber dot is the tab's attention mark.
+NODE_TAB_ICON = (
+    '<svg class="bl" width="27" height="27" viewBox="0 0 100 100" style="flex:none">'
+    '<defs><linearGradient id="gNodeTab" x1=".15" y1="0" x2=".85" y2="1" gradientUnits="objectBoundingBox">'
+    '<stop offset="0" stop-color="#ecad9c"/><stop offset=".55" stop-color="#E07A5F"/><stop offset="1" stop-color="#9d5542"/>'
+    '</linearGradient></defs>'
+    '<path d="M50 4l11 24 25-6-14 22 20 18-26 3 2 26-18-18-18 18 2-26-26-3 20-18-14-22 25 6z" fill="url(#gNodeTab)" stroke="#703d30" stroke-width="2.2" stroke-linejoin="round"/>'
+    '<ellipse cx="42" cy="50" rx="3.4" ry="4.4" fill="rgba(40,22,22,.88)"/>'
+    '<ellipse cx="58" cy="50" rx="3.4" ry="4.4" fill="rgba(40,22,22,.88)"/>'
+    '</svg>'
+)
+NODE_TAB_DOT = '<span class="ndot" style="top:2px;right:calc(50% - 20px);width:8px;height:8px;border-width:2px;border-color:#1c1c1f"></span>'
+
 def tabbar3(active):
-    tabs=[('today','Today','sun'),('agents','Agents','agents'),('node','Node','node'),('pages','Pages','pages'),('more','More','grid')]
+    tabs=[('today','Today','sun'),('agents','Agents','agents'),('node','Node',None),('pages','Pages','pages'),('more','More','grid')]
     out=''
     for k,l,i in tabs:
-        b = '<span class="badge">3</span>' if k=='agents' else ''
-        out+=f'<div class="tab {"on" if k==active else ""}">{ic(i,24,1.7)}{b}<span>{l}</span></div>'
+        if k=='agents': b='<span class="badge">3</span>'
+        elif k=='node': b=NODE_TAB_DOT
+        else: b=''
+        icon = NODE_TAB_ICON if k=='node' else ic(i,24,1.7)
+        out+=f'<div class="tab {"on" if k==active else ""}">{icon}{b}<span>{l}</span></div>'
     return f'<div class="tabbar">{out}</div>'
 B2.page2 = page3
 B2.tabbar2 = tabbar3
@@ -368,9 +385,9 @@ def today(h=852):
 <div class="card crow" style="margin-top:14px;border-color:rgba(245,165,36,.22)"><span class="rdot" style="background:var(--amber);width:9px;height:9px"></span><div class="tx"><div class="t">3 waiting on you</div><div class="s">Allow, reply or apply</div></div>{ic('chev-r',16,2.2,'class="ic chev"')}</div>
 {sec('Pinned','Pin to Today')}
 <div style="display:flex;gap:10px;margin-right:-20px;overflow:hidden">
- <div class="pin"><span class="emj" style="font-size:20px">🎯</span><span class="nm">Q1 goals</span></div>
- <div class="pin"><span class="emj" style="font-size:20px">📱</span><span class="nm">iPhone app research</span></div>
- <div class="pin"><span class="emj" style="font-size:20px">🧩</span><span class="nm">Peek tap feedback</span></div>
+ <div class="pin"><span class="emj" style="color:var(--mu)">{ic('target',20,1.8)}</span><span class="nm">Q1 goals</span></div>
+ <div class="pin"><span class="emj" style="color:var(--mu)">{ic('phone',20,1.8)}</span><span class="nm">iPhone app research</span></div>
+ <div class="pin"><span class="emj" style="color:var(--mu)">{ic('puzzle',20,1.8)}</span><span class="nm">Peek tap feedback</span></div>
 </div>
 {sec('Morning brief','08:00')}
 <div class="card" style="padding:15px 16px;font-size:14.5px;line-height:1.55;color:var(--tx2)">4 tasks due today on Ensemble board. Codex opened #271 and checks passed. 2 pinned tasks still in To do.</div>
@@ -577,7 +594,7 @@ SCREENS = [
  ('needs','v3-n3-needs-me-clear', needs_clear, 852, 'Needs me · all clear', 'Empty state.'),
  ('today','v3-t1-today', today, 852, 'Today', 'Glance chips, Needs you banner, Pinned, brief, Focus now.'),
  ('today','v3-t1b-today-full-scroll', lambda: today(1900), 1900, 'Today (full scroll)', 'Adds Triage, Reminders, Agents at work, Your week.'),
- ('pages','v3-p1-pages-list', B2.pages_list, 852, 'Pages', 'Notion-style tree, emoji, favourites.'),
+ ('pages','v3-p1-pages-list', B2.pages_list, 852, 'Pages', 'Notion-style tree, line icons, favourites.'),
  ('pages','v3-p2-page-doc', B2.page_doc, 852, 'Page (editable)', 'Properties, blocks, hand off to an agent.'),
  ('pages','v3-p3-board', board, 852, 'Board', 'Exactly one tag per card.'),
  ('more','v3-m0-more', more, 852, 'More', 'Files is a main row; Weekly recap optional.'),
