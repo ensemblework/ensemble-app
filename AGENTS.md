@@ -15,6 +15,7 @@ The backend is **not** here. The app is a client of the existing hub API (`ensem
 3. [docs/SYSTEM_DESIGN.md](docs/SYSTEM_DESIGN.md): architecture, auth, live events, server changes (S1–S5).
 4. [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md): tokens, components, product rules.
 5. [docs/TECH_STACK.md](docs/TECH_STACK.md) and [docs/PROJECT_STRUCTURE.md](docs/PROJECT_STRUCTURE.md).
+   Working in the cloud? [docs/CLOUD_AGENTS.md](docs/CLOUD_AGENTS.md) says what you can run (no phone, no iOS simulator) and how to start an Android build.
 6. [design/README.md](design/README.md): the approved mockups. **The mockups are the source of truth for UI.**
 
 ## Hard rules
@@ -109,5 +110,5 @@ Installed in `.agents/skills/` (Codex, Cursor, Copilot), linked into `.claude/sk
 ## Git
 
 - Branch from `main`; PRs go to `main`. A fresh-eyes review before merging.
-- CI (`.github/workflows/checks.yml`) often does not start on its own in this organisation. Start it by hand: `gh workflow run checks.yml --ref <branch>`.
+- There is no CI on purpose (it slowed work down). `pnpm check` on your machine is the gate; say in the PR that it passed.
 - Never commit `.env*` (except `.env.example`), keys, signing files, or `node_modules`.

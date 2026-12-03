@@ -31,7 +31,8 @@ Scan the QR code with **Expo Go** (App Store / Play Store). Mock data is on by d
 | [docs/SCREENS.md](docs/SCREENS.md) | Every screen: route, design, API, status |
 | [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) | Tokens, components, product rules |
 | [docs/PROJECT_STRUCTURE.md](docs/PROJECT_STRUCTURE.md) | Where things go |
-| [docs/RUNNING_ON_DEVICES.md](docs/RUNNING_ON_DEVICES.md) | iPhone, Android, friends' phones, EAS builds |
+| [docs/RUNNING_ON_DEVICES.md](docs/RUNNING_ON_DEVICES.md) | Accounts, iPhone, Android, friends' phones, EAS builds |
+| [docs/CLOUD_AGENTS.md](docs/CLOUD_AGENTS.md) | Claude Code, Cursor / Grok, Copilot and Codex in the cloud: setup and secrets |
 | [design/README.md](design/README.md) | The approved mockups |
 
 ## Working with coding agents
@@ -48,7 +49,7 @@ pnpm skills:restore
 pnpm check
 ```
 
-Typecheck, lint and tests. The same run happens on every pull request.
+Typecheck, lint and tests (a few seconds). There is no GitHub CI on purpose: run this before every pull request.
 
 ## Related repos
 

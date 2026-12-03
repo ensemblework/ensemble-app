@@ -64,8 +64,8 @@
     "test": "jest",
     "check": "pnpm typecheck && pnpm lint && pnpm test",
     "doctor": "expo-doctor",
-    "build:android": "eas build --platform android --profile preview",
-    "build:android:dev": "eas build --platform android --profile development",
+    "build:android": "npx --yes eas-cli@27 build --platform android --profile preview",
+    "build:android:dev": "npx --yes eas-cli@27 build --platform android --profile development",
     "skills:restore": "npx skills install"
   },
   "private": true,

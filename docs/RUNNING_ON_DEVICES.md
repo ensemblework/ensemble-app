@@ -13,17 +13,47 @@ Already set up:
 | EAS CLI | 27 (global `eas`) | Cloud builds; no Xcode or Android Studio needed |
 | Expo CLI | per project (`npx expo …`) | Comes with the `expo` package |
 
-When you are ready for cloud builds (not needed for Expo Go):
+## Accounts
 
-```bash
-eas login
-```
+| Account | Needed for | Cost |
+| --- | --- | --- |
+| None | Running the app in **Expo Go** on your phones (mock data) | — |
+| **Expo** (expo.dev) | EAS cloud builds (Android APKs), and letting cloud agents start builds | Free plan |
+| **Ensemble** (your existing account) | Real data in the app | — |
+| Apple ID | Installing Expo Go from the App Store; the Mac route below | Free |
+| Apple Developer Program | EAS builds that install on an iPhone | Paid, optional, later |
 
-```bash
-eas init
-```
+Setting up Expo, once:
 
-`eas init` creates the project on expo.dev and writes its id into `app.json`. Commit that change.
+1. Create an account at [expo.dev/signup](https://expo.dev/signup) (free plan).
+2. On this computer, sign in (type your Expo email or username and password; the password stays in the terminal):
+
+   ```bash
+   eas login
+   ```
+
+   Check it worked:
+
+   ```bash
+   eas whoami
+   ```
+
+3. Link this repo to a project on expo.dev (answer **Yes** to create it):
+
+   ```bash
+   eas init
+   ```
+
+   This writes the project id into `app.json`. Commit and push that change, so cloud agents use the same project.
+4. First Android build, made here so EAS can create the Android signing key (answer **Yes** to "Generate a new Android Keystore?"):
+
+   ```bash
+   pnpm build:android
+   ```
+
+   The key is stored on EAS; later builds, including ones cloud agents start, reuse it.
+5. Optional: sign in to Expo Go on your phones with the same Expo account. Not needed to scan a QR code.
+6. Optional: let cloud agents start builds with an access token: [CLOUD_AGENTS.md](CLOUD_AGENTS.md).
 
 ## iPhone (no Apple Developer account)
 
@@ -46,7 +76,9 @@ EAS cannot build an app that installs on a physical iPhone without a **paid** Ap
 
 Notes:
 
-- No cable is needed.
+- No cable and no account are needed.
+- If the QR code points at the wrong address (this computer also has Docker and Tailscale networks), start with the Wi-Fi address set: `REACT_NATIVE_PACKAGER_HOSTNAME=<this computer's Wi-Fi IP> pnpm start`. Find the IP with `hostname -I`.
+- With Tailscale on both the phone and this computer, use the computer's Tailscale IP there instead, and it works from anywhere without a tunnel.
 - The app runs only while `pnpm start` runs on this computer.
 - The App Store's Expo Go runs only the **newest** Expo SDK. When it updates to a new SDK, upgrade this app first (`expo-upgrade` skill).
 - Mock data is on by default. For real data, create `.env.local` with `EXPO_PUBLIC_USE_MOCKS=0`, restart `pnpm start`, and sign in with a key from the Ensemble web app (Settings → Editors).

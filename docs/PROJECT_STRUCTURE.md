@@ -62,7 +62,10 @@ ensemble-app/
 ├── .agents/skills/           # Installed agent skills (Codex, Cursor, Copilot read here)
 ├── .claude/skills/           # Links to .agents/skills for Claude Code
 ├── .grok/skills/             # Links to .agents/skills for Grok
-└── .github/                  # Copilot instructions, CI workflow
+├── .claude/settings.json     # Claude Code cloud: installs dependencies at session start
+├── .cursor/environment.json  # Cursor / Grok cloud agents: install command
+├── scripts/cloud-setup.sh    # Shared cloud-agent setup (pnpm + dependencies)
+└── .github/                  # Copilot instructions, Copilot cloud agent setup
 ```
 
 ## Where does … go?
