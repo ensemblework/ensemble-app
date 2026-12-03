@@ -12,8 +12,9 @@ import { colors, radius, space } from '@/theme';
  * Sign in (first version): paste a full-access key from the Ensemble web app.
  * The key is checked with `GET /api/shell`, then kept in the Keychain.
  *
- * The proper phone sign-in (open the web app, approve, come back signed in)
- * needs a small hub API change; see docs/SYSTEM_DESIGN.md, "Authentication".
+ * Next: the phone sign-in (open the web app, approve, the app polls for its
+ * `mobile` key). The server side is in ensemblework/ensemble#489; the exact
+ * contract is in docs/SYSTEM_DESIGN.md, section 4, "Stage 2".
  */
 export default function SignInRoute() {
   const signIn = useAuth((s) => s.signIn);

@@ -45,7 +45,7 @@ Build every shared component the screens need, once, before the screens.
 - Paste-key sign-in (built) checked against the real API.
 - Live events running: hub and Node streams, refetch on reconnect and on return to the foreground.
 - Today wired to `/api/today/home` and `/api/brief/today`.
-- **Server change S1** (phone sign-in with a `mobile` key scope) in `ensemblework/ensemble`, then the app's sign-in switches to it.
+- Phone sign-in: the app's sign-in switches to the device flow with a `mobile` key (server change S1, done in ensemblework/ensemble#489; contract in SYSTEM_DESIGN.md section 4). Keep paste-a-key as a fallback.
 
 **Done when:** the owner signs in on the iPhone and Today, the Agents badge and the Needs me count show real, live numbers.
 
@@ -55,7 +55,7 @@ Build every shared component the screens need, once, before the screens.
 - Agents home: Needs you group with inline actions, Pinned, Active, computer picker, composer.
 - Thread: live turns, thought and steps rows, Allow card, Steer, Stop; finished thread with file chips and the CI line.
 - New thread sheet (prompt, images, repository, run mode).
-- **Server change S2** (phone keys on the Code relay and devices), then Changes review (read-only diff; Accept, Reject, Commit & push) and the terminal tab behind its setting.
+- Changes review (read-only diff; Accept, Reject, Commit & push) and the terminal tab behind its setting, through the Code relay (server change S2, done in ensemblework/ensemble#489).
 
 **Done when:** from the iPhone the owner can start a thread on a paired computer, watch it, answer its permission requests, and review and push its changes.
 

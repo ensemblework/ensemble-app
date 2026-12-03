@@ -109,40 +109,53 @@ The tab bar is Expo Router's **native tabs**: on iOS 26 the system draws the flo
 From `apps/hub-api/src/lib/auth.ts`, `routes/auth.ts`, `routes/cli-auth.ts` and `node/routes.ts` in `ensemblework/ensemble`:
 
 - The websites use an **HttpOnly session cookie** (domain `ensemblework.com`, 30 days). Sign-in is email/password or Google / GitHub / Microsoft OAuth, which only redirects back to the websites.
-- The API also accepts **`Authorization: Bearer ens_…` keys**. A `full` key works everywhere, including every Node route. Keys are made with `POST /api/tokens`, which only a browser session may call (Settings → Editors in the web app).
-- The CLI's **device flow** (`/api/cli/auth/start` → approve on the web → `/api/cli/auth/token`) only issues `bridge`, `device` or `transfer` keys. Node routes refuse those.
-- Some routes refuse **any** key and want a browser session: making keys, pairing a computer, listing paired computers, and the Code relay (`/api/devices/:id/code`, used for Changes review and commit/push).
+- The API also accepts **`Authorization: Bearer ens_…` keys**. A `full` key works on almost every route, Ensemble Node included (a few Node routes still need a browser session). Keys are made with `POST /api/tokens`, which only a browser session may call (Settings → Editors in the web app).
+- The CLI's **device flow** (`/api/cli/auth/start` → approve on the web → `/api/cli/auth/token`) issues `bridge`, `device` or `transfer` keys for the CLI and desktop app, and since ensemblework/ensemble#489 a **`mobile`** key for the phone (Stage 2 below).
+- Making keys and approving sign-ins need a browser session. Pairing a computer, listing paired computers and the Code relay (`/api/devices/:id/code`, used for Changes review and commit/push) need a browser session **or a `mobile` key**; other keys are refused.
 
 ### Stage 1 (now): paste a key
 
 The sign-in screen (`src/app/sign-in.tsx`) takes a full-access key made in the web app, checks it with `GET /api/shell`, and stores it with `expo-secure-store` (iOS Keychain, Android Keystore). Every request sends it as a bearer key. A `401` signs the app out.
 
-This works today for Today, Needs me, threads, Node, Pages, Boards, Runs, Routines, Metrics, Files and Settings. It does **not** work for Changes review, commit/push, the terminal, or pairing (browser-session only).
+This works today for Today, Needs me, threads, Node, Pages, Boards, Runs, Routines, Metrics, Files and Settings. It does **not** work for Changes review, commit/push, the terminal, or pairing: those take a browser session or a phone (`mobile`) key, not a pasted `full` key.
 
-### Stage 2: phone sign-in (server change S1)
+### Stage 2: phone sign-in (server change S1, ensemblework/ensemble#489)
 
-Extend the existing CLI device flow with a `mobile` scope, so no new sign-in system is needed:
+The phone uses the CLI's device flow with a `mobile` scope. There is no redirect back to the app: the app opens the approval page, then asks for the key every few seconds until the person approves.
 
 ```mermaid
 sequenceDiagram
   participant P as Phone app
-  participant B as In-app browser (ASWebAuthenticationSession)
+  participant B as In-app browser (expo-web-browser)
   participant API as hub API
-  P->>API: POST /api/cli/auth/start {scope: "mobile", name: "Akash's iPhone"}
-  API-->>P: {deviceCode, userCode, verificationUri}
-  P->>B: open verificationUri?code=userCode (expo-web-browser)
-  B->>API: user is already signed in (Safari cookies) and approves
-  B-->>P: redirect ensemble://auth/done
-  P->>API: POST /api/cli/auth/token {deviceCode}
-  API-->>P: {token: "ens_…", scope: "mobile"}
-  P->>P: store in Keychain
+  P->>API: POST /api/cli/auth/start {clientName: "Akash's iPhone", platform: "ios", version, scopes: ["mobile"]}
+  API-->>P: {deviceCode, userCode, verificationUri, verificationUriComplete, expiresIn, interval}
+  P->>B: open verificationUriComplete (app.ensemblework.com/link?code=…)
+  B->>API: person signs in if needed and approves ("phone sign-in")
+  loop every `interval` seconds until approved or expired
+    P->>API: POST /api/cli/auth/token {deviceCode}
+    API-->>P: 400 {error: "authorization_pending" | "slow_down"}
+  end
+  API-->>P: 200 {token: "ens_…", tokenId, scopes: ["mobile"], account: {email, name}, accountId, apiBase, appUrl}
+  P->>B: close the browser
+  P->>P: store token in Keychain
 ```
 
-Server side: a `mobile` key behaves like `full` except it cannot mint keys or approve other sign-ins; it is listed and revocable in web Settings with the phone's name; `nodeAccount()` accepts it. Only `src/auth/auth-store.ts` and `src/app/sign-in.tsx` change in the app.
+Rules from the server:
 
-### Stage 3: phone-only actions (server change S2)
+- `scopes` must be `["mobile"]` alone (mixing it with other scopes is a 400). `clientName` (1–80 characters) becomes the phone's name in Settings.
+- Errors while polling are `400 {error}`: `authorization_pending` (keep waiting), `slow_down` (wait longer), `access_denied` (the person declined), `expired_token` (start again).
+- The response says `scopes: ["mobile"]` (an array), not `scope`.
+- A `mobile` key works like a `full` key, Ensemble Node included, but cannot make keys or approve other sign-ins. Its home is the account's own space; other spaces are reached with `x-ensemble-space`.
+- **Sign out from the phone:** `POST /api/cli/logout` with the key revokes it. The person can also sign a phone out in the web app: Settings → Connections → Signed-in phones.
 
-Let `mobile` keys call the browser-only routes the phone needs: the Code relay (`/api/devices/:id/code` for reviews, diff, accept/discard, commit, push; the Origin check applies to cookies only), `GET /api/devices` (computer picker), and `POST /api/devices/pair` ("Pair a computer").
+Only `src/auth/auth-store.ts` and `src/app/sign-in.tsx` change in the app. Keep "paste a key" as a fallback.
+
+### Stage 3: phone-only actions (server change S2, same pull request)
+
+`mobile` keys may call `GET /api/devices` (computer picker), `POST /api/devices/pair` (Pair a computer), and the Code relay and terminal on paired computers (`/api/devices/:id/code`, `/api/devices/:id/terminal`: reviews, diff, accept/discard, commit, push). The Origin check now applies only to browser requests with a cookie. Other key types are still refused there.
+
+**Pairing from the phone is allowed (owner's decision).** Accepted risk: a computer paired from a phone gets its own device key (which can read the account's AI provider keys while Settings → Models shares keys with computers) and stays paired after the phone signs out, until it is unpaired in Settings.
 
 ## 5. Data access
 
@@ -245,8 +258,8 @@ All of these are pull requests to `ensemblework/ensemble` (`apps/hub-api`), foll
 
 | # | Change | Needed for |
 | --- | --- | --- |
-| S1 | `mobile` scope on the device flow (`/api/cli/auth/*`), treated as `full` except minting keys and approving sign-ins; accepted by `nodeAccount()`; listed and revocable in Settings | Proper phone sign-in |
-| S2 | Accept `mobile` keys on the Code relay (`/api/devices/:id/code`), `GET /api/devices`, `POST /api/devices/pair`; Origin check only for cookie requests | Changes review, commit & push, terminal, computer picker, Pair a computer |
+| S1 | ✅ ensemblework/ensemble#489: `mobile` scope on the device flow (`/api/cli/auth/*`), treated as `full` except minting keys and approving sign-ins; accepted by `nodeAccount()`; listed and revocable in Settings | Proper phone sign-in |
+| S2 | ✅ ensemblework/ensemble#489: `mobile` keys on the Code relay and terminal (`/api/devices/:id/code\|terminal`), `GET /api/devices`, `POST /api/devices/pair`; Origin check only for cookie requests | Changes review, commit & push, terminal, computer picker, Pair a computer |
 | S3 | Push: store Expo push tokens (`POST/DELETE /api/push/devices`), send through the Expo Push Service on Needs me, failed runs and finished work | Android notifications (after a development build) |
 | S4 | Fix the Node avatar mismatch: the server accepts eyes `dot\|line\|wide` and 8 shapes; the web (and the design) use `dot\|happy\|sleepy` and a 9th shape `gumdrop` (`apps/hub-api/src/node/routes.ts`, `helpers.ts`) | Create node with the new looks |
 | S5 | Only if measured slow: small combined endpoints (for example Agents home in one call) | Speed on mobile networks |
@@ -272,7 +285,6 @@ All of these are pull requests to `ensemblework/ensemble` (`apps/hub-api`), foll
 
 - **Expo Go follows the newest SDK.** The App Store's Expo Go runs only the latest Expo SDK. When Expo ships the next SDK, this app must upgrade before it opens in the updated Expo Go (use the `expo-upgrade` skill). A development build removes this tie.
 - **Free plans only (decided).** No paid Apple or Expo plan: no EAS iPhone builds, no iPhone push, no Expo cloud simulators. The iPhone uses Expo Go, or the Mac with Xcode and a free Apple ID (re-sign every 7 days). See [RUNNING_ON_DEVICES.md](RUNNING_ON_DEVICES.md).
-- **Browser-only routes** block Changes review and pairing until S2 lands.
 - **"Work here"** in the crew header has no design yet; **Room** is out of v1; the Node **Library** row in profiles has no server feature.
 - **Node profile rows** are inferred in the design; check them against live node settings before building.
 - **pnpm on EAS:** the cloud build uses corepack to get pnpm 12 (`eas.json`). Confirm on the first build.

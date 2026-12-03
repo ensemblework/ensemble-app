@@ -16,8 +16,9 @@ type AuthState = {
  * Sign-in state.
  *
  * Today: paste a full-access key made in the Ensemble web app (Settings →
- * Editors). Later: a phone sign-in flow added to the hub API; see
- * docs/SYSTEM_DESIGN.md, "Authentication". Only this file should change then.
+ * Editors). Next: the phone sign-in  (device flow with a `mobile` key, added to
+ * the hub API in ensemblework/ensemble#489); see docs/SYSTEM_DESIGN.md,
+ * section 4, "Stage 2". Sign out should also call `POST /api/cli/logout`.
  */
 export const useAuth = create<AuthState>((set) => ({
   status: 'loading',
