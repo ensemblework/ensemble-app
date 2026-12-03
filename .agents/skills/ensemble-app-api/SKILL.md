@@ -54,7 +54,7 @@ Rules:
 
 ## 3. Mock it
 
-Add a fixture to `src/mocks/<area>.ts` with values from the mockup, typed with the module's type. Mock mode (`EXPO_PUBLIC_USE_MOCKS=1`) is the default, so screens must work from mocks.
+Add a fixture to `src/mocks/<area>.ts` with values from the mockup, typed with the module's type. No emoji icons in fixtures. Mock mode is on only when `EXPO_PUBLIC_USE_MOCKS=1` (Expo Go with no account). It is off otherwise. Screens must still work from the fixtures.
 
 ## 4. Live refresh
 
@@ -64,4 +64,4 @@ If a server-sent event changes this data, add it to the map in `src/api/live-eve
 
 - Pure transforms (formatting, merging frames, diff parsing) get a `*.test.ts` beside them.
 - `pnpm check`.
-- With a real key (`EXPO_PUBLIC_USE_MOCKS=0` in `.env.local`), check the call once against the API and say so in the PR, or say you couldn't.
+- With a real key (mock mode left off), check the call once against the API and say so in the PR, or say you couldn't.

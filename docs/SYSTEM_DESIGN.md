@@ -72,7 +72,7 @@ flowchart TB
 - **Routes** (`src/app`) are thin: read URL params, render a screen.
 - **Screens** (`src/screens/<area>`) own layout and call hooks.
 - **Hooks** (`src/api/...`) are the only place that knows endpoints. Each module has a zod schema of the fields the app reads, a fetch function, a query-key factory and hooks. `src/api/hub/decisions.ts` is the reference.
-- **Mock mode** (`EXPO_PUBLIC_USE_MOCKS=1`, the default) makes every hook return the fixtures in `src/mocks`, so screens can be built and shown with no account and no server.
+- **Mock mode** (`EXPO_PUBLIC_USE_MOCKS=1`) makes every hook return the fixtures in `src/mocks`, so screens can be shown with no account and no server. It is off otherwise: a signed-in session reads the real API.
 - **Server state** lives in TanStack Query. **Client state** (drafts, UI toggles) lives in small Zustand stores or component state. There is no global Redux-style store.
 
 ## 3. Navigation
@@ -115,7 +115,7 @@ From `apps/hub-api/src/lib/auth.ts`, `routes/auth.ts`, `routes/cli-auth.ts` and 
 
 ### Stage 1 (now): paste a key
 
-The sign-in screen (`src/app/sign-in.tsx`) takes a full-access key made in the web app, checks it with `GET /api/shell`, and stores it with `expo-secure-store` (iOS Keychain, Android Keystore). Every request sends it as a bearer key. A `401` signs the app out.
+The sign-in screen (`src/app/sign-in.tsx`) takes a full-access key made in the web app, checks it with `GET /api/shell`, and stores it with `expo-secure-store` (iOS Keychain, Android Keystore). The check parses `needsMe` and `user` (`id`, `email`, `name`) and refuses a body that does not match. Every request sends the key as a bearer key. A `401` signs the app out.
 
 This works today for Today, Needs me, threads, Node, Pages, Boards, Runs, Routines, Metrics, Files and Settings. It does **not** work for Changes review, commit/push, the terminal, or pairing: those take a browser session or a phone (`mobile`) key, not a pasted `full` key.
 
@@ -172,15 +172,16 @@ The web apps keep fresh with **server-sent events**, and so does the phone (`src
 
 | Stream | How to open | Events the phone uses |
 | --- | --- | --- |
-| Hub | `POST /api/events/ticket` (60 s ticket), then `GET /api/events?ticket=…` | `decision`, `permission`, `question` (Needs me), `agent` (threads, runs), `task`, `page`, `board`, `labels`, `routine`, `notification`, `settings.changed`, `device` |
+| Hub | `POST /api/events/ticket` (60 s ticket), then `GET /api/events?ticket=…` | `decision`, `permission`, `question`, `approval` (Needs me), `agent` (threads, runs; no query until that screen exists), `task`, `page`, `board`, `labels`, `routine`, `notification`, `settings.changed`, `device`, plus `assistant.acted`, `undo.changed` and `reminder.due` |
 | Node | `GET /api/node/events` (pings every 25 s) | `node.message`, `node.message.updated`, `node.frame` (streaming reply), `node.status`, `node.room`, `node.needs`, `node.files`, `node.cards` |
 
-Rules:
+Rules, as `src/api/live-events.ts` and `src/api/stream-reconnect.ts` do them:
 
-- Each event **invalidates** the queries it affects (a map in `live-events.ts`), like the web's React Query setup. Streaming frames (`node.frame`: `delta{text}`, `tool{call}`, `status`, `refs`) are merged into the in-progress message in the cache instead.
-- Streams reconnect with backoff. Events missed while disconnected are not replayed, so **refetch after every reconnect**.
-- Streams run only while the app is in the foreground; on return to the foreground the app refetches active queries. iOS does not keep connections open in the background.
-- Needs me also polls every 30 s, like the web.
+- Each event **invalidates** the queries in `HUB_EVENTS` / `NODE_EVENTS`. A known event with no screen yet (pages, devices, agent runs) is in the map and refreshes nothing. `ping` is ignored.
+- Streaming frames (`node.frame`: `delta{text}`, `tool{call}`, `pending`, `status`, `refs`) are merged into the in-progress message (`turn:<turnId>`) on `nodeKeys.messages(roomId)` when that query is already in the cache. They do not invalidate.
+- Streams reconnect with backoff (2 s, then 4 s, capping at 30 s). The first open does not refetch. Every later open does, because events missed while disconnected are not replayed.
+- Streams run only while the app is signed in and `AppState` is `active`. On return to the foreground the app refetches active queries and opens the streams again. iOS does not keep connections open in the background. On native, TanStack's focus manager follows `AppState`, so polling pauses in the background too.
+- Needs me also polls every 30 s: `useShell` (the Agents badge and Today's banner) and `usePendingDecisions`.
 - The API fans events out in one process (`src/lib/sse.ts`), and the Cloudflare Tunnel already carries the web's streams, so the phone needs no proxy change.
 
 ## 7. Caching, drafts and offline
@@ -194,7 +195,7 @@ Rules:
 
 | Area | Reads | Writes | Notes |
 | --- | --- | --- | --- |
-| Today | `GET /api/today/home`, `GET /api/brief/today`, `GET /api/shell` | — | Banner count is `shell.needsMe` |
+| Today | `GET /api/today/home`, `GET /api/brief/today`, `GET /api/shell` | — | Glance, pinned (`todayFocus` keep), brief and focus are derived on the phone. The agents chip counts open tasks owned by an agent. No emoji icons. Banner count is `shell.needsMe` |
 | Agents home | `GET /api/agent/threads`, `GET /api/decisions?surface=hub`, `GET /api/devices` (S2) | `POST /api/decisions/:id/decide` | Composer opens New thread |
 | Thread | `GET /api/agent/threads/:id` (`turns`, `asks`), `agent` events | `POST /api/agent/threads/:id/steer`, `POST /api/agent/jobs/:id/stop`, decide | Thought/steps summary rows, Allow card |
 | Changes review | `POST /api/devices/:id/code` → `reviews`, `diff` (S2) | `reviews/:id/accept\|discard`, `scm/commit`, `push` (S2) | Read-only diff; review actions only |
@@ -276,7 +277,7 @@ All of these are pull requests to `ensemblework/ensemble` (`apps/hub-api`), foll
 
 | Name | API | Use |
 | --- | --- | --- |
-| Mock | none (`EXPO_PUBLIC_USE_MOCKS=1`) | Building screens; default |
+| Mock | none (`EXPO_PUBLIC_USE_MOCKS=1`) | Expo Go with no account. Off unless that flag is set |
 | Production | `https://api.ensemblework.com` | Daily use |
 | Testing | `https://api-test.ensemblework.com` | Server changes before production (currently paused) |
 | Local | `http://<LAN IP>:4000` | Working on the API and app together |

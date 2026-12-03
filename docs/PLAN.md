@@ -41,13 +41,13 @@ Build every shared component the screens need, once, before the screens.
 
 ## M3 · Real data
 
-- Turn mock mode off by default once sign-in works (`EXPO_PUBLIC_USE_MOCKS=0`).
-- Paste-key sign-in (built) checked against the real API.
-- Live events running: hub and Node streams, refetch on reconnect and on return to the foreground.
-- Today wired to `/api/today/home` and `/api/brief/today`.
-- Phone sign-in: the app's sign-in switches to the device flow with a `mobile` key (server change S1, done in ensemblework/ensemble#489; contract in SYSTEM_DESIGN.md section 4). Keep paste-a-key as a fallback.
+- Mock mode is off unless `EXPO_PUBLIC_USE_MOCKS=1` (design fixtures, so Expo Go works with no account).
+- Paste-key sign-in checks `GET /api/shell` against the fields the app reads (`needsMe`, `user`).
+- Live events: the hub stream (`POST /api/events/ticket`, then `GET /api/events`) and the Node stream (`GET /api/node/events`). Each event invalidates the queries in `src/api/live-events.ts`. `node.frame` merges into the in-progress message. Reconnect with backoff, then refetch. Streams run only in the foreground; returning refetches. Needs me (`GET /api/shell` and pending decisions) also polls every 30 s.
+- Today reads `GET /api/today/home` and `GET /api/brief/today`. The Agents badge and Today's waiting banner use `shell.needsMe`.
+- Phone sign-in (approve on the web, a `mobile` key, server change S1) is a separate change. Paste a key stays the sign-in until then.
 
-**Done when:** the owner signs in on the iPhone and Today, the Agents badge and the Needs me count show real, live numbers.
+**Done when:** the owner signs in on the iPhone with a pasted key and Today, the Agents badge and the Needs me count show real, live numbers.
 
 ## M4 · Agents and Needs me (the hero)
 

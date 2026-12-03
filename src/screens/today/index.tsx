@@ -1,7 +1,10 @@
 import { Link, Stack } from 'expo-router';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 
+import { config } from '@/api/config';
 import { useShell } from '@/api/hub/shell';
+import { useMorningBrief, useTodayHome } from '@/api/hub/today';
+import { todayView, type TodayView } from '@/api/hub/today-view';
 import { AppText } from '@/components/app-text';
 import { Avatar } from '@/components/avatar';
 import { Chip } from '@/components/chip';
@@ -15,16 +18,25 @@ import { colors, radius, space } from '@/theme';
  * Today: the morning glance. Built from design/01-today/01-today.png
  * (and 02-today-full-scroll.png for the sections below the fold).
  *
- * REFERENCE SCREEN: this is the one screen built in the skeleton, to show the
- * patterns other screens follow (tokens, components, a query hook, mocks).
- * Still mock-only: glance, pinned, brief and focus read `mockToday`. Wire them
- * to `GET /api/today/home` and `GET /api/brief/today`.
+ * Greeting, glance, pinned, brief and focus read `GET /api/today/home` and
+ * `GET /api/brief/today`. Mock mode still draws `mockToday`. Pinned cards are
+ * titles only: the app does not render emoji icons.
  * Not built yet: Triage, Reminders, Agents at work, Your week.
  */
 export function TodayScreen() {
   const shell = useShell();
-  const today = mockToday;
+  const home = useTodayHome();
+  const brief = useMorningBrief();
   const waiting = shell.data?.needsMe ?? 0;
+  const view = config.useMocks ? mockToday : home.data ? todayView(home.data, brief.data ?? null) : null;
+  const loading = !view && (home.isPending || brief.isPending);
+  const failed = !view && (home.isError || brief.isError);
+
+  function reload() {
+    void home.refetch();
+    void brief.refetch();
+    void shell.refetch();
+  }
 
   return (
     <>
@@ -40,7 +52,11 @@ export function TodayScreen() {
           headerRight: () => <GlassButton icon="bell" label="Notifications" />,
         }}
       />
-      <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: colors.bg }} contentContainerStyle={{ paddingBottom: 120 }}>
+      <ScrollView
+        contentInsetAdjustmentBehavior="automatic"
+        style={{ backgroundColor: colors.bg }}
+        contentContainerStyle={{ paddingBottom: 120 }}
+        refreshControl={<RefreshControl refreshing={!config.useMocks && (home.isRefetching || brief.isRefetching)} onRefresh={reload} tintColor={colors.tx2} />}>
         <View style={{ paddingHorizontal: space.screen, gap: 2 }}>
           <AppText variant="largeTitle">{greeting()}</AppText>
           <AppText variant="callout" style={{ color: colors.mu }}>
@@ -48,79 +64,115 @@ export function TodayScreen() {
           </AppText>
         </View>
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm, paddingHorizontal: space.screen, paddingTop: space.xl }}>
-          <Chip count={today.glance.open} label="open" />
-          <Chip count={today.glance.dueToday} label="due today" />
-          <Chip count={today.glance.overdue} label="overdue" tone="danger" />
-          <Chip count={today.glance.agents} label="agents" />
-        </ScrollView>
-
-        {waiting > 0 ? (
-          <Link href="/needs-me" asChild>
-            <Pressable
-              accessibilityRole="button"
-              style={{
-                marginHorizontal: space.screen,
-                marginTop: space.lg,
-                padding: space.lg,
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: space.md,
-                borderRadius: radius.xl,
-                borderCurve: 'continuous',
-                backgroundColor: colors.s1,
-                borderWidth: 1,
-                borderColor: 'rgba(245,165,36,0.25)',
-              }}>
-              <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: colors.amber }} />
-              <View style={{ flex: 1 }}>
-                <AppText variant="headline">{waiting} waiting on you</AppText>
-                <AppText variant="callout" style={{ color: colors.mu }}>
-                  Allow, reply or apply
-                </AppText>
-              </View>
-              <Icon name="chevronRight" size={16} color={colors.tx2} />
-            </Pressable>
-          </Link>
+        {loading ? (
+          <AppText variant="callout" style={{ color: colors.mu, paddingHorizontal: space.screen, paddingTop: space.xl }}>
+            Loading Today
+          </AppText>
         ) : null}
 
-        <SectionHeader title="Pinned" action="Pin to Today" />
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.md, paddingHorizontal: space.screen, paddingTop: space.md }}>
-          {today.pinned.map((p) => (
-            <View key={p.id} style={{ width: 130, height: 84, padding: space.md, justifyContent: 'space-between', borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: colors.s1 }}>
-              <AppText style={{ fontSize: 22 }}>{p.emoji}</AppText>
-              <AppText variant="headline" numberOfLines={2} style={{ fontSize: 15 }}>
-                {p.title}
-              </AppText>
-            </View>
-          ))}
-        </ScrollView>
+        {failed ? (
+          <View style={{ paddingHorizontal: space.screen, paddingTop: space.xl, gap: space.sm }}>
+            <AppText variant="callout" style={{ color: colors.mu }}>
+              Could not load Today.
+            </AppText>
+            <Pressable accessibilityRole="button" onPress={reload}>
+              <AppText variant="headline">Try again</AppText>
+            </Pressable>
+          </View>
+        ) : null}
 
-        <SectionHeader title="Morning brief" action={today.brief.time} />
-        <View style={{ marginHorizontal: space.screen, marginTop: space.md, padding: space.lg, borderRadius: radius.xl, borderCurve: 'continuous', backgroundColor: colors.s1 }}>
-          <AppText variant="callout" selectable style={{ lineHeight: 22 }}>
-            {today.brief.text}
-          </AppText>
-        </View>
-
-        <SectionHeader title="Focus now" action={`Next ${today.focus.length}`} />
-        <View style={{ marginHorizontal: space.screen, marginTop: space.md, borderRadius: radius.xl, borderCurve: 'continuous', backgroundColor: colors.s1 }}>
-          {today.focus.map((t, i) => (
-            <View key={t.id} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: colors.line }}>
-              <Icon name="circle" size={22} color={colors.mu2} />
-              <View style={{ flex: 1 }}>
-                <AppText variant="body">{t.title}</AppText>
-                <AppText variant="meta">{t.meta}</AppText>
-              </View>
-            </View>
-          ))}
-        </View>
+        {view ? <TodayBody view={view} waiting={waiting} /> : null}
       </ScrollView>
     </>
   );
 }
 
+function TodayBody({ view, waiting }: { view: TodayView; waiting: number }) {
+  return (
+    <>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm, paddingHorizontal: space.screen, paddingTop: space.xl }}>
+        <Chip count={view.glance.open} label="open" />
+        <Chip count={view.glance.dueToday} label="due today" />
+        <Chip count={view.glance.overdue} label="overdue" tone="danger" />
+        <Chip count={view.glance.agents} label="agents" />
+      </ScrollView>
+
+      {waiting > 0 ? (
+        <Link href="/needs-me" asChild>
+          <Pressable
+            accessibilityRole="button"
+            style={{
+              marginHorizontal: space.screen,
+              marginTop: space.lg,
+              padding: space.lg,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: space.md,
+              borderRadius: radius.xl,
+              borderCurve: 'continuous',
+              backgroundColor: colors.s1,
+              borderWidth: 1,
+              borderColor: 'rgba(245,165,36,0.25)',
+            }}>
+            <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: colors.amber }} />
+            <View style={{ flex: 1 }}>
+              <AppText variant="headline">{waiting} waiting on you</AppText>
+              <AppText variant="callout" style={{ color: colors.mu }}>
+                Allow, reply or apply
+              </AppText>
+            </View>
+            <Icon name="chevronRight" size={16} color={colors.tx2} />
+          </Pressable>
+        </Link>
+      ) : null}
+
+      <SectionHeader title="Pinned" action="Pin to Today" />
+      {view.pinned.length > 0 ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.md, paddingHorizontal: space.screen, paddingTop: space.md }}>
+          {view.pinned.map((item) => (
+            <View key={item.id} style={{ width: 130, height: 84, padding: space.md, justifyContent: 'flex-end', borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: colors.s1 }}>
+              <AppText variant="headline" numberOfLines={2} style={{ fontSize: 15 }}>
+                {item.title}
+              </AppText>
+            </View>
+          ))}
+        </ScrollView>
+      ) : (
+        <AppText variant="callout" style={{ color: colors.mu, paddingHorizontal: space.screen, paddingTop: space.md }}>
+          Nothing pinned.
+        </AppText>
+      )}
+
+      <SectionHeader title="Morning brief" action={view.brief.time} />
+      <View style={{ marginHorizontal: space.screen, marginTop: space.md, padding: space.lg, borderRadius: radius.xl, borderCurve: 'continuous', backgroundColor: colors.s1 }}>
+        <AppText variant="callout" selectable style={{ lineHeight: 22, color: view.brief.text ? colors.tx : colors.mu }}>
+          {view.brief.text ? view.brief.text : 'No brief yet.'}
+        </AppText>
+      </View>
+
+      <SectionHeader title="Focus now" action={view.focus.length > 0 ? `Next ${view.focus.length}` : undefined} />
+      <View style={{ marginHorizontal: space.screen, marginTop: space.md, borderRadius: radius.xl, borderCurve: 'continuous', backgroundColor: colors.s1 }}>
+        {view.focus.length > 0 ? (
+          view.focus.map((item, index) => (
+            <View key={item.id} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg, borderTopWidth: index === 0 ? 0 : 1, borderTopColor: colors.line }}>
+              <Icon name="circle" size={22} color={colors.mu2} />
+              <View style={{ flex: 1 }}>
+                <AppText variant="body">{item.title}</AppText>
+                {item.meta ? <AppText variant="meta">{item.meta}</AppText> : null}
+              </View>
+            </View>
+          ))
+        ) : (
+          <AppText variant="callout" style={{ color: colors.mu, padding: space.lg }}>
+            Nothing in focus.
+          </AppText>
+        )}
+      </View>
+    </>
+  );
+}
+
 function greeting() {
-  const h = new Date().getHours();
-  return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+  const hour = new Date().getHours();
+  return hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
 }

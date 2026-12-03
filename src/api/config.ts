@@ -11,7 +11,8 @@ export const config = {
   webUrl: (process.env.EXPO_PUBLIC_ENSEMBLE_WEB ?? 'https://app.ensemblework.com').replace(/\/$/, ''),
   /**
    * Mock mode: screens read the fixtures in `src/mocks` and nothing calls the
-   * API. On by default so the app runs with no account or server.
+   * API. Off unless `EXPO_PUBLIC_USE_MOCKS=1`, so a signed-in session uses the
+   * real API. Set the flag to 1 for Expo Go with no account.
    */
-  useMocks: process.env.EXPO_PUBLIC_USE_MOCKS !== '0',
+  useMocks: process.env.EXPO_PUBLIC_USE_MOCKS === '1',
 } as const;

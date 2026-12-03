@@ -85,6 +85,7 @@ Put a component in `src/components/` only when two screens use it. A piece used 
 7. In **Changes**, Accept, Reject and Commit & push are review actions, not editing.
 8. **Metrics** shows each connected agent's limits, usage, reset times and one or two small charts, not the full web Metrics page.
 9. **Files** is in v1, under More.
+10. **No emoji in the app's own UI.** Do not render an emoji icon, including one the API sends (a page icon, a pinned card). This overrides emoji drawn on the mockups. Emoji inside a person's Node chat messages, and reactions, stay.
 
 Colour rules: orange is only for send and stop; amber is only for "Needs you".
 
