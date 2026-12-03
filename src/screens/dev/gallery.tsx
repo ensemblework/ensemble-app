@@ -192,8 +192,8 @@ export function GalleryScreen() {
       </Section>
 
       <Section id="board" title="Board card">
-        <BoardCard title="Board columns swipe one at a time" tag="mobile" tagTone="purple" footer="A  ·  Today" />
-        <BoardCard title="Pair the phone with a computer" tag="high" tagTone="amber" footer="A  ·  Tomorrow" />
+        <BoardCard title="Board columns swipe one at a time" tag="mobile" tagTone="purple" avatar={{ kind: 'agent', agent: 'codex' }} status="Codex is working" statusLive date="Fri" />
+        <BoardCard title="Settings as a grouped list" tag="mobile" tagTone="purple" avatar={{ kind: 'agent', agent: 'copilot' }} status="Copilot · PR #268" date="Mon" />
       </Section>
 
       <Section id="properties" title="Property rows">

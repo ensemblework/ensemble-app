@@ -42,6 +42,10 @@ const ICONS = {
   puzzle: { sf: 'puzzlepiece', md: 'extension' },
   wrench: { sf: 'wrench', md: 'build' },
   list: { sf: 'list.bullet', md: 'format-list-bulleted' },
+  /** Three lines, as on the steps summary in a thread. */
+  lines: { sf: 'line.3.horizontal', md: 'view-headline' },
+  /** The small tool glyph in a Node chat. The mockup draws a paperclip, not a wrench. */
+  paperclip: { sf: 'paperclip', md: 'attach-file' },
   person: { sf: 'person', md: 'person-outline' },
   calendar: { sf: 'calendar', md: 'event' },
   tag: { sf: 'tag', md: 'label-outline' },

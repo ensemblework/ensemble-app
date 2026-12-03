@@ -77,14 +77,14 @@ Built (in `src/components/`):
 | `ListRow` | `list-row.tsx` | Avatar, title, subtitle, trailing time, badge or action |
 | `SegmentedControl` | `segmented-control.tsx` | Glass (36 pt) and solid (44 pt), matched to the mockup rather than the system control |
 | `OwnBubble`, `NodeBubble`, `AgentBubble` | `chat-bubble.tsx` | Peach own bubble, node bubble, agent thread bubbles |
-| `ToolCallRow`, `UsedTools` | `tool-call-row.tsx` | One tool line, and "Used N tools" |
-| `StepsSummary` | `steps-summary.tsx` | Step count, detail, and the step still running |
+| `ToolCallRow`, `UsedTools` | `tool-call-row.tsx` | One tool line with the paperclip glyph, and "Used N tools" |
+| `StepsSummary` | `steps-summary.tsx` | List glyph, step count, detail, disclosure chevron, and the step still running |
 | `AllowCard` | `allow-card.tsx` | Command, working directory, Don't allow / Allow |
 | `FileChip` | `file-chip.tsx` | File and PDF chips. Opens through the system share sheet, not in the app |
 | `LinkChip` | `link-chip.tsx` | Inline link |
 | `DatePill` | `date-pill.tsx` | Day marker between messages |
 | `GlanceCard` | `glance-card.tsx` | Pinned tile. Line icon, not the emoji on the Today mockup |
-| `BoardCard` | `board-card.tsx` | One card, exactly one tag |
+| `BoardCard` | `board-card.tsx` | One card, exactly one tag. Footer is an avatar, a status line and a date, or a plain caption |
 | `PropertyRow` | `property-row.tsx` | Page property: icon, label, value or one tag |
 | `Tag` | `tag.tsx` | The single tag used by board cards and properties |
 | `EmptyState` | `empty-state.tsx` | Clear state, with a line icon |

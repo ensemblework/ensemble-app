@@ -18,7 +18,7 @@ export function ToolCallRow({ title, detail }: { title: string; detail?: string 
         paddingHorizontal: 11,
         borderCurve: 'continuous',
       }}>
-      <Icon name="wrench" size={14} color={colors.mu} />
+      <Icon name="paperclip" size={13} color={colors.mu} />
       <AppText variant="caption" style={{ color: colors.tx2, fontWeight: '600' }}>
         {title}
       </AppText>
