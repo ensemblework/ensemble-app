@@ -11,9 +11,9 @@ export const mockToday = {
   greetingName: 'Akash',
   glance: { open: 12, dueToday: 4, overdue: 1, agents: 2 },
   pinned: [
-    { id: 'p1', emoji: '🎯', title: 'Q1 goals' },
-    { id: 'p2', emoji: '📱', title: 'iPhone app research' },
-    { id: 'p3', emoji: '🧩', title: 'Peek tap feedback' },
+    { id: 'p1', icon: 'target' as const, title: 'Q1 goals' },
+    { id: 'p2', icon: 'device' as const, title: 'iPhone app research' },
+    { id: 'p3', icon: 'puzzle' as const, title: 'Peek tap feedback' },
   ],
   brief: {
     time: '08:00',

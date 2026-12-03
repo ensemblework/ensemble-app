@@ -1,0 +1,42 @@
+import { ActivityIndicator, View } from 'react-native';
+
+import { AppText } from '@/components/app-text';
+import { colors, radius } from '@/theme';
+
+type Props = {
+  count: number;
+  detail: string;
+  /** The step still running. Omitted once the run has finished. */
+  current?: string;
+};
+
+/** "6 steps" with the files read, and the line that is still running. */
+export function StepsSummary({ count, detail, current }: Props) {
+  const noun = count === 1 ? 'step' : 'steps';
+  return (
+    <View
+      style={{
+        backgroundColor: colors.stepsBg,
+        borderRadius: radius.xl,
+        borderWidth: 1,
+        borderColor: colors.line,
+        paddingHorizontal: 14,
+        borderCurve: 'continuous',
+      }}>
+      <View style={{ height: 46, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <AppText variant="rowPreview" style={{ color: colors.tx2, fontWeight: '600' }}>{`${count} ${noun}`}</AppText>
+        <AppText variant="caption" numberOfLines={1} style={{ flex: 1 }}>
+          {detail}
+        </AppText>
+      </View>
+      {current ? (
+        <View style={{ height: 40, borderTopWidth: 1, borderTopColor: colors.line, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <ActivityIndicator color={colors.blue} size="small" />
+          <AppText variant="caption" numberOfLines={1} style={{ flex: 1, color: colors.tx2 }}>
+            {current}
+          </AppText>
+        </View>
+      ) : null}
+    </View>
+  );
+}

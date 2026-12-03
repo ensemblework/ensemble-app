@@ -41,6 +41,11 @@ Type scale (`type` in `src/theme/typography.ts`, used through `<AppText variant=
 | `meta` | 13, muted | Timestamps, counts |
 | `section` | 12.5 / 600, uppercase, spaced | PINNED, NEEDS YOU |
 | `mono` | 13.5 monospace | Commands, paths, diffs, code |
+| `rowTitle` / `rowPreview` | 16.5 / 700, and 14 | List titles and the line under them |
+| `nodeBubble` / `ownBubble` | 15.5 and 16 | Node bubbles, and your peach bubble |
+| `code` | 12.5 monospace | The view-only code block |
+| `markdownTitle` / `markdownHeading` | 27 / 19 | Headings in rendered Markdown |
+| `emptyTitle` | 26 / 700 | Empty and error titles |
 
 ## Style by area
 
@@ -67,10 +72,31 @@ Built (in `src/components/`):
 | `SectionHeader` | `section-header.tsx` | Uppercase label + right link |
 | `Composer` | `composer.tsx` | Capsule composer: + / text / mic / send or stop |
 | `LinkList` | `link-list.tsx` | Grouped navigation rows |
-| `NodeFace` | `node-face.tsx` | **Placeholder** orb; port the real faces (PLAN.md, M2) |
+| `NodeFace` | `node-face.tsx` | Skia port of the web face. Nine picker shapes (including gumdrop), eight named colours plus any `#RRGGBB`, eyes dot / happy / sleepy, and the legacy fallbacks (`puff`, `capsule`, `line`, `wide`, `star`, `soft`). States: idle, thinking, working, error, sleeping. |
+| `HeaderCapsule` | `header-capsule.tsx` | Thread capsule (name + status dot) and Node chat capsule (name + handle) |
+| `ListRow` | `list-row.tsx` | Avatar, title, subtitle, trailing time, badge or action |
+| `SegmentedControl` | `segmented-control.tsx` | Glass (36 pt) and solid (44 pt), matched to the mockup rather than the system control |
+| `OwnBubble`, `NodeBubble`, `AgentBubble` | `chat-bubble.tsx` | Peach own bubble, node bubble, agent thread bubbles |
+| `ToolCallRow`, `UsedTools` | `tool-call-row.tsx` | One tool line, and "Used N tools" |
+| `StepsSummary` | `steps-summary.tsx` | Step count, detail, and the step still running |
+| `AllowCard` | `allow-card.tsx` | Command, working directory, Don't allow / Allow |
+| `FileChip` | `file-chip.tsx` | File and PDF chips. Opens through the system share sheet, not in the app |
+| `LinkChip` | `link-chip.tsx` | Inline link |
+| `DatePill` | `date-pill.tsx` | Day marker between messages |
+| `GlanceCard` | `glance-card.tsx` | Pinned tile. Line icon, not the emoji on the Today mockup |
+| `BoardCard` | `board-card.tsx` | One card, exactly one tag |
+| `PropertyRow` | `property-row.tsx` | Page property: icon, label, value or one tag |
+| `Tag` | `tag.tsx` | The single tag used by board cards and properties |
+| `EmptyState` | `empty-state.tsx` | Clear state, with a line icon |
+| `ErrorState` | `error-state.tsx` | Couldn't load, with Try again |
+| `LoadingSkeleton`, `LoadingRows` | `loading-skeleton.tsx` | Pulsing blocks |
+| `MarkdownView` | `markdown-view.tsx` | `marked` lexer to components. View only |
+| `CodeView` | `code-view.tsx` | `prism-react-renderer`. View only |
 | `ScreenPlaceholder` | `screen-placeholder.tsx` | Stand-in for unbuilt screens |
 
-To build (M2 in [PLAN.md](PLAN.md)): header capsule · list row (avatar, title, subtitle, trailing time / badge / action button) · segmented control (`@expo/ui`) · node bubble, own bubble, agent bubble · date pill · tool-call row and "Used N tools" group · steps summary · Allow card · file chip and image stack · link chip · Markdown renderer · code view · diff view · glance card (Pinned) · property row · board card (one tag) · context menu (`@expo/ui`) · empty, error and loading states · member cluster (crew avatars).
+The development gallery (`src/app/dev/gallery.tsx`, hidden in a release build) shows each of these.
+
+Later, not in this set: image stack, diff view, context menu, member cluster. A diff stays view only when it is built. The segmented control is custom: `@expo/ui`'s system control does not match the glass sizes in the mockups.
 
 Put a component in `src/components/` only when two screens use it. A piece used by one screen lives next to that screen in `src/screens/<area>/`.
 
@@ -85,6 +111,7 @@ Put a component in `src/components/` only when two screens use it. A piece used 
 7. In **Changes**, Accept, Reject and Commit & push are review actions, not editing.
 8. **Metrics** shows each connected agent's limits, usage, reset times and one or two small charts, not the full web Metrics page.
 9. **Files** is in v1, under More.
+10. **No emoji in the app's own UI.** Page icons, pinned tiles, list rows, headings and empty states use a monochrome line icon from `Icon`, or no icon, even where a mockup shows an emoji (page icons in Pages, pinned tiles on Today). Emoji typed in a Node chat message, and message reactions, still render: that is the person's content, not the app's chrome.
 
 Colour rules: orange is only for send and stop; amber is only for "Needs you".
 

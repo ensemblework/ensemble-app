@@ -75,4 +75,5 @@ Endpoint details and server changes (S1–S5): [SYSTEM_DESIGN.md](SYSTEM_DESIGN.
 
 | Status | Screen | Route | Design | API | Notes |
 | --- | --- | --- | --- | --- | --- |
-| ⬜ Placeholder | File (view only) | `file/[id].tsx` | `06-more/08-file-viewer-md.png`<br>`06-more/09-file-viewer-code.png` | `GET /api/documents/:id`<br>`GET /api/documents/:id/original` | Markdown and code only. Share, no editor. |
+| ⬜ Placeholder | File (view only) | `file/[id].tsx` | `06-more/08-file-viewer-md.png`<br>`06-more/09-file-viewer-code.png` | `GET /api/documents/:id`<br>`GET /api/documents/:id/original` | Markdown and code only. Share, no editor. Uses `MarkdownView` and `CodeView`. |
+| ✅ Dev only | Component gallery | `dev/gallery.tsx` | The component crops in `design/` | — | Every shared component, in each state. Redirects home when `__DEV__` is false. Not linked from the tabs. |

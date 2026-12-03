@@ -37,6 +37,18 @@ const ICONS = {
   clock: { sf: 'clock', md: 'schedule' },
   check: { sf: 'checkmark', md: 'check' },
   circle: { sf: 'circle', md: 'radio-button-unchecked' },
+  flag: { sf: 'flag', md: 'flag' },
+  device: { sf: 'iphone', md: 'smartphone' },
+  puzzle: { sf: 'puzzlepiece', md: 'extension' },
+  wrench: { sf: 'wrench', md: 'build' },
+  list: { sf: 'list.bullet', md: 'format-list-bulleted' },
+  person: { sf: 'person', md: 'person-outline' },
+  calendar: { sf: 'calendar', md: 'event' },
+  tag: { sf: 'tag', md: 'label-outline' },
+  git: { sf: 'arrow.triangle.branch', md: 'account-tree' },
+  sparkle: { sf: 'sparkles', md: 'auto-awesome' },
+  alert: { sf: 'exclamationmark.triangle', md: 'error-outline' },
+  target: { sf: 'target', md: 'my-location' },
 } as const satisfies Record<string, { sf: SFSymbol; md: MaterialName }>;
 
 export type IconName = keyof typeof ICONS;
