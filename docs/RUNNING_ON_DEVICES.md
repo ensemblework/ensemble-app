@@ -21,7 +21,7 @@ Already set up:
 | **Expo** (expo.dev) | EAS cloud builds (Android APKs), and letting cloud agents start builds | Free plan |
 | **Ensemble** (your existing account) | Real data in the app | — |
 | Apple ID | Installing Expo Go from the App Store; the Mac route below | Free |
-| Apple Developer Program | EAS builds that install on an iPhone | Paid, optional, later |
+| ~~Apple Developer Program~~ | Not used: free plans only (see below) | — |
 
 Setting up Expo, once:
 
@@ -57,7 +57,7 @@ Setting up Expo, once:
 
 ## iPhone (no Apple Developer account)
 
-EAS cannot build an app that installs on a physical iPhone without a **paid** Apple Developer account (ad hoc signing needs one). So the iPhone has three routes:
+EAS cannot build an app that installs on a physical iPhone without a **paid** Apple Developer account (ad hoc signing needs one). So the iPhone has two routes:
 
 ### 1. Expo Go (default, free)
 
@@ -65,7 +65,7 @@ EAS cannot build an app that installs on a physical iPhone without a **paid** Ap
 2. On this computer, in the repo:
 
    ```bash
-   pnpm start
+   pnpm start:lan
    ```
 
 3. Scan the QR code with the iPhone camera. The phone and computer must be on the same Wi-Fi. Away from home, use a tunnel instead:
@@ -77,8 +77,8 @@ EAS cannot build an app that installs on a physical iPhone without a **paid** Ap
 Notes:
 
 - No cable and no account are needed.
-- If the QR code points at the wrong address (this computer also has Docker and Tailscale networks), start with the Wi-Fi address set: `REACT_NATIVE_PACKAGER_HOSTNAME=<this computer's Wi-Fi IP> pnpm start`. Find the IP with `hostname -I`.
-- With Tailscale on both the phone and this computer, use the computer's Tailscale IP there instead, and it works from anywhere without a tunnel.
+- If the QR code shows an address like `169.254.x.x` or `172.x.x.x` (this computer also has an unplugged Ethernet port, Docker and Tailscale networks), use `pnpm start:lan`: it points the QR code at the real Wi-Fi / LAN address.
+- With Tailscale on both the phone and this computer, `pnpm start:tailscale` works from anywhere, without a tunnel.
 - The app runs only while `pnpm start` runs on this computer.
 - The App Store's Expo Go runs only the **newest** Expo SDK. When it updates to a new SDK, upgrade this app first (`expo-upgrade` skill).
 - Mock data is on by default. For real data, create `.env.local` with `EXPO_PUBLIC_USE_MOCKS=0`, restart `pnpm start`, and sign in with a key from the Ensemble web app (Settings → Editors).
@@ -100,19 +100,19 @@ For a stand-alone install (works without this computer running), or for features
 
 Free-account limits: the install **expires after 7 days** (run the command again to renew) and a free account can have only a few such apps at once.
 
-### 3. Paid Apple Developer account (later, optional)
-
-With a paid account, EAS builds installable iPhone apps in the cloud:
+For a **development build** (once the app needs native code Expo Go lacks, milestone M9), add the dev client once and build a Debug app the same way; it then loads the JavaScript from `pnpm start` on the Linux computer, so only native changes need the Mac:
 
 ```bash
-eas device:create
+npx expo install expo-dev-client
 ```
 
 ```bash
-eas build --platform ios --profile device-ios
+npx expo run:ios --device
 ```
 
-Each iPhone (yours and friends') must be registered with `eas device:create` before the build.
+### Decided: free plans only
+
+No paid Apple Developer Program and no paid Expo plan. That rules out EAS builds that install on an iPhone, iPhone push notifications, and Expo's cloud simulators (Expo Simulators is paid-only). The iPhone uses Expo Go every day and the Mac for the rest. Android is unaffected: EAS builds are free (up to 15 a month on the free plan).
 
 ## Android
 
@@ -137,7 +137,7 @@ Android needs no paid account.
 | Phone | How |
 | --- | --- |
 | Android | Send them the APK from the EAS build page (or its install link) |
-| iPhone | Expo Go plus your running `pnpm start:tunnel`; or the Mac route on their phone; or a paid account with their device registered |
+| iPhone | Expo Go plus your running `pnpm start:tunnel`; or the Mac route with their phone plugged in |
 
 ## For coding agents
 
@@ -147,4 +147,4 @@ Android needs no paid account.
   npx @expo/agent-cli status
   ```
 
-- A Linux machine (and cloud agents) cannot run the iOS simulator. Check layouts with `pnpm web` in a browser at 393 × 852 for a rough look, then confirm on the iPhone in Expo Go. EAS can build iOS **simulator** apps (`eas build -p ios --profile development`) for a Mac or for Expo's hosted simulators (`eas-simulator` skill).
+- A Linux machine (and cloud agents) cannot run the iOS simulator. Check layouts with `pnpm web` in a browser at 393 × 852 for a rough look, then confirm on the iPhone in Expo Go. On the Mac, Xcode's simulator runs the app too (`npx expo run:ios`). Expo's cloud simulators are not used (paid plan only).

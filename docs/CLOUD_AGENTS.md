@@ -8,7 +8,7 @@ How Claude Code (cloud), Cursor / Grok Build cloud agents, GitHub Copilot's clou
 | --- | --- |
 | Read the designs, docs and skills (all committed) | Open the app on your phone (Expo Go needs your dev server and your phone) |
 | Write code and run `pnpm check` (typecheck, lint, tests) | Run the iOS simulator (no macOS in the cloud) |
-| Look at screens with `pnpm web` in a browser, if the agent has one | Build an installable iPhone app (needs a paid Apple account) |
+| Look at screens with `pnpm web` in a browser, if the agent has one | Build an installable iPhone app or use Expo's cloud simulators (paid plans, not used) |
 | Start an **Android APK build on EAS** (needs `EXPO_TOKEN`, below) | Sign in to Expo or Ensemble with your password |
 | Open a pull request with screenshots | |
 

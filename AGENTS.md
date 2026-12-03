@@ -44,6 +44,7 @@ Expo ships breaking changes every SDK release. APIs you remember are likely rena
 ```bash
 pnpm install                 # dependencies (pnpm 12, hoisted node_modules)
 pnpm start                   # dev server; scan the QR code with Expo Go
+pnpm start:lan               # same, with the QR code on the real LAN address (use on the owner's machine)
 pnpm start:tunnel            # same, when the phone is not on the same Wi-Fi
 pnpm web                     # rough look in a browser (not a target platform)
 pnpm check                   # typecheck + lint + tests: run before every PR
@@ -64,7 +65,7 @@ pnpm skills:restore          # restore agent skills from skills-lock.json
 
 ## Building with EAS
 
-Builds run in the cloud with EAS (`eas build`); no local Xcode or Android Studio. Profiles are in `eas.json`: `preview` (installable Android APK), `development` (dev client), `device-ios` (needs a paid Apple account). There are **no** store submissions and **no** over-the-air update channels; don't add them. See [docs/RUNNING_ON_DEVICES.md](docs/RUNNING_ON_DEVICES.md).
+Builds run in the cloud with EAS (`eas build`); no local Xcode or Android Studio. Profiles are in `eas.json`: `preview` (installable Android APK) and `development` (dev client). Free plans only: no paid Apple or Expo plan, so no EAS iPhone builds and no Expo cloud simulators; iPhone builds happen on the owner's Mac. There are **no** store submissions and **no** over-the-air update channels; don't add them. See [docs/RUNNING_ON_DEVICES.md](docs/RUNNING_ON_DEVICES.md).
 
 - `ios/` and `android/` are generated (Continuous Native Generation). Never create or edit them by hand; configure native behaviour in `app.json` and config plugins.
 - Expo Go only includes its bundled native modules. A library with other native code needs a development build.
@@ -91,7 +92,6 @@ Installed in `.agents/skills/` (Codex, Cursor, Copilot), linked into `.claude/sk
 | Expo SDK upgrade | `expo-upgrade` |
 | Folder layout | `expo-project-structure` |
 | Third-party library setup | `expo-examples` |
-| See the iOS app from Linux / the cloud | `eas-simulator` |
 | React Native performance (lists, renders) | `vercel-react-native-skills` |
 | React patterns and composition | `vercel-react-best-practices`, `vercel-composition-patterns` |
 | UI/UX review, accessibility, colour, type | `ui-ux-pro-max` |

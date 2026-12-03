@@ -42,7 +42,7 @@ Versions are pinned in `package.json`. Always add packages with `npx expo instal
 | End-to-end (later) | Maestro on an Android build | — | Scripted flows on a real build |
 | Lint / types | ESLint (`eslint-config-expo`), `tsc --noEmit`, `expo-doctor` | — | `pnpm check` runs them all |
 | Package manager | **pnpm 12** with a hoisted `node_modules` (`pnpm-workspace.yaml`) | — | Same as the other Ensemble repos; hoisted layout keeps React Native happy |
-| Builds | **EAS Build** (cloud): Android APKs now; iOS when a paid account exists | — | No Android Studio or Xcode needed on this Linux machine |
+| Builds | **EAS Build** free plan (cloud) for Android APKs; Xcode on the Mac for iPhone development builds | — | No Android Studio needed; no paid Apple or Expo plan |
 | Backend | Existing **hub API** (Fastify 5, Prisma 6, Postgres 16, Redis) on the home server behind a Cloudflare Tunnel | — | Ensemble and Node already share it; see SYSTEM_DESIGN.md |
 
 ## Not chosen, and why

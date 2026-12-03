@@ -98,10 +98,10 @@ Build every shared component the screens need, once, before the screens.
 
 ## M9 · Native extras (development builds)
 
-Only after there is a way to install a development build on the iPhone (a Mac with Xcode, or a paid Apple Developer account); Android can go first with a free EAS build.
+iPhone development builds are made on the Mac with Xcode and a free Apple ID (re-signed every 7 days). Android can go first with a free EAS build.
 
 - Quick Look for documents (local Expo module).
-- Push notifications (**server change S3**): Needs me, failed runs, finished work.
+- Push notifications (**server change S3**) on **Android**: Needs me, failed runs, finished work. iPhone push needs a paid Apple account, which is not planned; the iPhone relies on badges and live updates while the app is open.
 - Voice input for the mic button.
 
 **Done when:** each feature works on the devices that have a development build.

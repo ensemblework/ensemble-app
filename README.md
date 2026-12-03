@@ -16,7 +16,7 @@ pnpm install
 ```
 
 ```bash
-pnpm start
+pnpm start:lan
 ```
 
 Scan the QR code with **Expo Go** (App Store / Play Store). Mock data is on by default, so no account is needed. Details, Android APKs, and iPhone options without a paid Apple account: [docs/RUNNING_ON_DEVICES.md](docs/RUNNING_ON_DEVICES.md).

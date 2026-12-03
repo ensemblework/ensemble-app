@@ -55,6 +55,8 @@
   },
   "scripts": {
     "start": "expo start",
+    "start:lan": "node scripts/start-lan.mjs",
+    "start:tailscale": "node scripts/start-lan.mjs tailscale",
     "start:tunnel": "expo start --tunnel",
     "ios": "expo start --ios",
     "android": "expo start --android",

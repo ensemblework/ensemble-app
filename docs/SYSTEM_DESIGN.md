@@ -231,10 +231,10 @@ Nodes have character faces (9 shapes, 8 colours, 3 eye styles, and idle / thinki
 
 ## 12. What needs a development build
 
-Expo Go runs only the native modules it ships with. These features need custom native code, so they wait for a development build (a Mac with Xcode, or a paid Apple account for EAS iPhone builds; Android EAS builds are free):
+Expo Go runs only the native modules it ships with. These features need custom native code, so they wait for a development build (for the iPhone, built on the Mac with Xcode and a free Apple ID; for Android, a free EAS build):
 
 - **Quick Look** for documents (a local Expo module).
-- **Push notifications.** Android works with an EAS build and free FCM credentials. iPhone needs APNs, which needs a paid Apple Developer account.
+- **Push notifications.** Android works with an EAS build and free FCM credentials. iPhone needs APNs, which needs a paid Apple Developer account; that is not planned, so the iPhone has no push.
 - **Voice input** for the mic button (speech recognition module). Until then the mic is hidden or uses the keyboard's own dictation.
 
 Everything else in [SCREENS.md](SCREENS.md) is built inside Expo Go.
@@ -247,7 +247,7 @@ All of these are pull requests to `ensemblework/ensemble` (`apps/hub-api`), foll
 | --- | --- | --- |
 | S1 | `mobile` scope on the device flow (`/api/cli/auth/*`), treated as `full` except minting keys and approving sign-ins; accepted by `nodeAccount()`; listed and revocable in Settings | Proper phone sign-in |
 | S2 | Accept `mobile` keys on the Code relay (`/api/devices/:id/code`), `GET /api/devices`, `POST /api/devices/pair`; Origin check only for cookie requests | Changes review, commit & push, terminal, computer picker, Pair a computer |
-| S3 | Push: store Expo push tokens (`POST/DELETE /api/push/devices`), send through the Expo Push Service on Needs me, failed runs and finished work | Notifications (after a development build) |
+| S3 | Push: store Expo push tokens (`POST/DELETE /api/push/devices`), send through the Expo Push Service on Needs me, failed runs and finished work | Android notifications (after a development build) |
 | S4 | Fix the Node avatar mismatch: the server accepts eyes `dot\|line\|wide` and 8 shapes; the web (and the design) use `dot\|happy\|sleepy` and a 9th shape `gumdrop` (`apps/hub-api/src/node/routes.ts`, `helpers.ts`) | Create node with the new looks |
 | S5 | Only if measured slow: small combined endpoints (for example Agents home in one call) | Speed on mobile networks |
 
@@ -271,7 +271,7 @@ All of these are pull requests to `ensemblework/ensemble` (`apps/hub-api`), foll
 ## 16. Risks and open questions
 
 - **Expo Go follows the newest SDK.** The App Store's Expo Go runs only the latest Expo SDK. When Expo ships the next SDK, this app must upgrade before it opens in the updated Expo Go (use the `expo-upgrade` skill). A development build removes this tie.
-- **No paid Apple account.** iPhone EAS builds need one. Until then the iPhone uses Expo Go, or the Mac with Xcode and a free Apple ID (re-sign every 7 days). See [RUNNING_ON_DEVICES.md](RUNNING_ON_DEVICES.md).
+- **Free plans only (decided).** No paid Apple or Expo plan: no EAS iPhone builds, no iPhone push, no Expo cloud simulators. The iPhone uses Expo Go, or the Mac with Xcode and a free Apple ID (re-sign every 7 days). See [RUNNING_ON_DEVICES.md](RUNNING_ON_DEVICES.md).
 - **Browser-only routes** block Changes review and pairing until S2 lands.
 - **"Work here"** in the crew header has no design yet; **Room** is out of v1; the Node **Library** row in profiles has no server feature.
 - **Node profile rows** are inferred in the design; check them against live node settings before building.
