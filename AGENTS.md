@@ -109,4 +109,5 @@ Installed in `.agents/skills/` (Codex, Cursor, Copilot), linked into `.claude/sk
 ## Git
 
 - Branch from `main`; PRs go to `main`. A fresh-eyes review before merging.
+- CI (`.github/workflows/checks.yml`) often does not start on its own in this organisation. Start it by hand: `gh workflow run checks.yml --ref <branch>`.
 - Never commit `.env*` (except `.env.example`), keys, signing files, or `node_modules`.
