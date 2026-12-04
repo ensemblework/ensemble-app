@@ -164,7 +164,7 @@ Only `src/auth/auth-store.ts` and `src/app/sign-in.tsx` change in the app. Keep 
 - **Validation:** each module validates the fields it reads with zod and keeps the rest (`.loose()`), so a new server field never breaks the app, and a missing one fails loudly in one place.
 - **Types:** there is no published client. `@ensemble/shared-types` (zod) in `ensemblework/ensemble` and `apps/node-web/lib/types.ts` in `ensemblework/ensemble-node` are the references to copy fields from. Copy, don't import: they are private TypeScript-source packages.
 - **Spaces:** a key can work in another space the account owns with the `x-ensemble-space` header (`apiFetch(..., { space })`).
-- **Saves:** some saves (pages) send `_base` and get `409 SAVE_CONFLICT` when someone else changed the record. The app keeps the user's draft and offers reload or overwrite.
+- **Saves:** records with `_base` (tasks, people and others) get `409 SAVE_CONFLICT` when someone else changed them. Pages send the `revision` they were loaded at instead (`PUT /api/pages/:id` or `/api/tasks/:id/page` with `{revision, content}`) and get a 409 when it moved on. Either way the app keeps the user's draft and offers reload or overwrite (Keep mine).
 
 ## 6. Live updates
 
@@ -172,12 +172,12 @@ The web apps keep fresh with **server-sent events**, and so does the phone (`src
 
 | Stream | How to open | Events the phone uses |
 | --- | --- | --- |
-| Hub | `POST /api/events/ticket` (60 s ticket), then `GET /api/events?ticket=…` | `decision`, `permission`, `question`, `approval` (Needs me), `agent` (threads; pause and resume), `workspace` (a run queued, started or ended: Today's Agents at work), `task`, `page`, `board`, `labels`, `routine`, `notification`, `settings.changed`, `device`, plus `assistant.acted`, `undo.changed` and `reminder.due` |
+| Hub | `POST /api/events/ticket` (60 s ticket), then `GET /api/events?ticket=…` | `decision`, `permission`, `question`, `approval` (Needs me), `agent` (threads, runs; pause and resume), `workspace` (a run queued, started or ended: Today's Agents at work, the board cards' agent at work), `task`, `page`, `board`, `labels`, `routine`, `notification`, `settings.changed`, `device`, plus `assistant.acted`, `undo.changed` and `reminder.due` |
 | Node | `GET /api/node/events` (pings every 25 s) | `node.message`, `node.message.updated`, `node.frame` (streaming reply), `node.status`, `node.room`, `node.needs`, `node.files`, `node.cards` |
 
 Rules, as `src/api/live-events.ts` and `src/api/stream-reconnect.ts` do them:
 
-- Each event **invalidates** the queries in `HUB_EVENTS` / `NODE_EVENTS`. Each area lists its own events in `src/api/events/<area>.ts` (`today-needs-me`, `agents`, `node-chats`, `node-create`, `pages`, `more-settings`); `live-events.ts` merges them, so an event several areas list refreshes each area's queries once. A known event with no screen yet (pages, devices, agent runs) is in a map and refreshes nothing. `ping` is ignored.
+- Each event **invalidates** the queries in `HUB_EVENTS` / `NODE_EVENTS`. Each area lists its own events in `src/api/events/<area>.ts` (`today-needs-me`, `agents`, `node-chats`, `node-create`, `pages`, `more-settings`); `live-events.ts` merges them, so an event several areas list refreshes each area's queries once. A known event with no screen yet (devices) is in a map and refreshes nothing. `ping` is ignored.
 - Streaming frames (`node.frame`: `delta{text}`, `tool{call}`, `pending`, `status`, `refs`) are merged into the in-progress message (`turn:<turnId>`) on `nodeKeys.messages(roomId)` when that query is already in the cache. They do not invalidate. Frames with a `threadRootId` are left for a thread view. Before the chat screen ships, drafts move to their own query key so a message refetch cannot drop them (note in `src/api/node/frames.ts`).
 - Streams reconnect with backoff (2 s, then 4 s, capping at 30 s). The first open does not refetch. Every later open does, because events missed while disconnected are not replayed.
 - Streams run while the app is signed in and not in the background (iOS `inactive` moments such as Control Centre or Face ID keep them open). On return from the background the app refetches active queries and opens the streams again. iOS does not keep connections open in the background. On native, TanStack's focus manager follows `AppState`, so polling pauses in the background too.
@@ -207,8 +207,8 @@ Rules, as `src/api/live-events.ts` and `src/api/stream-reconnect.ts` do them:
 | Search | `GET /api/node/search` | — | |
 | Create node / crew | bootstrap (templates, models) | `POST /api/node/nodes`, `POST /api/node/crews` | See open issue: avatar values |
 | Crew settings | bootstrap | `PATCH /api/node/rooms/:id`, add/remove members, export, delete | |
-| Pages | `GET /api/pages?all=true`, `GET /api/pages/:id` | `PUT /api/pages/:id` with `_base` | TipTap / ProseMirror JSON (`page-schema.json`) |
-| Board | `GET /api/boards/:id`, `GET /api/labels` | `POST /api/tasks/:id/move` | One tag per card |
+| Pages | `GET /api/pages?all=true`, `GET /api/pages/:id`, `GET /api/tasks/:id/page`, `GET /api/tasks/:id` | `PUT /api/pages/:id` or `/api/tasks/:id/page` with `{revision, content}`, `POST /api/pages`, `PATCH` the title, `POST /api/agent/assign` (hand off) | TipTap / ProseMirror JSON in the web's schema (`src/dom/page-editor/page-schema.json`, a copy of `packages/shared-types/src/page-schema.json`); unknown nodes are kept |
+| Board | Ensemble board: `GET /api/tasks?board=default`; custom boards: `GET /api/boards`, `GET /api/boards/:id`; `GET /api/labels?board=`; `GET /api/workspace?live=1` (agents at work) | Ensemble board: `POST /api/tasks/:id/move {status, beforeId, afterId}`; custom boards: `PUT /api/pages/:kind/:id/board {boardId, columnId, beforeId, afterId}` | One tag per card |
 | Runs | `GET /api/runs`, `GET /api/runs/:id`, `GET /api/agent/jobs/:id/logs` | stop | |
 | Routines | `GET /api/routines` | `POST /api/routines/:id/run` | |
 | Metrics | `GET /api/subscriptions/usage`, `GET /api/metrics/summary` | — | Limits, usage, resets, one or two small charts |
@@ -271,6 +271,7 @@ All of these are pull requests to `ensemblework/ensemble` (`apps/hub-api`), foll
 | S4 | ✅ ensemblework/ensemble#496: the server accepts the picker shapes (orb, square, spark, hex, leaf, compass, pebble, bloom, gumdrop) plus legacy `puff` and `capsule`, eyes `dot`, `happy` and `sleepy` plus legacy `line`, `wide`, `star` and `soft`, and any `#RRGGBB`. The app's Create and Edit node pickers offer the full set (`src/api/node/nodes-look.ts`) | Create node with the new looks |
 | S5 | Only if measured slow: small combined endpoints (for example Agents home in one call) | Speed on mobile networks |
 | S6 | Optional: list the routine writes held for Apply in one call, count them in `shell.needsMe`, and let the person dismiss one. Today the phone reads each routine's conversation and hides a dismissed one on the phone only | Needs me Apply, a badge that includes it |
+| S7 | `GET /api/pages?all=true`: give a page nested inside a task's page its parent task's id (today `parentId` is the task page's own row id, which the list does not contain) | Pages nested under a task show under it in the Pages tree, not at the top |
 
 ## 14. Security
 

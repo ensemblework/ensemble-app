@@ -1,0 +1,497 @@
+/*
+ * The page editor's look, from design/source/html/v3-p2-page-doc.html (`.doc`): 16 px body text
+ * at 1.55 in the secondary text colour, 19 px bold headings, rounded-square checkboxes with done
+ * items struck through. Colours come from src/theme/tokens.ts as --pe-* variables set on the
+ * root (page-editor.tsx). Everything is scoped to .ens-page-editor, since on web the component
+ * renders into the app's own page.
+ */
+
+.ens-page-editor {
+  box-sizing: border-box;
+  min-height: 100%;
+  background: var(--pe-bg);
+  color: var(--pe-tx2);
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, Roboto, 'Helvetica Neue', Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.55;
+  letter-spacing: -0.011em;
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ens-page-editor *,
+.ens-page-editor *::before,
+.ens-page-editor *::after {
+  box-sizing: border-box;
+}
+
+.ens-page-editor .pe-content {
+  min-height: 160px;
+  outline: none;
+  caret-color: var(--pe-tx);
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.ens-page-editor ::selection {
+  background: color-mix(in srgb, var(--pe-blue) 35%, transparent);
+}
+
+/* Blocks */
+
+.ens-page-editor p {
+  margin: 0;
+}
+
+.ens-page-editor .pe-content > * + * {
+  margin-top: 6px;
+}
+
+.ens-page-editor h1,
+.ens-page-editor h2,
+.ens-page-editor h3 {
+  color: var(--pe-tx);
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.ens-page-editor h1 {
+  font-size: 25px;
+  letter-spacing: -0.028em;
+  margin: 22px 0 6px;
+}
+
+.ens-page-editor h2 {
+  font-size: 19px;
+  letter-spacing: -0.02em;
+  margin: 18px 0 6px;
+}
+
+.ens-page-editor h3 {
+  font-size: 17px;
+  font-weight: 600;
+  margin: 14px 0 4px;
+}
+
+/* Headings need more room above them than the gap between blocks. */
+.ens-page-editor .pe-content > h1 {
+  margin-top: 24px;
+}
+
+.ens-page-editor .pe-content > h2 {
+  margin-top: 20px;
+}
+
+.ens-page-editor .pe-content > h3 {
+  margin-top: 16px;
+}
+
+.ens-page-editor .pe-content > :first-child {
+  margin-top: 4px;
+}
+
+.ens-page-editor strong {
+  color: var(--pe-tx);
+  font-weight: 600;
+}
+
+.ens-page-editor a {
+  color: var(--pe-blue);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--pe-blue) 45%, transparent);
+  text-underline-offset: 2px;
+}
+
+.ens-page-editor ul,
+.ens-page-editor ol {
+  margin: 4px 0;
+  padding-left: 24px;
+}
+
+.ens-page-editor li + li {
+  margin-top: 2px;
+}
+
+.ens-page-editor li::marker {
+  color: var(--pe-mu);
+}
+
+.ens-page-editor blockquote {
+  margin: 8px 0;
+  padding-left: 14px;
+  border-left: 3px solid var(--pe-s3);
+}
+
+.ens-page-editor hr {
+  margin: 16px 0;
+  border: none;
+  border-top: 1px solid var(--pe-line);
+}
+
+.ens-page-editor pre {
+  margin: 10px 0;
+  padding: 12px 14px;
+  background: var(--pe-s1);
+  border: 1px solid var(--pe-line);
+  border-radius: var(--pe-radius-sm);
+  color: var(--pe-tx);
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: 13.5px;
+  line-height: 1.5;
+  letter-spacing: 0;
+  /* Long lines wrap: easier to read and edit on a phone than scrolling sideways. */
+  white-space: pre-wrap;
+}
+
+.ens-page-editor pre code {
+  padding: 0;
+  background: none;
+  font-size: inherit;
+}
+
+.ens-page-editor code {
+  padding: 2px 5px;
+  background: var(--pe-s2);
+  border-radius: var(--pe-radius-xs);
+  color: var(--pe-tx);
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: 0.85em;
+  letter-spacing: 0;
+}
+
+/* Checklists: TipTap's <ul data-type="taskList"><li><label><input/></label><div/></li></ul> */
+
+.ens-page-editor ul[data-type='taskList'] {
+  padding-left: 0;
+  list-style: none;
+}
+
+.ens-page-editor ul[data-type='taskList'] li {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  min-height: 32px;
+  padding: 4px 0 0;
+}
+
+.ens-page-editor ul[data-type='taskList'] li > label {
+  flex: none;
+  display: flex;
+  width: 20px;
+  height: 24px;
+  align-items: center;
+  justify-content: center;
+}
+
+.ens-page-editor ul[data-type='taskList'] li > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.ens-page-editor ul[data-type='taskList'] input[type='checkbox'] {
+  position: relative;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  -webkit-appearance: none;
+  appearance: none;
+  border: 1.8px solid var(--pe-mu);
+  border-radius: 4px;
+  background: transparent;
+}
+
+.ens-page-editor ul[data-type='taskList'] input[type='checkbox']:checked {
+  border-color: var(--pe-mu2);
+}
+
+.ens-page-editor ul[data-type='taskList'] input[type='checkbox']:checked::after {
+  content: '';
+  position: absolute;
+  left: 3.6px;
+  top: 0.6px;
+  width: 4px;
+  height: 8px;
+  border: solid var(--pe-mu2);
+  border-width: 0 1.8px 1.8px 0;
+  transform: rotate(45deg);
+}
+
+.ens-page-editor ul[data-type='taskList'] li[data-checked='true'] > div {
+  color: var(--pe-mu2);
+  text-decoration: line-through;
+}
+
+/* Placeholder (TipTap's Placeholder marks the empty line) */
+
+.ens-page-editor .is-empty::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: var(--pe-mu2);
+  pointer-events: none;
+}
+
+.ens-page-editor .ProseMirror-selectednode {
+  outline: 2px solid color-mix(in srgb, var(--pe-blue) 60%, transparent);
+  outline-offset: 2px;
+  border-radius: var(--pe-radius-xs);
+}
+
+/* Icons in rendered blocks */
+
+.ens-page-editor .pe-icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  color: var(--pe-mu);
+}
+
+/* Mentions and page links */
+
+.ens-page-editor .pe-mention {
+  padding: 1px 5px;
+  border-radius: var(--pe-radius-xs);
+  background: var(--pe-s2);
+  color: var(--pe-tx);
+  font-weight: 500;
+}
+
+.ens-page-editor .pe-mention-at {
+  color: var(--pe-mu);
+}
+
+.ens-page-editor .pe-pagelink {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 40px;
+  color: var(--pe-tx);
+  font-weight: 500;
+}
+
+.ens-page-editor .pe-pagelink-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-decoration: underline;
+  text-decoration-color: var(--pe-s3);
+  text-underline-offset: 3px;
+}
+
+.ens-page-editor .pe-muted {
+  color: var(--pe-mu);
+}
+
+/* Images */
+
+.ens-page-editor .pe-image {
+  margin: 12px 0;
+  text-align: center;
+}
+
+.ens-page-editor .pe-image[data-align='left'] {
+  text-align: left;
+}
+
+.ens-page-editor .pe-image[data-align='right'] {
+  text-align: right;
+}
+
+.ens-page-editor .pe-image-img {
+  display: inline-block;
+  max-width: 100%;
+  border-radius: var(--pe-radius-sm);
+  background: var(--pe-s1);
+  vertical-align: top;
+}
+
+.ens-page-editor .pe-image-missing,
+.ens-page-editor .pe-opaque {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 12px 14px;
+  border-radius: var(--pe-radius-sm);
+  background: var(--pe-s1);
+  color: var(--pe-mu);
+  font-size: 14.5px;
+  line-height: 1.4;
+  text-align: left;
+}
+
+.ens-page-editor .pe-opaque {
+  margin: 8px 0;
+  border: 1px dashed var(--pe-s3);
+}
+
+.ens-page-editor .pe-opaque-inline {
+  border-bottom: 1px dashed var(--pe-mu2);
+  color: var(--pe-tx2);
+}
+
+/* Collapsible blocks */
+
+.ens-page-editor .pe-toggle {
+  display: flex;
+  gap: 4px;
+  align-items: flex-start;
+}
+
+.ens-page-editor .pe-toggle-button {
+  flex: none;
+  display: flex;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: none;
+}
+
+.ens-page-editor .pe-toggle-button .pe-icon {
+  width: 16px;
+  height: 16px;
+  transform: rotate(90deg);
+  transition: transform 0.15s ease;
+}
+
+.ens-page-editor .pe-toggle[data-collapsed='true'] .pe-toggle-button .pe-icon {
+  transform: none;
+}
+
+.ens-page-editor .pe-toggle-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.ens-page-editor .pe-toggle[data-collapsed='true'] > .pe-toggle-body > :not(:first-child) {
+  display: none;
+}
+
+/* Agent output (view-only on the phone) and Ensemble replies */
+
+.ens-page-editor .pe-agent,
+.ens-page-editor .pe-reply {
+  margin: 10px 0;
+  padding: 10px 14px 12px;
+  border: 1px solid var(--pe-line);
+  border-radius: var(--pe-radius-sm);
+  background: var(--pe-s1);
+}
+
+.ens-page-editor .pe-agent-head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 6px;
+  color: var(--pe-mu);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.ens-page-editor .pe-agent-title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--pe-tx2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ens-page-editor .pe-agent-model {
+  margin-left: auto;
+  color: var(--pe-mu2);
+  font-size: 12.5px;
+}
+
+.ens-page-editor .pe-reply-title {
+  color: var(--pe-mu);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ens-page-editor .pe-reply-prompt {
+  margin-top: 4px;
+  font-size: 14.5px;
+}
+
+/* Equations show as LaTeX source */
+
+.ens-page-editor .pe-math,
+.ens-page-editor .pe-math-block {
+  border-radius: var(--pe-radius-xs);
+  background: var(--pe-s2);
+  color: var(--pe-tx);
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: 0.85em;
+}
+
+.ens-page-editor .pe-math {
+  padding: 2px 5px;
+}
+
+.ens-page-editor .pe-math-block {
+  display: block;
+  margin: 10px 0;
+  padding: 10px 14px;
+  overflow-x: auto;
+  white-space: pre;
+}
+
+/* Tables */
+
+.ens-page-editor .pe-table {
+  margin: 10px 0;
+  overflow-x: auto;
+}
+
+.ens-page-editor table {
+  min-width: 100%;
+  border-collapse: collapse;
+  font-size: 14.5px;
+  line-height: 1.45;
+}
+
+.ens-page-editor td,
+.ens-page-editor th {
+  min-width: 90px;
+  padding: 6px 10px;
+  border: 1px solid var(--pe-line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.ens-page-editor th {
+  background: var(--pe-s1);
+  color: var(--pe-tx);
+  font-weight: 600;
+}
+
+/* Text colours from imported pages: the page's own content, not app UI (colors.ink* tokens). */
+
+.ens-page-editor .pe-color[data-color^='gray'] { --pe-ink: var(--pe-mu); }
+.ens-page-editor .pe-color[data-color^='brown'] { --pe-ink: var(--pe-ink-brown); }
+.ens-page-editor .pe-color[data-color^='orange'] { --pe-ink: var(--pe-ink-orange); }
+.ens-page-editor .pe-color[data-color^='yellow'] { --pe-ink: var(--pe-ink-yellow); }
+.ens-page-editor .pe-color[data-color^='green'] { --pe-ink: var(--pe-green); }
+.ens-page-editor .pe-color[data-color^='blue'] { --pe-ink: var(--pe-blue); }
+.ens-page-editor .pe-color[data-color^='purple'] { --pe-ink: var(--pe-purple); }
+.ens-page-editor .pe-color[data-color^='pink'] { --pe-ink: var(--pe-ink-pink); }
+.ens-page-editor .pe-color[data-color^='red'] { --pe-ink: var(--pe-red); }
+
+.ens-page-editor .pe-color[data-color]:not([data-color$='_background']) {
+  color: var(--pe-ink, inherit);
+}
+
+.ens-page-editor .pe-color[data-color$='_background'] {
+  padding: 0 2px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--pe-ink, transparent) 20%, transparent);
+}

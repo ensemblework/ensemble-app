@@ -1,0 +1,255 @@
+'use dom';
+
+import './editor.css';
+
+import { getSchema, type Editor } from '@tiptap/core';
+import type { Schema } from '@tiptap/pm/model';
+import { EditorContent, useEditor } from '@tiptap/react';
+import { IS_DOM, useDOMImperativeHandle, type DOMImperativeFactory, type DOMProps } from 'expo/dom';
+import { useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties, type Ref } from 'react';
+
+import { colors, radius } from '@/theme/tokens';
+
+import type { PageEditorHandle, PageEditorState, PageMentionTarget } from './commands';
+import { editorState, insertBlock, setBlock, toggleMark } from './editor-commands';
+import { pageExtensions, type EditorHandlers } from './extensions';
+import { rememberOriginals, toEditorDoc, toPageDoc, type Originals, type PageDocument, type PageNode } from './page-doc';
+
+/** How long typing pauses before `onChange` sends the page. */
+const CHANGE_PAUSE_MS = 600;
+
+export type PageEditorProps = {
+  /** The page as Ensemble stores it (`content` of `GET /api/pages/:id`); null for a new page. */
+  content: PageDocument | null;
+  /**
+   * Change it to replace the text with `content`: another page, or the newer version after a
+   * save conflict. Keep it the same after your own saves, or the caret jumps. Other prop updates
+   * leave the text being edited alone.
+   */
+  contentKey: string;
+  editable?: boolean;
+  placeholder?: string;
+  /** Space around the text: the side margins, and room for the floating toolbar at the bottom. */
+  inset?: { top?: number; bottom?: number; horizontal?: number };
+  /** The whole page, ready to save, after a pause in typing, on blur, and on `flush()`. */
+  onChange?: (doc: PageDocument) => void | Promise<void>;
+  /** The toolbar's state, when it changes. */
+  onStateChange?: (state: PageEditorState) => void | Promise<void>;
+  /**
+   * The editor has loaded `content` for this `contentKey`. Called again with the same key, the
+   * web view was reloaded (iOS or Android ended its process) and shows the first props: replace
+   * the content with the newest text.
+   */
+  onReady?: (contentKey: string) => void | Promise<void>;
+  /** The content's height, when it changes (for a page that scrolls natively). */
+  onHeight?: (height: number) => void | Promise<void>;
+  onOpenMention?: (target: PageMentionTarget) => void | Promise<void>;
+  onOpenPage?: (pageId: string) => void | Promise<void>;
+  /** An image kept in Files, as a data URI: native fetches it with the signed-in key. */
+  loadImage?: (fileId: string) => Promise<string>;
+  ref?: Ref<PageEditorHandle>;
+  dom?: DOMProps;
+};
+
+function isValidBlock(schema: Schema, block: PageNode) {
+  try {
+    schema.nodeFromJSON(block).check();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const themeVars = {
+  '--pe-bg': colors.bg,
+  '--pe-s1': colors.s1,
+  '--pe-s2': colors.s2,
+  '--pe-s3': colors.s3,
+  '--pe-tx': colors.tx,
+  '--pe-tx2': colors.tx2,
+  '--pe-mu': colors.mu,
+  '--pe-mu2': colors.mu2,
+  '--pe-line': colors.line,
+  '--pe-blue': colors.blue,
+  '--pe-green': colors.green,
+  '--pe-red': colors.red,
+  '--pe-purple': colors.purple,
+  '--pe-amber': colors.amber,
+  '--pe-ink-brown': colors.inkBrown,
+  '--pe-ink-orange': colors.inkOrange,
+  '--pe-ink-yellow': colors.inkYellow,
+  '--pe-ink-pink': colors.inkPink,
+  '--pe-radius-xs': `${radius.xs}px`,
+  '--pe-radius-sm': `${radius.sm}px`,
+} as CSSProperties;
+
+/**
+ * The page document: Ensemble's TipTap editor in an Expo DOM component (a web view on iPhone and
+ * Android, plain DOM on web). It loads and emits Ensemble page JSON (`page-doc.ts`); the native
+ * screen around it draws the title, properties and toolbar.
+ */
+export default function PageEditor(props: PageEditorProps) {
+  const { content, contentKey, editable = true, placeholder, inset = {}, ref, dom: _dom, ...callbacks } = props;
+  // The latest callbacks, for the handlers the editor registered when it was made.
+  const latest = useRef(callbacks);
+  useLayoutEffect(() => {
+    latest.current = callbacks;
+  });
+
+  const extensions = useMemo(() => {
+    const handlers: EditorHandlers = {
+      openMention: (target) => void latest.current.onOpenMention?.(target),
+      openPage: (pageId) => void latest.current.onOpenPage?.(pageId),
+      loadImage: (fileId) => latest.current.loadImage?.(fileId) ?? Promise.reject(new Error('No image loader.')),
+    };
+    return pageExtensions({ placeholder, handlers: () => handlers });
+    // The placeholder is fixed per page; a new one would rebuild the editor.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const schema = useMemo(() => getSchema(extensions), [extensions]);
+
+  // The page as the editor loads it, built once per `contentKey`.
+  const loaded = useMemo(
+    () => ({ page: content, doc: toEditorDoc(content, { isValid: (block) => isValidBlock(schema, block) }) }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [contentKey, schema],
+  );
+
+  const current = useRef<Editor | null>(null);
+  const originals = useRef<Originals>(new Map());
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const touched = useRef(false);
+  const focused = useRef(false);
+  const lastState = useRef('');
+
+  const emitChange = () => {
+    clearTimeout(timer.current);
+    timer.current = undefined;
+    const editor = current.current;
+    if (!editor || editor.isDestroyed) return;
+    void latest.current.onChange?.(toPageDoc(editor.getJSON() as PageDocument, originals.current));
+    emitState();
+  };
+  const flush = () => {
+    if (timer.current !== undefined) emitChange();
+  };
+  const emitState = () => {
+    const editor = current.current;
+    if (!editor || editor.isDestroyed || !latest.current.onStateChange) return;
+    const state = editorState(editor, focused.current, timer.current !== undefined);
+    const key = JSON.stringify(state);
+    if (key === lastState.current) return;
+    lastState.current = key;
+    void latest.current.onStateChange(state);
+  };
+
+  const editor = useEditor(
+    {
+      extensions,
+      content: loaded.doc,
+      editable,
+      immediatelyRender: true,
+      shouldRerenderOnTransaction: false,
+      editorProps: { attributes: { class: 'pe-content', spellcheck: 'true', autocapitalize: 'sentences' } },
+      onCreate: ({ editor }) => {
+        // A new version of the page replaces the text: a change still waiting is dropped with it.
+        clearTimeout(timer.current);
+        timer.current = undefined;
+        current.current = editor;
+        originals.current = rememberOriginals(loaded.page, editor.getJSON() as PageDocument);
+        lastState.current = '';
+        emitState();
+        void latest.current.onReady?.(contentKey);
+      },
+      onUpdate: () => {
+        clearTimeout(timer.current);
+        timer.current = setTimeout(emitChange, CHANGE_PAUSE_MS);
+        emitState();
+      },
+      onSelectionUpdate: () => emitState(),
+      onFocus: () => {
+        touched.current = true;
+        focused.current = true;
+        emitState();
+      },
+      onBlur: () => {
+        focused.current = false;
+        flush();
+        emitState();
+      },
+    },
+    [contentKey],
+  );
+
+  useEffect(() => {
+    if (editor && !editor.isDestroyed) editor.setEditable(editable, false);
+  }, [editor, editable]);
+
+  // Send what is waiting before the page goes away (on web; native calls `flush()` first).
+  useEffect(
+    () => () => flush(),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+
+  useDOMImperativeHandle(
+    // The handle's arguments are typed for callers; on the bridge they are plain JSON.
+    ref as unknown as Ref<DOMImperativeFactory>,
+    () => {
+      const run = (action: (editor: Editor) => unknown) => () => {
+        const editor = current.current;
+        if (editor && !editor.isDestroyed) action(editor);
+      };
+      const handle: PageEditorHandle = {
+        insertBlock: (kind) => run((editor) => insertBlock(editor, kind, touched.current))(),
+        setBlock: (kind) => run((editor) => setBlock(editor, kind))(),
+        toggleMark: (mark) => run((editor) => toggleMark(editor, mark))(),
+        undo: run((editor) => editor.chain().focus().undo().run()),
+        redo: run((editor) => editor.chain().focus().redo().run()),
+        focus: run((editor) => editor.commands.focus(touched.current ? undefined : 'end')),
+        blur: run((editor) => editor.commands.blur()),
+        flush: () => flush(),
+      };
+      return handle as unknown as DOMImperativeFactory;
+    },
+    // Every command reads the editor and props through refs.
+    [],
+  );
+
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const element = root.current;
+    if (!element || typeof ResizeObserver === 'undefined') return;
+    let last = -1;
+    const observer = new ResizeObserver(() => {
+      const height = Math.ceil(element.getBoundingClientRect().height);
+      if (height === last) return;
+      last = height;
+      void latest.current.onHeight?.(height);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  // In the web view the page itself is the editor's: true black behind it, no overscroll glow.
+  useEffect(() => {
+    if (!IS_DOM) return;
+    document.documentElement.style.background = colors.bg;
+    document.body.style.background = colors.bg;
+    document.body.style.margin = '0';
+  }, []);
+
+  const style = {
+    ...themeVars,
+    paddingTop: inset.top ?? 0,
+    paddingBottom: inset.bottom ?? 0,
+    paddingLeft: inset.horizontal ?? 22,
+    paddingRight: inset.horizontal ?? 22,
+  } as CSSProperties;
+
+  return (
+    <div ref={root} className="ens-page-editor" style={style}>
+      <EditorContent editor={editor} />
+    </div>
+  );
+}

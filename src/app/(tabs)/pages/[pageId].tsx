@@ -1,12 +1,12 @@
-import { ScreenPlaceholder } from '@/components/screen-placeholder';
+import { useLocalSearchParams } from 'expo-router';
+import { useMemo } from 'react';
 
+import type { PageTarget } from '@/api/hub/pages';
+import { PageScreen } from '@/screens/pages/page-screen';
+
+/** `/pages/:id` opens a page of its own; `?kind=task` opens a task's page (its id is the task's). */
 export default function PageRoute() {
-  return (
-    <ScreenPlaceholder
-      title="Page"
-      designs={["05-pages-and-boards/02-page-doc.png"]}
-      endpoints={["GET /api/pages/:id", "PUT /api/pages/:id  (TipTap JSON, send _base; 409 SAVE_CONFLICT on overlap)"]}
-      notes="Editable. Properties are native; the document body is a TipTap editor in an Expo DOM component. Hand off to an agent button."
-    />
-  );
+  const { pageId, kind } = useLocalSearchParams<{ pageId: string; kind?: string }>();
+  const target = useMemo((): PageTarget => ({ kind: kind === 'task' ? 'task' : 'page', id: pageId }), [kind, pageId]);
+  return <PageScreen key={`${target.kind}:${target.id}`} target={target} />;
 }
