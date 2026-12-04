@@ -1,0 +1,42 @@
+import { useQueryClient } from '@tanstack/react-query';
+import { useMemo } from 'react';
+
+import { decisionKeys, usePendingDecisions } from '@/api/hub/decisions';
+import { useApplyQueue } from '@/api/hub/decisions-apply';
+import { needsMeList, type NeedsMeFilter } from '@/api/hub/decisions-list';
+import { useNodeCards } from '@/api/hub/decisions-node';
+import { useWaitingTasks } from '@/api/hub/decisions-waiting';
+import { shellKeys } from '@/api/hub/shell';
+
+/**
+ * Everything Needs me lists, from its four reads: requests (`/api/decisions`),
+ * Node run cards (`/api/node/approvals`), routine changes waiting for Apply
+ * (`/api/routines` + conversations) and blocked tasks (`/api/tasks?needsMe=true`).
+ * `ready` once every read has answered, so "All clear" never shows early.
+ */
+export function useNeedsMe(filter: NeedsMeFilter = 'all') {
+  const client = useQueryClient();
+  const decisions = usePendingDecisions();
+  const node = useNodeCards();
+  const apply = useApplyQueue();
+  const waiting = useWaitingTasks();
+  const reads = [decisions, node, apply, waiting];
+
+  const list = useMemo(
+    () =>
+      needsMeList(
+        { decisions: decisions.data ?? [], nodeCards: node.data?.approvals ?? [], apply: apply.data ?? [], waiting: waiting.data ?? [] },
+        filter,
+      ),
+    [decisions.data, node.data, apply.data, waiting.data, filter],
+  );
+
+  const ready = reads.every((read) => read.data !== undefined || read.isError);
+  const failed = reads.some((read) => read.isError);
+
+  function refresh() {
+    return Promise.allSettled([client.refetchQueries({ queryKey: decisionKeys.all }), client.refetchQueries({ queryKey: shellKeys.all })]);
+  }
+
+  return { list, nodeUrl: node.data?.nodeUrl ?? null, decisions: decisions.data ?? [], ready, failed, refresh };
+}

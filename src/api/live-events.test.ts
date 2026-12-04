@@ -1,8 +1,11 @@
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
 
 import { decisionKeys } from './hub/decisions';
+import { applyKeys } from './hub/decisions-apply-view';
+import { waitingKeys } from './hub/decisions-waiting';
 import { shellKeys } from './hub/shell';
 import { todayKeys } from './hub/today';
+import { workKeys } from './hub/today-work';
 import { applyLiveEvent, AREA_EVENTS, HUB_EVENTS, mergeEventMaps, NODE_EVENTS, queriesForEvent } from './live-events';
 import { nodeKeys } from './node/bootstrap';
 import { mergeNodeFrame } from './node/frames';
@@ -23,12 +26,12 @@ test('events invalidate the queries that show that data', () => {
   expect(queriesForEvent('permission')).toEqual([decisionKeys.all, shellKeys.all]);
   expect(queriesForEvent('question')).toEqual([decisionKeys.all, shellKeys.all]);
   expect(queriesForEvent('approval')).toEqual([decisionKeys.all, shellKeys.all]);
-  expect(queriesForEvent('task')).toEqual([todayKeys.all, shellKeys.all]);
-  expect(queriesForEvent('routine')).toEqual([todayKeys.brief]);
+  expect(queriesForEvent('task')).toEqual([todayKeys.all, waitingKeys.all, shellKeys.all]);
+  expect(queriesForEvent('routine')).toEqual([todayKeys.brief, applyKeys.all]);
   expect(queriesForEvent('node.needs')).toEqual([shellKeys.all, decisionKeys.all]);
   expect(queriesForEvent('node.message')).toEqual([nodeKeys.all]);
   expect(queriesForEvent('node.room')).toEqual([nodeKeys.bootstrap()]);
-  expect(queriesForEvent('agent')).toEqual([]);
+  expect(queriesForEvent('agent')).toEqual([workKeys.live]);
   expect(queriesForEvent('page')).toEqual([]);
 });
 

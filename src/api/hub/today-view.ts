@@ -1,6 +1,6 @@
 import type { IconName } from '@/components/icon';
 
-import type { MorningBrief, TodayHome, TodayTask } from './today';
+import type { MorningBrief, TodayHome, TodayReminder, TodayTask } from './today';
 
 /**
  * Today, as the screen draws it, from `GET /api/today/home` and `GET /api/brief/today`.
@@ -19,6 +19,17 @@ export type TodayView = {
   pinned: { id: string; title: string; icon?: IconName }[];
   brief: { time?: string; text: string };
   focus: { id: string; title: string; meta: string }[];
+  /** Proposals waiting for Add to board or Later. `count` is all of them; `items` the first few. */
+  triage: { count: number; items: { id: string; title: string; by: string }[] };
+  reminders: { count: number; items: { id: string; title: string; when: string }[] };
+  week: WeekView;
+};
+
+export type WeekView = {
+  /** Seven days ending today, oldest first. `day` is the weekday's initial. */
+  days: { date: string; day: string; finished: number; today: boolean }[];
+  finished: number;
+  streak: number;
 };
 
 const OPEN = new Set(['proposed', 'todo', 'in_progress', 'blocked', 'waiting_approval']);
@@ -26,6 +37,7 @@ const NOT_WORK = new Set(['time', 'mock', 'decision']);
 const PRIORITY_RANK: Record<string, number> = { critical: 0, p0: 1, p1: 2, p2: 3 };
 
 const dayFormatters = new Map<string, Intl.DateTimeFormat>();
+const shortDateFormatters = new Map<string, Intl.DateTimeFormat>();
 const weekdayFormatters = new Map<string, Intl.DateTimeFormat>();
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -147,11 +159,98 @@ function focusQueue(tasks: TodayTask[], today: string, timeZone: string): TodayT
     .map(({ task }) => task);
 }
 
+/** How many triage cards and reminders Today shows at once. */
+export const TODAY_LIST_LIMIT = 3;
+
+const SOURCE_LABELS: Record<string, string> = {
+  email: 'From email',
+  teams: 'From Teams',
+  slack: 'From Slack',
+  meeting: 'From a meeting',
+  github: 'From GitHub',
+  notion: 'From Notion',
+  linear: 'From Linear',
+  jira: 'From Jira',
+  trello: 'From Trello',
+  asana: 'From Asana',
+  todoist: 'From Todoist',
+  clickup: 'From ClickUp',
+  monday: 'From monday.com',
+};
+
+/** Who proposed a task, for the triage card's second line. */
+export function proposedBy(task: TodayTask, briefConversation: string | null | undefined): string {
+  if (briefConversation && task.sourceRef === `assistant:${briefConversation}`) return 'Proposed by Morning brief';
+  if (task.sourceRef.startsWith('assistant')) return 'Proposed by Ensemble';
+  const source = task.sourceKind ? SOURCE_LABELS[task.sourceKind] : undefined;
+  if (source) return source;
+  return task.createdBy === 'me' ? 'Added by you' : 'Proposed by an agent';
+}
+
+/** Days between two `YYYY-MM-DD` dates. */
+function dayDiff(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T12:00:00.000Z`) - Date.parse(`${from}T12:00:00.000Z`)) / 86_400_000);
+}
+
+/** `YYYY-MM-DD` a number of days from `day`. */
+export function addDays(day: string, days: number): string {
+  const date = new Date(`${day}T12:00:00.000Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+/** `17:00` as `5:00 pm`. */
+export function clockLabel(time: string): string | null {
+  const match = /^(\d{1,2}):(\d{2})/.exec(time.trim());
+  if (!match) return null;
+  const hour = Number(match[1]);
+  if (hour > 23) return null;
+  return `${hour % 12 === 0 ? 12 : hour % 12}:${match[2]} ${hour < 12 ? 'am' : 'pm'}`;
+}
+
+/** When a reminder is due, as Today says it: "Today · 5:00 pm", "Tomorrow", "Fri 5 Dec · 9:00 am", "Overdue · 2 Dec". */
+export function reminderWhen(reminder: Pick<TodayReminder, 'dueDate' | 'dueTime'>, today: string): string {
+  const diff = dayDiff(today, reminder.dueDate);
+  const date = new Date(`${reminder.dueDate}T12:00:00.000Z`);
+  const short = formatter(shortDateFormatters, 'en-GB', 'UTC', { day: 'numeric', month: 'short' }).format(date);
+  const weekday = formatter(weekdayFormatters, 'en-GB', 'UTC', { weekday: 'short' }).format(date);
+  const day = Number.isNaN(diff) ? reminder.dueDate : diff < 0 ? `Overdue · ${short}` : diff === 0 ? 'Today' : diff === 1 ? 'Tomorrow' : diff < 7 ? weekday : `${weekday} ${short}`;
+  const clock = reminder.dueTime ? clockLabel(reminder.dueTime) : null;
+  return clock ? `${day} · ${clock}` : day;
+}
+
+/** Board tasks finished on each of the seven days ending today, and the run of days with one. */
+export function weekView(tasks: readonly TodayTask[], today: string, timeZone: string): WeekView {
+  const perDay = new Map<string, number>();
+  for (const task of tasks) {
+    if (task.status !== 'done' || !task.completedAt || !onBoard(task)) continue;
+    const at = new Date(task.completedAt);
+    if (Number.isNaN(at.getTime())) continue;
+    const day = calendarDay(at, timeZone);
+    perDay.set(day, (perDay.get(day) ?? 0) + 1);
+  }
+  const days = Array.from({ length: 7 }, (_, index) => {
+    const date = addDays(today, index - 6);
+    const initial = formatter(weekdayFormatters, 'en-GB', 'UTC', { weekday: 'short' }).format(new Date(`${date}T12:00:00.000Z`)).charAt(0);
+    return { date, day: initial, finished: perDay.get(date) ?? 0, today: date === today };
+  });
+  // Today still counts as in the streak before anything is finished.
+  let cursor = perDay.get(today) ? today : addDays(today, -1);
+  let streak = 0;
+  while (perDay.get(cursor)) {
+    streak += 1;
+    cursor = addDays(cursor, -1);
+  }
+  return { days, finished: days.reduce((sum, day) => sum + day.finished, 0), streak };
+}
+
 export function todayView(home: TodayHome, brief: MorningBrief | null, now = new Date(), zone?: string): TodayView {
   const timeZone = zone ? timeZoneOrUtc(zone) : todayZone(home.timezone);
   const today = calendarDay(now, timeZone);
   const nowMs = now.getTime();
   const open = home.tasks.filter((task) => isOpen(task, nowMs));
+  const proposals = open.filter((task) => task.status === 'proposed' && !task.peerRequestId);
+  const reminders = [...(home.reminders ?? [])].sort((a, b) => a.dueDate.localeCompare(b.dueDate) || (a.dueTime ?? '99').localeCompare(b.dueTime ?? '99'));
   return {
     glance: {
       open: open.length,
@@ -168,5 +267,14 @@ export function todayView(home: TodayHome, brief: MorningBrief | null, now = new
       text: brief?.brief?.trim() ?? '',
     },
     focus: focusQueue(open, today, timeZone).map((task) => ({ id: task.id, title: task.title, meta: focusMeta(task, today, timeZone) })),
+    triage: {
+      count: proposals.length,
+      items: proposals.slice(0, TODAY_LIST_LIMIT).map((task) => ({ id: task.id, title: task.title, by: proposedBy(task, brief?.routine?.conversationId) })),
+    },
+    reminders: {
+      count: reminders.length,
+      items: reminders.slice(0, TODAY_LIST_LIMIT).map((reminder) => ({ id: reminder.id, title: reminder.title, when: reminderWhen(reminder, today) })),
+    },
+    week: weekView(home.tasks, today, timeZone),
   };
 }

@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { Link, Stack } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
@@ -6,6 +7,7 @@ import { config } from '@/api/config';
 import { useShell } from '@/api/hub/shell';
 import { useMorningBrief, useTodayHome } from '@/api/hub/today';
 import { todayView, type TodayView } from '@/api/hub/today-view';
+import { workKeys } from '@/api/hub/today-work';
 import { AppText } from '@/components/app-text';
 import { Avatar } from '@/components/avatar';
 import { Chip } from '@/components/chip';
@@ -18,17 +20,21 @@ import { SectionHeader } from '@/components/section-header';
 import { mockToday } from '@/mocks/today';
 import { colors, radius, size, space } from '@/theme';
 
+import { AgentsAtWorkSection, RemindersSection, TriageSection, YourWeekSection } from './sections';
+
 /**
  * Today: the morning glance. Built from design/01-today/01-today.png
  * (and 02-today-full-scroll.png for the sections below the fold).
  *
- * Greeting, glance, pinned, brief and focus read `GET /api/today/home` and
- * `GET /api/brief/today`; the banner reads `GET /api/shell`. Mock mode draws
- * `mockToday`. Pinned tiles use a line icon when there is one (the mock has
- * them; the API sends none) and never an emoji.
- * Not built yet: Triage, Reminders, Agents at work, Your week.
+ * Greeting, glance, pinned, brief, focus, triage, reminders and the week read
+ * `GET /api/today/home` and `GET /api/brief/today`; the banner and "Need you"
+ * read `GET /api/shell`; Agents at work reads `GET /api/workspace?live=1`.
+ * Mock mode draws `mockToday`. Pinned tiles use a line icon when there is one
+ * (the mock has them; the API sends none) and never an emoji. The banner opens
+ * Needs me; Runs and Recap open More's screens.
  */
 export function TodayScreen() {
+  const client = useQueryClient();
   const shell = useShell();
   const home = useTodayHome();
   const brief = useMorningBrief();
@@ -42,7 +48,7 @@ export function TodayScreen() {
   const [pulling, setPulling] = useState(false);
 
   function reload() {
-    return Promise.allSettled([home.refetch(), brief.refetch(), shell.refetch()]);
+    return Promise.allSettled([home.refetch(), brief.refetch(), shell.refetch(), client.refetchQueries({ queryKey: workKeys.live })]);
   }
 
   function pull() {
@@ -85,6 +91,14 @@ export function TodayScreen() {
         ) : null}
 
         {view ? <TodayBody view={view} waiting={waiting} briefLoading={!config.useMocks && brief.isPending} /> : null}
+        {view ? (
+          <>
+            <TriageSection triage={view.triage} />
+            <RemindersSection reminders={view.reminders} />
+            <AgentsAtWorkSection waiting={waiting} />
+            <YourWeekSection week={view.week} />
+          </>
+        ) : null}
       </ScrollView>
     </>
   );
@@ -104,6 +118,8 @@ function TodayBody({ view, waiting, briefLoading }: { view: TodayView; waiting: 
         <Link href="/needs-me" asChild>
           <Pressable
             accessibilityRole="button"
+            accessibilityLabel={`${waiting} waiting on you. Allow, reply or apply.`}
+            accessibilityHint="Opens Needs me"
             style={{
               marginHorizontal: space.screen,
               marginTop: space.lg,

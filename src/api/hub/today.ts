@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 
 import { useAuth } from '@/auth/auth-store';
@@ -6,6 +6,7 @@ import { mockBrief, mockTodayHome } from '@/mocks/today';
 
 import { apiFetch } from '../client';
 import { config } from '../config';
+import { shellKeys } from './shell';
 import { calendarDay, deviceTimeZone } from './today-view';
 
 export { deviceTimeZone };
@@ -14,8 +15,10 @@ export { deviceTimeZone };
  * Today: the day's tasks, and the morning brief.
  * Server: `GET /api/today/home` and `GET /api/brief/today` in
  * `apps/hub-api/src/routes/views.ts` and `src/routines/service.ts`.
- * Home requires `from` and `to` (ISO). It returns every task; the screen
- * derives the glance in `today-view.ts`.
+ * Home requires `from` and `to` (ISO). It returns every task and the open
+ * reminders; the screen derives the glance, triage and the week in
+ * `today-view.ts`. Triage moves a proposal with `PATCH /api/tasks/:id`
+ * (`routes/tasks.ts`), as the web's proposals inbox does.
  */
 
 export const TodayTaskSchema = z
@@ -29,15 +32,35 @@ export const TodayTaskSchema = z
     todayFocus: z.string(),
     taskType: z.string().nullable(),
     snoozedUntil: z.string().nullable(),
-    /** `node:` and `code:` rows are internal and stay off the board. */
+    /** `node:` and `code:` rows are internal and stay off the board. `assistant:<conversationId>` came from a chat or routine. */
     sourceRef: z.string(),
+    /** Where a proposal came from: `meeting`, `email`, `slack`, `github`, `manual`… */
+    sourceKind: z.string().optional(),
+    createdBy: z.string().optional(),
+    /** A request from an Ensemble Node room: accepted or declined there, not triaged here. */
+    peerRequestId: z.string().nullable().optional(),
+    completedAt: z.string().nullable().optional(),
+    createdAt: z.string().optional(),
   })
   .loose();
 export type TodayTask = z.infer<typeof TodayTaskSchema>;
 
+/** A private reminder (`private_reminders`): `dueDate` is `YYYY-MM-DD` and `dueTime` `HH:mm` in `timeZone`. */
+export const TodayReminderSchema = z
+  .object({
+    id: z.string(),
+    title: z.string(),
+    dueDate: z.string(),
+    dueTime: z.string().nullable(),
+    timeZone: z.string(),
+  })
+  .loose();
+export type TodayReminder = z.infer<typeof TodayReminderSchema>;
+
 export const TodayHomeSchema = z
   .object({
     tasks: z.array(TodayTaskSchema),
+    reminders: z.array(TodayReminderSchema).optional(),
     timezone: z.string(),
   })
   .loose();
@@ -49,6 +72,8 @@ const RoutineSchema = z
     when: z.string(),
     cron: z.string(),
     status: z.string(),
+    /** The brief's conversation: its proposals carry `sourceRef` `assistant:<conversationId>`. */
+    conversationId: z.string().nullable().optional(),
   })
   .loose();
 
@@ -105,5 +130,48 @@ export function useMorningBrief() {
     queryKey: todayKeys.brief,
     enabled: config.useMocks || signedIn,
     queryFn: ({ signal }) => (config.useMocks ? Promise.resolve(mockBrief) : fetchMorningBrief(signal)),
+  });
+}
+
+export type TriageAction = 'add' | 'later';
+
+/** "Later" puts a proposal off until 09:00 tomorrow, as the web's proposals inbox does. */
+export function laterUntil(now = new Date()): string {
+  const tomorrow = new Date(now);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  tomorrow.setHours(9, 0, 0, 0);
+  return tomorrow.toISOString();
+}
+
+function triagePatch(action: TriageAction): Partial<TodayTask> {
+  return action === 'add' ? { owner: 'me', status: 'todo' } : { snoozedUntil: laterUntil() };
+}
+
+/**
+ * Triage on Today: Add to board (`owner: me`, `status: todo`) or Later. The
+ * card leaves at once; a failure puts it back.
+ */
+export function useTriage() {
+  const client = useQueryClient();
+  return useMutation<unknown, Error, { id: string; action: TriageAction }, { previous: [readonly unknown[], TodayHome | undefined][] }>({
+    mutationFn: ({ id, action }) =>
+      config.useMocks ? Promise.resolve({}) : apiFetch(`/api/tasks/${encodeURIComponent(id)}`, { method: 'PATCH', body: triagePatch(action) }),
+    onMutate: async ({ id, action }) => {
+      await client.cancelQueries({ queryKey: [...todayKeys.all, 'home'] });
+      const previous = client.getQueriesData<TodayHome>({ queryKey: [...todayKeys.all, 'home'] });
+      const patch = triagePatch(action);
+      for (const [key, home] of previous) {
+        if (home) client.setQueryData<TodayHome>(key, { ...home, tasks: home.tasks.map((task) => (task.id === id ? { ...task, ...patch } : task)) });
+      }
+      return { previous };
+    },
+    onError: (_error, _input, context) => {
+      for (const [key, home] of context?.previous ?? []) client.setQueryData(key, home);
+    },
+    onSettled: () => {
+      if (config.useMocks) return;
+      void client.invalidateQueries({ queryKey: todayKeys.all });
+      void client.invalidateQueries({ queryKey: shellKeys.all });
+    },
   });
 }

@@ -1,31 +1,78 @@
 import type { Decision } from '@/api/hub/decisions';
+import type { ApplyItem } from '@/api/hub/decisions-apply-view';
+import type { NodeCards } from '@/api/hub/decisions-node';
+import type { WaitingTask } from '@/api/hub/decisions-waiting';
 
-/** Needs me items as drawn in design/03-needs-me and the Agents "Needs you" group. */
+/**
+ * Needs me as drawn in design/03-needs-me and the Agents "Needs you" group:
+ * a command to allow, a question with two options, and a routine's change
+ * waiting for Apply. Times are relative to now so the list reads "2m", "9m".
+ */
+
+const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+const hoursFromNow = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
+
 export const mockDecisions: Decision[] = [
   {
     id: 'd1',
-    source: 'claude-code',
+    source: 'ensemble',
     event: 'permission',
     toolName: 'Bash',
-    title: 'Test reply working wants to run a command',
+    title: 'Run pnpm test --filter web',
     cwd: '~/code/ensemble',
+    sessionId: 'job-1',
     canAnswer: true,
     status: 'pending',
-    requestedAt: '2026-12-03T18:20:00.000Z',
-    expiresAt: '2026-12-04T18:20:00.000Z',
+    requestedAt: minutesAgo(2),
+    expiresAt: hoursFromNow(23),
     detail: { command: 'pnpm test --filter web' },
+    origin: { agent: 'Claude Code', folder: 'ensemble', computer: 'Akash’s-HomeServer', task: { id: 'thread-1', title: 'Test reply working' } },
   },
   {
     id: 'd2',
-    source: 'codex',
+    source: 'ensemble',
     event: 'question',
-    toolName: null,
-    title: "Agent's own cloud asks which branch",
-    cwd: null,
+    toolName: 'AskUserQuestion',
+    title: 'Which branch should I target?',
+    cwd: '~/code/ensemble',
+    sessionId: 'job-2',
     canAnswer: true,
     status: 'pending',
-    requestedAt: '2026-12-03T18:10:00.000Z',
-    expiresAt: '2026-12-04T18:10:00.000Z',
+    requestedAt: minutesAgo(9),
+    expiresAt: hoursFromNow(23),
     detail: { options: ['main', 'release/1.4'] },
+    origin: { agent: 'Codex', folder: 'ensemble', computer: null, task: { id: 'thread-2', title: 'Agent’s own cloud' } },
+  },
+  {
+    id: 'd3',
+    source: 'ensemble',
+    event: 'permission',
+    toolName: 'git push',
+    title: 'Push to release/1.4',
+    cwd: null,
+    sessionId: 'job-3',
+    canAnswer: false,
+    status: 'pending',
+    requestedAt: minutesAgo(14),
+    expiresAt: hoursFromNow(20),
+    detail: { command: 'git push origin release/1.4' },
+    origin: { agent: 'Codex', folder: 'web', computer: null, task: { id: 'thread-3', title: 'Release notes for 1.4' } },
   },
 ];
+
+/** No Node session cards in the mockup. */
+export const mockNodeCards: NodeCards = { approvals: [], nodeUrl: 'https://node.ensemblework.com' };
+
+export const mockApplyQueue: ApplyItem[] = [
+  {
+    id: 'conv-brief:msg-1',
+    routineId: 'brief',
+    title: 'Morning brief',
+    conversationId: 'conv-brief',
+    calls: [{ id: 'call-1', name: 'hub_move_tasks', summary: 'Move 3 cards to Done', area: 'tasks', input: {} }],
+    createdAt: minutesAgo(30),
+  },
+];
+
+/** No blocked tasks in the mockup. */
+export const mockWaitingTasks: WaitingTask[] = [];

@@ -59,6 +59,8 @@ export const colors = {
   /** Allow card edge and the soft amber ring. Amber stays "Needs you" only; this ring marks a decision. */
   amberLine: 'rgba(245,165,36,0.32)',
   amberGlow: 'rgba(245,165,36,0.05)',
+  /** A Needs me card's edge (`.nmc.am`): softer than the Allow card's. */
+  amberEdge: 'rgba(245,165,36,0.22)',
   /** PDF chip icon well. */
   redSoft: 'rgba(240,113,107,0.16)',
   /** Code block surface, and the command well inside an Allow card. */
@@ -95,6 +97,8 @@ export const radius = {
   pin: 20,
   /** Allow card in a thread. */
   ask: 28,
+  /** A Needs me card (`.nmc`). */
+  needsCard: 26,
   /** Date pill. */
   pill: 14,
   /** Board and property tags. */
