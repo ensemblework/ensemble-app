@@ -1,3 +1,4 @@
+import { mockBootstrap } from '@/mocks/node';
 import { mockNodeCreate } from '@/mocks/node-create';
 
 import type { NodeMember } from './nodes';
@@ -62,5 +63,34 @@ describe('crew member changes (mock store, as the server does them)', () => {
   test('the fixtures are not changed by actions', async () => {
     await mockNodeStore.deleteCrew('r3');
     expect(mockNodeCreate.directory.rooms.some((room) => room.id === 'r3')).toBe(true);
+  });
+});
+
+describe('the chats list follows the store (mock mode)', () => {
+  const avatar = { shape: 'hex', color: '#E07A5F', eyes: 'dot' };
+
+  test('a node made in Create has its chat in the bootstrap', async () => {
+    const { node, roomId } = await mockNodeStore.createNode({ name: 'Tester', slug: 'tester', role: 'tester', charter: '', avatar });
+    const boot = mockNodeStore.withChanges(mockBootstrap);
+    expect(boot.nodes.some((row) => row.id === node.id)).toBe(true);
+    const room = boot.rooms.find((row) => row.id === roomId)!;
+    expect(room.kind).toBe('dm');
+    expect(room.members.some((member) => member.kind === 'node' && member.node.id === node.id)).toBe(true);
+  });
+
+  test('a crew made in Create has its chat; a deleted one and a deleted node leave', async () => {
+    const crewRoom = await mockNodeStore.createCrew({ title: 'Research desk', nodeIds: ['n1', 'n8'] });
+    expect(mockNodeStore.withChanges(mockBootstrap).rooms.find((row) => row.id === crewRoom.id)?.kind).toBe('crew');
+    await mockNodeStore.deleteCrew('r3');
+    await mockNodeStore.deleteNode('n4');
+    const boot = mockNodeStore.withChanges(mockBootstrap);
+    expect(boot.rooms.map((row) => row.id)).not.toContain('r3');
+    expect(boot.rooms.some((row) => row.members.some((member) => member.kind === 'node' && member.node.id === 'n4') && row.kind === 'dm')).toBe(false);
+    expect(boot.nodes.map((row) => row.id)).not.toContain('n4');
+  });
+
+  test('a renamed crew shows its new name', async () => {
+    await mockNodeStore.updateCrew('r3', { title: 'Core team' });
+    expect(mockNodeStore.withChanges(mockBootstrap).rooms.find((row) => row.id === 'r3')?.title).toBe('Core team');
   });
 });

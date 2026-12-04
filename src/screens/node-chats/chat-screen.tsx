@@ -1,4 +1,5 @@
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
+import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
@@ -8,6 +9,7 @@ import { ActivityIndicator, Alert, Linking, Pressable, View, type NativeScrollEv
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { nodeCardsQuery, nodeCardUrl } from '@/api/hub/decisions-node';
 import { DEFAULT_REACTIONS, faceOf, useNodeBootstrap, type NodeRoom } from '@/api/node/bootstrap';
 import { newClientId } from '@/api/node/messages-cache';
 import { fileRecordFrom } from '@/api/node/messages-files';
@@ -51,6 +53,22 @@ const SUGGESTIONS = {
   dm: ['What’s on my plate today?', 'Add a task to review the onboarding flow next Monday', 'Make a page with notes from what I tell you next', 'Fix the failing tests in my repo on my laptop'],
   crew: ['Plan the login page and hand out the work', '@tester check the signup flow and file bugs', '@docs update the README for the new release'],
 } as const;
+
+/**
+ * A card waiting for you. Needs me lists only what a node's runs ask for their
+ * agents; a node's own requests (tools, posts, sessions) are answered in its
+ * Node chat, which the phone opens on the web at that card.
+ */
+async function openApproval(client: QueryClient, message: ChatMessage) {
+  const cards = await client.fetchQuery({ ...nodeCardsQuery(), staleTime: 30_000 }).catch(() => null);
+  if (cards?.approvals.some((card) => card.id === message.id)) {
+    router.push('/needs-me');
+    return;
+  }
+  const url = nodeCardUrl({ id: message.id, roomId: message.roomId }, cards?.nodeUrl);
+  if (url) void Linking.openURL(url).catch(() => undefined);
+  else Alert.alert('Answer it in Ensemble Node', 'Open this chat in Ensemble Node on the web to allow it or not.');
+}
 
 /** How far from the newest message the jump-to-latest button shows. */
 const JUMP_AFTER = 320;
@@ -107,6 +125,7 @@ export function ChatScreen({ roomId }: { roomId: string }) {
   const messageItems = useMemo(() => buildTimeline(list ?? [], [], nodes, meId), [list, nodes, meId]);
 
   const insets = useSafeAreaInsets();
+  const client = useQueryClient();
   const headerHeight = useHeaderHeight();
   const bottom = Math.max(insets.bottom, space.md);
   const listRef = useRef<FlashListRef<TimelineItem>>(null);
@@ -236,9 +255,9 @@ export function ChatScreen({ roomId }: { roomId: string }) {
         if (input) sendMessage({ ...input, meId });
       },
       onLink: (href) => void Linking.openURL(href).catch(() => undefined),
-      onOpenNeedsMe: () => router.push('/needs-me'),
+      onOpenApproval: (message) => void openApproval(client, message),
     }),
-    [meId, menuFor, nodesByHandle, openFile, reactTo, sendMessage, showSheet],
+    [client, meId, menuFor, nodesByHandle, openFile, reactTo, sendMessage, showSheet],
   );
 
   function openProfile() {

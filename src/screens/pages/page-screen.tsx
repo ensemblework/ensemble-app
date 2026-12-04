@@ -291,7 +291,7 @@ function PageBody({ target }: { target: PageTarget }) {
         setHandingOff(null);
         handOff.mutate(target.id, {
           onSuccess: (result) => {
-            if (result.threadId) router.push({ pathname: '/agents/[threadId]', params: { threadId: result.threadId } });
+            if (result.threadId) router.push({ pathname: '/agents/[threadId]', params: { threadId: result.threadId } }, { withAnchor: true });
             else Alert.alert('Handed off to an agent', 'Follow it in Agents.');
           },
           onError: (error) => Alert.alert("Couldn't hand off", error.message),

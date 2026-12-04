@@ -5,6 +5,7 @@ import { apiFetch } from '../client';
 import { config } from '../config';
 import { NodeMessageSchema } from './messages-schema';
 import { mockActivity, mockBootstrap } from '@/mocks/node';
+import { mockNodeStore } from './nodes-mock';
 
 /**
  * Ensemble Node start-up data: me, nodes, rooms (direct chats and crews),
@@ -98,7 +99,8 @@ export const nodeKeys = {
 export function useNodeBootstrap() {
   return useQuery({
     queryKey: nodeKeys.bootstrap(),
-    queryFn: ({ signal }) => (config.useMocks ? Promise.resolve(mockBootstrap) : apiFetch('/api/node/bootstrap', { schema: BootstrapSchema, signal })),
+    // Mock mode: the fixture with what Create and the profiles changed (`nodes-mock.ts`).
+    queryFn: ({ signal }) => (config.useMocks ? Promise.resolve(mockNodeStore.withChanges(mockBootstrap)) : apiFetch('/api/node/bootstrap', { schema: BootstrapSchema, signal })),
   });
 }
 

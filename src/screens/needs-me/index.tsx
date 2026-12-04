@@ -174,7 +174,7 @@ export function NeedsMeScreen() {
               title="All clear"
               body="Your agents are working without you. We’ll tell you here when one needs an answer."
               actionLabel="View agents"
-              onAction={() => router.navigate('/agents')}
+              onAction={() => router.dismissTo('/agents')}
             />
           </View>
           {list.observe.length > 0 ? (

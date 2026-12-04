@@ -214,7 +214,8 @@ const UpdatedNodeSchema = z.object({ node: NodeSchema }).loose();
 
 /** After a change: refetch the bootstrap (or the mock store), which every Node screen reads. */
 export function refreshDirectory(client: QueryClient) {
-  if (config.useMocks) return client.invalidateQueries({ queryKey: nodeCreateKeys.mockDirectory() });
+  // Mock mode: the chats read the same store through the bootstrap (`mockNodeStore.withChanges`).
+  if (config.useMocks) return Promise.all([client.invalidateQueries({ queryKey: nodeCreateKeys.mockDirectory() }), client.invalidateQueries({ queryKey: nodeKeys.bootstrap() })]);
   return client.invalidateQueries({ queryKey: nodeKeys.bootstrap() });
 }
 

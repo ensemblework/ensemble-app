@@ -1,6 +1,7 @@
 import { mockNodeCreate } from '@/mocks/node-create';
 
 import { ApiError } from '../client';
+import type { Bootstrap, RoomMember } from './bootstrap';
 import type { CrewChanges, NewCrewInput } from './crews';
 import type { NewNodeInput, NodeChanges, NodeDirectory, NodeInfo, NodeMember, NodeRoomInfo } from './nodes';
 
@@ -206,6 +207,54 @@ export const mockNodeStore = {
   exportMarkdown(roomId: string): string {
     const target = room(roomId);
     return [`# ${target.title ?? 'Crew'}`, '', `Exported from Ensemble Node on ${new Date().toISOString()}.`, '', '**@techlead** · 2026-12-04T09:00:00.000Z', '', 'Mock export: no messages in mock mode.', ''].join('\n');
+  },
+
+  /**
+   * The chats list's fixture (`src/mocks/node.ts`, the same ids) with what Create
+   * and the profiles changed here: a node or crew made here gets its chat, an
+   * edit shows in the list and the chat, a deleted one leaves. Read by
+   * `useNodeBootstrap` in mock mode, so the chat Create opens is there.
+   */
+  withChanges(base: Bootstrap): Bootstrap {
+    const madeNodes = new Set(mockNodeCreate.directory.nodes.map((row) => row.id));
+    const madeRooms = new Set(mockNodeCreate.directory.rooms.map((row) => row.id));
+    const nodes = new Map(state.nodes.map((row) => [row.id, row]));
+    const rooms = new Map(state.rooms.map((row) => [row.id, row]));
+    const gone = (id: string) => madeNodes.has(id) && !nodes.has(id);
+    const node = <T extends { id: string }>(row: T): T => {
+      const now = nodes.get(row.id);
+      return now ? { ...row, name: now.name, slug: now.slug, role: now.role, avatar: now.avatar } : row;
+    };
+    const member = (row: RoomMember): RoomMember => (row.kind === 'node' ? { ...row, handle: nodes.get(row.node.id)?.slug ?? row.handle, node: node(row.node) } : row);
+    const kept = base.rooms
+      .filter((row) => !(madeRooms.has(row.id) && !rooms.has(row.id)))
+      .filter((row) => !(row.kind === 'dm' && row.members.some((one) => one.kind === 'node' && gone(one.node.id))))
+      .map((row) => {
+        const now = rooms.get(row.id);
+        if (now && row.kind === 'crew') return { ...row, title: now.title, leadNodeIds: now.leadNodeIds, members: clone(now.members) as RoomMember[] };
+        return { ...row, title: row.kind === 'dm' && now ? now.title : row.title, members: row.members.map(member) };
+      });
+    const known = new Set(base.rooms.map((row) => row.id));
+    const added = state.rooms
+      .filter((row) => !known.has(row.id))
+      .map((row) => ({
+        id: row.id,
+        kind: row.kind === 'crew' ? ('crew' as const) : ('dm' as const),
+        title: row.title,
+        lastSeq: 0,
+        lastMessageAt: null,
+        leadNodeIds: row.leadNodeIds,
+        pinned: [],
+        members: clone(row.members) as RoomMember[],
+        unread: 0,
+        last: null,
+      }));
+    const baseNodes = new Set(base.nodes.map((row) => row.id));
+    return {
+      ...base,
+      nodes: [...base.nodes.filter((row) => !gone(row.id)).map(node), ...state.nodes.filter((row) => !baseNodes.has(row.id)).map((row) => ({ ...clone(row), status: 'active' }))],
+      rooms: [...added, ...kept],
+    };
   },
 
   /** Tests: start again from the fixtures. */

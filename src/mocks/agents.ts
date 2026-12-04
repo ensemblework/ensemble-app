@@ -1,6 +1,7 @@
 import type { FileDiff, Repo, ReviewSource, TerminalOutput } from '@/api/hub/code';
 import type { Device } from '@/api/hub/devices';
-import type { ThreadDetail, ThreadSummary, Turn, TurnFile, TurnRun } from '@/api/hub/threads';
+import type { Ask, ThreadDetail, ThreadSummary, Turn, TurnFile, TurnRun } from '@/api/hub/threads';
+import { mockDecisions } from '@/mocks/needs-me';
 import { parseUnifiedDiff } from '@/screens/agents/diff';
 
 /**
@@ -231,6 +232,23 @@ const turnFiles: TurnFile[] = [
 
 // ---------- Other threads, for opening any row ----------
 
+/** What a waiting thread asks: the Needs me fixture's request from it, so Open thread shows the same ask. */
+function asksOf(threadId: string): Ask[] {
+  return mockDecisions
+    .filter((decision) => decision.canAnswer && (decision as { origin?: { task?: { id?: string } } }).origin?.task?.id === threadId)
+    .map((decision) => ({
+      id: decision.id,
+      source: decision.source,
+      event: decision.event,
+      toolName: decision.toolName ?? null,
+      title: decision.title,
+      cwd: decision.cwd ?? null,
+      canAnswer: true,
+      detail: (decision as { detail?: unknown }).detail,
+      sessionId: decision.sessionId ?? null,
+    }));
+}
+
 function simpleThread(summary: ThreadSummary): ThreadDetail {
   const status = summary.last?.status ?? 'succeeded';
   const done = status === 'succeeded';
@@ -249,7 +267,7 @@ function simpleThread(summary: ThreadSummary): ThreadDetail {
         finishedAt: done || status === 'failed' ? summary.updatedAt : null,
       }),
     ],
-    asks: [],
+    asks: status === 'waiting_approval' ? asksOf(summary.id) : [],
   };
 }
 

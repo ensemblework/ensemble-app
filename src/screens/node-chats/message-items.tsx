@@ -29,7 +29,8 @@ export type ChatContextValue = {
   onOpenImages: (message: ChatMessage, files: MessageFile[]) => void;
   onRetry: (message: ChatMessage) => void;
   onLink: (href: string) => void;
-  onOpenNeedsMe: () => void;
+  /** A card waiting for you: Needs me when it lists it, otherwise the chat on Ensemble Node's web. */
+  onOpenApproval: (message: ChatMessage) => void;
 };
 
 export const ChatContext = createContext<ChatContextValue | null>(null);
@@ -278,6 +279,16 @@ function ToolsRow({ tools, face, live }: { tools: readonly MessageTool[]; face?:
 
 // ── Cards, files, reactions ──────────────────────────────────────────────────
 
+/**
+ * Whether Ensemble's Needs me lists this card: only what a node's run asks for
+ * its agent (a sign-in or captures carrying the run's `jobId`). A node's own
+ * requests are answered in its Node chat (hub-api `node/needs-me.ts`).
+ */
+function inNeedsMe(message: ChatMessage): boolean {
+  const type = message.data.type;
+  return (type === 'login' || type === 'media_preview') && typeof message.data.jobId === 'string';
+}
+
 function ApprovalCard({ card, node }: { card: ApprovalCardItem; node: NodeInfo | null }) {
   const chat = useChat();
   const handle = node?.handle;
@@ -299,7 +310,7 @@ function ApprovalCard({ card, node }: { card: ApprovalCardItem; node: NodeInfo |
       accessibilityRole={pending ? 'button' : undefined}
       accessibilityLabel={`${pending ? 'Needs you' : allowed ? 'Allowed' : 'Not allowed'}: ${handle ? `@${handle} ` : ''}${body}`}
       disabled={!pending}
-      onPress={chat.onOpenNeedsMe}
+      onPress={() => chat.onOpenApproval(card.message)}
       style={{
         flexDirection: 'row',
         alignItems: 'flex-start',
@@ -324,7 +335,7 @@ function ApprovalCard({ card, node }: { card: ApprovalCardItem; node: NodeInfo |
         </AppText>
         {pending ? (
           <AppText variant="caption" style={{ color: colors.amber, fontWeight: '600' }}>
-            Needs you · Open Needs me
+            {inNeedsMe(card.message) ? 'Needs you · Open Needs me' : 'Needs you · Answer in Ensemble Node'}
           </AppText>
         ) : null}
       </View>
