@@ -1,0 +1,187 @@
+import { FlashList } from '@shopify/flash-list';
+import { router, Stack } from 'expo-router';
+import { useMemo, useState } from 'react';
+import { Pressable, RefreshControl, TextInput, View } from 'react-native';
+
+import { useRoutines } from '@/api/hub/routines';
+import { useRuns } from '@/api/hub/runs';
+import { clockTime, groupByDay, matchesFilter, routineRow, runRow, type RunFilter, type RunRow } from '@/api/hub/runs-view';
+import { AppText } from '@/components/app-text';
+import { EmptyState } from '@/components/empty-state';
+import { ErrorState } from '@/components/error-state';
+import { GlassButton } from '@/components/glass-button';
+import { LoadingRows } from '@/components/loading-skeleton';
+import { colors, space, type } from '@/theme';
+
+import { RUN_STATE_LABEL, RunStatusMark } from './run-status';
+import { FilterPills, ScreenTitle, SearchField, SectionLabel, StateBlock } from './ui';
+
+const FILTERS: { value: RunFilter; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'agents', label: 'Agents' },
+  { value: 'routines', label: 'Routines' },
+  { value: 'cloud', label: 'Cloud' },
+];
+
+type Item = { type: 'header'; key: string; title: string } | { type: 'row'; key: string; row: RunRow };
+
+/**
+ * Runs, from design/06-more/02-runs.png: every agent run, newest first, by
+ * day, with each routine's latest run beside them. Filters: All, Agents (on a
+ * computer), Routines, Cloud (Ensemble's own runner). Search filters the
+ * loaded runs by title. More runs load at the end of the list.
+ */
+export function RunsScreen() {
+  const runs = useRuns();
+  const routines = useRoutines();
+  const [filter, setFilter] = useState<RunFilter>('all');
+  const [searching, setSearching] = useState(false);
+  const [query, setQuery] = useState('');
+  const [pulling, setPulling] = useState(false);
+
+  const items = useMemo<Item[]>(() => {
+    if (!runs.data) return [];
+    // Pages are fetched by offset, so a refetch after a new run can repeat one: keep the first of each.
+    const seen = new Set<string>();
+    const rows = runs.data.pages
+      .flatMap((page) => page.runs)
+      .filter((run) => (seen.has(run.id) ? false : (seen.add(run.id), true)))
+      .map((run) => runRow(run));
+    const routineRows = (routines.data?.routines ?? []).map(routineRow).filter((row): row is RunRow => row !== null);
+    const shown = [...rows, ...routineRows].filter((row) => matchesFilter(row, filter, query));
+    return groupByDay(shown).flatMap((group) => [
+      { type: 'header' as const, key: `h-${group.title}`, title: group.title },
+      ...group.rows.map((row) => ({ type: 'row' as const, key: row.key, row })),
+    ]);
+  }, [runs.data, routines.data, filter, query]);
+
+  function pull() {
+    setPulling(true);
+    void Promise.allSettled([runs.refetch(), routines.refetch()]).finally(() => setPulling(false));
+  }
+
+  const header = (
+    <View style={{ gap: space.lg, paddingBottom: space.xs }}>
+      <ScreenTitle title="Runs" />
+      <FilterPills options={FILTERS} value={filter} onChange={setFilter} />
+      {searching ? (
+        <View style={{ paddingHorizontal: space.screen }}>
+          <SearchField>
+            <TextInput
+              autoFocus
+              value={query}
+              onChangeText={setQuery}
+              placeholder="Search runs"
+              placeholderTextColor={colors.mu2}
+              accessibilityLabel="Search runs"
+              returnKeyType="search"
+              style={{ ...type.settingLabel, flex: 1 }}
+            />
+          </SearchField>
+        </View>
+      ) : null}
+    </View>
+  );
+
+  return (
+    <>
+      <Stack.Screen
+        options={{
+          headerRight: () => (
+            <GlassButton
+              icon={searching ? 'close' : 'search'}
+              label={searching ? 'Close search' : 'Search runs'}
+              onPress={() => {
+                if (searching) setQuery('');
+                setSearching(!searching);
+              }}
+            />
+          ),
+        }}
+      />
+      <FlashList
+        data={items}
+        keyExtractor={(item) => item.key}
+        getItemType={(item) => item.type}
+        contentInsetAdjustmentBehavior="automatic"
+        style={{ backgroundColor: colors.bg }}
+        contentContainerStyle={{ paddingBottom: 60 }}
+        keyboardDismissMode="on-drag"
+        refreshControl={<RefreshControl refreshing={pulling} onRefresh={pull} tintColor={colors.tx2} />}
+        ListHeaderComponent={header}
+        ListEmptyComponent={<RunsState loading={runs.isPending} failed={runs.isError} filtered={filter !== 'all' || query.length > 0} onRetry={() => void runs.refetch()} />}
+        ListFooterComponent={runs.isFetchingNextPage ? <View style={{ padding: space.screen }}><LoadingRows /></View> : null}
+        onEndReached={() => {
+          if (runs.hasNextPage && !runs.isFetchingNextPage) void runs.fetchNextPage();
+        }}
+        renderItem={({ item }) =>
+          item.type === 'header' ? (
+            <View style={{ paddingHorizontal: space.screen }}>
+              <SectionLabel title={item.title} style={{ marginBottom: 2 }} />
+            </View>
+          ) : (
+            <RunRowView row={item.row} />
+          )
+        }
+      />
+    </>
+  );
+}
+
+function RunsState({ loading, failed, filtered, onRetry }: { loading: boolean; failed: boolean; filtered: boolean; onRetry: () => void }) {
+  if (loading) {
+    return (
+      <View style={{ padding: space.screen, paddingTop: space.xxl }}>
+        <LoadingRows />
+      </View>
+    );
+  }
+  if (failed) {
+    return (
+      <StateBlock>
+        <ErrorState title="Couldn't load runs" onRetry={onRetry} />
+      </StateBlock>
+    );
+  }
+  return (
+    <StateBlock>
+      {filtered ? (
+        <EmptyState title="Nothing here" body="No runs match. Try another filter." />
+      ) : (
+        <EmptyState title="No runs yet" body="Agent runs and routines show here as they start." />
+      )}
+    </StateBlock>
+  );
+}
+
+function RunRowView({ row }: { row: RunRow }) {
+  const time = clockTime(row.at);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${row.title}, ${RUN_STATE_LABEL[row.state]}, ${row.subtitle}, ${time}`}
+      onPress={() => router.push(row.href)}
+      style={({ pressed }) => ({
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 13,
+        minHeight: 62,
+        paddingVertical: space.xs,
+        paddingHorizontal: space.screen + 2,
+        backgroundColor: pressed ? colors.s1 : 'transparent',
+      })}>
+      <View style={{ width: 22, alignItems: 'center' }}>
+        <RunStatusMark state={row.state} />
+      </View>
+      <View style={{ flex: 1, gap: 2 }}>
+        <AppText variant="listLabel" style={{ color: colors.tx }} numberOfLines={1}>
+          {row.title}
+        </AppText>
+        <AppText variant="meta" style={{ color: colors.mu }} numberOfLines={1}>
+          {row.subtitle}
+        </AppText>
+      </View>
+      <AppText variant="caption" style={{ color: colors.mu2, fontVariant: ['tabular-nums'] }}>{time}</AppText>
+    </Pressable>
+  );
+}

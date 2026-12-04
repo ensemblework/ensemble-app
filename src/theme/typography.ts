@@ -84,6 +84,44 @@ export const type = {
   buttonSmall: { fontSize: 13.5, fontWeight: '600', color: colors.tx },
   /** Agents: a picker row's value and the Changes card title (15.5 / 500). */
   field: { fontSize: 15.5, fontWeight: '500', color: colors.tx },
+
+  // More, Settings, account and sign-in (v3 / v6 mockups)
+  /** Row titles in More, Routines, Files (16 / 600). */
+  listTitle: { fontSize: 16, fontWeight: '600', color: colors.tx },
+  /** Run titles (16 / 500). */
+  listLabel: { fontSize: 16, fontWeight: '500', color: colors.tx },
+  /** Settings row labels and search fields (15.5). */
+  settingLabel: { fontSize: 15.5, color: colors.tx },
+  /** Item titles in a card: a held write, a done item, Open conversation (15 / 600). */
+  itemTitle: { fontSize: 15, fontWeight: '600', color: colors.tx },
+  /** Card text: an instruction, a latest result (14.5 / 22). */
+  cardBody: { fontSize: 14.5, lineHeight: 22, color: colors.tx2 },
+  /** Lead paragraph under a sign-in or sheet title (16 / 23). */
+  lead: { fontSize: 16, lineHeight: 23, color: colors.tx2 },
+  /** Small secondary text: a routine's last run, chip labels (13.5). */
+  small: { fontSize: 13.5, color: colors.tx2 },
+  /** Notes under a card (13.5 / 20, muted). */
+  note: { fontSize: 13.5, lineHeight: 20, color: colors.mu },
+  /** Filter pill labels (13.5 / 500). */
+  filterLabel: { fontSize: 13.5, fontWeight: '500', color: colors.tx2 },
+  /** Tiny labels: reset times, tile captions, the viewer's meta (12). */
+  label: { fontSize: 12, color: colors.mu },
+  /** "View only" and similar badges (11 / 600). */
+  badge: { fontSize: 11, fontWeight: '600', letterSpacing: 0.2, color: colors.mu },
+  /** A percent beside a usage bar (13 / 600). */
+  figure: { fontSize: 13, fontWeight: '600', color: colors.tx, fontVariant: ['tabular-nums'] },
+  /** The name on the account sheet (19 / 700). */
+  sheetName: { fontSize: 19, fontWeight: '700', color: colors.tx },
+  /** Sign-in and pairing codes (32 / 700 mono). */
+  codeLarge: { fontSize: 32, fontWeight: '700', letterSpacing: 1, fontFamily: fonts.mono, color: colors.tx },
+  /** A line of the file viewer's code (12 / 21 mono). */
+  codeLine: { fontSize: 12, lineHeight: 21, fontFamily: fonts.mono, color: colors.tx },
+  /** The paste-a-key field (17 mono). */
+  keyInput: { fontSize: 17, fontFamily: fonts.mono, color: colors.tx },
+  /** Pill button labels: small 14, regular 15, large 16.5 (600). */
+  pillLabelSmall: { fontSize: 14, fontWeight: '600', color: colors.tx },
+  pillLabel: { fontSize: 15, fontWeight: '600', color: colors.tx },
+  pillLabelLarge: { fontSize: 16.5, fontWeight: '600', color: colors.tx },
 } satisfies Record<string, TextStyle>;
 
 export type TypeVariant = keyof typeof type;

@@ -1,12 +1,6 @@
-import { ScreenPlaceholder } from '@/components/screen-placeholder';
+import { FileViewerScreen } from '@/screens/more/file-viewer';
 
+/** The view-only sheet for Markdown, text and code. Agents and Node link here with a document id. */
 export default function FileViewOnlyRoute() {
-  return (
-    <ScreenPlaceholder
-      title="File (view only)"
-      designs={["06-more/08-file-viewer-md.png", "06-more/09-file-viewer-code.png"]}
-      endpoints={["GET /api/documents/:id", "GET /api/documents/:id/original"]}
-      notes="Markdown and code only. Share, no editor."
-    />
-  );
+  return <FileViewerScreen />;
 }
