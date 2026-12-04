@@ -15,6 +15,7 @@ The backend is **not** here. The app is a client of the existing hub API (`ensem
 3. [docs/SYSTEM_DESIGN.md](docs/SYSTEM_DESIGN.md): architecture, auth, live events, server changes (S1–S5).
 4. [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md): tokens, components, product rules.
 5. [docs/TECH_STACK.md](docs/TECH_STACK.md) and [docs/PROJECT_STRUCTURE.md](docs/PROJECT_STRUCTURE.md).
+   Building in parallel with other sessions? [docs/WORK_SPLIT.md](docs/WORK_SPLIT.md) says which files your area owns, the memory gate for heavy commands, and your web preview port.
    Working in the cloud? [docs/CLOUD_AGENTS.md](docs/CLOUD_AGENTS.md) says what you can run (no phone, no iOS simulator) and how to start an Android build.
 6. [design/README.md](design/README.md): the approved mockups. **The mockups are the source of truth for UI.**
 
