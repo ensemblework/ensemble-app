@@ -35,11 +35,27 @@ const MARKDOWN = `# Research notes
 
 ## What we found
 
-The phone app is a client of the hub. Code on the phone is view only.
+The phone app is a client of the hub, and a long sentence with **bold words** and *a little emphasis* still wraps as one line of text. Code on the phone is view only.
 
 - Header capsules stay glass
 - A board card has one tag
+  - Nested items keep their place
 - Links open outside the app, like [the hub](https://ensemblework.com)
+
+1. Read the brief
+2. Draft the plan
+
+- [x] Check the mockups
+- [ ] Ask the owner
+
+> A quote keeps **its formatting**.
+>
+> And its second paragraph.
+
+| Agent | Status |
+| --- | --- |
+| Codex | Working |
+| Claude Code | Done |
 
 \`pnpm check\` runs the typecheck, the lint and the tests.
 
