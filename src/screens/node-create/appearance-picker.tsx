@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
 
-import { COLOR_NAMES, PICKER_COLORS, pickerEyes, pickerShapes } from '@/api/node/nodes-look';
+import { COLOR_NAMES, PICKER_COLORS, PICKER_EYES, PICKER_SHAPES } from '@/api/node/nodes-look';
 import { AppText } from '@/components/app-text';
 import { Icon } from '@/components/icon';
 import type { NodeAppearance } from '@/components/node-face-model';
@@ -22,10 +22,7 @@ const SHAPE_NAMES: Readonly<Record<string, string>> = {
 };
 const EYE_NAMES: Readonly<Record<string, string>> = { dot: 'Dot eyes', happy: 'Happy eyes', sleepy: 'Sleepy eyes' };
 
-/**
- * Appearance (design 12): a live preview, then shape, colour and eyes. Offers
- * only looks the server accepts today (`nodes-look.ts`, server change S4).
- */
+/** Appearance (design 12): a live preview, then shape, colour and eyes (`nodes-look.ts`). */
 export function AppearancePicker({ value, onChange }: { value: NodeAppearance; onChange: (look: NodeAppearance) => void }) {
   return (
     <View style={{ gap: 12 }}>
@@ -36,7 +33,7 @@ export function AppearancePicker({ value, onChange }: { value: NodeAppearance; o
         <View style={{ flex: 1, minWidth: 0, gap: 5 }}>
           <AppText variant="caption">Shape</AppText>
           <View accessibilityRole="radiogroup" accessibilityLabel="Shape" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
-            {pickerShapes().map((shape) => (
+            {PICKER_SHAPES.map((shape) => (
               <Option key={shape} label={SHAPE_NAMES[shape] ?? shape} selected={value.shape === shape} size={34} corner={radius.sm - 1} onPress={() => onChange({ ...value, shape })}>
                 <FaceSlot look={{ ...value, shape }} box={26} />
               </Option>
@@ -71,7 +68,7 @@ export function AppearancePicker({ value, onChange }: { value: NodeAppearance; o
       <View style={{ gap: 5 }}>
         <AppText variant="caption">Eyes</AppText>
         <View accessibilityRole="radiogroup" accessibilityLabel="Eyes" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-          {pickerEyes().map((eyes) => (
+          {PICKER_EYES.map((eyes) => (
             <Option key={eyes} label={EYE_NAMES[eyes] ?? eyes} selected={value.eyes === eyes} size={46} corner={radius.md} onPress={() => onChange({ ...value, eyes })}>
               <FaceSlot look={{ ...value, eyes }} box={30} />
             </Option>

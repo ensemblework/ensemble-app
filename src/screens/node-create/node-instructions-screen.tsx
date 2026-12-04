@@ -70,7 +70,7 @@ export function NodeInstructionsScreen() {
           router.dismissTo({ pathname: '/node/[roomId]', params: { roomId } });
         },
         onError: (failure) => {
-          // A look the server does not take yet (S4): back to the picker, everything kept.
+          // A refused look: back to the picker, everything kept.
           const look = failure instanceof ApiError ? lookRefusal(failure.status, failure.message) : null;
           if (look) {
             setRefused({ look });

@@ -62,7 +62,7 @@ describe('edit node', () => {
 
   test('only changed fields are sent, the look in the server’s names', () => {
     const form = { ...formOf(researcher), name: ' Researcher 2 ', look: { shape: 'bloom' as const, color: '#E8A3B5', eyes: 'sleepy' as const } };
-    expect(nodeChanges(researcher, form)).toEqual({ name: 'Researcher 2', avatar: { shape: 'bloom', color: '#E8A3B5', eyes: 'line' } });
+    expect(nodeChanges(researcher, form)).toEqual({ name: 'Researcher 2', avatar: { shape: 'bloom', color: '#E8A3B5', eyes: 'sleepy' } });
   });
 
   test('picking the default model clears it', () => {
