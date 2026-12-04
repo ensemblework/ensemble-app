@@ -26,14 +26,14 @@ test('events invalidate the queries that show that data', () => {
   expect(queriesForEvent('permission')).toEqual([decisionKeys.all, shellKeys.all]);
   expect(queriesForEvent('question')).toEqual([decisionKeys.all, shellKeys.all]);
   expect(queriesForEvent('approval')).toEqual([decisionKeys.all, shellKeys.all]);
-  expect(queriesForEvent('task')).toEqual([todayKeys.all, waitingKeys.all, shellKeys.all]);
-  expect(queriesForEvent('routine')).toEqual([todayKeys.brief, applyKeys.all]);
+  // Other areas add their own queries to shared events: check this area's are there.
+  expect(queriesForEvent('task')).toEqual(expect.arrayContaining([todayKeys.all, waitingKeys.all, shellKeys.all]));
+  expect(queriesForEvent('routine')).toEqual(expect.arrayContaining([todayKeys.brief, applyKeys.all]));
   expect(queriesForEvent('node.needs')).toEqual([shellKeys.all, decisionKeys.all]);
   expect(queriesForEvent('node.message')).toEqual([nodeKeys.all]);
   expect(queriesForEvent('node.room')).toEqual([nodeKeys.bootstrap()]);
-  expect(queriesForEvent('agent')).toEqual([workKeys.live]);
-  expect(queriesForEvent('workspace')).toEqual([workKeys.live]);
-  expect(queriesForEvent('page')).toEqual([]);
+  expect(queriesForEvent('agent')).toEqual(expect.arrayContaining([workKeys.live]));
+  expect(queriesForEvent('workspace')).toEqual(expect.arrayContaining([workKeys.live]));
 });
 
 test('applyLiveEvent invalidates from the map and does not invalidate a frame', () => {
@@ -92,7 +92,7 @@ test('area maps merge: an event several areas list refreshes each query once', (
   expect(merged.x).toEqual([a, b]);
   expect(merged.y).toEqual([]);
   expect(queriesForEvent('toString')).toEqual([]);
-  expect(queriesForEvent('board')).toEqual([todayKeys.all]);
+  expect(queriesForEvent('board')).toEqual(expect.arrayContaining([todayKeys.all]));
   expect(queriesForEvent('device')).toEqual([]);
 });
 

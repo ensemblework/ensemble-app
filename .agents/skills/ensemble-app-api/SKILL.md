@@ -50,7 +50,7 @@ Rules:
 - Schema: `.loose()`, and only the fields the screen uses. Nullable where the server can send `null`.
 - Query keys come from the module's key factory; never inline arrays in screens.
 - Mutations invalidate the keys they affect. Use optimistic updates only for chat sends (with `clientId`) and simple toggles.
-- Saves with `_base` (pages): send the revision you loaded; on `409 SAVE_CONFLICT` keep the user's draft and offer reload.
+- Guarded saves: records with `_base` answer `409 SAVE_CONFLICT`; pages send the `revision` they loaded and answer a plain 409. Either way keep the user's draft and offer reload (`src/api/hub/pages-draft.ts`).
 
 ## 3. Mock it
 

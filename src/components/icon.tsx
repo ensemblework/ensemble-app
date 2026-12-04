@@ -93,6 +93,7 @@ const ICONS = {
   book: { sf: 'book', md: 'menu-book' }, // page icon
   paperPlane: { sf: 'paperplane', md: 'send' }, // page icon
   textFormat: { sf: 'textformat', md: 'text-fields' }, // page editor bottom bar: text style
+  star: { sf: 'star', md: 'star-border' }, // page menu: Add to favourites
 
   // more-settings
   run: { sf: 'play', md: 'play-arrow' }, // More: Runs row; routine detail Run now
