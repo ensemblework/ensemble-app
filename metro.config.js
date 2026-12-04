@@ -5,6 +5,14 @@ const { getDefaultConfig } = require('expo/metro-config');
 const config = getDefaultConfig(__dirname);
 
 /**
+ * Agent sessions keep their own git worktrees (each with node_modules) under
+ * .claude/worktrees. Metro in the main checkout must not crawl or watch them.
+ */
+const worktrees = new RegExp(`^${path.join(__dirname, '.claude').replace(/[/\\.]/g, '\\$&')}[/\\\\].*`);
+const existing = config.resolver.blockList;
+config.resolver.blockList = existing ? [].concat(existing, worktrees) : worktrees;
+
+/**
  * Skia's web preview fetches canvaskit.wasm. Metro would otherwise answer
  * that URL with the HTML app, so the wasm comes from the installed package.
  * The phone uses native Skia and never requests this file.

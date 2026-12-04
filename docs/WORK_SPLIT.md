@@ -33,7 +33,9 @@ Push with `git push -u origin area/<area>`. If your worktree was made from an ol
 | **Pages & Boards** (`pages`) | Pages list, page (editor), board | `src/app/(tabs)/pages/**`, `src/screens/pages/**`, `src/dom/**` (the TipTap DOM component), `src/api/hub/{pages,boards,labels}*.ts`, `src/api/events/pages.ts`, `src/mocks/pages.ts` |
 | **More + Settings + account** (`more-settings`) | More, Runs, Routines, Metrics, Weekly recap, Files, file viewer, Settings, account sheet, sign-in (phone flow), sign-out, pair a computer | `src/app/(tabs)/more/**`, `src/app/{settings,account,sign-in}.tsx`, `src/app/file/**`, `src/screens/{more,settings,account,sign-in}/**`, `src/auth/**`, `src/api/hub/{runs,routines,metrics,recap,documents,settings,pairing}*.ts`, `src/api/events/more-settings.ts`, `src/mocks/{more,settings}.ts` |
 
-Paired computers: the Agents area owns `src/api/hub/devices.ts` (the computer picker, `GET /api/devices`). More + Settings imports it for the sign-out list and puts the pairing call (`POST /api/devices/pair`) in its own `src/api/hub/pairing.ts`.
+Phone-only settings: `src/stores/phone-settings.ts` (saved on the phone; `showTerminalInThreads` for now). More + Settings writes it from the Settings screen and owns it; Agents reads it for the thread's Terminal tab.
+
+Paired computers: the Agents area owns `src/api/hub/devices.ts` (the computer picker, `GET /api/devices`; `useDevices` is already on main). More + Settings imports it for the sign-out list and puts the pairing call (`POST /api/devices/pair`) in its own `src/api/hub/pairing.ts`.
 
 ## Shared files: small, additive edits only
 
