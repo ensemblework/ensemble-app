@@ -81,7 +81,7 @@ Notes:
 - With Tailscale on both the phone and this computer, `pnpm start:tailscale` works from anywhere, without a tunnel.
 - The app runs only while `pnpm start` runs on this computer.
 - The App Store's Expo Go runs only the **newest** Expo SDK. When it updates to a new SDK, upgrade this app first (`expo-upgrade` skill).
-- Mock data is on by default. For real data, create `.env.local` with `EXPO_PUBLIC_USE_MOCKS=0`, restart `pnpm start`, and sign in with a key from the Ensemble web app (Settings → Editors).
+- Real data is the default. Sign in with a key from the Ensemble web app (Settings → Editors). For the design fixtures with no account, create `.env.local` with `EXPO_PUBLIC_USE_MOCKS=1` and restart `pnpm start`.
 
 ### 2. The Mac, with a cable and a free Apple ID
 

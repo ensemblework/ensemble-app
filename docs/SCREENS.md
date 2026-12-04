@@ -10,13 +10,13 @@ Endpoint details and server changes (S1–S5): [SYSTEM_DESIGN.md](SYSTEM_DESIGN.
 
 | Status | Screen | Route | Design | API | Notes |
 | --- | --- | --- | --- | --- | --- |
-| 🟡 Mock | Today | `(tabs)/today/index.tsx` | `01-today/01-today.png`<br>`01-today/02-today-full-scroll.png` | `GET /api/shell`<br>`GET /api/today/home`<br>`GET /api/brief/today` | Built (mock data). Reference screen. Triage, Reminders, Agents at work and Your week still to build. |
+| 🟡 Partial | Today | `(tabs)/today/index.tsx` | `01-today/01-today.png`<br>`01-today/02-today-full-scroll.png` | `GET /api/shell`<br>`GET /api/today/home`<br>`GET /api/brief/today` | Greeting, glance, pinned, brief and focus read the API. Mock fixtures when `EXPO_PUBLIC_USE_MOCKS=1`. Loading skeletons, error state with retry, empty pinned and focus. Pinned tiles use `GlanceCard` (line icon or none, never emoji). Triage, Reminders, Agents at work and Your week are not built. |
 
 ## Agents
 
 | Status | Screen | Route | Design | API | Notes |
 | --- | --- | --- | --- | --- | --- |
-| ⬜ Placeholder | Agents | `(tabs)/agents/index.tsx` | `02-agents/01-agents-home.png` | `GET /api/agent/threads`<br>`GET /api/decisions?surface=hub`<br>`GET /api/shell` | Hero tab. Needs you group (Allow / Reply / Apply inline), Pinned, Active. Computer picker capsule. Composer above the tab bar starts a thread (opens /new-thread). Avatar opens /account. |
+| ⬜ Placeholder | Agents | `(tabs)/agents/index.tsx` | `02-agents/01-agents-home.png` | `GET /api/agent/threads`<br>`GET /api/decisions?surface=hub`<br>`GET /api/shell` | Hero tab. Needs you group (Allow / Reply / Apply inline), Pinned, Active. Computer picker capsule. Composer above the tab bar starts a thread (opens /new-thread). Avatar opens /account. The tab badge is `shell.needsMe` (polled every 30 s, and refreshed by live events). |
 | ⬜ Placeholder | Agent thread | `(tabs)/agents/[threadId].tsx` | `02-agents/02-thread-live.png`<br>`02-agents/03-thread-artifacts.png`<br>`02-agents/04-changes-review.png`<br>`02-agents/06-thread-terminal-advanced.png` | `GET /api/agent/threads/:id`<br>`POST /api/agent/threads/:id/steer`<br>`POST /api/agent/jobs/:id/stop`<br>`POST /api/decisions/:id/decide`<br>`POST /api/devices/:id/code  (reviews, diff, accept, discard, commit, push; phone keys allowed since ensemblework/ensemble#489)` | Chat / Changes segmented control in the header. Changes are review only: Accept, Reject, Commit & push. Terminal tab only when Settings > Show terminal in threads is on. |
 | ⬜ Placeholder | New thread | `new-thread.tsx` | `02-agents/05-new-thread-sheet.png` | `POST /api/agent/threads`<br>`POST /api/documents  (images)` | Prompt, image thumbnails, repository, run mode, orange send. |
 
@@ -24,7 +24,7 @@ Endpoint details and server changes (S1–S5): [SYSTEM_DESIGN.md](SYSTEM_DESIGN.
 
 | Status | Screen | Route | Design | API | Notes |
 | --- | --- | --- | --- | --- | --- |
-| ⬜ Placeholder | Needs me | `needs-me/index.tsx` | `03-needs-me/01-needs-me.png`<br>`03-needs-me/03-needs-me-clear.png` | `GET /api/decisions?surface=hub`<br>`POST /api/decisions/:id/decide`<br>`POST /api/assistant/apply`<br>`GET /api/node/approvals` | Not a tab. Opened from the Agents badge / Needs you group and Today's banner. usePendingDecisions() and useDecide() in src/api/hub/decisions.ts are ready. |
+| ⬜ Placeholder | Needs me | `needs-me/index.tsx` | `03-needs-me/01-needs-me.png`<br>`03-needs-me/03-needs-me-clear.png` | `GET /api/decisions?surface=hub`<br>`POST /api/decisions/:id/decide`<br>`POST /api/assistant/apply`<br>`GET /api/node/approvals` | Not a tab. Opened from the Agents badge / Needs you group and Today's banner. The count is `shell.needsMe`. usePendingDecisions() polls every 30 s; useDecide() is ready. The list screen is still a placeholder. |
 | ⬜ Placeholder | Needs me detail | `needs-me/[id].tsx` | `03-needs-me/02-needs-me-detail.png` | `POST /api/decisions/:id/decide {decision, scope, reason}` | Allow / Deny, Allow for this session. |
 
 ## Node
@@ -68,7 +68,7 @@ Endpoint details and server changes (S1–S5): [SYSTEM_DESIGN.md](SYSTEM_DESIGN.
 | Status | Screen | Route | Design | API | Notes |
 | --- | --- | --- | --- | --- | --- |
 | 🟡 Partial | Account sheet | `account.tsx` | `07-settings/01-avatar-sheet.png`<br>`07-settings/03-sign-out.png` | `POST /api/cli/logout`<br>`GET /api/devices` | Built: Settings, Pair a computer, Sign out. Notifications and Help rows still to add. Sign out confirms first. Paired computers keep their own key. The list is every paired computer (the API does not say which phone paired one) and each row opens Connected computers on the web. |
-| 🟡 Partial | Sign in | `sign-in.tsx` | `07-settings/05-sign-in.png`<br>`07-settings/06-sign-in-waiting.png`<br>`07-settings/07-sign-in-approved.png`<br>`07-settings/08-sign-in-expired.png`<br>`07-settings/09-sign-in-denied.png`<br>`07-settings/10-sign-in-paste.png` | `POST /api/cli/auth/start`<br>`POST /api/cli/auth/token`<br>`GET /api/shell` | Built: paste a key. Approved design is the device flow: the phone shows a code, you approve it on the web, and the app waits until a key with scopes `["mobile"]` arrives. The web page does not redirect back. Expired and declined each have a retry. Paste a key stays as the secondary path. |
+| 🟡 Partial | Sign in | `sign-in.tsx` | `07-settings/05-sign-in.png`<br>`07-settings/06-sign-in-waiting.png`<br>`07-settings/07-sign-in-approved.png`<br>`07-settings/08-sign-in-expired.png`<br>`07-settings/09-sign-in-denied.png`<br>`07-settings/10-sign-in-paste.png` | `POST /api/cli/auth/start`<br>`POST /api/cli/auth/token`<br>`GET /api/shell` | Built: paste a key; the shell response is checked (`needsMe`, `user`). Approved design is the device flow: the phone shows a code, you approve it on the web, and the app waits until a key with scopes `["mobile"]` arrives. The web page does not redirect back. Expired and declined each have a retry. Paste a key stays as the secondary path. |
 | ⬜ Placeholder | Pair a computer | not routed | `07-settings/04-pair-computer.png` | `GET /api/devices`<br>`POST /api/devices/pair` | Design only. No route yet; the account row still opens Settings. A 10-minute code, plus a note that the computer keeps its own key after the phone signs out. |
 | ⬜ Placeholder | Settings | `settings.tsx` | `07-settings/02-settings.png` | `GET|PATCH /api/settings`<br>`GET|PUT /api/preferences/:key` | Opened only from the account sheet. AI group has Show terminal in threads (off by default). |
 

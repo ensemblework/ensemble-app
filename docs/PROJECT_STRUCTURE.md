@@ -47,9 +47,10 @@ ensemble-app/
 │   │   ├── config.ts         #   API URL, web URL, mock mode
 │   │   ├── client.ts         #   apiFetch: bearer key, errors, zod validation
 │   │   ├── sse.ts            #   Server-sent events over expo/fetch
+│   │   ├── stream-reconnect.ts # Reconnect backoff and refetch-after-reconnect
 │   │   ├── live-events.ts    #   Event name → which queries to refresh
 │   │   ├── query-client.ts   #   TanStack Query defaults
-│   │   ├── hub/              #   Ensemble endpoints: one file per area (decisions.ts is the pattern)
+│   │   ├── hub/              #   Ensemble endpoints: one file per area (decisions.ts is the pattern; today.ts is home + brief)
 │   │   └── node/             #   Ensemble Node endpoints (/api/node/*)
 │   │
 │   ├── auth/                 # Sign-in state; key in SecureStore

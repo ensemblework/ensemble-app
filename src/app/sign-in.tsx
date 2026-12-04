@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import { ZodError } from 'zod';
 
 import { ApiError, apiFetch } from '@/api/client';
 import { config } from '@/api/config';
+import { ShellSchema } from '@/api/hub/shell';
 import { useAuth } from '@/auth/auth-store';
 import { AppText } from '@/components/app-text';
 import { colors, radius, space } from '@/theme';
@@ -32,11 +34,14 @@ export default function SignInRoute() {
     setError(null);
     try {
       useAuth.setState({ token });
-      await apiFetch('/api/shell');
+      await apiFetch('/api/shell', { schema: ShellSchema });
       await signIn(token);
     } catch (e) {
       useAuth.setState({ token: null });
-      setError(e instanceof ApiError && e.status === 401 ? 'That key was not accepted.' : `Could not reach ${config.apiUrl}.`);
+      if (e instanceof ApiError && (e.status === 401 || e.status === 403)) setError('That key was not accepted.');
+      else if (e instanceof ApiError) setError(`The server had a problem (${e.status}). Try again in a moment.`);
+      else if (e instanceof ZodError) setError('The server sent a response this app could not read.');
+      else setError(`Could not reach ${config.apiUrl}.`);
     } finally {
       setBusy(false);
     }

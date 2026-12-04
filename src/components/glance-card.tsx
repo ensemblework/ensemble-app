@@ -5,8 +5,8 @@ import { Icon, type IconName } from '@/components/icon';
 import { colors, radius, size } from '@/theme';
 
 type Props = {
-  /** Line icon. Pinned tiles never use emoji. */
-  icon: IconName;
+  /** Line icon. Pinned tiles never use emoji. Without one, the title sits at the bottom. */
+  icon?: IconName;
   title: string;
   onPress?: () => void;
 };
@@ -27,10 +27,10 @@ export function GlanceCard({ icon, title, onPress }: Props) {
         borderWidth: 1,
         borderColor: colors.line,
         padding: 12,
-        justifyContent: 'space-between',
+        justifyContent: icon ? 'space-between' : 'flex-end',
         borderCurve: 'continuous',
       }}>
-      <Icon name={icon} size={20} color={colors.tx2} />
+      {icon ? <Icon name={icon} size={20} color={colors.tx2} /> : null}
       <AppText variant="chipTitle" numberOfLines={2}>
         {title}
       </AppText>

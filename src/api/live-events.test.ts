@@ -1,0 +1,82 @@
+import type { QueryClient, QueryKey } from '@tanstack/react-query';
+
+import { decisionKeys } from './hub/decisions';
+import { shellKeys } from './hub/shell';
+import { todayKeys } from './hub/today';
+import { applyLiveEvent, HUB_EVENTS, NODE_EVENTS, queriesForEvent } from './live-events';
+import { nodeKeys } from './node/bootstrap';
+import { mergeNodeFrame } from './node/frames';
+
+const HUB_NAMES = ['decision', 'permission', 'question', 'agent', 'task', 'page', 'board', 'labels', 'routine', 'notification', 'settings.changed', 'device'] as const;
+const NODE_NAMES = ['node.message', 'node.message.updated', 'node.status', 'node.room', 'node.needs', 'node.files', 'node.cards'] as const;
+
+test('every live event in the design has a map entry', () => {
+  for (const name of HUB_NAMES) expect(name in HUB_EVENTS).toBe(true);
+  for (const name of NODE_NAMES) expect(name in NODE_EVENTS).toBe(true);
+  expect('node.frame' in NODE_EVENTS).toBe(false);
+  expect(queriesForEvent('node.frame')).toEqual([]);
+  expect(queriesForEvent('ping')).toEqual([]);
+});
+
+test('events invalidate the queries that show that data', () => {
+  expect(queriesForEvent('decision')).toEqual([decisionKeys.all, shellKeys.all]);
+  expect(queriesForEvent('permission')).toEqual([decisionKeys.all, shellKeys.all]);
+  expect(queriesForEvent('question')).toEqual([decisionKeys.all, shellKeys.all]);
+  expect(queriesForEvent('approval')).toEqual([decisionKeys.all, shellKeys.all]);
+  expect(queriesForEvent('task')).toEqual([todayKeys.all, shellKeys.all]);
+  expect(queriesForEvent('routine')).toEqual([todayKeys.brief]);
+  expect(queriesForEvent('node.needs')).toEqual([shellKeys.all, decisionKeys.all]);
+  expect(queriesForEvent('node.message')).toEqual([nodeKeys.all]);
+  expect(queriesForEvent('node.room')).toEqual([nodeKeys.bootstrap()]);
+  expect(queriesForEvent('agent')).toEqual([]);
+  expect(queriesForEvent('page')).toEqual([]);
+});
+
+test('applyLiveEvent invalidates from the map and does not invalidate a frame', () => {
+  const invalidated: QueryKey[] = [];
+  const stored = new Map<string, unknown>();
+  const client = {
+    invalidateQueries: ({ queryKey }: { queryKey: QueryKey }) => {
+      invalidated.push(queryKey);
+    },
+    getQueryData: (queryKey: QueryKey) => stored.get(JSON.stringify(queryKey)),
+    setQueryData: (queryKey: QueryKey, data: unknown) => {
+      stored.set(JSON.stringify(queryKey), data);
+    },
+  } as unknown as QueryClient;
+  applyLiveEvent(client, 'decision', {});
+  expect(invalidated).toEqual([decisionKeys.all, shellKeys.all]);
+
+  invalidated.length = 0;
+  const key = nodeKeys.messages('room-1');
+  client.setQueryData(key, []);
+  applyLiveEvent(client, 'node.frame', {
+    roomId: 'room-1',
+    nodeId: 'node-1',
+    turnId: 'turn-1',
+    frame: { type: 'delta', text: 'Hello' },
+  });
+  expect(invalidated).toEqual([]);
+  expect(client.getQueryData(key)).toEqual([expect.objectContaining({ id: 'turn:turn-1', text: 'Hello', pending: true })]);
+});
+
+test('node.frame deltas append and tool rows update the in-progress message', () => {
+  const frame = (type: string, extra: object) => ({ roomId: 'r', nodeId: 'n', turnId: 't', frame: { type, ...extra } });
+  let cache = mergeNodeFrame([], frame('delta', { text: 'Hel' }));
+  cache = mergeNodeFrame(cache, frame('delta', { text: 'lo' }));
+  cache = mergeNodeFrame(cache, frame('tool', { call: { id: 'c1', name: 'search', state: 'ok', summary: 'Done' } }));
+  cache = mergeNodeFrame(cache, frame('status', { text: 'Working' }));
+  expect(cache).toEqual([
+    expect.objectContaining({
+      text: 'Hello',
+      status: 'Working',
+      tools: [{ id: 'c1', name: 'search', state: 'ok', summary: 'Done' }],
+    }),
+  ]);
+
+  const same = mergeNodeFrame(cache, { roomId: 'r' });
+  expect(same).toBe(cache);
+  expect(mergeNodeFrame(cache, { ...frame('delta', { text: '!' }), threadRootId: 'm1' })).toBe(cache);
+  expect(mergeNodeFrame(cache, { ...frame('delta', { text: '!' }), threadRootId: null })).not.toBe(cache);
+  expect(mergeNodeFrame(undefined, frame('delta', { text: 'x' }))).toBeUndefined();
+});

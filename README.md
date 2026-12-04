@@ -7,7 +7,7 @@
 
 The app is a client of the existing Ensemble API (`api.ensemblework.com`, self-hosted); there is no backend in this repo. It is for personal use and installed by hand: no App Store or Play Store.
 
-> **Status:** setup and plan. Navigation, design tokens, base components, the API layer and the Today screen (mock data) exist; the other screens are placeholders that name their design and API. See [docs/PLAN.md](docs/PLAN.md) and [docs/SCREENS.md](docs/SCREENS.md).
+> **Status:** setup and plan. Navigation, design tokens, base components, the API layer and the Today screen exist (real data once you sign in; fixtures when mock mode is on). The other screens are placeholders that name their design and API. See [docs/PLAN.md](docs/PLAN.md) and [docs/SCREENS.md](docs/SCREENS.md).
 
 ## Run it
 
@@ -19,7 +19,7 @@ pnpm install
 pnpm start:lan
 ```
 
-Scan the QR code with **Expo Go** (App Store / Play Store). Mock data is on by default, so no account is needed. Details, Android APKs, and iPhone options without a paid Apple account: [docs/RUNNING_ON_DEVICES.md](docs/RUNNING_ON_DEVICES.md).
+Scan the QR code with **Expo Go** (App Store / Play Store). Sign in with a key for real data. Set `EXPO_PUBLIC_USE_MOCKS=1` to use the design fixtures with no account. Details, Android APKs, and iPhone options without a paid Apple account: [docs/RUNNING_ON_DEVICES.md](docs/RUNNING_ON_DEVICES.md).
 
 ## Docs
 
