@@ -154,6 +154,9 @@ describe('asks', () => {
     expect(askCommand({ title: 'Use Edit', detail: { input: { command: 'make' } } })).toBe('make');
     expect(askView({ ...base, event: 'permission', title: 'Run `pnpm i`' })).toMatchObject({ kind: 'permission', command: 'pnpm i', cwd: '~/code' });
     expect(askView({ ...base, event: 'question', title: 'Which branch?', detail: { options: ['main', 3, 'dev'] } })).toMatchObject({ kind: 'question', options: ['main', 'dev'] });
+    expect(askView({ ...base, event: 'permission', title: 'Run `git push`', detail: { confirm: true, deviceId: 'dev' } })).toMatchObject({ confirm: true, approveOn: null });
+    expect(askView({ ...base, event: 'permission', title: 'Run `git push`', detail: { tier: 'run_branch_push', deviceId: 'dev', deviceName: 'Home' } })).toMatchObject({ approveOn: 'Home' });
+    expect(askView({ ...base, event: 'permission', title: 'Run `rm`', detail: { tier: 'high_risk' } })).toMatchObject({ approveOn: null });
   });
 });
 

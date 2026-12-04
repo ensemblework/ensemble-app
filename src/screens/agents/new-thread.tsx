@@ -66,7 +66,9 @@ export function NewThreadScreen() {
   );
   const agent = agentOptions.find((option) => option.key === agentKey) ?? agentOptions.find((option) => option.isDefault) ?? agentOptions[0] ?? null;
 
-  const canStart = Boolean(prompt.trim()) && Boolean(computer) && Boolean(agent) && !start.isPending;
+  // Until the folder list has loaded (or the person picked one), sending would start in a new workspace folder they did not choose.
+  const folderKnown = folder !== undefined || repos.isSuccess;
+  const canStart = Boolean(prompt.trim()) && Boolean(computer) && Boolean(agent) && folderKnown && !start.isPending;
 
   async function addImages() {
     const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: MAX_IMAGES - images.length, base64: true, quality: 0.8 });
@@ -126,7 +128,7 @@ export function NewThreadScreen() {
             accessibilityLabel="Close"
             onPress={() => router.back()}
             hitSlop={8}
-            style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: colors.s2, borderWidth: 1, borderColor: colors.glassLine, alignItems: 'center', justifyContent: 'center' }}>
+            style={{ width: 36, height: 36, borderRadius: radius.capsule, backgroundColor: colors.s2, borderWidth: 1, borderColor: colors.glassLine, alignItems: 'center', justifyContent: 'center' }}>
             <Icon name="close" size={16} />
           </Pressable>
         </View>
@@ -145,14 +147,14 @@ export function NewThreadScreen() {
             />
             <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 10, marginTop: 10 }}>
               {images.map((image, index) => (
-                <View key={image.uri} style={{ width: 54, height: 54, borderRadius: 14, borderWidth: 1, borderColor: colors.glassLine, overflow: 'hidden' }}>
+                <View key={image.uri} style={{ width: 54, height: 54, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.glassLine, overflow: 'hidden' }}>
                   <Image source={{ uri: image.uri }} style={{ width: '100%', height: '100%' }} contentFit="cover" accessibilityLabel={`Image ${index + 1}`} />
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={`Remove image ${index + 1}`}
                     hitSlop={8}
                     onPress={() => setImages((prev) => prev.filter((row) => row.uri !== image.uri))}
-                    style={{ position: 'absolute', top: 3, right: 3, width: 18, height: 18, borderRadius: 9, backgroundColor: colors.dim, alignItems: 'center', justifyContent: 'center' }}>
+                    style={{ position: 'absolute', top: 3, right: 3, width: 18, height: 18, borderRadius: radius.capsule, backgroundColor: colors.dim, alignItems: 'center', justifyContent: 'center' }}>
                     <Icon name="close" size={10} color={colors.tx} />
                   </Pressable>
                 </View>
@@ -161,8 +163,9 @@ export function NewThreadScreen() {
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Add images"
+                  hitSlop={6}
                   onPress={() => void addImages()}
-                  style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: colors.s2, alignItems: 'center', justifyContent: 'center' }}>
+                  style={{ width: 32, height: 32, borderRadius: radius.capsule, backgroundColor: colors.s2, alignItems: 'center', justifyContent: 'center' }}>
                   <Icon name="add" size={16} color={colors.tx2} />
                 </Pressable>
               ) : null}
@@ -173,7 +176,7 @@ export function NewThreadScreen() {
                 accessibilityState={{ disabled: !canStart, busy: start.isPending }}
                 disabled={!canStart}
                 onPress={send}
-                style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center', opacity: canStart || start.isPending ? 1 : 0.55 }}>
+                style={{ width: 38, height: 38, borderRadius: radius.capsule, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center', opacity: canStart || start.isPending ? 1 : 0.55 }}>
                 {start.isPending ? <ActivityIndicator color={colors.bg} /> : <Icon name="send" size={18} color={colors.bg} />}
               </Pressable>
             </View>
@@ -182,9 +185,9 @@ export function NewThreadScreen() {
 
         <Field label="Repository">
           <SelectRow
-            label={repo ? repo.name : repos.isPending && computer ? 'Loading folders…' : 'New folder'}
-            detail={repo ? repo.path : repos.isError ? 'Folders could not be read' : 'In Ensemble’s workspace'}
-            leading={<View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: repo ? colors.blue : colors.mu2 }} />}
+            label={repo ? repo.name : folder === undefined && repos.isPending && computer ? 'Loading folders…' : folder === undefined && repos.isError ? 'Pick a folder' : 'New folder'}
+            detail={repo ? repo.path : folder === undefined && repos.isError ? 'The folders could not be read' : folder === undefined && repos.isPending ? undefined : 'In Ensemble’s workspace'}
+            leading={<View style={{ width: 8, height: 8, borderRadius: radius.capsule, backgroundColor: repo ? colors.blue : colors.mu2 }} />}
             onPress={() => setPicker('repo')}
             disabled={!computer}
           />

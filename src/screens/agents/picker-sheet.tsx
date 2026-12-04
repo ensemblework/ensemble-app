@@ -35,10 +35,11 @@ export function PickerSheet({ visible, title, options, selectedKey, empty, onPic
   const insets = useSafeAreaInsets();
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable accessibilityLabel="Close" onPress={onClose} style={{ flex: 1, backgroundColor: colors.dim, justifyContent: 'flex-end' }}>
-        <Pressable
+      <View style={{ flex: 1, justifyContent: 'flex-end' }}>
+        {/* The dimmed backdrop closes the sheet. It sits beside the sheet, not around it, so each option stays its own button for screen readers. */}
+        <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: colors.dim }} />
+        <View
           accessibilityViewIsModal
-          onPress={() => undefined}
           style={{
             marginHorizontal: space.md,
             marginBottom: insets.bottom + space.md,
@@ -65,6 +66,7 @@ export function PickerSheet({ visible, title, options, selectedKey, empty, onPic
                 <Pressable
                   key={option.key}
                   accessibilityRole="button"
+                  accessibilityLabel={option.detail ? `${option.label}, ${option.detail}` : option.label}
                   accessibilityState={{ selected, disabled: option.disabled }}
                   disabled={option.disabled}
                   onPress={() => {
@@ -101,14 +103,15 @@ export function PickerSheet({ visible, title, options, selectedKey, empty, onPic
           </ScrollView>
           <Pressable
             accessibilityRole="button"
+            accessibilityLabel="Cancel"
             onPress={onClose}
             style={{ height: 54, alignItems: 'center', justifyContent: 'center', borderTopWidth: 1, borderTopColor: colors.line }}>
             <AppText variant="headline" style={{ color: colors.tx2 }}>
               Cancel
             </AppText>
           </Pressable>
-        </Pressable>
-      </Pressable>
+        </View>
+      </View>
     </Modal>
   );
 }

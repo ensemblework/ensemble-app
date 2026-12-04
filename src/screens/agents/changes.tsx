@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react';
 import { Alert, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useAcceptReview, useCommitAndPush, useDecideHunk, useFileDiffs, useReviewSource, type FileDiff, type ReviewFile } from '@/api/hub/code';
+import { useAcceptReview, usePushReview, useDecideHunk, useFileDiffs, useReviewSource, type FileDiff, type ReviewFile } from '@/api/hub/code';
 import { useThread } from '@/api/hub/threads';
 import { AppText } from '@/components/app-text';
 import { ErrorState } from '@/components/error-state';
@@ -72,7 +72,7 @@ export function ChangesReviewScreen() {
         <View style={{ padding: space.screen }}>
           <LoadingRows />
         </View>
-      ) : thread.isError ? (
+      ) : thread.isError && !thread.data ? (
         <ErrorState title="Couldn't load this thread" onRetry={() => void thread.refetch()} />
       ) : !turn ? (
         <Centered text="This thread has no changes to review." />
@@ -106,11 +106,18 @@ function Review({ deviceId, reviewId, branchHint }: { deviceId: string; reviewId
   const diffs = useFileDiffs(deviceId, reviewId, openFiles);
   const decide = useDecideHunk(deviceId, reviewId);
   const accept = useAcceptReview(deviceId, reviewId);
-  const commit = useCommitAndPush(deviceId, reviewId);
+  const push = usePushReview(deviceId, reviewId);
   const [menuFor, setMenuFor] = useState<ReviewFile | null>(null);
-  const [done, setDone] = useState<string | null>(null);
+  const [done, setDone] = useState<{ text: string; tone: 'ok' | 'error' } | null>(null);
+  // Accepted, and the branch can still go up: after a failed push, or a review finished elsewhere.
+  const [pushable, setPushable] = useState(false);
+  const [deciding, setDeciding] = useState(false);
 
-  const completed = Boolean(source.data?.review.completedAt) || done !== null;
+  const review = source.data?.review;
+  const completed = Boolean(review?.completedAt) || done !== null;
+  // A folder outside the workspace: accepting keeps the files as they are and commits nothing, so there is nothing to push.
+  const outside = review?.outside === true;
+  const canPushNow = pushable || (Boolean(review?.completedAt) && review?.canPush === true);
   const branch = source.data?.branch ?? branchHint;
   const added = files.reduce((sum, file) => sum + file.added, 0);
   const removed = files.reduce((sum, file) => sum + file.removed, 0);
@@ -155,34 +162,71 @@ function Review({ deviceId, reviewId, branchHint }: { deviceId: string; reviewId
     decide.mutate({ path: file.path, key, untracked: file.status === 'U', decision }, { onError: (error) => Alert.alert("Couldn't save that", error instanceof Error ? error.message : 'Try again.') });
   }
 
-  function decideFile(file: ReviewFile, decision: 'accepted' | 'rejected') {
+  /**
+   * Every change in one file, one at a time from the last to the first: a
+   * change's key covers its line numbers, and rejecting one moves the lines
+   * of the changes after it, never those before it.
+   */
+  async function decideFile(file: ReviewFile, decision: 'accepted' | 'rejected') {
     const state = diffByPath.get(file.path);
     if (!state?.data) {
       setOpenPaths(new Set(open).add(file.path));
       Alert.alert('Open the file first', 'Its changes are loading. Try again in a moment.');
       return;
     }
-    for (const hunk of state.data.diff.hunks) decideHunk(file, hunk.key, decision);
+    const decided = new Set(state.data.decisions.map((row) => row.chunkKey));
+    setDeciding(true);
+    try {
+      for (const hunk of [...state.data.diff.hunks].reverse()) {
+        if (decided.has(hunk.key)) continue;
+        await decide.mutateAsync({ path: file.path, key: hunk.key, untracked: file.status === 'U', decision });
+      }
+    } catch (error) {
+      Alert.alert("Couldn't save every change", error instanceof Error ? error.message : 'Try again.');
+    } finally {
+      setDeciding(false);
+    }
   }
 
-  function acceptAll() {
-    accept.mutate(undefined, {
-      onSuccess: (result) => setDone(result.commit ? `Accepted and committed on ${result.branch ?? 'the run’s branch'}.` : 'Accepted.'),
-      onError: (error) => Alert.alert("Couldn't accept", error instanceof Error ? error.message : 'Try again.'),
-    });
+  async function pushBranch(committedOn: string | null) {
+    try {
+      const pushed = await push.mutateAsync();
+      setPushable(false);
+      setDone({ text: `Pushed ${pushed.branch ?? committedOn ?? 'the branch'}.`, tone: 'ok' });
+    } catch (error) {
+      // The commit stays. The push can be tried again from here.
+      setPushable(true);
+      setDone({ text: `${committedOn ? `Committed on ${committedOn}. ` : ''}The push failed: ${error instanceof Error ? error.message : 'try again.'}`, tone: 'error' });
+    }
+  }
+
+  async function acceptChanges(thenPush: boolean) {
+    try {
+      const result = await accept.mutateAsync();
+      if (!result.commit) {
+        setDone({ text: outside ? 'Accepted. The files stay as they are in that folder; nothing was committed.' : 'Accepted. There was nothing new to commit.', tone: 'ok' });
+        return;
+      }
+      const on = result.branch ?? branch ?? null;
+      if (!thenPush) {
+        setPushable(result.pushable === true);
+        setDone({ text: `Accepted and committed${on ? ` on ${on}` : ''}.`, tone: 'ok' });
+        return;
+      }
+      if (result.pushable === false) {
+        setDone({ text: `Committed${on ? ` on ${on}` : ''}. This branch has nowhere to push to.`, tone: 'ok' });
+        return;
+      }
+      await pushBranch(on);
+    } catch (error) {
+      Alert.alert("Couldn't accept", error instanceof Error ? error.message : 'Try again.');
+    }
   }
 
   function commitAndPush() {
     Alert.alert('Commit and push?', `The computer commits these changes${branch ? ` on ${branch}` : ''} and pushes the branch with its own sign-in.`, [
       { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Commit & push',
-        onPress: () =>
-          commit.mutate(undefined, {
-            onSuccess: (result) => setDone(result.pushed ? `Committed and pushed${result.branch ? ` ${result.branch}` : ''}.` : 'Committed. This branch has nowhere to push to.'),
-            onError: (error) => Alert.alert("Couldn't commit and push", error instanceof Error ? error.message : 'Try again.'),
-          }),
-      },
+      { text: 'Commit & push', onPress: () => void acceptChanges(true) },
     ]);
   }
 
@@ -193,11 +237,11 @@ function Review({ deviceId, reviewId, branchHint }: { deviceId: string; reviewId
       </View>
     );
   }
-  if (source.isError) {
+  if (source.isError && !source.data) {
     return <ErrorState title="Couldn't open the changes" body={source.error instanceof Error ? source.error.message : undefined} onRetry={() => void source.refetch()} />;
   }
 
-  const busy = accept.isPending || commit.isPending;
+  const busy = accept.isPending || push.isPending || deciding;
 
   return (
     <View style={{ flex: 1 }}>
@@ -254,33 +298,20 @@ function Review({ deviceId, reviewId, branchHint }: { deviceId: string; reviewId
 
       <View style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + space.sm, alignItems: 'center', gap: space.sm }}>
         {done ? (
-          <AppText variant="callout" accessibilityRole="alert" style={{ color: colors.green, paddingHorizontal: space.screen, textAlign: 'center' }}>
-            {done}
+          <AppText variant="callout" accessibilityRole="alert" style={{ color: done.tone === 'ok' ? colors.green : colors.red, paddingHorizontal: space.screen, textAlign: 'center' }}>
+            {done.text}
           </AppText>
         ) : null}
-        {completed ? null : (
+        {completed ? (
+          canPushNow && !outside ? (
+            <FloatingButton label={push.isPending ? 'Pushing…' : 'Push'} icon="send" light busy={push.isPending} disabled={busy} onPress={() => void pushBranch(branch ?? null)} />
+          ) : null
+        ) : (
           <View style={{ flexDirection: 'row', gap: 10 }}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ disabled: busy, busy: accept.isPending }}
-              disabled={busy}
-              onPress={acceptAll}
-              style={{ height: 48, paddingHorizontal: 22, borderRadius: radius.capsule, backgroundColor: colors.s2, borderWidth: 1, borderColor: colors.glassLine, alignItems: 'center', justifyContent: 'center', boxShadow: `0 10px 30px ${colors.shadow}`, opacity: busy ? 0.6 : 1 }}>
-              <AppText variant="button">
-                {accept.isPending ? 'Accepting…' : 'Accept all'}
-              </AppText>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ disabled: busy, busy: commit.isPending }}
-              disabled={busy}
-              onPress={commitAndPush}
-              style={{ flexDirection: 'row', gap: 8, height: 48, paddingHorizontal: 22, borderRadius: radius.capsule, backgroundColor: colors.buttonLight, alignItems: 'center', justifyContent: 'center', boxShadow: `0 10px 30px ${colors.shadow}`, opacity: busy ? 0.6 : 1 }}>
-              <Icon name="check" size={16} color={colors.buttonLightText} />
-              <AppText variant="button" style={{ color: colors.buttonLightText }}>
-                {commit.isPending ? 'Pushing…' : 'Commit & push'}
-              </AppText>
-            </Pressable>
+            <FloatingButton label={accept.isPending && !push.isPending ? 'Accepting…' : 'Accept all'} busy={accept.isPending} disabled={busy} onPress={() => void acceptChanges(false)} />
+            {outside ? null : (
+              <FloatingButton label={push.isPending ? 'Pushing…' : 'Commit & push'} icon="check" light busy={push.isPending} disabled={busy} onPress={commitAndPush} />
+            )}
           </View>
         )}
       </View>
@@ -297,10 +328,40 @@ function Review({ deviceId, reviewId, branchHint }: { deviceId: string; reviewId
               ]
         }
         empty="This review is finished."
-        onPick={(key) => menuFor && decideFile(menuFor, key === 'accept' ? 'accepted' : 'rejected')}
+        onPick={(key) => menuFor && void decideFile(menuFor, key === 'accept' ? 'accepted' : 'rejected')}
         onClose={() => setMenuFor(null)}
       />
     </View>
+  );
+}
+
+/** Accept all, Commit & push and Push: floating capsules over the bottom of the review. */
+function FloatingButton({ label, icon, light, busy, disabled, onPress }: { label: string; icon?: 'check' | 'send'; light?: boolean; busy: boolean; disabled: boolean; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ disabled, busy }}
+      disabled={disabled}
+      onPress={onPress}
+      style={{
+        flexDirection: 'row',
+        gap: 8,
+        height: 48,
+        paddingHorizontal: 22,
+        borderRadius: radius.capsule,
+        backgroundColor: light ? colors.buttonLight : colors.s2,
+        borderWidth: light ? 0 : 1,
+        borderColor: colors.glassLine,
+        alignItems: 'center',
+        justifyContent: 'center',
+        boxShadow: `0 10px 30px ${colors.shadow}`,
+        opacity: disabled ? 0.6 : 1,
+      }}>
+      {icon ? <Icon name={icon} size={16} color={light ? colors.buttonLightText : colors.tx} /> : null}
+      <AppText variant="button" style={light ? { color: colors.buttonLightText } : null}>
+        {label}
+      </AppText>
+    </Pressable>
   );
 }
 
@@ -392,6 +453,7 @@ function ChangeBar({ index, of, decision, onReject, onAccept }: { index: number;
             accessibilityRole="button"
             accessibilityLabel={`Reject change ${index} of ${of}`}
             onPress={onReject}
+            hitSlop={{ top: 7, bottom: 7, left: 4, right: 4 }}
             style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 30, paddingHorizontal: 13, borderRadius: radius.capsule, backgroundColor: colors.rejectBg }}>
             <Icon name="close" size={12} color={colors.red} />
             <AppText variant="buttonSmall" style={{ color: colors.red }}>
@@ -402,6 +464,7 @@ function ChangeBar({ index, of, decision, onReject, onAccept }: { index: number;
             accessibilityRole="button"
             accessibilityLabel={`Accept change ${index} of ${of}`}
             onPress={onAccept}
+            hitSlop={{ top: 7, bottom: 7, left: 4, right: 4 }}
             style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 30, paddingHorizontal: 13, borderRadius: radius.capsule, backgroundColor: colors.acceptBg }}>
             <Icon name="check" size={12} color={colors.green} />
             <AppText variant="buttonSmall" style={{ color: colors.green }}>

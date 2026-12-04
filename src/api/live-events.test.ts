@@ -22,12 +22,12 @@ test('every live event in the design has a map entry', () => {
 });
 
 test('events invalidate the queries that show that data', () => {
-  expect(queriesForEvent('decision')).toEqual([decisionKeys.all, shellKeys.all, threadKeys.all]);
+  expect(queriesForEvent('decision')).toEqual([decisionKeys.all, shellKeys.all, threadKeys.details()]);
   expect(queriesForEvent('permission')).toEqual([decisionKeys.all, shellKeys.all]);
   expect(queriesForEvent('question')).toEqual([decisionKeys.all, shellKeys.all]);
   expect(queriesForEvent('approval')).toEqual([decisionKeys.all, shellKeys.all]);
   expect(queriesForEvent('task')).toEqual([todayKeys.all, shellKeys.all, threadKeys.list()]);
-  expect(queriesForEvent('workspace')).toEqual([threadKeys.all]);
+  expect(queriesForEvent('workspace')).toEqual([threadKeys.list(), threadKeys.details()]);
   expect(queriesForEvent('routine')).toEqual([todayKeys.brief]);
   expect(queriesForEvent('node.needs')).toEqual([shellKeys.all, decisionKeys.all]);
   expect(queriesForEvent('node.message')).toEqual([nodeKeys.all]);
@@ -49,7 +49,7 @@ test('applyLiveEvent invalidates from the map and does not invalidate a frame', 
     },
   } as unknown as QueryClient;
   applyLiveEvent(client, 'decision', {});
-  expect(invalidated).toEqual([decisionKeys.all, shellKeys.all, threadKeys.all]);
+  expect(invalidated).toEqual([decisionKeys.all, shellKeys.all, threadKeys.details()]);
 
   invalidated.length = 0;
   const key = nodeKeys.messages('room-1');
@@ -93,7 +93,7 @@ test('area maps merge: an event several areas list refreshes each query once', (
   expect(merged.y).toEqual([]);
   expect(queriesForEvent('toString')).toEqual([]);
   expect(queriesForEvent('board')).toEqual([todayKeys.all]);
-  expect(queriesForEvent('device')).toEqual([deviceKeys.all, codeKeys.all]);
+  expect(queriesForEvent('device')).toEqual([deviceKeys.all, codeKeys.allRepos()]);
 });
 
 test('each area keeps hub events and Node events in their own map', () => {

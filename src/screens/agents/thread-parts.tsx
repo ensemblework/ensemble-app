@@ -88,7 +88,7 @@ function Caret() {
     opacity.value = withRepeat(withTiming(0.15, { duration: 520 }), -1, true);
   }, [opacity]);
   const style = useAnimatedStyle(() => ({ opacity: opacity.value }));
-  return <Animated.View accessibilityElementsHidden importantForAccessibility="no" style={[{ width: 8, height: 16, borderRadius: 2, backgroundColor: colors.tx, marginTop: 4 }, style]} />;
+  return <Animated.View accessibilityElementsHidden importantForAccessibility="no" style={[{ width: 8, height: 16, borderRadius: radius.caret, backgroundColor: colors.tx, marginTop: 4 }, style]} />;
 }
 
 /** The agent's answer, rendered as Markdown. View only. */
@@ -186,10 +186,10 @@ function ImageStack({ count, caption }: { count: number; caption: string }) {
               gap: 7,
               boxShadow: `0 12px 26px ${colors.shadow}`,
             }}>
-            <View style={{ height: 7, width: '55%', borderRadius: 4, backgroundColor: colors.glassLine }} />
-            <View style={{ height: 7, width: '80%', borderRadius: 4, backgroundColor: colors.glassLine }} />
-            <View style={{ height: 34, borderRadius: 9, backgroundColor: colors.glass, marginVertical: 1 }} />
-            <View style={{ height: 7, width: '65%', borderRadius: 4, backgroundColor: colors.glassLine }} />
+            <View style={{ height: 7, width: '55%', borderRadius: radius.capsule, backgroundColor: colors.glassLine }} />
+            <View style={{ height: 7, width: '80%', borderRadius: radius.capsule, backgroundColor: colors.glassLine }} />
+            <View style={{ height: 34, borderRadius: radius.link, backgroundColor: colors.glass, marginVertical: 1 }} />
+            <View style={{ height: 7, width: '65%', borderRadius: radius.capsule, backgroundColor: colors.glassLine }} />
           </View>
         ))}
       </View>
@@ -201,40 +201,45 @@ function ImageStack({ count, caption }: { count: number; caption: string }) {
   );
 }
 
-/** "Changes 5 · +312 −48 · review only" and View PR. The card opens Changes review. */
+/**
+ * "Changes 5 · +312 −48 · review only" and View PR. The card opens Changes
+ * review; View PR sits beside the card's button, not inside it, so screen
+ * readers reach both.
+ */
 export function ChangesCard({ count, added, removed, prUrl, onOpen }: { count: number; added: number; removed: number; prUrl: string | null; onOpen: () => void }) {
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`Changes, ${count} files, ${added} lines added, ${removed} removed. Review only. Open Changes`}
-      onPress={onOpen}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 13, paddingHorizontal: 16, borderRadius: radius.xl, backgroundColor: colors.stepsBg, borderWidth: 1, borderColor: colors.line, borderCurve: 'continuous' }}>
-      <View style={{ width: 36, height: 36, borderRadius: 11, backgroundColor: colors.s2, alignItems: 'center', justifyContent: 'center' }}>
-        <Icon name="pullRequest" size={17} color={colors.tx2} />
-      </View>
-      <View style={{ flex: 1, gap: 2 }}>
-        <AppText variant="field" style={{ fontWeight: '600' }}>
-          Changes <AppText variant="field" style={{ fontWeight: '600', color: colors.mu }}>{count}</AppText>
-        </AppText>
-        <AppText variant="meta" numberOfLines={1}>
-          <AppText variant="meta" style={{ color: colors.green }}>{`+${added}`}</AppText> <AppText variant="meta" style={{ color: colors.red }}>{`−${removed}`}</AppText> · review only
-        </AppText>
-      </View>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingRight: 16, borderRadius: radius.xl, backgroundColor: colors.stepsBg, borderWidth: 1, borderColor: colors.line, borderCurve: 'continuous' }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Changes, ${count} files, ${added} lines added, ${removed} removed. Review only. Open Changes`}
+        onPress={onOpen}
+        style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 13, paddingLeft: 16 }}>
+        <View style={{ width: 36, height: 36, borderRadius: radius.iconBox, backgroundColor: colors.s2, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon name="pullRequest" size={17} color={colors.tx2} />
+        </View>
+        <View style={{ flex: 1, gap: 2 }}>
+          <AppText variant="field" style={{ fontWeight: '600' }}>
+            Changes <AppText variant="field" style={{ fontWeight: '600', color: colors.mu }}>{count}</AppText>
+          </AppText>
+          <AppText variant="meta" numberOfLines={1}>
+            <AppText variant="meta" style={{ color: colors.green }}>{`+${added}`}</AppText> <AppText variant="meta" style={{ color: colors.red }}>{`−${removed}`}</AppText> · review only
+          </AppText>
+        </View>
+        {prUrl ? null : <Icon name="chevronRight" size={14} color={colors.mu2} />}
+      </Pressable>
       {prUrl ? (
         <Pressable
           accessibilityRole="link"
           accessibilityLabel="View pull request"
           onPress={() => void WebBrowser.openBrowserAsync(prUrl)}
-          hitSlop={6}
+          hitSlop={8}
           style={{ height: 32, paddingHorizontal: 14, borderRadius: radius.capsule, backgroundColor: colors.buttonLight, alignItems: 'center', justifyContent: 'center' }}>
           <AppText variant="buttonSmall" style={{ color: colors.buttonLightText }}>
             View PR
           </AppText>
         </Pressable>
-      ) : (
-        <Icon name="chevronRight" size={14} color={colors.mu2} />
-      )}
-    </Pressable>
+      ) : null}
+    </View>
   );
 }
 
@@ -250,16 +255,43 @@ export function CiLine({ text }: { text: string }) {
  * An ask in the thread: the Allow card for a command, or a question with its
  * options. A typed reply opens the ask in Needs me.
  */
-export function AskCard({ view, agent, onAnswer }: { view: AskView; agent: string; onAnswer: (input: { decision: 'allow' | 'deny'; scope?: 'once' | 'session'; reason?: string }) => void }) {
+export type AskAnswer = { decision: 'allow' | 'deny'; scope?: 'once' | 'session'; reason?: string; confirmed?: boolean };
+
+export function AskCard({ view, agent, onAnswer }: { view: AskView; agent: string; onAnswer: (input: AskAnswer) => void }) {
+  if (view.approveOn) {
+    // The computer answers this kind only on itself: say where, offer nothing that would be refused.
+    return (
+      <View style={{ padding: 16, gap: 10, borderRadius: radius.ask, backgroundColor: colors.stepsBg, borderWidth: 1, borderColor: colors.amberLine, borderCurve: 'continuous' }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Icon name="computer" size={16} color={colors.amber} />
+          <AppText variant="callout" style={{ flex: 1, color: colors.tx, fontWeight: '600' }}>{`${agent} needs you on ${view.approveOn}`}</AppText>
+        </View>
+        <AppText variant="code" selectable>
+          {view.kind === 'permission' ? view.command : view.question}
+        </AppText>
+        <AppText variant="meta">{`Approve this on ${view.approveOn}. It does not take this answer from a phone.`}</AppText>
+      </View>
+    );
+  }
   if (view.kind === 'permission') {
+    const allow = (scope: 'once' | 'session') => {
+      if (!view.confirm) {
+        onAnswer({ decision: 'allow', scope });
+        return;
+      }
+      Alert.alert('Allow this?', `${view.command}\n\nThis needs a second look before it runs.`, [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Allow', onPress: () => onAnswer({ decision: 'allow', scope, confirmed: true }) },
+      ]);
+    };
     return (
       <AllowCard
         title={`Allow ${agent} to run a command?`}
         command={view.command}
         cwd={view.cwd ? `in ${view.cwd}` : undefined}
-        onAllow={() => onAnswer({ decision: 'allow' })}
+        onAllow={() => allow('once')}
         onDeny={() => onAnswer({ decision: 'deny' })}
-        onAllowSession={() => onAnswer({ decision: 'allow', scope: 'session' })}
+        onAllowSession={() => allow('session')}
       />
     );
   }

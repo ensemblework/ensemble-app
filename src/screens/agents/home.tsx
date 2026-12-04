@@ -1,11 +1,12 @@
 import { FlashList } from '@shopify/flash-list';
 import { Link, Stack, router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Pressable, RefreshControl, TextInput, View } from 'react-native';
+import { Alert, Pressable, RefreshControl, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useQueryClient } from '@tanstack/react-query';
 
+import { ApiError } from '@/api/client';
 import { config } from '@/api/config';
 import { decisionKeys, useDecide, usePendingDecisions, type Decision } from '@/api/hub/decisions';
 import { useDevices } from '@/api/hub/devices';
@@ -88,7 +89,16 @@ export function AgentsHomeScreen() {
     return list;
   }, [groups, threads.data, query, computer]);
 
+  function openAsk(item: NeedsYouItem) {
+    router.push({ pathname: '/needs-me/[id]', params: { id: item.decision.id } });
+  }
+
   function allow(item: NeedsYouItem) {
+    // A confirmation, or a request only the computer itself may approve: Needs me shows it in full.
+    if (!item.inline) {
+      openAsk(item);
+      return;
+    }
     // Gone from the list at once; back if the answer fails.
     setAnswered((prev) => new Set(prev).add(item.decision.id));
     if (config.useMocks) {
@@ -98,12 +108,16 @@ export function AgentsHomeScreen() {
     decide.mutate(
       { id: item.decision.id, decision: 'allow' },
       {
-        onError: () =>
+        onError: (error) => {
+          // Answered somewhere else first: it stays gone.
+          if (error instanceof ApiError && error.status === 409) return;
           setAnswered((prev) => {
             const next = new Set(prev);
             next.delete(item.decision.id);
             return next;
-          }),
+          });
+          Alert.alert("Couldn't allow it", error instanceof Error ? error.message : 'Try again.');
+        },
       },
     );
   }
@@ -194,8 +208,8 @@ export function AgentsHomeScreen() {
                   leading={<AgentMark engine={item.item.engine} size={50} status="needs-you" />}
                   actionLabel={item.item.action}
                   actionTone={item.item.action === 'Allow' ? 'light' : 'dark'}
-                  onAction={() => (item.item.action === 'Allow' ? allow(item.item) : router.push({ pathname: '/needs-me/[id]', params: { id: item.item.decision.id } }))}
-                  onPress={() => router.push({ pathname: '/needs-me/[id]', params: { id: item.item.decision.id } })}
+                  onAction={() => (item.item.action === 'Allow' ? allow(item.item) : openAsk(item.item))}
+                  onPress={() => openAsk(item.item)}
                 />
               );
             case 'thread':
@@ -217,7 +231,8 @@ export function AgentsHomeScreen() {
           }
         }}
       />
-      <ComposerLauncher bottom={process.env.EXPO_OS === 'ios' ? insets.bottom + 70 : space.md} />
+      {/* iOS draws the floating tab bar over the screen: the composer sits just above it. */}
+      <ComposerLauncher bottom={process.env.EXPO_OS === 'ios' ? insets.bottom + size.tabBar + space.xxs : space.md} />
       <PickerSheet
         visible={picking}
         title="Computer"
@@ -227,7 +242,7 @@ export function AgentsHomeScreen() {
           key: device.id,
           label: device.name,
           detail: device.online ? 'Online' : 'Offline',
-          leading: <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: device.online ? colors.green : colors.mu2 }} />,
+          leading: <View style={{ width: 8, height: 8, borderRadius: radius.capsule, backgroundColor: device.online ? colors.green : colors.mu2 }} />,
         }))}
         onPick={pick}
         onClose={() => setPicking(false)}
@@ -256,7 +271,7 @@ function ComputerCapsule({ name, online, onPress }: { name: string; online: bool
         borderWidth: 1,
         borderColor: colors.line,
       }}>
-      <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: online ? colors.green : colors.mu2, boxShadow: online ? `0 0 0 3px ${colors.greenRing}` : undefined }} />
+      <View style={{ width: 7, height: 7, borderRadius: radius.capsule, backgroundColor: online ? colors.green : colors.mu2, boxShadow: online ? `0 0 0 3px ${colors.greenRing}` : undefined }} />
       <AppText variant="callout" numberOfLines={1} style={{ flexShrink: 1, color: colors.tx2, fontWeight: '500' }}>
         {name}
       </AppText>
@@ -308,14 +323,14 @@ function ComposerLauncher({ bottom }: { bottom: number }) {
           borderColor: colors.glassLine,
           boxShadow: `0 10px 34px ${colors.shadow}`,
         }}>
-        <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.glass, alignItems: 'center', justifyContent: 'center' }}>
+        <View style={{ width: 40, height: 40, borderRadius: radius.capsule, backgroundColor: colors.glass, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name="add" size={20} color={colors.tx2} />
         </View>
         <AppText variant="body" style={{ flex: 1, color: colors.mu }}>
           Ask an agent…
         </AppText>
         <Icon name="mic" size={20} color={colors.tx2} />
-        <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>
+        <View style={{ width: 40, height: 40, borderRadius: radius.capsule, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name="waveform" size={18} color={colors.bg} />
         </View>
       </Pressable>

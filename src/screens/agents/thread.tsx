@@ -1,13 +1,15 @@
 import { FlashList } from '@shopify/flash-list';
 import * as ImagePicker from 'expo-image-picker';
-import { Stack, router, useLocalSearchParams } from 'expo-router';
+import { Stack, router, useFocusEffect, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import * as WebBrowser from 'expo-web-browser';
-import { useEffect, useMemo, useState } from 'react';
-import { Alert, Pressable, View } from 'react-native';
-import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
+import { useCallback, useMemo, useState } from 'react';
+import { Alert, AppState, Pressable, View } from 'react-native';
+import { KeyboardAvoidingView, useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
+import Animated, { interpolate, useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ApiError } from '@/api/client';
 import { isLive, useAnswerAsk, useAttachImages, useSendMessage, useStopTurn, useThread, useTurnFiles, useTurnRun, watchThread } from '@/api/hub/threads';
 import { AppText } from '@/components/app-text';
 import { Composer } from '@/components/composer';
@@ -23,7 +25,7 @@ import { PickerSheet } from './picker-sheet';
 import { usePinnedThreads } from './pinned-threads';
 import { TerminalView } from './terminal';
 import { chatItems, pullRequestUrl, reviewTurn, type ChatItem } from './thread-model';
-import { ArtifactsRow, AskCard, ChangesCard, CiLine, MyMessage, NoteLine, ReplyBubble, StepsCard, ThoughtRow } from './thread-parts';
+import { ArtifactsRow, AskCard, ChangesCard, CiLine, MyMessage, NoteLine, ReplyBubble, StepsCard, ThoughtRow, type AskAnswer } from './thread-parts';
 
 /**
  * An agent thread (design/02-agents/02-thread-live.png, 03-thread-artifacts.png):
@@ -38,13 +40,16 @@ export function ThreadScreen() {
   const { threadId } = useLocalSearchParams<{ threadId: string }>();
   const insets = useSafeAreaInsets();
   const headerHeight = useHeaderHeight();
-  const thread = useThread(threadId);
+  const focused = useIsFocused();
+  const thread = useThread(threadId, focused);
   const detail = thread.data;
   const turns = detail?.turns ?? [];
-  const last = turns.at(-1);
+  // The server's turns only: a message still on its way (`local-…`) has nothing to stop, steer or read yet.
+  const serverTurns = turns.filter((turn) => !turn.id.startsWith('local-'));
+  const last = serverTurns.at(-1);
   const live = isLive(last?.status);
-  const run = useTurnRun(live ? last?.runId : null, live);
-  const changesTurn = reviewTurn(turns);
+  const run = useTurnRun(live ? last?.runId : null, live && focused);
+  const changesTurn = reviewTurn(serverTurns);
   const files = useTurnFiles(changesTurn && !isLive(changesTurn.status) ? changesTurn.id : null);
   const showTerminal = usePhoneSettings((s) => s.showTerminalInThreads);
   const pinned = usePinnedThreads((s) => s.ids.includes(threadId));
@@ -56,18 +61,19 @@ export function ThreadScreen() {
   const [chosenTab, setTab] = useState<'chat' | 'terminal'>('chat');
   // Turning the setting off in Settings takes the terminal away at once.
   const tab = showTerminal ? chosenTab : 'chat';
+  // Once opened, the terminal stays mounted (hidden) so a running command and its history survive a look at Chat.
+  const [terminalOpened, setTerminalOpened] = useState(false);
   const [draft, setDraft] = useState('');
   const [menu, setMenu] = useState(false);
   const [attached, setAttached] = useState(0);
+  const keyboard = useReanimatedKeyboardAnimation();
+  // Under the keyboard the home-indicator inset is covered already: the composer drops it as the keyboard opens.
+  const composerPad = useAnimatedStyle(() => ({ paddingBottom: interpolate(keyboard.progress.value, [0, 1], [insets.bottom + space.xs, space.xs]) }));
 
-  // While the thread is open, its agent's asks wait here before going to Needs me.
-  useEffect(() => {
-    watchThread(threadId, true);
-    return () => watchThread(threadId, false);
-  }, [threadId]);
+  useWatchThread(threadId);
 
   const items = useMemo(() => (detail ? chatItems(detail, run.data, files.data) : []), [detail, run.data, files.data]);
-  const engine = last?.provider ?? null;
+  const engine = last?.provider ?? turns.at(-1)?.provider ?? null;
   const agent = engineLabel(engine);
   const asking = (detail?.asks ?? []).some((ask) => ask.canAnswer);
   const prUrl = changesTurn ? pullRequestUrl(changesTurn) : null;
@@ -92,6 +98,23 @@ export function ThreadScreen() {
     );
   }
 
+  function stopTurn() {
+    if (!last || !live) return;
+    stop.mutate(last.id, { onError: (error) => Alert.alert("Couldn't stop", error instanceof Error ? error.message : 'Try again.') });
+  }
+
+  function answerAsk(id: string, input: AskAnswer) {
+    answer.mutate(
+      { id, ...input },
+      {
+        onError: (error) => {
+          if (error instanceof ApiError && error.status === 409) return;
+          Alert.alert("Couldn't answer", error instanceof Error ? error.message : 'Try again.');
+        },
+      },
+    );
+  }
+
   async function attachImages() {
     const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: 4, base64: true, quality: 0.8 });
     if (result.canceled) return;
@@ -107,6 +130,7 @@ export function ThreadScreen() {
   const tabs = showTerminal ? ['Chat', 'Changes', 'Terminal'] : ['Chat', 'Changes'];
   const tabsTop = headerHeight + space.xs;
   const listTop = tabsTop + size.segmentGlass + space.lg;
+  const terminalTurn = last ?? turns.at(-1);
 
   const menuOptions = [
     { key: 'pin', label: pinned ? 'Unpin from Agents' : 'Pin to Agents' },
@@ -128,11 +152,19 @@ export function ThreadScreen() {
         }}
       />
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: colors.bg }}>
-        {tab === 'terminal' && last ? (
-          <View style={{ flex: 1, paddingTop: listTop }}>
-            <TerminalView turn={last} folder={detail?.thread.place.folder ?? null} deviceId={detail?.thread.place.deviceId ?? last.deviceId} live={live} bottomInset={insets.bottom} />
+        {showTerminal && terminalOpened && terminalTurn && !terminalTurn.id.startsWith('local-') ? (
+          <View style={{ flex: 1, paddingTop: listTop, display: tab === 'terminal' ? 'flex' : 'none' }}>
+            <TerminalView
+              turn={terminalTurn}
+              folder={detail?.thread.place.folder ?? terminalTurn.folder ?? null}
+              deviceId={detail?.thread.place.deviceId ?? terminalTurn.deviceId}
+              live={live}
+              visible={tab === 'terminal' && focused}
+              bottomInset={insets.bottom}
+            />
           </View>
-        ) : (
+        ) : null}
+        {tab === 'chat' ? (
           <>
             {thread.isPending ? <ThreadLoading top={listTop} /> : null}
             {thread.isError && !detail ? (
@@ -147,17 +179,19 @@ export function ThreadScreen() {
                 getItemType={(item) => item.type}
                 maintainVisibleContentPosition={{ startRenderingFromBottom: true, autoscrollToBottomThreshold: 0.2 }}
                 contentContainerStyle={{ paddingTop: listTop, paddingHorizontal: space.screen, paddingBottom: space.lg }}
-                ItemSeparatorComponent={() => <View style={{ height: 14 }} />}
+                ItemSeparatorComponent={RowGap}
                 ListEmptyComponent={
                   <AppText variant="callout" style={{ color: colors.mu, textAlign: 'center', paddingTop: space.xxl }}>
                     {`No messages yet. Ask ${agent} below.`}
                   </AppText>
                 }
-                renderItem={({ item }) => <ChatRow item={item} agent={agent} onOpenChanges={openChanges} onAnswer={(input) => answer.mutate({ id: item.type === 'ask' ? item.view.ask.id : '', ...input })} />}
+                renderItem={({ item }) => (
+                  <ChatRow item={item} agent={agent} onOpenChanges={openChanges} onAnswer={(input) => item.type === 'ask' && answerAsk(item.view.ask.id, input)} />
+                )}
               />
             ) : null}
             {detail ? (
-              <View style={{ paddingHorizontal: 14, paddingBottom: insets.bottom + space.xs, paddingTop: space.xs, gap: space.xs }}>
+              <Animated.View style={[{ paddingHorizontal: 14, paddingTop: space.xs, gap: space.xs }, composerPad]}>
                 {attached ? (
                   <AppText variant="caption" style={{ paddingHorizontal: space.sm }}>{`${attached} ${attached === 1 ? 'image goes' : 'images go'} with your next message.`}</AppText>
                 ) : null}
@@ -168,14 +202,14 @@ export function ThreadScreen() {
                   onSend={sendMessage}
                   running={live}
                   sendWhileRunning
-                  onStop={() => last && stop.mutate(last.id, { onError: (error) => Alert.alert("Couldn't stop", error instanceof Error ? error.message : 'Try again.') })}
+                  onStop={stopTurn}
                   onAttach={() => void attachImages()}
                   showMic={!live}
                 />
-              </View>
+              </Animated.View>
             ) : null}
           </>
-        )}
+        ) : null}
       </KeyboardAvoidingView>
 
       <View pointerEvents="box-none" style={{ position: 'absolute', top: tabsTop, left: 0, right: 0, alignItems: 'center' }}>
@@ -183,8 +217,12 @@ export function ThreadScreen() {
           values={tabs}
           selected={tab === 'terminal' ? 2 : 0}
           onChange={(index) => {
-            if (index === 1) openChanges();
-            else setTab(index === 2 ? 'terminal' : 'chat');
+            if (index === 1) {
+              openChanges();
+              return;
+            }
+            if (index === 2) setTerminalOpened(true);
+            setTab(index === 2 ? 'terminal' : 'chat');
           }}
         />
       </View>
@@ -197,7 +235,7 @@ export function ThreadScreen() {
           if (key === 'pin') togglePin(threadId);
           if (key === 'pr' && prUrl) void WebBrowser.openBrowserAsync(prUrl);
           if (key === 'changes') openChanges();
-          if (key === 'stop' && last) stop.mutate(last.id);
+          if (key === 'stop') stopTurn();
         }}
         onClose={() => setMenu(false)}
       />
@@ -205,7 +243,44 @@ export function ThreadScreen() {
   );
 }
 
-function ChatRow({ item, agent, onOpenChanges, onAnswer }: { item: ChatItem; agent: string; onOpenChanges: () => void; onAnswer: (input: { decision: 'allow' | 'deny'; scope?: 'once' | 'session'; reason?: string }) => void }) {
+/** The gap between chat rows (a stable component, so rows do not remount on each poll). */
+function RowGap() {
+  return <View style={{ height: 14 }} />;
+}
+
+/** How often the "this thread is open" mark is renewed: the server keeps it 40 s (the web renews every 15 s). */
+const WATCH_RENEW_MS = 15_000;
+
+/**
+ * While the thread is in front and the app is open, its agent's asks wait
+ * here before going to Needs me. Leaving the screen or the app lets them go.
+ */
+function useWatchThread(threadId: string) {
+  useFocusEffect(
+    useCallback(() => {
+      let timer: ReturnType<typeof setInterval> | null = null;
+      const start = () => {
+        if (timer) return;
+        watchThread(threadId, true);
+        timer = setInterval(() => watchThread(threadId, true), WATCH_RENEW_MS);
+      };
+      const end = () => {
+        if (!timer) return;
+        clearInterval(timer);
+        timer = null;
+        watchThread(threadId, false);
+      };
+      if (AppState.currentState !== 'background') start();
+      const sub = AppState.addEventListener('change', (state) => (state === 'background' ? end() : start()));
+      return () => {
+        sub.remove();
+        end();
+      };
+    }, [threadId]),
+  );
+}
+
+function ChatRow({ item, agent, onOpenChanges, onAnswer }: { item: ChatItem; agent: string; onOpenChanges: () => void; onAnswer: (input: AskAnswer) => void }) {
   switch (item.type) {
     case 'me':
       return <MyMessage text={item.text} pending={item.pending} />;

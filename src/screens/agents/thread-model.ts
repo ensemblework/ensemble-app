@@ -54,6 +54,8 @@ export function rowSubtitle(thread: ThreadSummary): string {
 
 export type NeedsYouItem = {
   decision: Decision;
+  /** False when the answer needs more than one tap here (a confirmation, or the computer itself): the button opens the ask in Needs me. */
+  inline: boolean;
   thread: ThreadSummary | null;
   engine: string;
   title: string;
@@ -116,8 +118,10 @@ function needsYouItem(decision: Decision, threads: readonly ThreadSummary[]): Ne
   else if (askCommand(decision)) subtitle = 'Wants to run a command';
   else subtitle = `Wants to use ${decision.toolName ?? 'a tool'}`;
   const engine = thread?.last?.engine ?? (origin.agent ? ENGINE_BY_LABEL[origin.agent.toLowerCase()] : undefined) ?? decision.source;
+  const rules = askRules({ detail: (decision as { detail?: unknown }).detail });
   return {
     decision,
+    inline: !rules.confirm && !rules.approveOn,
     thread,
     engine,
     title: thread?.title ?? origin.taskTitle ?? (question ? 'Question' : decision.title),
@@ -332,13 +336,28 @@ export function checksLine(turn: Pick<Turn, 'results' | 'completion'>): string |
 
 // ---------- Asks ----------
 
+/**
+ * What the server lets the phone do with an ask (`routes/decisions.ts`): a
+ * push or a high-risk request from a paired computer is approved on that
+ * computer only; one marked `confirm` needs a second "yes" (`confirmed`); a
+ * computer's ask is answered once (or for the run, on a newer computer).
+ */
+export function askRules(ask: { detail?: unknown }): { confirm: boolean; approveOn: string | null; fromComputer: boolean } {
+  const detail = (ask.detail && typeof ask.detail === 'object' ? ask.detail : {}) as { confirm?: unknown; tier?: unknown; deviceId?: unknown; deviceName?: unknown };
+  const fromComputer = typeof detail.deviceId === 'string' && detail.deviceId.length > 0;
+  const highRisk = detail.tier === 'run_branch_push' || detail.tier === 'high_risk';
+  const name = typeof detail.deviceName === 'string' && detail.deviceName.trim() ? detail.deviceName.trim() : 'your computer';
+  return { confirm: detail.confirm === true, approveOn: fromComputer && highRisk ? name : null, fromComputer };
+}
+
 export type AskView =
-  | { kind: 'permission'; ask: Ask; command: string; cwd: string | null }
-  | { kind: 'question'; ask: Ask; question: string; options: string[] };
+  | { kind: 'permission'; ask: Ask; command: string; cwd: string | null; confirm: boolean; approveOn: string | null }
+  | { kind: 'question'; ask: Ask; question: string; options: string[]; approveOn: string | null };
 
 export function askView(ask: Ask): AskView {
-  if (ask.event === 'question') return { kind: 'question', ask, question: ask.title, options: askOptions(ask) };
-  return { kind: 'permission', ask, command: askCommand(ask) ?? ask.title, cwd: ask.cwd };
+  const rules = askRules(ask);
+  if (ask.event === 'question') return { kind: 'question', ask, question: ask.title, options: askOptions(ask), approveOn: rules.approveOn };
+  return { kind: 'permission', ask, command: askCommand(ask) ?? ask.title, cwd: ask.cwd, confirm: rules.confirm, approveOn: rules.approveOn };
 }
 
 // ---------- A thread as chat rows ----------

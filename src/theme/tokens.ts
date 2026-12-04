@@ -130,6 +130,11 @@ export const radius = {
   link: 9,
   /** Agents: New thread picker rows and fields (`.sel`). */
   field: 15,
+  /** Agents: the icon well on the Changes card (`.ibox`) and the terminal's keys (`.key`). */
+  iconBox: 11,
+  key: 10,
+  /** Agents: the caret at the end of a reply that is still arriving. */
+  caret: 2,
   /** Composer and floating capsules: half their height. */
   capsule: 999,
 } as const;

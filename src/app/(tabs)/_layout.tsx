@@ -1,3 +1,4 @@
+import { useSegments } from 'expo-router';
 import { NativeTabs } from 'expo-router/native-tabs';
 
 import { useShell } from '@/api/hub/shell';
@@ -15,9 +16,12 @@ import { colors } from '@/theme';
 export default function TabsLayout() {
   const { data: shell } = useShell();
   const needsMe = shell?.needsMe ?? 0;
+  // Agents: a thread and its Changes review have no tab bar in the designs (02-agents/02, 03, 04, 06).
+  const segments = useSegments() as string[];
+  const hidden = segments[1] === 'agents' && segments.length > 2;
 
   return (
-    <NativeTabs tintColor={colors.tx} backgroundColor={colors.bg} badgeBackgroundColor={colors.amber} minimizeBehavior="never">
+    <NativeTabs tintColor={colors.tx} backgroundColor={colors.bg} badgeBackgroundColor={colors.amber} minimizeBehavior="never" hidden={hidden}>
       <NativeTabs.Trigger name="today">
         <NativeTabs.Trigger.Label>Today</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="sun.max" md="wb_sunny" />

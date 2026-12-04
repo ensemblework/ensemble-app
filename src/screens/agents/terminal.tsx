@@ -20,12 +20,23 @@ import { folderName } from './thread-model';
  * commands, and Ctrl+C stops the command that is running.
  */
 
-type Props = { turn: Turn; folder: string | null; deviceId: string | null; live: boolean; bottomInset: number };
+type Props = {
+  turn: Turn;
+  /** The thread's folder on the computer: commands run there. */
+  folder: string | null;
+  deviceId: string | null;
+  live: boolean;
+  /** Read the agent's output only while the tab is shown. */
+  visible: boolean;
+  bottomInset: number;
+};
 
 type Ran = { id: string; line: string; output: string; done: boolean; exitCode: number | null };
 
-export function TerminalView({ turn, folder, deviceId, live, bottomInset }: Props) {
-  const log = useTurnLog(turn.id, live, true);
+export function TerminalView({ turn, folder, deviceId, live, visible, bottomInset }: Props) {
+  const log = useTurnLog(turn.id, live && visible, visible);
+  // Follow new output only while the person is at the bottom; scrolling up to read stays put.
+  const atBottom = useRef(true);
   const [line, setLine] = useState('');
   const [selection, setSelection] = useState({ start: 0, end: 0 });
   const [history, setHistory] = useState<string[]>([]);
@@ -153,7 +164,17 @@ export function TerminalView({ turn, folder, deviceId, live, bottomInset }: Prop
   const text = log.data ?? '';
   return (
     <View style={{ flex: 1 }}>
-      <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: space.screen, paddingBottom: space.lg }} onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: false })}>
+      <ScrollView
+        ref={scroll}
+        style={{ flex: 1 }}
+        contentContainerStyle={{ paddingHorizontal: space.screen, paddingBottom: space.lg }}
+        scrollEventThrottle={64}
+        onScroll={({ nativeEvent }) => {
+          atBottom.current = nativeEvent.contentOffset.y + nativeEvent.layoutMeasurement.height >= nativeEvent.contentSize.height - 40;
+        }}
+        onContentSizeChange={() => {
+          if (atBottom.current) scroll.current?.scrollToEnd({ animated: false });
+        }}>
         {log.isPending ? <AppText variant="terminal" style={{ color: colors.mu2 }}>Reading the agent’s output…</AppText> : null}
         {log.isError ? <AppText variant="terminal" style={{ color: colors.red }}>{log.error instanceof Error ? log.error.message : 'The output could not be read.'}</AppText> : null}
         {text ? <LogText text={text} /> : null}
@@ -191,7 +212,8 @@ export function TerminalView({ turn, folder, deviceId, live, bottomInset }: Prop
             accessibilityRole="button"
             accessibilityLabel={row.a11y}
             onPress={() => key(row.name)}
-            style={({ pressed }) => ({ flex: row.wide ? 1.6 : 1, height: 34, borderRadius: 10, backgroundColor: pressed ? colors.s3 : colors.s2, alignItems: 'center', justifyContent: 'center' })}>
+            hitSlop={{ top: 5, bottom: 5 }}
+            style={({ pressed }) => ({ flex: row.wide ? 1.6 : 1, height: 34, borderRadius: radius.key, backgroundColor: pressed ? colors.s3 : colors.s2, alignItems: 'center', justifyContent: 'center' })}>
             <AppText variant="mono" style={{ color: colors.tx2 }}>
               {row.label}
             </AppText>
@@ -226,7 +248,7 @@ export function TerminalView({ turn, folder, deviceId, live, bottomInset }: Prop
             accessibilityState={{ disabled: !line.trim() || busy }}
             disabled={!line.trim() || busy}
             onPress={() => void run()}
-            style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center', opacity: line.trim() && !busy ? 1 : 0.55 }}>
+            style={{ width: 46, height: 46, borderRadius: radius.capsule, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center', opacity: line.trim() && !busy ? 1 : 0.55 }}>
             <Icon name="send" size={20} color={colors.bg} />
           </Pressable>
         </View>

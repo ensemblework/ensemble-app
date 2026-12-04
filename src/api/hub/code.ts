@@ -42,7 +42,17 @@ export type HunkDecision = z.infer<typeof DecisionRowSchema>;
 
 export const ReviewSourceSchema = z
   .object({
-    review: z.object({ id: z.string(), completedAt: z.string().nullable().optional(), runBranch: z.boolean().optional(), canPush: z.boolean().optional() }).loose(),
+    review: z
+      .object({
+        id: z.string(),
+        completedAt: z.string().nullable().optional(),
+        /** The run worked in a folder outside Ensemble's workspace: accepting keeps the files and commits nothing. */
+        outside: z.boolean().optional(),
+        runBranch: z.boolean().optional(),
+        /** The run's branch has commits to push and somewhere to push them. */
+        canPush: z.boolean().optional(),
+      })
+      .loose(),
     repo: z.string().nullable().optional(),
     branch: z.string().nullable().optional(),
     title: z.string().nullable().optional(),
@@ -75,7 +85,8 @@ export const codeKeys = {
   all: ['code'] as const,
   source: (deviceId: string, reviewId: string) => [...codeKeys.all, 'source', deviceId, reviewId] as const,
   diff: (deviceId: string, reviewId: string, path: string) => [...codeKeys.all, 'diff', deviceId, reviewId, path] as const,
-  repos: (deviceId: string) => [...codeKeys.all, 'repos', deviceId] as const,
+  allRepos: () => [...codeKeys.all, 'repos'] as const,
+  repos: (deviceId: string) => [...codeKeys.allRepos(), deviceId] as const,
 };
 
 /** The files a run changed, as its computer sees them now, with the per-change decisions so far. */
@@ -156,25 +167,17 @@ export function useAcceptReview(deviceId: string, reviewId: string) {
       config.useMocks
         ? Promise.resolve({ ok: true, commit: 'dca4b19', branch: 'feat/board-columns', pushable: true })
         : codeRelay(deviceId, { method: 'POST', path: `/api/code/reviews/${reviewId}/accept`, body: {} }, AcceptSchema),
-    onSettled: () => client.invalidateQueries({ queryKey: codeKeys.all }),
+    onSettled: () => client.invalidateQueries({ queryKey: codeKeys.source(deviceId, reviewId) }),
   });
 }
 
-/**
- * Commit & push: accept (the computer commits on the run's branch), then push
- * that branch with the person's own sign-in on the computer.
- */
-export function useCommitAndPush(deviceId: string, reviewId: string) {
+/** Push the run's branch with the person's own sign-in on the computer (after Accept all, or to try a failed push again). */
+export function usePushReview(deviceId: string, reviewId: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: async () => {
-      if (config.useMocks) return { pushed: true, branch: 'feat/board-columns' };
-      const accepted = await codeRelay(deviceId, { method: 'POST', path: `/api/code/reviews/${reviewId}/accept`, body: {} }, AcceptSchema);
-      if (accepted.pushable === false) return { pushed: false, branch: accepted.branch ?? null };
-      const pushed = await codeRelay(deviceId, { method: 'POST', path: `/api/code/reviews/${reviewId}/push`, body: {} }, PushSchema);
-      return { pushed: true, branch: pushed.branch ?? accepted.branch ?? null };
-    },
-    onSettled: () => client.invalidateQueries({ queryKey: codeKeys.all }),
+    mutationFn: () =>
+      config.useMocks ? Promise.resolve({ ok: true, branch: 'feat/board-columns' }) : codeRelay(deviceId, { method: 'POST', path: `/api/code/reviews/${reviewId}/push`, body: {} }, PushSchema),
+    onSettled: () => client.invalidateQueries({ queryKey: codeKeys.source(deviceId, reviewId) }),
   });
 }
 

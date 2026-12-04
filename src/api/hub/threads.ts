@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 
-import { apiFetch } from '../client';
+import { ApiError, apiFetch } from '../client';
 import { config } from '../config';
 import { decisionKeys } from './decisions';
 import { mockAgents } from '@/mocks/agents';
@@ -144,7 +144,8 @@ const TurnFilesSchema = z.object({ files: z.array(TurnFileSchema) }).loose();
 export const threadKeys = {
   all: ['threads'] as const,
   list: () => [...threadKeys.all, 'list'] as const,
-  detail: (id: string) => [...threadKeys.all, 'detail', id] as const,
+  details: () => [...threadKeys.all, 'detail'] as const,
+  detail: (id: string) => [...threadKeys.details(), id] as const,
   run: (runId: string) => [...threadKeys.all, 'run', runId] as const,
   log: (jobId: string) => [...threadKeys.all, 'log', jobId] as const,
   files: (jobId: string) => [...threadKeys.all, 'files', jobId] as const,
@@ -167,12 +168,13 @@ export function useThreads() {
   });
 }
 
-export function useThread(id: string) {
+/** `poll`: read a live thread again every few seconds; off while the screen is not in front. */
+export function useThread(id: string, poll = true) {
   return useQuery({
     queryKey: threadKeys.detail(id),
     queryFn: ({ signal }) => (config.useMocks ? mockAgents.thread(id) : apiFetch(`/api/agent/threads/${id}`, { schema: ThreadDetailSchema, signal })),
     // A live turn's status and progress change without an event when the stream is closed.
-    refetchInterval: (query) => (query.state.data?.turns.some((turn) => isLive(turn.status)) ? 4000 : false),
+    refetchInterval: (query) => (poll && query.state.data?.turns.some((turn) => isLive(turn.status)) ? 4000 : false),
   });
 }
 
@@ -375,8 +377,10 @@ export function useStopTurn(threadId: string) {
 export function useAnswerAsk(threadId: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, decision, scope = 'once', reason }: { id: string; decision: 'allow' | 'deny'; scope?: 'once' | 'session'; reason?: string }) =>
-      config.useMocks ? Promise.resolve(mockAgents.answer(id)) : apiFetch(`/api/decisions/${id}/decide`, { method: 'POST', body: { decision, scope, ...(reason ? { reason } : {}) } }),
+    mutationFn: ({ id, decision, scope = 'once', reason, confirmed }: { id: string; decision: 'allow' | 'deny'; scope?: 'once' | 'session'; reason?: string; confirmed?: boolean }) =>
+      config.useMocks
+        ? Promise.resolve(mockAgents.answer(id))
+        : apiFetch(`/api/decisions/${id}/decide`, { method: 'POST', body: { decision, scope, ...(reason ? { reason } : {}), ...(confirmed ? { confirmed: true } : {}) } }),
     onMutate: async ({ id }) => {
       const key = threadKeys.detail(threadId);
       await client.cancelQueries({ queryKey: key });
@@ -384,7 +388,9 @@ export function useAnswerAsk(threadId: string) {
       if (before) client.setQueryData<ThreadDetail>(key, { ...before, asks: before.asks.filter((ask) => ask.id !== id) });
       return { before };
     },
-    onError: (_error, _input, context) => {
+    onError: (error, _input, context) => {
+      // Answered somewhere else first (409): it stays gone.
+      if (error instanceof ApiError && error.status === 409) return;
       if (context?.before) client.setQueryData(threadKeys.detail(threadId), context.before);
     },
     onSettled: () => {
