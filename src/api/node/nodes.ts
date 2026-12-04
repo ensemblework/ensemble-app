@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { z } from 'zod';
 
 import { apiFetch } from '../client';
@@ -157,6 +157,9 @@ export type DirectoryResult = {
 function useLiveDirectory(): DirectoryResult {
   const query = useNodeBootstrap();
   const parsed = useMemo(() => (query.data ? NodeDirectorySchema.safeParse(query.data) : null), [query.data]);
+  useEffect(() => {
+    if (__DEV__ && parsed && !parsed.success) console.warn('Node bootstrap did not match the Create schema', parsed.error.issues);
+  }, [parsed]);
   return {
     data: parsed?.success ? parsed.data : undefined,
     isPending: query.isPending,
@@ -222,8 +225,12 @@ function patchCachedNode(client: QueryClient, node: NodeInfo) {
   );
 }
 
-/** Makes a node and its direct chat. Resolves to the node and the chat's room id. */
-export function useCreateNode() {
+/**
+ * Makes a node and its direct chat. Resolves to the node and the chat's room
+ * id. `refresh: false` skips the bootstrap refetch (Create crew makes several
+ * nodes, then refreshes once).
+ */
+export function useCreateNode({ refresh = true }: { refresh?: boolean } = {}) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: async (input: NewNodeInput) => {
@@ -234,7 +241,7 @@ export function useCreateNode() {
       const made = await apiFetch('/api/node/nodes', { method: 'POST', body, schema: CreatedNodeSchema });
       return { node: made.node, roomId: made.room.id };
     },
-    onSettled: () => refreshDirectory(client),
+    onSettled: () => (refresh ? refreshDirectory(client) : undefined),
   });
 }
 

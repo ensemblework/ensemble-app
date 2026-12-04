@@ -18,7 +18,7 @@ describe('handle from name', () => {
   test('numbered when taken, and never a handle that mentions everyone', () => {
     expect(uniqueHandle('scout', new Set(['scout']))).toBe('scout-2');
     expect(uniqueHandle('scout', new Set(['scout', 'scout-2']))).toBe('scout-3');
-    expect(uniqueHandle('All', new Set())).toBe('all-2');
+    expect(uniqueHandle('Everyone', new Set())).toBe('everyone-2');
     expect(uniqueHandle('', new Set())).toBe('node');
   });
 

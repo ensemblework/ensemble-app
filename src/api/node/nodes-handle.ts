@@ -5,8 +5,8 @@
  * form say what is wrong before a round trip.
  */
 
-/** Handles that mention every node in a room: no node may have them. */
-export const SPECIAL_HANDLES: readonly string[] = ['all', 'everyone', 'nodes'];
+/** Handles that mention every node in a room: no node may have them (`SPECIAL_MENTIONS` on the server). */
+export const SPECIAL_HANDLES: readonly string[] = ['everyone', 'nodes'];
 export const HANDLE_MAX = 24;
 export const NAME_MAX = 60;
 export const ROLE_MAX = 40;

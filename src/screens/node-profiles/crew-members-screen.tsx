@@ -67,14 +67,22 @@ function MembersBody({ room, nodes, crewMax, mine }: { room: NodeRoomInfo; nodes
   const removeMember = useRemoveCrewMember();
   const makeLead = useMakeCrewLead();
   const { exportCrew, deleteCrew, exporting, deleting } = useCrewActions(room);
-  // The row whose change is on its way, so it shows a spinner and cannot be pressed twice.
-  const [pending, setPending] = useState<string | null>(null);
+  // Rows whose change is on its way: each shows a spinner and cannot be pressed twice.
+  // `mutateAsync` keeps each call's own result even when several run at once.
+  const [pending, setPending] = useState<readonly string[]>([]);
   const members = crewNodes(room);
   const full = members.length >= crewMax;
 
-  const run = (key: string, action: (done: { onSettled: () => void; onError: (failure: Error) => void }) => void, failTitle: string) => {
-    setPending(key);
-    action({ onSettled: () => setPending(null), onError: (failure) => showError(failTitle, failure) });
+  const run = async (key: string, action: () => Promise<unknown>, failTitle: string) => {
+    if (pending.includes(key)) return;
+    setPending((current) => [...current, key]);
+    try {
+      await action();
+    } catch (failure) {
+      showError(failTitle, failure);
+    } finally {
+      setPending((current) => current.filter((row) => row !== key));
+    }
   };
 
   const remove = async (member: NodeMember) => {
@@ -85,7 +93,7 @@ function MembersBody({ room, nodes, crewMax, mine }: { room: NodeRoomInfo; nodes
       destructive: true,
     });
     if (!ok) return;
-    run(member.node.id, (done) => removeMember.mutate({ roomId: room.id, memberId: member.id }, done), `Couldn't remove ${member.node.name}`);
+    void run(member.node.id, () => removeMember.mutateAsync({ roomId: room.id, memberId: member.id }), `Couldn't remove ${member.node.name}`);
   };
 
   return (
@@ -101,7 +109,7 @@ function MembersBody({ room, nodes, crewMax, mine }: { room: NodeRoomInfo; nodes
       <View style={{ gap: 8 }}>
         {members.map((member) => {
           const lead = isLeadMember(room, member);
-          const busy = pending === member.node.id;
+          const busy = pending.includes(member.node.id);
           return (
             <View key={member.id} style={[card, { minHeight: 64 }]}>
               <FaceSlot look={member.node.avatar} box={40} />
@@ -132,14 +140,14 @@ function MembersBody({ room, nodes, crewMax, mine }: { room: NodeRoomInfo; nodes
                                 key: 'lead',
                                 label: 'Make lead',
                                 icon: 'crown' as const,
-                                onPress: () => run(member.node.id, (done) => makeLead.mutate({ roomId: room.id, memberId: member.id }, done), `Couldn't make ${member.node.name} the lead`),
+                                onPress: () => void run(member.node.id, () => makeLead.mutateAsync({ roomId: room.id, memberId: member.id }), `Couldn't make ${member.node.name} the lead`),
                               },
                             ]),
                         { key: 'remove', label: 'Remove', icon: 'removePerson' as const, destructive: true, onPress: () => void remove(member) },
                       ],
                     },
                   ]}>
-                  <View style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}>
+                  <View style={{ width: 44, height: 44, marginRight: -6, alignItems: 'center', justifyContent: 'center' }}>
                     <Icon name="more" size={20} color={colors.mu} />
                   </View>
                 </ActionMenu>
@@ -160,7 +168,7 @@ function MembersBody({ room, nodes, crewMax, mine }: { room: NodeRoomInfo; nodes
           </AppText>
           <View style={{ gap: 8 }}>
             {yourNodesIn(room, nodes).map(({ node, memberId }) => {
-              const busy = pending === node.id;
+              const busy = pending.includes(node.id);
               const inCrew = memberId !== null;
               const member = members.find((row) => row.id === memberId);
               return (
@@ -173,7 +181,7 @@ function MembersBody({ room, nodes, crewMax, mine }: { room: NodeRoomInfo; nodes
                   disabled={busy || (!inCrew && full)}
                   onPress={() => {
                     if (member) void remove(member);
-                    else run(node.id, (done) => add.mutate({ roomId: room.id, nodeId: node.id }, done), `Couldn't add ${node.name}`);
+                    else void run(node.id, () => add.mutateAsync({ roomId: room.id, nodeId: node.id }), `Couldn't add ${node.name}`);
                   }}
                   style={({ pressed }) => [card, { minHeight: 54, paddingVertical: 6, backgroundColor: pressed ? colors.s2 : colors.s1, opacity: !inCrew && full ? 0.5 : 1 }]}>
                   <FaceSlot look={node.avatar} box={36} />

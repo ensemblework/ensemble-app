@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
-import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import { KeyboardAwareScrollView, KeyboardStickyView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ApiError } from '@/api/client';
@@ -82,7 +82,7 @@ function EditForm({ node, others, focusInstructions, onDone }: { node: NodeInfo;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <KeyboardAwareScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: space.screen, paddingBottom: 24, gap: 16 }} keyboardShouldPersistTaps="handled" bottomOffset={24}>
+      <KeyboardAwareScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: space.screen, paddingBottom: 24, gap: 16 }} keyboardShouldPersistTaps="handled" bottomOffset={100}>
         <SheetTitle title="Edit node" size="medium" onClose={onDone} />
         <NodeBasicsFields
           name={form.name}
@@ -111,9 +111,9 @@ function EditForm({ node, others, focusInstructions, onDone }: { node: NodeInfo;
         </Field>
         <FormError text={error} />
       </KeyboardAwareScrollView>
-      <View style={{ paddingHorizontal: 18, paddingTop: 12, paddingBottom: Math.max(insets.bottom, 12) + 12 }}>
+      <KeyboardStickyView offset={{ opened: Math.max(insets.bottom, 12) }} style={{ paddingHorizontal: 18, paddingTop: 12, paddingBottom: Math.max(insets.bottom, 12) + 12, backgroundColor: colors.bg }}>
         <PrimaryButton label="Save" busy={update.isPending} disabled={!dirty || Boolean(errors.name || errors.slug || errors.role || errors.look)} onPress={save} />
-      </View>
+      </KeyboardStickyView>
     </View>
   );
 }

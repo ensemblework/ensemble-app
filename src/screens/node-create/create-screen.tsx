@@ -57,13 +57,19 @@ export function CreateScreen({ initialKind = 'node' }: { initialKind?: Kind }) {
     );
   }
 
-  if (kind === 'crew') return <CrewForm directory={directory.data} header={header} />;
-
+  // Both stay mounted, so switching Node and Crew keeps what was typed in the crew form.
   return (
-    <Shell>
-      {header}
-      <NodeTemplates directory={directory.data} />
-    </Shell>
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      <View style={{ flex: 1, display: kind === 'node' ? 'flex' : 'none' }}>
+        <Shell>
+          {header}
+          <NodeTemplates directory={directory.data} />
+        </Shell>
+      </View>
+      <View style={{ flex: 1, display: kind === 'crew' ? 'flex' : 'none' }}>
+        <CrewForm directory={directory.data} header={header} />
+      </View>
+    </View>
   );
 }
 

@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
-import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import { KeyboardAwareScrollView, KeyboardStickyView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ApiError } from '@/api/client';
@@ -63,9 +63,11 @@ export function NodeInstructionsScreen() {
       },
       {
         onSuccess: ({ roomId }) => {
-          // Create closes and the new node's chat opens. The draft is dropped
-          // when Create opens next, so this screen never redraws without it.
-          router.navigate({ pathname: '/node/[roomId]', params: { roomId } });
+          // Close Create (pop back to the tabs under it) and open the new
+          // node's chat in the Node stack. `navigate` would push a second copy
+          // of the tabs over Create instead. The draft is dropped when Create
+          // opens next, so this screen never redraws without it.
+          router.dismissTo({ pathname: '/node/[roomId]', params: { roomId } });
         },
         onError: (failure) => {
           // A look the server does not take yet (S4): back to the picker, everything kept.
@@ -93,7 +95,7 @@ export function NodeInstructionsScreen() {
         style={{ flex: 1 }}
         contentContainerStyle={{ paddingHorizontal: space.screen, paddingTop: space.lg, paddingBottom: 24, gap: 16 }}
         keyboardShouldPersistTaps="handled"
-        bottomOffset={24}>
+        bottomOffset={100}>
         <SheetTitle title="New node" size="medium" onClose={close} />
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
           <FaceSlot look={draft.look} box={42} />
@@ -118,9 +120,9 @@ export function NodeInstructionsScreen() {
         </Field>
         <FormError text={error} />
       </KeyboardAwareScrollView>
-      <View style={{ paddingHorizontal: 18, paddingTop: 12, paddingBottom: Math.max(insets.bottom, 12) + 22 }}>
+      <KeyboardStickyView offset={{ opened: Math.max(insets.bottom, 12) + 10 }} style={{ paddingHorizontal: 18, paddingTop: 12, paddingBottom: Math.max(insets.bottom, 12) + 22, backgroundColor: colors.bg }}>
         <PrimaryButton label="Create node" busy={create.isPending} onPress={submit} />
-      </View>
+      </KeyboardStickyView>
     </View>
   );
 }

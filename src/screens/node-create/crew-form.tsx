@@ -1,12 +1,13 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, TextInput, View } from 'react-native';
-import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import { KeyboardAwareScrollView, KeyboardStickyView } from 'react-native-keyboard-controller';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ApiError } from '@/api/client';
 import { useCreateCrew } from '@/api/node/crews';
-import { DEFAULT_CREW_NODES, MAX_NODES, useCreateNode, type NodeDirectory, type NodeInfo, type NodeTemplate } from '@/api/node/nodes';
+import { DEFAULT_CREW_NODES, MAX_NODES, refreshDirectory, useCreateNode, type NodeDirectory, type NodeInfo, type NodeTemplate } from '@/api/node/nodes';
 import { CREW_TITLE_MAX, NAME_MAX, titleTaken } from '@/api/node/nodes-handle';
 import { lookRefusal, serverLook } from '@/api/node/nodes-look';
 import { AppText } from '@/components/app-text';
@@ -19,7 +20,7 @@ import { Checkbox, CreateIntro, FaceSlot, Field, FormError, LeadBadge, PillButto
 
 /** Titles of the crews and rooms the person made: a new one must differ (case ignored). */
 function myTitles(directory: NodeDirectory): string[] {
-  return directory.rooms.filter((room) => room.kind !== 'dm' && room.createdBy === directory.me.id).map((room) => room.title ?? '');
+  return directory.rooms.filter((room) => (room.kind === 'crew' || room.kind === 'room') && room.createdBy === directory.me.id).map((room) => room.title ?? '');
 }
 
 /**
@@ -32,7 +33,9 @@ function myTitles(directory: NodeDirectory): string[] {
 export function CrewForm({ directory, header }: { directory: NodeDirectory; header: ReactNode }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const createNode = useCreateNode();
+  const queryClient = useQueryClient();
+  // The bootstrap is refreshed once after the crew, not after each new node.
+  const createNode = useCreateNode({ refresh: false });
   const createCrew = useCreateCrew();
   const templates = listedTemplates(directory);
   const crewTemplates = directory.templates?.crews ?? [];
@@ -113,6 +116,7 @@ export function CrewForm({ directory, header }: { directory: NodeDirectory; head
         made.set(row.key, node.id);
         setRows((current) => current.map((item) => (item.key === row.key ? { ...item, createdId: node.id } : item)));
       } catch (failure) {
+        if (made.size) void refreshDirectory(queryClient);
         const look = failure instanceof ApiError ? lookRefusal(failure.status, failure.message) : null;
         setRowErrors((current) => ({ ...current, [row.key]: look ?? (failure instanceof Error ? failure.message : "Couldn't make this node.") }));
         setBusy(false);
@@ -124,7 +128,8 @@ export function CrewForm({ directory, header }: { directory: NodeDirectory; head
     try {
       const room = await createCrew.mutateAsync({ title: title.trim(), nodeIds, ...(leadId ? { leadNodeId: leadId } : {}) });
       if (!room) throw new Error("Couldn't create the crew. Try again.");
-      router.navigate({ pathname: '/node/[roomId]', params: { roomId: room.id } });
+      // Close Create and open the crew's chat (see the note in node-instructions-screen).
+      router.dismissTo({ pathname: '/node/[roomId]', params: { roomId: room.id } });
     } catch (failure) {
       if (failure instanceof ApiError && failure.status === 409) setTitleError(failure.message);
       else setError(failure instanceof Error ? failure.message : "Couldn't create the crew. Try again.");
@@ -138,7 +143,7 @@ export function CrewForm({ directory, header }: { directory: NodeDirectory; head
         style={{ flex: 1 }}
         contentContainerStyle={{ paddingHorizontal: space.screen, paddingTop: space.lg, paddingBottom: 24, gap: 14 }}
         keyboardShouldPersistTaps="handled"
-        bottomOffset={24}>
+        bottomOffset={130}>
         {header}
         <CreateIntro text="A crew is you and nodes you pick: one lead plans and hands out the work. Start from a suggestion or from scratch, rename anything, and bring nodes you already have." />
 
@@ -212,13 +217,13 @@ export function CrewForm({ directory, header }: { directory: NodeDirectory; head
         <FormError text={error} />
       </KeyboardAwareScrollView>
 
-      <View style={{ paddingHorizontal: space.screen, paddingTop: 12, paddingBottom: Math.max(insets.bottom, 12) + 20, gap: 8, backgroundColor: colors.bg }}>
+      <KeyboardStickyView offset={{ opened: Math.max(insets.bottom, 12) + 8 }} style={{ paddingHorizontal: space.screen, paddingTop: 12, paddingBottom: Math.max(insets.bottom, 12) + 20, gap: 8, backgroundColor: colors.bg }}>
         <PrimaryButton label="Create crew" busy={busy} disabled={!ready} onPress={() => void submit()} />
         <AppText variant="caption" style={{ color: colors.mu2 }}>
           {`A crew holds up to ${crewMax} nodes; an account has up to ${MAX_NODES} nodes (${roomForNodes} more).`}
           {newCount > roomForNodes ? ' Remove some new nodes, or use ones you have.' : ''}
         </AppText>
-      </View>
+      </KeyboardStickyView>
 
       <TemplateSheet
         visible={choosing}
@@ -240,6 +245,7 @@ function SuggestionChip({ label, hint, selected, onPress, children }: { label: s
       accessibilityLabel={label}
       accessibilityHint={hint}
       accessibilityState={{ checked: selected }}
+      hitSlop={{ top: 2, bottom: 2 }}
       onPress={onPress}
       style={({ pressed }) => ({
         height: 40,

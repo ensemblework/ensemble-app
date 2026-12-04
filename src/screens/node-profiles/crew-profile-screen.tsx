@@ -29,7 +29,7 @@ export function CrewProfileScreen({ roomId }: { roomId: string }) {
   const routines = useNodeRoutines();
   const room = findCrew(directory.data, roomId);
   const mine = Boolean(room && directory.data && room.createdBy === directory.data.me.id);
-  const { exportCrew, deleteCrew, exporting, deleting } = useCrewActions(room);
+  const { exportCrew, deleteCrew } = useCrewActions(room);
   const nodes = room ? crewNodes(room) : [];
 
   const menu: MenuItem[] = [
@@ -61,7 +61,7 @@ export function CrewProfileScreen({ roomId }: { roomId: string }) {
               editLabel={`Edit ${room.title ?? 'crew'}`}
             />
             <RowGroup>
-              <ProfileRow first icon="clock" label="Routines" value={routines.isError ? undefined : routines.data ? `${crewRoutinesOn(routines.data, room.id)} on` : undefined} busy={routines.isPending || exporting || deleting} />
+              <ProfileRow first icon="clock" label="Routines" value={routines.isError ? undefined : routines.data ? `${crewRoutinesOn(routines.data, room.id)} on` : undefined} busy={routines.isPending} />
               <ProfileRow icon="group" label="Members" value={String(nodes.length)} onPress={() => router.push({ pathname: '/node/crew/[roomId]/members', params: { roomId } })} />
             </RowGroup>
           </View>

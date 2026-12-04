@@ -20,44 +20,37 @@ const MODES = [
  * saves at once and goes back if it fails.
  */
 export function CrewSettingsFields({ room }: { room: NodeRoomInfo }) {
-  const update = useUpdateCrew();
+  // One hook per action: a second `mutate` on one hook would drop the first call's callbacks.
+  const rename = useUpdateCrew();
+  const answer = useUpdateCrew();
   const [title, setTitle] = useState(room.title ?? '');
   const [titleError, setTitleError] = useState<string | null>(null);
   const [mode, setMode] = useState<GroupMode>(room.mode ?? 'coordinated');
   const [modeError, setModeError] = useState<string | null>(null);
-  const [saving, setSaving] = useState<'title' | 'mode' | null>(null);
   const changed = title.trim() !== (room.title ?? '') && title.trim().length > 0;
 
-  const saveTitle = () => {
+  const saveTitle = async () => {
     if (!title.trim()) return setTitleError('Give it a name.');
-    if (!changed) return;
-    setSaving('title');
-    update.mutate(
-      { roomId: room.id, changes: { title: title.trim() } },
-      {
-        onSuccess: () => setTitleError(null),
-        onError: (failure) => setTitleError(failure instanceof ApiError ? failure.message : "Couldn't rename the crew. Try again."),
-        onSettled: () => setSaving(null),
-      },
-    );
+    if (!changed || rename.isPending) return;
+    try {
+      await rename.mutateAsync({ roomId: room.id, changes: { title: title.trim() } });
+      setTitleError(null);
+    } catch (failure) {
+      setTitleError(failure instanceof ApiError ? failure.message : "Couldn't rename the crew. Try again.");
+    }
   };
 
-  const changeMode = (next: GroupMode) => {
-    if (next === mode) return;
+  const changeMode = async (next: GroupMode) => {
+    if (next === mode || answer.isPending) return;
     const before = mode;
     setMode(next);
     setModeError(null);
-    setSaving('mode');
-    update.mutate(
-      { roomId: room.id, changes: { mode: next } },
-      {
-        onError: (failure) => {
-          setMode(before);
-          setModeError(failure.message);
-        },
-        onSettled: () => setSaving(null),
-      },
-    );
+    try {
+      await answer.mutateAsync({ roomId: room.id, changes: { mode: next } });
+    } catch (failure) {
+      setMode(before);
+      setModeError(failure instanceof Error ? failure.message : "Couldn't change how the crew answers. Try again.");
+    }
   };
 
   return (
@@ -75,16 +68,17 @@ export function CrewSettingsFields({ room }: { room: NodeRoomInfo }) {
               maxLength={CREW_TITLE_MAX}
               invalid={Boolean(titleError)}
               returnKeyType="done"
-              onSubmitEditing={saveTitle}
+              onSubmitEditing={() => void saveTitle()}
               style={{ color: colors.tx }}
             />
           </View>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Save name"
-            accessibilityState={{ disabled: !changed, busy: saving === 'title' }}
-            disabled={!changed || saving === 'title'}
-            onPress={saveTitle}
+            accessibilityState={{ disabled: !changed, busy: rename.isPending }}
+            disabled={!changed || rename.isPending}
+            hitSlop={4}
+            onPress={() => void saveTitle()}
             style={({ pressed }) => ({
               height: 40,
               minWidth: 64,
@@ -95,7 +89,7 @@ export function CrewSettingsFields({ room }: { room: NodeRoomInfo }) {
               justifyContent: 'center',
               opacity: changed ? 1 : 0.6,
             })}>
-            {saving === 'title' ? (
+            {rename.isPending ? (
               <ActivityIndicator color={colors.tx} />
             ) : (
               <AppText variant="callout" style={{ color: colors.tx, fontWeight: '600' }}>
@@ -107,8 +101,8 @@ export function CrewSettingsFields({ room }: { room: NodeRoomInfo }) {
       </Field>
       <Field label="Group answers" hint="When a message names several nodes.">
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-          <PillSwitch label="Group answers" options={MODES} value={mode} onChange={changeMode} />
-          {saving === 'mode' ? <ActivityIndicator color={colors.mu} /> : null}
+          <PillSwitch label="Group answers" options={MODES} value={mode} onChange={(next) => void changeMode(next)} />
+          {answer.isPending ? <ActivityIndicator color={colors.mu} /> : null}
         </View>
       </Field>
       <FormError text={modeError} />

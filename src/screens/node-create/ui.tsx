@@ -166,6 +166,7 @@ export function PillButton({ label, icon, trailingIcon, onPress, disabled }: { l
       accessibilityLabel={label}
       accessibilityState={{ disabled: Boolean(disabled) }}
       disabled={disabled}
+      hitSlop={{ top: 2, bottom: 2 }}
       onPress={onPress}
       style={({ pressed }) => ({
         height: 40,
@@ -205,6 +206,7 @@ export function PillSwitch<T extends string>({ options, value, onChange, label }
             accessibilityRole="tab"
             accessibilityLabel={option.label}
             accessibilityState={{ selected: on }}
+            hitSlop={{ top: 5, bottom: 5 }}
             onPress={() => onChange(option.value)}
             style={{
               flexDirection: 'row',
