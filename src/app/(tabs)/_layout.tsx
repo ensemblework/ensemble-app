@@ -1,5 +1,6 @@
 import { useSegments } from 'expo-router';
 import { NativeTabs } from 'expo-router/native-tabs';
+import { useState } from 'react';
 
 import { useShell } from '@/api/hub/shell';
 import { useNodeWaiting } from '@/api/node/bootstrap';
@@ -19,10 +20,16 @@ export default function TabsLayout() {
   const needsMe = shell?.needsMe ?? 0;
   // Node: the amber dot when something in a chat waits for you.
   const nodeWaiting = (useNodeWaiting().data?.size ?? 0) > 0;
-  // Agents: a thread and its Changes review have no tab bar in the designs (02-agents/02, 03, 04, 06).
-  // Node chats: a chat draws its own composer where the tab bar would be (04-node/03 to 15).
+  // Only a tab's own screen and the board draw the tab bar in the designs. A thread, a chat (its
+  // composer sits there), a page, Runs, Routines, Metrics, Recap, Files, a profile and Search have none
+  // (design/README.md, 02-agents, 04-node, 05-pages-and-boards/02, 06-more).
+  // Over a modal or sheet the segments are that screen's, so the tab under it keeps what it had.
   const segments = useSegments() as string[];
-  const hidden = (segments[1] === 'agents' && segments.length > 2) || (segments[1] === 'node' && segments[2] === '[roomId]');
+  const [hidden, setHidden] = useState(false);
+  if (segments[0] === '(tabs)') {
+    const deeper = segments.length > 2 && !(segments[1] === 'pages' && segments[2] === 'board');
+    if (deeper !== hidden) setHidden(deeper);
+  }
 
   return (
     <NativeTabs tintColor={colors.tx} backgroundColor={colors.bg} badgeBackgroundColor={colors.amber} minimizeBehavior="never" hidden={hidden}>

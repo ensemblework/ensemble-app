@@ -9,6 +9,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '@/api/client';
 import { config } from '@/api/config';
 import { decisionKeys, useDecide, usePendingDecisions, type Decision } from '@/api/hub/decisions';
+import { applySummary, useApply, useApplyQueue, type ApplyItem } from '@/api/hub/decisions-apply';
 import { useDevices } from '@/api/hub/devices';
 import { useShell } from '@/api/hub/shell';
 import { useThreads, type ThreadSummary } from '@/api/hub/threads';
@@ -33,14 +34,15 @@ import { homeGroups, rowStatus, rowSubtitle, type NeedsYouItem } from './thread-
  * Allow / Reply, Pinned and Active threads on the picked computer, and the
  * composer above the tab bar that starts a thread.
  *
- * Reads `GET /api/agent/threads`, `GET /api/decisions?surface=hub` (Today +
- * Needs me's hooks) and `GET /api/devices`. Apply-queue items are not here
- * yet: they come with Today + Needs me's hook for them.
+ * Reads `GET /api/agent/threads`, `GET /api/decisions?surface=hub` and the
+ * Apply queue (Today + Needs me's hooks), and `GET /api/devices`. A routine's
+ * change waiting for Apply is applied from its row, as in Needs me.
  */
 
 type Item =
   | { type: 'section'; key: string; title: string; count: number; tone: 'amber' | 'muted'; onPress?: () => void }
   | { type: 'need'; key: string; item: NeedsYouItem }
+  | { type: 'apply'; key: string; item: ApplyItem }
   | { type: 'thread'; key: string; thread: ThreadSummary }
   | { type: 'empty'; key: string; text: string };
 
@@ -51,6 +53,8 @@ export function AgentsHomeScreen() {
   const threads = useThreads();
   const decisions = usePendingDecisions();
   const decide = useDecide();
+  const applyQueue = useApplyQueue();
+  const apply = useApply();
   const devices = useDevices();
   const pinnedIds = usePinnedThreads((s) => s.ids);
   const { deviceId, pick } = useComputerChoice();
@@ -69,11 +73,19 @@ export function AgentsHomeScreen() {
     return homeGroups(onComputer, open, pinnedIds, query);
   }, [threads.data, decisions.data, pinnedIds, query, computer, answered]);
 
+  // Routine changes held for Apply (the third kind of Needs you), filtered by the same search.
+  const toApply = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return (applyQueue.data ?? []).filter((item) => !q || item.title.toLowerCase().includes(q) || applySummary(item).toLowerCase().includes(q));
+  }, [applyQueue.data, query]);
+
   const items = useMemo<Item[]>(() => {
     const list: Item[] = [];
-    if (groups.needsYou.length) {
-      list.push({ type: 'section', key: 's-needs', title: 'Needs you', count: groups.needsYou.length, tone: 'amber', onPress: () => router.push('/needs-me') });
+    const needs = groups.needsYou.length + toApply.length;
+    if (needs) {
+      list.push({ type: 'section', key: 's-needs', title: 'Needs you', count: needs, tone: 'amber', onPress: () => router.push('/needs-me') });
       for (const item of groups.needsYou) list.push({ type: 'need', key: `n-${item.decision.id}`, item });
+      for (const item of toApply) list.push({ type: 'apply', key: `ap-${item.id}`, item });
     }
     if (groups.pinned.length) {
       list.push({ type: 'section', key: 's-pinned', title: 'Pinned', count: groups.pinned.length, tone: 'muted' });
@@ -87,7 +99,7 @@ export function AgentsHomeScreen() {
       list.push({ type: 'empty', key: 'empty', text: query.trim() ? 'No thread matches that.' : `No threads yet. Ask an agent below to start one${computer ? ` on ${computer.name}` : ''}.` });
     }
     return list;
-  }, [groups, threads.data, query, computer]);
+  }, [groups, toApply, threads.data, query, computer]);
 
   function openAsk(item: NeedsYouItem) {
     router.push({ pathname: '/needs-me/[id]', params: { id: item.decision.id } });
@@ -210,6 +222,20 @@ export function AgentsHomeScreen() {
                   actionTone={item.item.action === 'Allow' ? 'light' : 'dark'}
                   onAction={() => (item.item.action === 'Allow' ? allow(item.item) : openAsk(item.item))}
                   onPress={() => openAsk(item.item)}
+                />
+              );
+            case 'apply':
+              return (
+                <ListRow
+                  title={item.item.title}
+                  subtitle={applySummary(item.item)}
+                  subtitleTone="amber"
+                  leading={<Avatar kind="agent" agent="routine" size={50} status="needs-you" />}
+                  actionLabel="Apply"
+                  actionTone="dark"
+                  // It leaves the list at once and comes back if Apply fails (useApply).
+                  onAction={() => apply.mutate(item.item, { onError: (error) => Alert.alert("Couldn't apply it", error.message) })}
+                  onPress={() => router.push('/needs-me')}
                 />
               );
             case 'thread':

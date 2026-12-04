@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { queryOptions, useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
 
 import { useAuth } from '@/auth/auth-store';
@@ -56,12 +56,18 @@ export function fetchNodeCards(signal?: AbortSignal): Promise<NodeCards> {
   });
 }
 
+/** The list as a query, also for reading it once (a Node chat checks whether Needs me lists a card). */
+export const nodeCardsQuery = () =>
+  queryOptions({
+    queryKey: nodeCardKeys.all,
+    queryFn: ({ signal }) => (config.useMocks ? Promise.resolve(mockNodeCards) : fetchNodeCards(signal)),
+  });
+
 export function useNodeCards() {
   const signedIn = useAuth((s) => s.status === 'signed-in');
   return useQuery({
-    queryKey: nodeCardKeys.all,
+    ...nodeCardsQuery(),
     enabled: config.useMocks || signedIn,
-    queryFn: ({ signal }) => (config.useMocks ? Promise.resolve(mockNodeCards) : fetchNodeCards(signal)),
     refetchInterval: config.useMocks ? false : 30_000,
   });
 }
@@ -78,6 +84,6 @@ export function nodeCardAsk(card: NodeCard): string {
 }
 
 /** The card in its Node chat on the web, where it is answered. */
-export function nodeCardUrl(card: NodeCard, nodeUrl: string | null | undefined): string | null {
+export function nodeCardUrl(card: Pick<NodeCard, 'id' | 'roomId'>, nodeUrl: string | null | undefined): string | null {
   return nodeUrl ? `${nodeUrl.replace(/\/$/, '')}/r/${encodeURIComponent(card.roomId)}#m-${encodeURIComponent(card.id)}` : null;
 }

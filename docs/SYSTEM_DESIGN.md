@@ -100,7 +100,7 @@ flowchart LR
 - **Node has no new-chat page.** Tapping a row opens that chat; **+** opens Create (Node or Crew; no Room in v1).
 - Deep links use the `ensemble://` scheme. Ensemble already names records as `ensemble://task/<id>`; the app can route those later.
 
-The tab bar is Expo Router's **native tabs**: on iOS 26 the system draws the floating liquid-glass bar the designs show, with the amber badge on Agents. Android gets a Material bottom bar. Headers are native stack headers: on iOS 26 their bar buttons are the 44 pt glass circles from the mockups. Chat and thread titles use a custom header capsule component as the header title.
+The tab bar is Expo Router's **native tabs**: on iOS 26 the system draws the floating liquid-glass bar the designs show, with the amber badge on Agents. Android gets a Material bottom bar. As in the designs, only each tab's own screen and the board show it; a thread, a chat, a page, Runs, Routines, Metrics, Recap, Files, a profile and Search hide it (`src/app/(tabs)/_layout.tsx`). Each tab's stack anchors on its own screen (`unstable_settings.anchor`), and a link from another area passes `withAnchor: true`, so back from a screen opened from elsewhere (Today's Runs, Needs me's Open thread) reaches that tab's root. From a modal (Needs me), a link into a tab uses `router.dismissTo`, which closes the modal first; `navigate` would push a second copy of the tabs over it. Headers are native stack headers: on iOS 26 their bar buttons are the 44 pt glass circles from the mockups. Chat and thread titles use a custom header capsule component as the header title.
 
 ## 4. Authentication
 

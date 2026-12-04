@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import { ApiError, apiFetch } from '../client';
 import { config } from '../config';
-import { decisionKeys } from './decisions';
+import { decisionKeys, type Decision } from './decisions';
 import { mockAgents } from '@/mocks/agents';
 
 /**
@@ -393,8 +393,12 @@ export function useAnswerAsk(threadId: string) {
       if (error instanceof ApiError && error.status === 409) return;
       if (context?.before) client.setQueryData(threadKeys.detail(threadId), context.before);
     },
-    onSettled: () => {
-      if (config.useMocks) return;
+    onSettled: (_result, error, { id }) => {
+      if (config.useMocks) {
+        // Mock mode: answered here, it leaves Needs me and Agents' Needs you too, as the server's list would.
+        if (!error) client.setQueryData<Decision[]>(decisionKeys.pending(), (prev) => prev?.filter((row) => row.id !== id));
+        return;
+      }
       void client.invalidateQueries({ queryKey: threadKeys.detail(threadId) });
       void client.invalidateQueries({ queryKey: decisionKeys.all });
     },

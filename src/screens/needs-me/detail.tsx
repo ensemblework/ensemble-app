@@ -211,8 +211,13 @@ export function NeedsMeDetailScreen() {
   );
 }
 
+/**
+ * Close Needs me and open the thread in the Agents tab. `navigate` from this modal
+ * would push a second copy of the tabs over it. The anchor keeps Agents home under
+ * the thread when the Agents tab has not been opened yet.
+ */
 function openThread(router: ReturnType<typeof useRouter>, threadId: string) {
-  router.navigate({ pathname: '/agents/[threadId]', params: { threadId } });
+  router.dismissTo({ pathname: '/agents/[threadId]', params: { threadId } }, { withAnchor: true });
 }
 
 function Label({ children }: { children: string }) {

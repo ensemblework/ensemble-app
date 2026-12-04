@@ -124,7 +124,7 @@ export function AgentsAtWorkSection({ waiting }: { waiting: number }) {
   const glance = work.data;
   return (
     <>
-      <SectionHeader title="Agents at work" action="Runs" chevron onActionPress={() => router.push('/more/runs')} />
+      <SectionHeader title="Agents at work" action="Runs" chevron onActionPress={() => router.push('/more/runs', { withAnchor: true })} />
       <View style={[card, { paddingVertical: 14, paddingHorizontal: space.lg }]}>
         {work.isPending ? (
           <View style={{ gap: space.md }}>
@@ -191,7 +191,7 @@ export function YourWeekSection({ week }: { week: TodayView['week'] }) {
   const spoken = week.days.map((day) => `${day.today ? 'today' : weekdayName(day.date)} ${day.finished}`).join(', ');
   return (
     <>
-      <SectionHeader title="Your week" action="Recap" chevron onActionPress={() => router.push('/more/recap')} />
+      <SectionHeader title="Your week" action="Recap" chevron onActionPress={() => router.push('/more/recap', { withAnchor: true })} />
       <View style={[card, { paddingVertical: 14, paddingHorizontal: space.lg }]}>
         <View accessible accessibilityLabel={`Tasks finished each day: ${spoken}`} style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.sm, height: BAR_AREA, paddingHorizontal: space.xxs }}>
           {week.days.map((day) => (
