@@ -105,7 +105,7 @@ function streamedReply(): string {
   return words.slice(0, shown).join(' ');
 }
 
-const call = (name: string, path: string, ok: boolean | undefined = true) => ({ name, args: JSON.stringify({ path }), summary: path, ok });
+const call = (name: string, path: string, ok: boolean | null = true) => ({ name, args: JSON.stringify({ path }), summary: path, ...(ok === null ? {} : { ok }) });
 
 function liveRun(): TurnRun {
   return {
@@ -127,7 +127,7 @@ function liveRun(): TurnRun {
           call('Read', 'apps/hub-api/src/routes/decisions.ts'),
           call('Glob', 'apps/*/package.json'),
           call('Read', 'README.md'),
-          call('Read', 'docs/16_CODE_TAB.md', undefined),
+          call('Read', 'docs/16_CODE_TAB.md', null),
         ],
       },
       { id: 's3', index: 2, title: 'Message', status: 'running', output: streamedReply(), startedAt: ago(10_000) },
@@ -334,8 +334,25 @@ const log = [
   '',
 ].join('\n');
 
-function terminalOutput(runId: string): TerminalOutput {
-  return { chunks: [{ seq: 0, text: `(mock) ran on Akash's-HomeServer: ${runId.replace(/^mock-/, '#')}\n` }], done: true, exitCode: 0 };
+function terminalOutput(_runId: string): TerminalOutput {
+  return { chunks: [{ seq: 0, text: 'On branch main\nYour branch is up to date with origin/main.\n\nnothing to commit, working tree clean\n' }], done: true, exitCode: 0 };
+}
+
+// ---------- What the person did in mock mode, so the next read keeps it ----------
+
+const answered = new Set<string>();
+const stopped = new Set<string>();
+const sent = new Map<string, Turn[]>();
+
+function withActions(detail: ThreadDetail): ThreadDetail {
+  const extra = sent.get(detail.thread.id) ?? [];
+  const turns = [...detail.turns, ...extra].map((row, index, all) => {
+    if (stopped.has(row.id)) return { ...row, status: 'cancelled', finishedAt: row.finishedAt ?? new Date().toISOString() };
+    // A message sent after a working turn steers it: that turn stops for it.
+    if (index < all.length - 1 && extra.length && row.status === 'running') return { ...row, status: 'cancelled' };
+    return row;
+  });
+  return { ...detail, turns, asks: detail.asks.filter((ask) => !answered.has(ask.id)) };
 }
 
 export const mockAgents = {
@@ -344,10 +361,22 @@ export const mockAgents = {
   threads,
   pinned,
   thread(id: string): Promise<ThreadDetail> {
-    if (id === LIVE_ID) return Promise.resolve(liveThread());
-    if (id === FINISHED_ID) return Promise.resolve(finishedThread);
+    if (id === LIVE_ID) return Promise.resolve(withActions(liveThread()));
+    if (id === FINISHED_ID) return Promise.resolve(withActions(finishedThread));
     const summary = threads.find((row) => row.id === id);
-    return summary ? Promise.resolve(simpleThread(summary)) : Promise.reject(new Error('That thread is gone.'));
+    return summary ? Promise.resolve(withActions(simpleThread(summary))) : Promise.reject(new Error('That thread is gone.'));
+  },
+  answer(askId: string) {
+    answered.add(askId);
+  },
+  stop(jobId: string) {
+    stopped.add(jobId);
+  },
+  send(threadId: string, text: string, engine: string | null) {
+    const list = sent.get(threadId) ?? [];
+    const now = new Date().toISOString();
+    list.push(turn({ id: `mock-sent-${list.length}`, status: 'queued', instructions: text, provider: engine ?? 'codex', progress: 'Waiting for the computer', createdAt: now, startedAt: null }));
+    sent.set(threadId, list);
   },
   run(runId: string): Promise<TurnRun> {
     if (runId === 'r-summarise') return Promise.resolve(liveRun());

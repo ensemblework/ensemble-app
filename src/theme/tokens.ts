@@ -128,6 +128,8 @@ export const radius = {
   bubbleTail: 8,
   /** Link chips. */
   link: 9,
+  /** Agents: New thread picker rows and fields (`.sel`). */
+  field: 15,
   /** Composer and floating capsules: half their height. */
   capsule: 999,
 } as const;

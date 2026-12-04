@@ -18,7 +18,7 @@ import { GlassButton } from '@/components/glass-button';
 import { Icon } from '@/components/icon';
 import { ListRow } from '@/components/list-row';
 import { LoadingRows } from '@/components/loading-skeleton';
-import { colors, radius, size, space } from '@/theme';
+import { colors, radius, size, space, type } from '@/theme';
 import { relativeTime } from '@/utils/relative-time';
 
 import { AgentMark } from './agent-mark';
@@ -169,7 +169,7 @@ export function AgentsHomeScreen() {
                   placeholderTextColor={colors.mu}
                   accessibilityLabel="Search threads"
                   returnKeyType="search"
-                  style={{ flex: 1, color: colors.tx, fontSize: 16 }}
+                  style={[type.body, { flex: 1 }]}
                 />
               </View>
             ) : null}
@@ -279,7 +279,7 @@ function GroupHeader({ title, count, tone, onPress }: { title: string; count: nu
         {title}
       </AppText>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-        <AppText variant="meta" style={{ fontSize: 15, color: amber ? colors.amber : colors.mu2 }}>
+        <AppText variant="callout" style={{ color: amber ? colors.amber : colors.mu2 }}>
           {count}
         </AppText>
         {onPress ? <Icon name="chevronRight" size={13} color={colors.amber} /> : null}

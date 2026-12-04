@@ -142,7 +142,7 @@ export function ArtifactsRow({ chips, images, engine, jobId }: { chips: Artifact
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
           {chips.map((chip) => (
             <View key={chip.path} style={{ flexBasis: '47%', flexGrow: 1 }}>
-              <FileChip name={chip.name} meta={chip.meta} kind={chip.kind} onPress={chip.open === 'none' ? undefined : () => void openArtifact(jobId, chip)} />
+              <FileChip fill name={chip.name} meta={chip.meta} kind={chip.kind} onPress={chip.open === 'none' ? undefined : () => void openArtifact(jobId, chip)} />
             </View>
           ))}
         </View>
@@ -213,8 +213,8 @@ export function ChangesCard({ count, added, removed, prUrl, onOpen }: { count: n
         <Icon name="pullRequest" size={17} color={colors.tx2} />
       </View>
       <View style={{ flex: 1, gap: 2 }}>
-        <AppText variant="headline" style={{ fontSize: 15.5 }}>
-          Changes <AppText variant="headline" style={{ fontSize: 15.5, color: colors.mu }}>{count}</AppText>
+        <AppText variant="field" style={{ fontWeight: '600' }}>
+          Changes <AppText variant="field" style={{ fontWeight: '600', color: colors.mu }}>{count}</AppText>
         </AppText>
         <AppText variant="meta" numberOfLines={1}>
           <AppText variant="meta" style={{ color: colors.green }}>{`+${added}`}</AppText> <AppText variant="meta" style={{ color: colors.red }}>{`−${removed}`}</AppText> · review only
@@ -227,7 +227,7 @@ export function ChangesCard({ count, added, removed, prUrl, onOpen }: { count: n
           onPress={() => void WebBrowser.openBrowserAsync(prUrl)}
           hitSlop={6}
           style={{ height: 32, paddingHorizontal: 14, borderRadius: radius.capsule, backgroundColor: colors.buttonLight, alignItems: 'center', justifyContent: 'center' }}>
-          <AppText variant="callout" style={{ color: colors.buttonLightText, fontWeight: '600', fontSize: 13.5 }}>
+          <AppText variant="buttonSmall" style={{ color: colors.buttonLightText }}>
             View PR
           </AppText>
         </Pressable>

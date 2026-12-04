@@ -61,7 +61,7 @@ export function ChangesReviewScreen() {
                 onPress={() => void WebBrowser.openBrowserAsync(prUrl)}
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 7, height: 36, paddingHorizontal: 16, borderRadius: radius.capsule, backgroundColor: colors.buttonLight }}>
                 <Icon name="pullRequest" size={15} color={colors.buttonLightText} />
-                <AppText variant="headline" style={{ color: colors.buttonLightText, fontSize: 15 }}>
+                <AppText variant="button" style={{ color: colors.buttonLightText }}>
                   View PR
                 </AppText>
               </Pressable>
@@ -209,10 +209,10 @@ function Review({ deviceId, reviewId, branchHint }: { deviceId: string; reviewId
         ListHeaderComponent={
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 22, paddingTop: space.xs, paddingBottom: space.lg }}>
             <Icon name="git" size={14} color={colors.mu} />
-            <AppText variant="meta" numberOfLines={1} style={{ flexShrink: 1, fontSize: 13.5 }}>
+            <AppText variant="meta" numberOfLines={1} style={{ flexShrink: 1 }}>
               {[branch, `${files.length} ${files.length === 1 ? 'file' : 'files'}`, 'read-only'].filter(Boolean).join(' · ')} ·{' '}
-              <AppText variant="meta" style={{ fontSize: 13.5, color: colors.green }}>{`+${added}`}</AppText>{' '}
-              <AppText variant="meta" style={{ fontSize: 13.5, color: colors.red }}>{`−${removed}`}</AppText>
+              <AppText variant="meta" style={{ color: colors.green }}>{`+${added}`}</AppText>{' '}
+              <AppText variant="meta" style={{ color: colors.red }}>{`−${removed}`}</AppText>
             </AppText>
           </View>
         }
@@ -246,7 +246,7 @@ function Review({ deviceId, reviewId, branchHint }: { deviceId: string; reviewId
           const decision = diffByPath.get(item.file.path)?.data?.decisions.find((entry) => entry.chunkKey === row.hunkKey)?.decision ?? null;
           return (
             <CardSlice last={item.last}>
-              <ChangeBar index={row.index} of={row.of} decision={completed ? 'done' : decision} onReject={() => decideHunk(item.file, row.hunkKey, 'rejected')} onAccept={() => decideHunk(item.file, row.hunkKey, 'accepted')} />
+              <ChangeBar index={row.index} of={row.of} decision={decision ?? (completed ? 'done' : null)} onReject={() => decideHunk(item.file, row.hunkKey, 'rejected')} onAccept={() => decideHunk(item.file, row.hunkKey, 'accepted')} />
             </CardSlice>
           );
         }}
@@ -266,7 +266,7 @@ function Review({ deviceId, reviewId, branchHint }: { deviceId: string; reviewId
               disabled={busy}
               onPress={acceptAll}
               style={{ height: 48, paddingHorizontal: 22, borderRadius: radius.capsule, backgroundColor: colors.s2, borderWidth: 1, borderColor: colors.glassLine, alignItems: 'center', justifyContent: 'center', boxShadow: `0 10px 30px ${colors.shadow}`, opacity: busy ? 0.6 : 1 }}>
-              <AppText variant="headline" style={{ fontSize: 15 }}>
+              <AppText variant="button">
                 {accept.isPending ? 'Accepting…' : 'Accept all'}
               </AppText>
             </Pressable>
@@ -277,7 +277,7 @@ function Review({ deviceId, reviewId, branchHint }: { deviceId: string; reviewId
               onPress={commitAndPush}
               style={{ flexDirection: 'row', gap: 8, height: 48, paddingHorizontal: 22, borderRadius: radius.capsule, backgroundColor: colors.buttonLight, alignItems: 'center', justifyContent: 'center', boxShadow: `0 10px 30px ${colors.shadow}`, opacity: busy ? 0.6 : 1 }}>
               <Icon name="check" size={16} color={colors.buttonLightText} />
-              <AppText variant="headline" style={{ fontSize: 15, color: colors.buttonLightText }}>
+              <AppText variant="button" style={{ color: colors.buttonLightText }}>
                 {commit.isPending ? 'Pushing…' : 'Commit & push'}
               </AppText>
             </Pressable>
@@ -351,7 +351,7 @@ function FileRow({ item, onToggle, onMore }: { item: Extract<Row, { type: 'file'
               {tag}
             </AppText>
           </View>
-          <AppText variant="callout" numberOfLines={1} style={{ flexShrink: 1, color: colors.tx, fontSize: 14.5, fontWeight: '500' }}>
+          <AppText variant="property" numberOfLines={1} style={{ flexShrink: 1, fontWeight: '500' }}>
             {name}
           </AppText>
           <AppText variant="caption" numberOfLines={1} style={{ flex: 1, color: colors.mu2 }}>
@@ -394,7 +394,7 @@ function ChangeBar({ index, of, decision, onReject, onAccept }: { index: number;
             onPress={onReject}
             style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 30, paddingHorizontal: 13, borderRadius: radius.capsule, backgroundColor: colors.rejectBg }}>
             <Icon name="close" size={12} color={colors.red} />
-            <AppText variant="caption" style={{ color: colors.red, fontWeight: '600', fontSize: 13 }}>
+            <AppText variant="buttonSmall" style={{ color: colors.red }}>
               Reject
             </AppText>
           </Pressable>
@@ -404,7 +404,7 @@ function ChangeBar({ index, of, decision, onReject, onAccept }: { index: number;
             onPress={onAccept}
             style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 30, paddingHorizontal: 13, borderRadius: radius.capsule, backgroundColor: colors.acceptBg }}>
             <Icon name="check" size={12} color={colors.green} />
-            <AppText variant="caption" style={{ color: colors.green, fontWeight: '600', fontSize: 13 }}>
+            <AppText variant="buttonSmall" style={{ color: colors.green }}>
               Accept
             </AppText>
           </Pressable>

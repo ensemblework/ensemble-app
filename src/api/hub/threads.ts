@@ -318,7 +318,10 @@ export function useSendMessage(threadId: string) {
     mutationFn: async ({ text, detail }: { text: string; detail: ThreadDetail }) => {
       const settings = followUpSettings(detail);
       if (!settings) throw new Error('This thread has no computer to run on. Start a new thread.');
-      if (config.useMocks) return { jobId: 'mock' };
+      if (config.useMocks) {
+        mockAgents.send(threadId, text, settings.engine);
+        return { jobId: 'mock' };
+      }
       const live = [...detail.turns].reverse().find((turn) => isLive(turn.status));
       if (live) {
         return apiFetch(`/api/agent/threads/${threadId}/steer`, { method: 'POST', body: { jobId: live.id, turn: turnBody(settings, text) }, schema: SteerSchema });
@@ -337,9 +340,8 @@ export function useSendMessage(threadId: string) {
       if (context?.before) client.setQueryData(threadKeys.detail(threadId), context.before);
     },
     onSettled: () => {
-      if (config.useMocks) return;
       void client.invalidateQueries({ queryKey: threadKeys.detail(threadId) });
-      void client.invalidateQueries({ queryKey: threadKeys.list() });
+      if (!config.useMocks) void client.invalidateQueries({ queryKey: threadKeys.list() });
     },
   });
 }
@@ -348,7 +350,7 @@ export function useSendMessage(threadId: string) {
 export function useStopTurn(threadId: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (jobId: string) => (config.useMocks ? Promise.resolve(undefined) : apiFetch(`/api/agent/jobs/${jobId}/stop`, { method: 'POST', body: { team: false } })),
+    mutationFn: (jobId: string) => (config.useMocks ? Promise.resolve(mockAgents.stop(jobId)) : apiFetch(`/api/agent/jobs/${jobId}/stop`, { method: 'POST', body: { team: false } })),
     onMutate: async (jobId) => {
       const key = threadKeys.detail(threadId);
       await client.cancelQueries({ queryKey: key });
@@ -372,7 +374,7 @@ export function useAnswerAsk(threadId: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: ({ id, decision, scope = 'once', reason }: { id: string; decision: 'allow' | 'deny'; scope?: 'once' | 'session'; reason?: string }) =>
-      config.useMocks ? Promise.resolve(undefined) : apiFetch(`/api/decisions/${id}/decide`, { method: 'POST', body: { decision, scope, ...(reason ? { reason } : {}) } }),
+      config.useMocks ? Promise.resolve(mockAgents.answer(id)) : apiFetch(`/api/decisions/${id}/decide`, { method: 'POST', body: { decision, scope, ...(reason ? { reason } : {}) } }),
     onMutate: async ({ id }) => {
       const key = threadKeys.detail(threadId);
       await client.cancelQueries({ queryKey: key });

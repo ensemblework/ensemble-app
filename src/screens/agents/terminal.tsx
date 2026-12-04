@@ -5,7 +5,7 @@ import { killTerminalCommand, startTerminalCommand, terminalOutput } from '@/api
 import { useTurnLog, type Turn } from '@/api/hub/threads';
 import { AppText } from '@/components/app-text';
 import { Icon } from '@/components/icon';
-import { colors, fonts, radius, space } from '@/theme';
+import { colors, radius, space, type } from '@/theme';
 
 import { folderName } from './thread-model';
 
@@ -178,8 +178,8 @@ export function TerminalView({ turn, folder, deviceId, live, bottomInset }: Prop
       </ScrollView>
 
       <View style={{ paddingHorizontal: space.screen, paddingBottom: space.sm, flexDirection: 'row', gap: space.sm }}>
-        <AppText variant="time" style={{ color: live ? colors.green : colors.mu2 }}>●</AppText>
-        <AppText variant="time" numberOfLines={1} style={{ flex: 1 }}>
+        <AppText variant="terminal" style={{ color: live ? colors.green : colors.mu2 }}>●</AppText>
+        <AppText variant="terminal" numberOfLines={1} style={{ flex: 1, color: colors.mu2 }}>
           {[turn.model, folderName(folder), turn.branch].filter(Boolean).join('  ·  ')}
         </AppText>
       </View>
@@ -192,7 +192,7 @@ export function TerminalView({ turn, folder, deviceId, live, bottomInset }: Prop
             accessibilityLabel={row.a11y}
             onPress={() => key(row.name)}
             style={({ pressed }) => ({ flex: row.wide ? 1.6 : 1, height: 34, borderRadius: 10, backgroundColor: pressed ? colors.s3 : colors.s2, alignItems: 'center', justifyContent: 'center' })}>
-            <AppText variant="mono" style={{ fontSize: 13, color: colors.tx2 }}>
+            <AppText variant="mono" style={{ color: colors.tx2 }}>
               {row.label}
             </AppText>
           </Pressable>
@@ -218,7 +218,7 @@ export function TerminalView({ turn, folder, deviceId, live, bottomInset }: Prop
             returnKeyType="send"
             onSubmitEditing={() => void run()}
             accessibilityLabel="Command"
-            style={{ flex: 1, color: colors.tx, fontFamily: fonts.mono, fontSize: 14 }}
+            style={[type.mono, { flex: 1, color: colors.tx }]}
           />
           <Pressable
             accessibilityRole="button"

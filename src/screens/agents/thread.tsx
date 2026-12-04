@@ -43,7 +43,7 @@ export function ThreadScreen() {
   const turns = detail?.turns ?? [];
   const last = turns.at(-1);
   const live = isLive(last?.status);
-  const run = useTurnRun(last?.runId, live);
+  const run = useTurnRun(live ? last?.runId : null, live);
   const changesTurn = reviewTurn(turns);
   const files = useTurnFiles(changesTurn && !isLive(changesTurn.status) ? changesTurn.id : null);
   const showTerminal = usePhoneSettings((s) => s.showTerminalInThreads);
@@ -156,22 +156,24 @@ export function ThreadScreen() {
                 renderItem={({ item }) => <ChatRow item={item} agent={agent} onOpenChanges={openChanges} onAnswer={(input) => answer.mutate({ id: item.type === 'ask' ? item.view.ask.id : '', ...input })} />}
               />
             ) : null}
-            <View style={{ paddingHorizontal: 14, paddingBottom: insets.bottom + space.xs, paddingTop: space.xs, gap: space.xs }}>
-              {attached ? (
-                <AppText variant="caption" style={{ paddingHorizontal: space.sm }}>{`${attached} ${attached === 1 ? 'image goes' : 'images go'} with your next message.`}</AppText>
-              ) : null}
-              <Composer
-                placeholder={live ? `Steer ${agent}…` : `Ask ${agent}`}
-                value={draft}
-                onChangeText={setDraft}
-                onSend={sendMessage}
-                running={live}
-                sendWhileRunning
-                onStop={() => last && stop.mutate(last.id, { onError: (error) => Alert.alert("Couldn't stop", error instanceof Error ? error.message : 'Try again.') })}
-                onAttach={() => void attachImages()}
-                showMic={!live}
-              />
-            </View>
+            {detail ? (
+              <View style={{ paddingHorizontal: 14, paddingBottom: insets.bottom + space.xs, paddingTop: space.xs, gap: space.xs }}>
+                {attached ? (
+                  <AppText variant="caption" style={{ paddingHorizontal: space.sm }}>{`${attached} ${attached === 1 ? 'image goes' : 'images go'} with your next message.`}</AppText>
+                ) : null}
+                <Composer
+                  placeholder={live ? `Steer ${agent}…` : `Ask ${agent}`}
+                  value={draft}
+                  onChangeText={setDraft}
+                  onSend={sendMessage}
+                  running={live}
+                  sendWhileRunning
+                  onStop={() => last && stop.mutate(last.id, { onError: (error) => Alert.alert("Couldn't stop", error instanceof Error ? error.message : 'Try again.') })}
+                  onAttach={() => void attachImages()}
+                  showMic={!live}
+                />
+              </View>
+            ) : null}
           </>
         )}
       </KeyboardAvoidingView>
@@ -244,7 +246,7 @@ function ThreadTabs({ values, selected, onChange }: { values: readonly string[];
             accessibilityLabel={value === 'Changes' ? 'Changes, opens Changes review' : value}
             onPress={() => onChange(index)}
             style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, borderRadius: (size.segmentGlass - 6) / 2, backgroundColor: on ? colors.segmentOn : 'transparent' }}>
-            <AppText variant="callout" style={{ fontSize: 13.5, fontWeight: '500', color: on ? colors.tx : colors.mu }}>
+            <AppText variant="buttonSmall" style={{ fontWeight: '500', color: on ? colors.tx : colors.mu }}>
               {value}
             </AppText>
             {value === 'Terminal' ? (

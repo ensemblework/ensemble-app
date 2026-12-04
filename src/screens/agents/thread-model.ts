@@ -331,6 +331,11 @@ export type ChatItem =
   | { type: 'ci'; key: string; text: string }
   | { type: 'ask'; key: string; view: AskView };
 
+/** Whether a run has reported anything to show yet. */
+function hasSteps(run: Pick<TurnRun, 'steps'>): boolean {
+  return run.steps.length > 0;
+}
+
 /** The turn whose changes Changes review opens: the latest one that changed files on a computer. */
 export function reviewTurn(turns: readonly Turn[]): Turn | null {
   for (let index = turns.length - 1; index >= 0; index -= 1) {
@@ -341,9 +346,9 @@ export function reviewTurn(turns: readonly Turn[]): Turn | null {
 }
 
 /**
- * Every row of the Chat tab, oldest first. The latest turn also shows its
- * thinking and steps (read from its run); earlier turns show what was asked
- * and the answer. After the turn with changes: its files, the Changes card
+ * Every row of the Chat tab, oldest first. While the latest turn works it
+ * also shows its thinking and steps (read from its run); other turns show
+ * what was asked and the answer. After the turn with changes: its files, the Changes card
  * and the checks line. The thread's asks come last, above the composer.
  */
 export function chatItems(detail: { turns: readonly Turn[]; asks: readonly Ask[] }, run: Pick<TurnRun, 'steps'> | null | undefined, files: readonly TurnFile[] | undefined): ChatItem[] {
@@ -355,14 +360,15 @@ export function chatItems(detail: { turns: readonly Turn[]; asks: readonly Ask[]
     const latest = turn === last;
     items.push({ type: 'me', key: `${turn.id}:me`, text: askedText(turn.instructions), pending: turn.id.startsWith('local-') });
     let reply = turn.summary?.trim() ?? '';
-    if (latest && run) {
+    // Thinking and steps show while the turn works, as in the live mockup; a finished turn keeps its answer.
+    if (latest && live && run) {
       const steps = turnSteps(run, live);
       if (steps.thought) items.push({ type: 'thought', key: `${turn.id}:thought`, seconds: steps.thought.seconds, text: steps.thought.text });
       if (steps.count || steps.current) items.push({ type: 'steps', key: `${turn.id}:steps`, steps });
       if (!reply && steps.reply) reply = steps.reply.trim();
     }
     if (reply) items.push({ type: 'reply', key: `${turn.id}:reply`, text: reply, streaming: live });
-    else if (live && !(latest && run)) items.push({ type: 'note', key: `${turn.id}:status`, text: turn.progress ?? statusWords(turn.status), tone: 'muted' });
+    else if (live && !(latest && run && hasSteps(run))) items.push({ type: 'note', key: `${turn.id}:status`, text: turn.progress ?? statusWords(turn.status), tone: 'muted' });
     if (turn.status === 'failed' || turn.status === 'interrupted' || turn.status === 'blocked') {
       items.push({ type: 'note', key: `${turn.id}:error`, text: turn.error ? `${statusWords(turn.status)}: ${turn.error}` : statusWords(turn.status), tone: 'error' });
     } else if (turn.status === 'cancelled') {

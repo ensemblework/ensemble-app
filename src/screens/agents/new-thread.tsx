@@ -11,7 +11,7 @@ import { useStartThread, type RunMode, type ThreadImage } from '@/api/hub/thread
 import { AppText } from '@/components/app-text';
 import { Icon } from '@/components/icon';
 import { SegmentedControl } from '@/components/segmented-control';
-import { colors, radius, space } from '@/theme';
+import { colors, radius, space, type } from '@/theme';
 
 import { AgentMark, engineLabel } from './agent-mark';
 import { chosenComputer, useComputerChoice } from './computer-store';
@@ -117,7 +117,7 @@ export function NewThreadScreen() {
             <AppText variant="sheetTitle" accessibilityRole="header">
               New thread
             </AppText>
-            <AppText variant="callout" style={{ color: colors.mu, fontSize: 14 }}>
+            <AppText variant="rowPreview">
               {computer ? `Start an agent on ${computer.name}.` : noComputer ? 'Pair a computer first, from the account sheet.' : 'Finding your computers…'}
             </AppText>
           </View>
@@ -141,7 +141,7 @@ export function NewThreadScreen() {
               accessibilityLabel="Prompt"
               multiline
               maxLength={8000}
-              style={{ color: colors.tx, fontSize: 16, minHeight: 44, maxHeight: 180, textAlignVertical: 'top' }}
+              style={[type.body, { minHeight: 44, maxHeight: 180, textAlignVertical: 'top' }]}
             />
             <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 10, marginTop: 10 }}>
               {images.map((image, index) => (
@@ -198,7 +198,7 @@ export function NewThreadScreen() {
             placeholderTextColor={colors.mu2}
             accessibilityLabel="Thread name, optional"
             maxLength={200}
-            style={{ height: 50, borderRadius: 15, backgroundColor: colors.s1, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 14, color: colors.tx, fontSize: 15.5 }}
+            style={[type.field, { fontWeight: '400', height: 50, borderRadius: radius.field, backgroundColor: colors.s1, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 14 }]}
           />
         </Field>
 
@@ -230,7 +230,7 @@ export function NewThreadScreen() {
           disabled={!canStart}
           onPress={send}
           style={{ height: 54, borderRadius: radius.capsule, backgroundColor: colors.buttonLight, alignItems: 'center', justifyContent: 'center', opacity: canStart || start.isPending ? 1 : 0.5 }}>
-          <AppText variant="headline" style={{ color: colors.buttonLightText, fontSize: 16.5 }}>
+          <AppText variant="headline" style={{ color: colors.buttonLightText }}>
             {start.isPending ? 'Starting…' : 'Start thread'}
           </AppText>
         </Pressable>
@@ -283,13 +283,13 @@ function SelectRow({ label, detail, leading, onPress, disabled }: { label: strin
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
-      style={{ height: 50, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, borderRadius: 15, backgroundColor: colors.s1, borderWidth: 1, borderColor: colors.line, opacity: disabled ? 0.6 : 1 }}>
+      style={{ height: 50, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, borderRadius: radius.field, backgroundColor: colors.s1, borderWidth: 1, borderColor: colors.line, opacity: disabled ? 0.6 : 1 }}>
       {leading}
-      <AppText variant="headline" numberOfLines={1} style={{ fontSize: 15.5, fontWeight: '500', flexShrink: 1 }}>
+      <AppText variant="field" numberOfLines={1} style={{ flexShrink: 1 }}>
         {label}
       </AppText>
       {detail ? (
-        <AppText variant="callout" numberOfLines={1} style={{ flex: 1, color: colors.mu2, fontSize: 14 }}>
+        <AppText variant="rowPreview" numberOfLines={1} style={{ flex: 1, color: colors.mu2 }}>
           {detail}
         </AppText>
       ) : (

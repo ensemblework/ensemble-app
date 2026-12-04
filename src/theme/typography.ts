@@ -66,6 +66,12 @@ export const type = {
   fileTag: { fontSize: 8.5, fontWeight: '800' },
   /** Agents: New thread sheet title. */
   sheetTitle: { fontSize: 24, fontWeight: '700', letterSpacing: -0.5, color: colors.tx },
+  /** Agents: capsule buttons (View PR, Accept all, Commit & push, Start thread). */
+  button: { fontSize: 15, fontWeight: '600', color: colors.tx },
+  /** Agents: small pills (Reject, Accept, View PR on a card) and the thread's Chat / Changes tabs. */
+  buttonSmall: { fontSize: 13.5, fontWeight: '600', color: colors.tx },
+  /** Agents: a picker row's value and the Changes card title (15.5 / 500). */
+  field: { fontSize: 15.5, fontWeight: '500', color: colors.tx },
 } satisfies Record<string, TextStyle>;
 
 export type TypeVariant = keyof typeof type;
