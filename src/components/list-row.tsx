@@ -16,12 +16,14 @@ type Props = {
   badgeTone?: 'amber' | 'accent';
   leading?: ReactNode;
   actionLabel?: string;
+  /** Light for the main answer (Allow); dark for one that opens more (Reply, Apply). */
+  actionTone?: 'light' | 'dark';
   onAction?: () => void;
   onPress?: () => void;
 };
 
 /** Agents and Node list row: avatar, title, preview, and a time, badge or action. */
-export function ListRow({ title, subtitle, subtitleTone = 'muted', time, badge, badgeTone = 'amber', leading, actionLabel, onAction, onPress }: Props) {
+export function ListRow({ title, subtitle, subtitleTone = 'muted', time, badge, badgeTone = 'amber', leading, actionLabel, actionTone = 'light', onAction, onPress }: Props) {
   return (
     <Pressable
       accessibilityRole={onPress ? 'button' : undefined}
@@ -52,8 +54,8 @@ export function ListRow({ title, subtitle, subtitleTone = 'muted', time, badge, 
           accessibilityRole="button"
           accessibilityLabel={actionLabel}
           onPress={onAction}
-          style={{ height: 36, paddingHorizontal: 14, borderRadius: radius.capsule, backgroundColor: colors.buttonLight, alignItems: 'center', justifyContent: 'center' }}>
-          <AppText variant="caption" style={{ color: colors.buttonLightText, fontWeight: '600' }}>
+          style={{ height: 36, paddingHorizontal: 14, borderRadius: radius.capsule, backgroundColor: actionTone === 'light' ? colors.buttonLight : colors.s2, alignItems: 'center', justifyContent: 'center' }}>
+          <AppText variant="caption" style={{ color: actionTone === 'light' ? colors.buttonLightText : colors.tx, fontWeight: '600' }}>
             {actionLabel}
           </AppText>
         </Pressable>

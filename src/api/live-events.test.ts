@@ -1,7 +1,10 @@
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
 
+import { codeKeys } from './hub/code';
 import { decisionKeys } from './hub/decisions';
+import { deviceKeys } from './hub/devices';
 import { shellKeys } from './hub/shell';
+import { threadKeys } from './hub/threads';
 import { todayKeys } from './hub/today';
 import { applyLiveEvent, AREA_EVENTS, HUB_EVENTS, mergeEventMaps, NODE_EVENTS, queriesForEvent } from './live-events';
 import { nodeKeys } from './node/bootstrap';
@@ -19,11 +22,12 @@ test('every live event in the design has a map entry', () => {
 });
 
 test('events invalidate the queries that show that data', () => {
-  expect(queriesForEvent('decision')).toEqual([decisionKeys.all, shellKeys.all]);
+  expect(queriesForEvent('decision')).toEqual([decisionKeys.all, shellKeys.all, threadKeys.all]);
   expect(queriesForEvent('permission')).toEqual([decisionKeys.all, shellKeys.all]);
   expect(queriesForEvent('question')).toEqual([decisionKeys.all, shellKeys.all]);
   expect(queriesForEvent('approval')).toEqual([decisionKeys.all, shellKeys.all]);
-  expect(queriesForEvent('task')).toEqual([todayKeys.all, shellKeys.all]);
+  expect(queriesForEvent('task')).toEqual([todayKeys.all, shellKeys.all, threadKeys.list()]);
+  expect(queriesForEvent('workspace')).toEqual([threadKeys.all]);
   expect(queriesForEvent('routine')).toEqual([todayKeys.brief]);
   expect(queriesForEvent('node.needs')).toEqual([shellKeys.all, decisionKeys.all]);
   expect(queriesForEvent('node.message')).toEqual([nodeKeys.all]);
@@ -45,7 +49,7 @@ test('applyLiveEvent invalidates from the map and does not invalidate a frame', 
     },
   } as unknown as QueryClient;
   applyLiveEvent(client, 'decision', {});
-  expect(invalidated).toEqual([decisionKeys.all, shellKeys.all]);
+  expect(invalidated).toEqual([decisionKeys.all, shellKeys.all, threadKeys.all]);
 
   invalidated.length = 0;
   const key = nodeKeys.messages('room-1');
@@ -89,7 +93,7 @@ test('area maps merge: an event several areas list refreshes each query once', (
   expect(merged.y).toEqual([]);
   expect(queriesForEvent('toString')).toEqual([]);
   expect(queriesForEvent('board')).toEqual([todayKeys.all]);
-  expect(queriesForEvent('device')).toEqual([]);
+  expect(queriesForEvent('device')).toEqual([deviceKeys.all, codeKeys.all]);
 });
 
 test('each area keeps hub events and Node events in their own map', () => {

@@ -82,6 +82,31 @@ export const colors = {
   redLine: 'rgba(240,113,107,0.45)',
   /** Shimmer row behind a steps summary. */
   stepsBg: '#121214',
+
+  /** Agents: Changes review diff bands, the unmodified-lines fold and the change bar under a hunk. */
+  diffAddBg: 'rgba(76,195,138,0.12)',
+  diffDelBg: 'rgba(240,113,107,0.12)',
+  diffFold: '#0c0c0d',
+  diffBar: '#0d0d0e',
+  /** Agents: Reject and Accept pills under a change. */
+  rejectBg: 'rgba(240,113,107,0.12)',
+  acceptBg: 'rgba(76,195,138,0.16)',
+  /** Agents: the New thread sheet surface and the file-type tags in Changes (`.ft`). */
+  sheet: '#0b0b0c',
+  fileTagBlueBg: 'rgba(47,111,235,0.2)',
+  fileTagPurpleBg: 'rgba(167,139,250,0.2)',
+  /** Agents: composer capsule over content (`.composer`, glass fallback). */
+  composerGlass: 'rgba(32,32,35,0.78)',
+  /** Agents: soft ring around the computer picker's online dot. */
+  greenRing: 'rgba(76,195,138,0.16)',
+  /** Agents: the dimmed screen behind a picker sheet (`.dim`). */
+  dim: 'rgba(0,0,0,0.62)',
+  /** Agents: the drawn image stack in a finished thread (the mockup's three tinted cards). */
+  stackBlue: '#1f2b40',
+  stackPurple: '#2b1f40',
+  stackGreen: '#1f4033',
+  /** Agents: the drop shadow under floating capsules (composer, Commit & push). */
+  shadow: 'rgba(0,0,0,0.6)',
 } as const;
 
 /** Corner radii used across the mockups. */

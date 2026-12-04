@@ -58,6 +58,14 @@ export const type = {
   property: { fontSize: 14.5, lineHeight: 20, color: colors.tx },
   /** The letters on a PDF chip. */
   fileMark: { fontSize: 9.5, fontWeight: '800', color: colors.red },
+  /** Agents: one line of the Changes diff (11.2 / 19.5 mono). */
+  diff: { fontSize: 11.2, lineHeight: 19.5, fontFamily: fonts.mono, color: colors.tx2 },
+  /** Agents: the terminal tab's text (12.3 / 1.62 mono). */
+  terminal: { fontSize: 12.3, lineHeight: 20, fontFamily: fonts.mono, color: colors.tx2 },
+  /** Agents: file-type tag in Changes ("TSX"). */
+  fileTag: { fontSize: 8.5, fontWeight: '800' },
+  /** Agents: New thread sheet title. */
+  sheetTitle: { fontSize: 24, fontWeight: '700', letterSpacing: -0.5, color: colors.tx },
 } satisfies Record<string, TextStyle>;
 
 export type TypeVariant = keyof typeof type;
