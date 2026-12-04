@@ -1,0 +1,447 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { z } from 'zod';
+
+import { ApiError, apiFetch } from '../client';
+import { config } from '../config';
+import { decisionKeys } from './decisions';
+import { mockAgents } from '@/mocks/agents';
+
+/**
+ * Agents threads: the Code tab's agent on a paired computer.
+ * Server (ensemblework/ensemble `apps/hub-api/src`): `routes/code-threads.ts`
+ * (threads, steer), `routes/agents.ts` (`card()` for each turn,
+ * `POST /api/agent/assign`, `POST /api/agent/jobs/:id/stop`, the job log),
+ * `routes/job-files.ts` (a turn's files) and `routes/runs.ts` (a turn's steps).
+ *
+ * A thread is a task; each turn is one run of the agent on that task, and a
+ * turn continues the one before it in the agent's own session.
+ */
+
+const PlaceSchema = z
+  .object({
+    deviceId: z.string().nullable(),
+    deviceName: z.string().nullable(),
+    folder: z.string().nullable(),
+  })
+  .loose();
+export type ThreadPlace = z.infer<typeof PlaceSchema>;
+
+export const ThreadSummarySchema = z
+  .object({
+    id: z.string(),
+    title: z.string(),
+    updatedAt: z.string(),
+    parentId: z.string().nullable().optional(),
+    turns: z.number(),
+    last: z
+      .object({
+        id: z.string(),
+        status: z.string(),
+        engine: z.string().nullable(),
+        model: z.string().nullable(),
+      })
+      .loose()
+      .nullable(),
+    place: PlaceSchema,
+  })
+  .loose();
+export type ThreadSummary = z.infer<typeof ThreadSummarySchema>;
+
+const ThreadListSchema = z.object({ threads: z.array(ThreadSummarySchema) }).loose();
+
+export const ChangedFileSchema = z.object({ path: z.string(), added: z.number(), removed: z.number() }).loose();
+export type ChangedFile = z.infer<typeof ChangedFileSchema>;
+
+/** One thing a turn produced: a pull request, a commit or a branch (`results`). */
+export const TurnResultSchema = z.object({ kind: z.string(), url: z.string().nullable().optional(), sha: z.string().nullable().optional() }).loose();
+export type TurnResult = z.infer<typeof TurnResultSchema>;
+
+const CompletionSchema = z
+  .object({
+    checks: z.object({ state: z.string().optional(), passed: z.number().optional(), failed: z.number().optional() }).loose().nullable().optional(),
+    pr: z.object({ state: z.string().optional(), url: z.string().nullable().optional() }).loose().nullable().optional(),
+    accepted: z.object({ state: z.string().optional() }).loose().nullable().optional(),
+  })
+  .loose();
+
+export const TurnSchema = z
+  .object({
+    id: z.string(),
+    status: z.string(),
+    instructions: z.string(),
+    summary: z.string().nullable(),
+    progress: z.string().nullable(),
+    error: z.string().nullable(),
+    provider: z.string().nullable(),
+    model: z.string().nullable(),
+    runId: z.string().nullable().optional(),
+    folder: z.string().nullable().optional(),
+    branch: z.string().nullable().optional(),
+    deviceId: z.string().nullable(),
+    unattended: z.boolean().optional(),
+    accessMode: z.string().nullable().optional(),
+    files: z.array(ChangedFileSchema).default([]),
+    deviceReviewId: z.string().nullable().optional(),
+    reviewId: z.string().nullable().optional(),
+    results: z.array(z.unknown()).default([]),
+    completion: CompletionSchema.nullable().optional(),
+    steer: z.boolean().optional(),
+    createdAt: z.string(),
+    startedAt: z.string().nullable(),
+    finishedAt: z.string().nullable(),
+  })
+  .loose();
+export type Turn = z.infer<typeof TurnSchema>;
+
+/** A decision the thread's agent waits on (`publicDecision`), answered in place. */
+export const AskSchema = z
+  .object({
+    id: z.string(),
+    source: z.string(),
+    event: z.string(),
+    toolName: z.string().nullable(),
+    title: z.string(),
+    cwd: z.string().nullable(),
+    canAnswer: z.boolean(),
+    detail: z.unknown().optional(),
+    sessionId: z.string().nullable().optional(),
+  })
+  .loose();
+export type Ask = z.infer<typeof AskSchema>;
+
+export const ThreadDetailSchema = z
+  .object({
+    thread: z.object({ id: z.string(), title: z.string(), place: PlaceSchema }).loose(),
+    turns: z.array(TurnSchema),
+    asks: z.array(AskSchema).default([]),
+  })
+  .loose();
+export type ThreadDetail = z.infer<typeof ThreadDetailSchema>;
+
+const StepSchema = z
+  .object({
+    id: z.string(),
+    index: z.number(),
+    title: z.string(),
+    status: z.string(),
+    output: z.string().nullable().optional(),
+    reasoning: z.string().nullable().optional(),
+    startedAt: z.string().nullable().optional(),
+    endedAt: z.string().nullable().optional(),
+    toolCalls: z.unknown().optional(),
+  })
+  .loose();
+export type RunStep = z.infer<typeof StepSchema>;
+const RunSchema = z.object({ run: z.object({ id: z.string(), startedAt: z.string(), endedAt: z.string().nullable(), steps: z.array(StepSchema) }).loose() }).loose();
+export type TurnRun = z.infer<typeof RunSchema>['run'];
+
+const LogSchema = z.object({ chunks: z.array(z.object({ seqFrom: z.number(), text: z.string() }).loose()) }).loose();
+
+const TurnFileSchema = z.object({ path: z.string(), status: z.string(), added: z.number(), removed: z.number(), binary: z.boolean().optional(), stored: z.boolean().optional() }).loose();
+export type TurnFile = z.infer<typeof TurnFileSchema>;
+const TurnFilesSchema = z.object({ files: z.array(TurnFileSchema) }).loose();
+
+export const threadKeys = {
+  all: ['threads'] as const,
+  list: () => [...threadKeys.all, 'list'] as const,
+  details: () => [...threadKeys.all, 'detail'] as const,
+  detail: (id: string) => [...threadKeys.details(), id] as const,
+  run: (runId: string) => [...threadKeys.all, 'run', runId] as const,
+  log: (jobId: string) => [...threadKeys.all, 'log', jobId] as const,
+  files: (jobId: string) => [...threadKeys.all, 'files', jobId] as const,
+};
+
+export const LIVE_STATUSES: ReadonlySet<string> = new Set(['queued', 'claimed', 'running', 'stopping', 'waiting_approval']);
+
+export function isLive(status: string | null | undefined): boolean {
+  return Boolean(status && LIVE_STATUSES.has(status));
+}
+
+/** How often a live turn's steps and log are read again (the web reads them every 1.5 s and 2 s). */
+const LIVE_POLL_MS = 1500;
+
+export function useThreads() {
+  return useQuery({
+    queryKey: threadKeys.list(),
+    queryFn: ({ signal }) =>
+      config.useMocks ? Promise.resolve(mockAgents.threads) : apiFetch('/api/agent/threads', { schema: ThreadListSchema, signal }).then((r) => r.threads),
+  });
+}
+
+/** `poll`: read a live thread again every few seconds; off while the screen is not in front. */
+export function useThread(id: string, poll = true) {
+  return useQuery({
+    queryKey: threadKeys.detail(id),
+    queryFn: ({ signal }) => (config.useMocks ? mockAgents.thread(id) : apiFetch(`/api/agent/threads/${id}`, { schema: ThreadDetailSchema, signal })),
+    // A live turn's status and progress change without an event when the stream is closed.
+    refetchInterval: (query) => (poll && query.state.data?.turns.some((turn) => isLive(turn.status)) ? 4000 : false),
+  });
+}
+
+/** A turn's steps (thinking, tool calls, messages), read again while it works. */
+export function useTurnRun(runId: string | null | undefined, live: boolean) {
+  return useQuery({
+    queryKey: threadKeys.run(runId ?? ''),
+    enabled: Boolean(runId),
+    queryFn: ({ signal }) => (config.useMocks ? mockAgents.run(runId!) : apiFetch(`/api/runs/${runId}`, { schema: RunSchema, signal }).then((r) => r.run)),
+    refetchInterval: live ? LIVE_POLL_MS : false,
+  });
+}
+
+/** The agent's raw output for the terminal tab: the latest log chunks, joined. */
+export function useTurnLog(jobId: string | null | undefined, live: boolean, enabled: boolean) {
+  return useQuery({
+    queryKey: threadKeys.log(jobId ?? ''),
+    enabled: Boolean(jobId) && enabled,
+    queryFn: ({ signal }) =>
+      config.useMocks ? Promise.resolve(mockAgents.log) : apiFetch(`/api/agent/jobs/${jobId}/logs`, { schema: LogSchema, signal }).then((r) => r.chunks.map((chunk) => chunk.text).join('')),
+    refetchInterval: live ? 2000 : false,
+  });
+}
+
+/** The files a finished turn changed, with their status (added, modified, deleted). */
+export function useTurnFiles(jobId: string | null | undefined) {
+  return useQuery({
+    queryKey: threadKeys.files(jobId ?? ''),
+    enabled: Boolean(jobId),
+    queryFn: ({ signal }) => (config.useMocks ? Promise.resolve(mockAgents.turnFiles) : apiFetch(`/api/agent/jobs/${jobId}/files`, { schema: TurnFilesSchema, signal }).then((r) => r.files)),
+    staleTime: 5 * 60_000,
+  });
+}
+
+const FileTextSchema = z.object({ file: z.object({ content: z.string().nullable().optional() }).loose().nullable().optional() }).loose();
+
+/** A turn's text file as the computer sent it when the run ended (or read live). Null when only the computer has it. */
+export function turnFileText(jobId: string, path: string): Promise<string | null> {
+  if (config.useMocks) return Promise.resolve(`${path}\n`);
+  return apiFetch(`/api/agent/jobs/${jobId}/file?path=${encodeURIComponent(path)}`, { schema: FileTextSchema }).then((r) => r.file?.content ?? null);
+}
+
+/**
+ * The thread is open on the phone: what its agent asks meanwhile waits here
+ * first; closed, those asks go to Needs me shortly. Best effort.
+ */
+export function watchThread(threadId: string, open: boolean): void {
+  if (config.useMocks) return;
+  void apiFetch(`/api/agent/threads/${threadId}/watch`, { method: 'POST', body: { open } }).catch(() => undefined);
+}
+
+/** Pictures for the thread's next message: files tagged with the thread go to the computer with its turns. */
+export function useAttachImages(threadId: string) {
+  return useMutation({
+    mutationFn: async (images: readonly ThreadImage[]) => {
+      if (config.useMocks) return images.length;
+      for (const image of images) {
+        await apiFetch('/api/documents', { method: 'POST', body: { filename: image.filename, mediaType: image.mediaType, dataBase64: image.base64, tags: { taskIds: [threadId] } } });
+      }
+      return images.length;
+    },
+  });
+}
+
+// ---------- Sending ----------
+
+export type RunMode = 'ask' | 'review' | 'unattended';
+
+/** What a turn runs with: the agent, its model, where, and how much it may do without asking. */
+export type TurnSettings = {
+  engine: string;
+  model: string | null;
+  deviceId: string;
+  /** Absolute folder on the computer; null for a new folder in Ensemble's workspace. */
+  folder: string | null;
+  mode: RunMode;
+};
+
+/** The body of `POST /api/agent/assign` for one message in a thread (as the web's Code tab builds it). */
+export function turnBody(settings: TurnSettings, instructions: string) {
+  return {
+    kind: 'code',
+    engine: settings.engine,
+    ...(settings.model ? { model: settings.model } : {}),
+    instructions,
+    ...(settings.folder ? { folder: settings.folder } : {}),
+    deviceId: settings.deviceId,
+    chat: true,
+    surface: 'code',
+    branchMode: 'as-is',
+    markDone: false,
+    mode: settings.mode,
+  };
+}
+
+/** How the stored turn ran (`runModeOf` on the server). */
+export function turnMode(turn: Pick<Turn, 'unattended' | 'accessMode'>): RunMode {
+  if (turn.unattended) return 'unattended';
+  return turn.accessMode === 'auto' ? 'review' : 'ask';
+}
+
+/** The next message runs as the last turn did, in the thread's own place. */
+export function followUpSettings(detail: ThreadDetail): TurnSettings | null {
+  const last = detail.turns.filter((turn) => !turn.id.startsWith('local-')).at(-1);
+  const deviceId = detail.thread.place.deviceId ?? last?.deviceId ?? null;
+  if (!last || !last.provider || !deviceId) return null;
+  return { engine: last.provider, model: last.model && last.model !== 'default' ? last.model : null, deviceId, folder: detail.thread.place.folder, mode: turnMode(last) };
+}
+
+const AssignSchema = z.object({ jobId: z.string() }).loose();
+const SteerSchema = z.object({ jobId: z.string(), delivery: z.string().optional() }).loose();
+
+/** A message shown at once while the server takes it; replaced by the real turn on the next read. */
+export function pendingTurn(text: string, settings: TurnSettings | null): Turn {
+  const now = new Date().toISOString();
+  return {
+    id: `local-${now}`,
+    status: 'queued',
+    instructions: text,
+    summary: null,
+    progress: null,
+    error: null,
+    provider: settings?.engine ?? null,
+    model: settings?.model ?? null,
+    deviceId: settings?.deviceId ?? null,
+    files: [],
+    results: [],
+    createdAt: now,
+    startedAt: null,
+    finishedAt: null,
+  };
+}
+
+/**
+ * Send a message. While a turn works the message steers it (the turn stops
+ * and a new one carries on with the change); otherwise it is the next turn.
+ * The message shows at once and is taken back if the server refuses it, so
+ * the screen can put the text back in the composer.
+ */
+export function useSendMessage(threadId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ text, detail }: { text: string; detail: ThreadDetail }) => {
+      const settings = followUpSettings(detail);
+      if (!settings) throw new Error('This thread has no computer to run on. Start a new thread.');
+      if (config.useMocks) {
+        mockAgents.send(threadId, text, settings.engine);
+        return { jobId: 'mock' };
+      }
+      // A message still on its way (shown at once, `local-…`) is not a turn the server knows yet.
+      const turns = detail.turns.filter((turn) => !turn.id.startsWith('local-'));
+      const live = [...turns].reverse().find((turn) => isLive(turn.status));
+      if (live) {
+        return apiFetch(`/api/agent/threads/${threadId}/steer`, { method: 'POST', body: { jobId: live.id, turn: turnBody(settings, text) }, schema: SteerSchema });
+      }
+      const last = turns.at(-1);
+      return apiFetch('/api/agent/assign', { method: 'POST', body: { ...turnBody(settings, text), taskId: threadId, ...(last ? { continueFromJobId: last.id } : {}) }, schema: AssignSchema });
+    },
+    onMutate: async ({ text, detail }) => {
+      const key = threadKeys.detail(threadId);
+      await client.cancelQueries({ queryKey: key });
+      const before = client.getQueryData<ThreadDetail>(key);
+      client.setQueryData<ThreadDetail>(key, { ...(before ?? detail), turns: [...(before ?? detail).turns, pendingTurn(text, followUpSettings(detail))] });
+      return { before };
+    },
+    onError: (_error, _input, context) => {
+      if (context?.before) client.setQueryData(threadKeys.detail(threadId), context.before);
+    },
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: threadKeys.detail(threadId) });
+      if (!config.useMocks) void client.invalidateQueries({ queryKey: threadKeys.list() });
+    },
+  });
+}
+
+/** Stop the turn at work. Its work so far is kept. */
+export function useStopTurn(threadId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (jobId: string) => (config.useMocks ? Promise.resolve(mockAgents.stop(jobId)) : apiFetch(`/api/agent/jobs/${jobId}/stop`, { method: 'POST', body: { team: false } })),
+    onMutate: async (jobId) => {
+      const key = threadKeys.detail(threadId);
+      await client.cancelQueries({ queryKey: key });
+      const before = client.getQueryData<ThreadDetail>(key);
+      if (before) client.setQueryData<ThreadDetail>(key, { ...before, turns: before.turns.map((turn) => (turn.id === jobId ? { ...turn, status: 'stopping' } : turn)) });
+      return { before };
+    },
+    onError: (_error, _jobId, context) => {
+      if (context?.before) client.setQueryData(threadKeys.detail(threadId), context.before);
+    },
+    onSettled: () => {
+      if (config.useMocks) return;
+      void client.invalidateQueries({ queryKey: threadKeys.detail(threadId) });
+      void client.invalidateQueries({ queryKey: threadKeys.list() });
+    },
+  });
+}
+
+/** Answer one of the thread's asks: Allow / Don't allow, for once or this session, or a reply to a question. */
+export function useAnswerAsk(threadId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, decision, scope = 'once', reason, confirmed }: { id: string; decision: 'allow' | 'deny'; scope?: 'once' | 'session'; reason?: string; confirmed?: boolean }) =>
+      config.useMocks
+        ? Promise.resolve(mockAgents.answer(id))
+        : apiFetch(`/api/decisions/${id}/decide`, { method: 'POST', body: { decision, scope, ...(reason ? { reason } : {}), ...(confirmed ? { confirmed: true } : {}) } }),
+    onMutate: async ({ id }) => {
+      const key = threadKeys.detail(threadId);
+      await client.cancelQueries({ queryKey: key });
+      const before = client.getQueryData<ThreadDetail>(key);
+      if (before) client.setQueryData<ThreadDetail>(key, { ...before, asks: before.asks.filter((ask) => ask.id !== id) });
+      return { before };
+    },
+    onError: (error, _input, context) => {
+      // Answered somewhere else first (409): it stays gone.
+      if (error instanceof ApiError && error.status === 409) return;
+      if (context?.before) client.setQueryData(threadKeys.detail(threadId), context.before);
+    },
+    onSettled: () => {
+      if (config.useMocks) return;
+      void client.invalidateQueries({ queryKey: threadKeys.detail(threadId) });
+      void client.invalidateQueries({ queryKey: decisionKeys.all });
+    },
+  });
+}
+
+// ---------- New thread ----------
+
+export type ThreadImage = { uri: string; base64: string; filename: string; mediaType: string };
+
+export type StartThreadInput = TurnSettings & { prompt: string; title: string | null; images: readonly ThreadImage[] };
+
+const CreatedSchema = z.object({ thread: z.object({ id: z.string() }).loose() }).loose();
+
+/**
+ * Start a thread: make it, attach the images to it (a file tagged with the
+ * thread goes to the computer with the turn), then send the first message.
+ * If the message cannot start, the empty thread is removed again, as the web
+ * does, so a retry does not leave a stray thread.
+ */
+export function useStartThread() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: StartThreadInput): Promise<{ threadId: string }> => {
+      if (config.useMocks) return { threadId: mockAgents.liveThreadId };
+      const created = await apiFetch('/api/agent/threads', {
+        method: 'POST',
+        body: { deviceId: input.deviceId, folder: input.folder, message: input.prompt, ...(input.title ? { title: input.title } : {}) },
+        schema: CreatedSchema,
+      });
+      const threadId = created.thread.id;
+      try {
+        for (const image of input.images) {
+          await apiFetch('/api/documents', {
+            method: 'POST',
+            body: { filename: image.filename, mediaType: image.mediaType, dataBase64: image.base64, tags: { taskIds: [threadId] } },
+          });
+        }
+        await apiFetch('/api/agent/assign', { method: 'POST', body: { ...turnBody(input, input.prompt), taskId: threadId }, schema: AssignSchema });
+      } catch (error) {
+        await apiFetch(`/api/tasks/${threadId}`, { method: 'DELETE' }).catch(() => undefined);
+        throw error;
+      }
+      return { threadId };
+    },
+    onSuccess: () => {
+      if (!config.useMocks) void client.invalidateQueries({ queryKey: threadKeys.list() });
+    },
+  });
+}

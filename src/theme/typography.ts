@@ -69,6 +69,21 @@ export const type = {
   treeRow: { fontSize: 15.5, color: colors.tx },
   /** A choice in an action sheet (v3-f4-native-action-sheet `.it`). */
   sheetItem: { fontSize: 17, lineHeight: 22, color: colors.tx },
+  // agents
+  /** Agents: one line of the Changes diff (11.2 / 19.5 mono). */
+  diff: { fontSize: 11.2, lineHeight: 19.5, fontFamily: fonts.mono, color: colors.tx2 },
+  /** Agents: the terminal tab's text (12.3 / 1.62 mono). */
+  terminal: { fontSize: 12.3, lineHeight: 20, fontFamily: fonts.mono, color: colors.tx2 },
+  /** Agents: file-type tag in Changes ("TSX"). */
+  fileTag: { fontSize: 8.5, fontWeight: '800' },
+  /** Agents: New thread sheet title. */
+  sheetTitle: { fontSize: 24, fontWeight: '700', letterSpacing: -0.5, color: colors.tx },
+  /** Agents: capsule buttons (View PR, Accept all, Commit & push, Start thread). */
+  button: { fontSize: 15, fontWeight: '600', color: colors.tx },
+  /** Agents: small pills (Reject, Accept, View PR on a card) and the thread's Chat / Changes tabs. */
+  buttonSmall: { fontSize: 13.5, fontWeight: '600', color: colors.tx },
+  /** Agents: a picker row's value and the Changes card title (15.5 / 500). */
+  field: { fontSize: 15.5, fontWeight: '500', color: colors.tx },
 } satisfies Record<string, TextStyle>;
 
 export type TypeVariant = keyof typeof type;

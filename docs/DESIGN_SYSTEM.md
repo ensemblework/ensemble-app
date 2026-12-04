@@ -98,7 +98,7 @@ Built (in `src/components/`):
 
 The development gallery (`src/app/dev/gallery.tsx`, hidden in a release build) shows each of these.
 
-Not built yet, and who builds them (docs/WORK_SPLIT.md): the **diff view** (Agents, in `src/screens/agents/` first; view only), the **image stack** for photos in a chat (Node chats, as `src/components/image-stack.tsx`), and the **context menu**, which is `@expo/ui`'s menu used directly in each screen, not a wrapper here. The segmented control is custom: `@expo/ui`'s system control does not match the glass sizes in the mockups.
+The **diff view** is built for Changes review in `src/screens/agents/diff-view.tsx` (numbered lines, red and green bands, "N unmodified lines" folds, view only); it moves here when a second screen needs it. Not built yet, and who builds them (docs/WORK_SPLIT.md): the **image stack** for photos in a chat (Node chats, as `src/components/image-stack.tsx`), and the **context menu**, which is `@expo/ui`'s menu used directly in each screen, not a wrapper here. The segmented control is custom: `@expo/ui`'s system control does not match the glass sizes in the mockups.
 
 Put a component in `src/components/` only when two screens use it. A piece used by one screen lives next to that screen in `src/screens/<area>/`.
 

@@ -10,10 +10,12 @@ type Props = {
   /** PDF chips use a red mark. Other documents use a file icon. Nothing opens inside the app. */
   kind?: 'file' | 'pdf';
   onPress?: () => void;
+  /** Take the full width of its slot, as two chips side by side in an Agents thread. */
+  fill?: boolean;
 };
 
 /** A document attached to a message. Tapping it hands the file to the system share sheet. */
-export function FileChip({ name, meta, kind = 'file', onPress }: Props) {
+export function FileChip({ name, meta, kind = 'file', onPress, fill }: Props) {
   const pdf = kind === 'pdf';
   return (
     <Pressable
@@ -25,7 +27,7 @@ export function FileChip({ name, meta, kind = 'file', onPress }: Props) {
         flexDirection: 'row',
         alignItems: 'center',
         gap: 9,
-        alignSelf: 'flex-start',
+        alignSelf: fill ? 'stretch' : 'flex-start',
         backgroundColor: colors.bubbleNode,
         borderRadius: radius.lg,
         paddingVertical: 8,

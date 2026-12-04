@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
@@ -12,6 +13,8 @@ type Props = {
   /** Handle under the name. Present on the Node chat header. */
   subtitle?: string;
   face?: Face;
+  /** Drawn instead of the face, such as an agent monogram on an Agents thread. */
+  leading?: ReactNode;
   /** Working (blue), idle (green) or needs you (amber). */
   status?: 'working' | 'idle' | 'needs-you';
   onPress?: () => void;
@@ -25,7 +28,7 @@ const STATUS_LABEL = { working: 'working', idle: 'idle', 'needs-you': 'needs you
  * Floating header capsule. With a subtitle it is the Node chat header (48 pt).
  * Without one it is the thread header (44 pt) plus a status dot.
  */
-export function HeaderCapsule({ title, subtitle, face, status = 'working', onPress }: Props) {
+export function HeaderCapsule({ title, subtitle, face, leading, status = 'working', onPress }: Props) {
   const tall = Boolean(subtitle);
   return (
     <GlassSurface
@@ -44,7 +47,7 @@ export function HeaderCapsule({ title, subtitle, face, status = 'working', onPre
         disabled={!onPress}
         onPress={onPress}
         style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <NodeFace appearance={face ?? { shape: 'orb', color: colors.blue, eyes: 'dot' }} size={tall ? 34 : 30} animated={false} />
+        {leading ?? <NodeFace appearance={face ?? { shape: 'orb', color: colors.blue, eyes: 'dot' }} size={tall ? 34 : 30} animated={false} />}
         <View style={{ flexShrink: 1, gap: 1 }}>
           <AppText variant="capsuleTitle" numberOfLines={1} style={{ fontWeight: tall ? '700' : '600' }}>
             {title}
