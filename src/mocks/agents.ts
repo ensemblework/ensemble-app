@@ -55,11 +55,14 @@ const HOME = { deviceId: 'dev-home', deviceName: "Akash's-HomeServer", folder: '
 const LIVE_ID = 't-summarise';
 const FINISHED_ID = 't-board-columns';
 
-/** Agents home rows. Test reply working and Agent's own cloud wait on the person (`mockDecisions` d1 and d2). */
+/**
+ * Agents home rows. Test reply working and Agent's own cloud wait on the person:
+ * their ids match `mockDecisions` d1 and d2 in `src/mocks/needs-me.ts` (`origin.task.id`, `sessionId`).
+ */
 const threads: ThreadSummary[] = [
   { id: LIVE_ID, title: 'Summarise repo', updatedAt: ago(0), turns: 1, last: { id: 'j-summarise', status: 'running', engine: 'codex', model: 'gpt-6.1-sol' }, place: HOME },
-  { id: 't-test-reply', title: 'Test reply working', updatedAt: ago(2 * MIN), turns: 2, last: { id: 'j-test-reply', status: 'waiting_approval', engine: 'claude-code', model: 'opus' }, place: HOME },
-  { id: 't-own-cloud', title: "Agent's own cloud", updatedAt: ago(3 * MIN), turns: 1, last: { id: 'j-own-cloud', status: 'waiting_approval', engine: 'codex', model: 'gpt-6.1-sol' }, place: HOME },
+  { id: 'thread-1', title: 'Test reply working', updatedAt: ago(2 * MIN), turns: 2, last: { id: 'job-1', status: 'waiting_approval', engine: 'claude-code', model: 'opus' }, place: HOME },
+  { id: 'thread-2', title: "Agent's own cloud", updatedAt: ago(3 * MIN), turns: 1, last: { id: 'job-2', status: 'waiting_approval', engine: 'codex', model: 'gpt-6.1-sol' }, place: HOME },
   { id: 't-peek', title: 'Peek tap feedback', updatedAt: ago(4 * MIN), turns: 2, last: { id: 'j-peek', status: 'running', engine: 'cursor-agent', model: 'auto' }, place: HOME },
   { id: FINISHED_ID, title: 'Board columns swipe', updatedAt: ago(60 * MIN), turns: 1, last: { id: 'j-board', status: 'succeeded', engine: 'codex', model: 'gpt-6.1-sol' }, place: HOME },
   { id: 't-settings', title: 'Settings grouped list', updatedAt: ago(3 * 60 * MIN), turns: 3, last: { id: 'j-settings', status: 'succeeded', engine: 'copilot-cli', model: 'mai-code-2' }, place: HOME },

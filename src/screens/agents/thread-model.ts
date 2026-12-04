@@ -82,9 +82,31 @@ export function askOptions(ask: { detail?: unknown }): string[] {
   return Array.isArray(detail.options) ? detail.options.filter((item): item is string => typeof item === 'string') : [];
 }
 
+/** The agent's name as Needs me's `origin.agent` gives it ("Claude Code") → the engine id. */
+const ENGINE_BY_LABEL: Record<string, string> = {
+  'claude code': 'claude-code',
+  codex: 'codex',
+  cursor: 'cursor-agent',
+  copilot: 'copilot-cli',
+  'grok build': 'grok-cli',
+  opencode: 'opencode',
+  'gemini cli': 'gemini-cli',
+};
+
+/** Where a decision came from, when the server says (`origin` on `GET /api/decisions`). */
+function originOf(decision: Decision): { agent: string | null; taskId: string | null; taskTitle: string | null } {
+  const origin = (decision as { origin?: unknown }).origin;
+  const row = (origin && typeof origin === 'object' ? origin : {}) as { agent?: unknown; task?: { id?: unknown; title?: unknown } | null };
+  const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : null);
+  return { agent: text(row.agent), taskId: text(row.task?.id), taskTitle: text(row.task?.title) };
+}
+
 function needsYouItem(decision: Decision, threads: readonly ThreadSummary[]): NeedsYouItem {
+  const origin = originOf(decision);
   const session = (decision as { sessionId?: unknown }).sessionId;
-  const bySession = typeof session === 'string' ? threads.find((thread) => thread.last?.id === session) : undefined;
+  // The thread it came from: by the run's task, by the asking turn, or (older servers) by a title that starts with the thread's.
+  const byTask = origin.taskId ? threads.find((thread) => thread.id === origin.taskId) : undefined;
+  const bySession = byTask ?? (typeof session === 'string' ? threads.find((thread) => thread.last?.id === session) : undefined);
   const byTitle = bySession ? undefined : threads.find((thread) => thread.title && decision.title.toLowerCase().startsWith(`${thread.title.toLowerCase()} `));
   const thread = bySession ?? byTitle ?? null;
   const question = decision.event === 'question';
@@ -93,11 +115,12 @@ function needsYouItem(decision: Decision, threads: readonly ThreadSummary[]): Ne
   else if (question) subtitle = decision.title;
   else if (askCommand(decision)) subtitle = 'Wants to run a command';
   else subtitle = `Wants to use ${decision.toolName ?? 'a tool'}`;
+  const engine = thread?.last?.engine ?? (origin.agent ? ENGINE_BY_LABEL[origin.agent.toLowerCase()] : undefined) ?? decision.source;
   return {
     decision,
     thread,
-    engine: thread?.last?.engine ?? decision.source,
-    title: thread?.title ?? (question ? 'Question' : decision.title),
+    engine,
+    title: thread?.title ?? origin.taskTitle ?? (question ? 'Question' : decision.title),
     subtitle,
     action: question ? 'Reply' : 'Allow',
   };

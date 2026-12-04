@@ -200,3 +200,19 @@ describe('follow-up turns', () => {
     expect(turnBody({ engine: 'codex', model: 'gpt', deviceId: 'dev', folder: null, mode: 'ask' }, 'hi')).toEqual({ kind: 'code', engine: 'codex', model: 'gpt', instructions: 'hi', deviceId: 'dev', chat: true, surface: 'code', branchMode: 'as-is', markDone: false, mode: 'ask' });
   });
 });
+
+describe('needs you rows with origin', () => {
+  it('finds the thread by the run’s task, and names the agent from origin', () => {
+    const threads = [thread('thread-1', 'Test reply working', 'waiting_approval', '2026-12-04T09:30:00.000Z')];
+    const decisions = [
+      decision({ id: 'd1', source: 'ensemble', title: 'Run pnpm test --filter web', event: 'permission', detail: { command: 'pnpm test --filter web' }, origin: { agent: 'Claude Code', task: { id: 'thread-1', title: 'Test reply working' } } }),
+      decision({ id: 'd2', source: 'ensemble', title: 'Which branch should I target?', event: 'question', origin: { agent: 'Codex', task: { id: 'thread-x', title: 'Agent’s own cloud' } } }),
+    ];
+    const groups = homeGroups(threads, decisions, []);
+    expect(groups.needsYou.map((item) => [item.title, item.subtitle, item.engine, item.thread?.id ?? null])).toEqual([
+      ['Test reply working', 'Wants to run a command', 'codex', 'thread-1'],
+      ['Agent’s own cloud', 'Which branch should I target?', 'codex', null],
+    ]);
+    expect(groups.active).toEqual([]);
+  });
+});
