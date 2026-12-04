@@ -46,6 +46,8 @@ export type DecisionView = {
   yesNo: boolean;
   /** The scope Allow sends. */
   allowScope: 'once' | 'session';
+  /** "Allow", or "Allow for this run" when Allow is for the run (a folder outside it). */
+  allowLabel: string;
   /** "Allow for this session" is offered. */
   sessionAllow: boolean;
   /** Send `confirmed: true` with Allow. */
@@ -56,7 +58,10 @@ export type DecisionView = {
   /** The full working folder, when the person may see it. */
   path: string | null;
   computer: string | null;
-  /** The Agents thread to open (the run's task), when there is one. */
+  /**
+   * The Agents thread the run may belong to: a team role's lead thread, else the run's task.
+   * A run started from a board task has no thread: check it with `useThreadExists` before linking.
+   */
   threadId: string | null;
   requestedAt: string;
   expiresAt: string;
@@ -231,13 +236,14 @@ export function decisionView(decision: Decision): DecisionView {
     typed,
     yesNo: question && !onComputer && options.length === 0 && !typed,
     allowScope: ensemble && !device && outside ? 'session' : 'once',
+    allowLabel: ensemble && !device && outside ? 'Allow for this run' : 'Allow',
     sessionAllow: !question && !device && !onComputer && (ensemble ? !push && !outside : Boolean(decision.sessionId)),
     confirm: device && detail.confirm === true,
     onComputer,
     folder,
     path: text(decision.cwd),
     computer,
-    threadId: ensemble ? (origin?.task?.id ?? null) : null,
+    threadId: ensemble ? (origin?.lead?.id ?? origin?.task?.id ?? null) : null,
     requestedAt: decision.requestedAt,
     expiresAt: decision.expiresAt,
   };

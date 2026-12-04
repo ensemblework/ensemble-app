@@ -1,14 +1,14 @@
-import type { ReactNode } from 'react';
-import { Pressable, TextInput, View } from 'react-native';
+import { useEffect, type ReactNode } from 'react';
+import { AccessibilityInfo, Pressable, TextInput, View } from 'react-native';
 
-import { applyArea, applySummary, type ApplyItem } from '@/api/hub/decisions-apply-view';
+import { applyArea, applyError, applySummary, type ApplyItem } from '@/api/hub/decisions-apply-view';
 import { agentKindOf, type DecisionView } from '@/api/hub/decisions-view';
 import { nodeCardAsk, type NodeCard } from '@/api/hub/decisions-node';
 import { blockedQuestion, type WaitingTask } from '@/api/hub/decisions-waiting';
 import { AppText } from '@/components/app-text';
 import { Avatar, type AgentKind } from '@/components/avatar';
 import { Icon, type IconName } from '@/components/icon';
-import { colors, fonts, radius, space } from '@/theme';
+import { colors, radius, space, type } from '@/theme';
 import { relativeTime } from '@/utils/relative-time';
 
 import { useDrafts } from './drafts';
@@ -73,7 +73,7 @@ function CardHead({ mark, title, meta, onPress, label }: { mark: ReactNode; titl
 
 function Ask({ children }: { children: string }) {
   return (
-    <AppText style={{ fontSize: 15, lineHeight: 20, color: colors.tx2, marginTop: 13 }} selectable>
+    <AppText variant="callout" style={{ marginTop: 13 }} selectable>
       {children}
     </AppText>
   );
@@ -84,25 +84,35 @@ export function CommandWell({ command, style }: { command: string; style?: objec
   return (
     <View
       style={[
-        { marginTop: 10, backgroundColor: colors.codeWell, borderWidth: 1, borderColor: colors.line, borderRadius: 14, paddingVertical: 11, paddingHorizontal: 13, borderCurve: 'continuous' },
+        { marginTop: 10, backgroundColor: colors.codeWell, borderWidth: 1, borderColor: colors.line, borderRadius: radius.well, paddingVertical: 11, paddingHorizontal: 13, borderCurve: 'continuous' },
         style,
       ]}>
-      <AppText selectable accessibilityLabel={`Command: ${command}`} style={{ fontFamily: fonts.mono, fontSize: 12.8, lineHeight: 18.5, color: colors.tx }}>
-        <AppText style={{ fontFamily: fonts.mono, fontSize: 12.8, color: colors.mu2 }}>$ </AppText>
+      <AppText variant="code" selectable accessibilityLabel={`Command: ${command}`}>
+        <AppText variant="code" style={{ color: colors.mu2 }}>
+          ${' '}
+        </AppText>
         {command}
       </AppText>
     </View>
   );
 }
 
-function ErrorLine({ id }: { id: string }) {
-  const error = useDrafts((s) => s.errors[id]);
+/** Why an answer failed, under its card. Read out by VoiceOver and TalkBack when it appears. */
+export function ErrorText({ error, center }: { error: string | null | undefined; center?: boolean }) {
+  useEffect(() => {
+    if (error && process.env.EXPO_OS === 'ios') AccessibilityInfo.announceForAccessibility(error);
+  }, [error]);
   if (!error) return null;
   return (
-    <AppText variant="caption" accessibilityLiveRegion="polite" style={{ color: colors.red, marginTop: space.sm }}>
+    <AppText variant="caption" accessibilityLiveRegion="polite" style={{ color: colors.red, marginTop: space.sm, textAlign: center ? 'center' : undefined }}>
       {error}
     </AppText>
   );
+}
+
+function ErrorLine({ id }: { id: string }) {
+  const error = useDrafts((s) => s.errors[id]);
+  return <ErrorText error={error} />;
 }
 
 export function metaLine(parts: readonly (string | null | undefined)[]): string {
@@ -121,7 +131,7 @@ export function ApprovalButtons({ view, onAnswer, size = 'md' }: { view: Decisio
       </View>
     );
   }
-  const yes = view.yesNo ? 'Yes' : 'Allow';
+  const yes = view.yesNo ? 'Yes' : view.allowLabel;
   const no = view.yesNo ? 'No' : 'Deny';
   return (
     <>
@@ -135,8 +145,8 @@ export function ApprovalButtons({ view, onAnswer, size = 'md' }: { view: Decisio
           accessibilityLabel={`Allow for this session: ${view.headline}`}
           hitSlop={10}
           onPress={() => onAnswer({ decision: 'allow', scope: 'session' })}
-          style={{ alignItems: 'center', paddingTop: 11, minHeight: 32 }}>
-          <AppText style={{ fontSize: size === 'lg' ? 14 : 13, color: colors.mu }}>Allow for this session</AppText>
+          style={{ alignItems: 'center', justifyContent: 'center', paddingTop: size === 'lg' ? 14 : 11, minHeight: 36 }}>
+          <AppText variant={size === 'lg' ? 'rowPreview' : 'meta'}>Allow for this session</AppText>
         </Pressable>
       ) : null}
     </>
@@ -176,7 +186,8 @@ export function ReplyBox({ view, onAnswer }: { view: DecisionView; onAnswer: (in
         <View
           style={{
             marginTop: space.md,
-            height: 44,
+            minHeight: 44,
+            paddingVertical: 5,
             borderRadius: radius.capsule,
             backgroundColor: colors.segment,
             borderWidth: 1,
@@ -196,7 +207,7 @@ export function ReplyBox({ view, onAnswer }: { view: DecisionView; onAnswer: (in
               returnKeyType="send"
               onSubmitEditing={send}
               maxLength={500}
-              style={{ flex: 1, fontSize: 15, color: colors.tx, paddingVertical: 0 }}
+              style={{ flex: 1, fontSize: type.callout.fontSize, color: colors.tx, paddingVertical: 0 }}
             />
           ) : (
             <AppText variant="callout" style={{ flex: 1, color: picked.length ? colors.tx : colors.mu2 }} numberOfLines={1}>
@@ -210,7 +221,7 @@ export function ReplyBox({ view, onAnswer }: { view: DecisionView; onAnswer: (in
             disabled={!canSend}
             onPress={send}
             hitSlop={6}
-            style={({ pressed }) => ({ width: 34, height: 34, borderRadius: 17, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.75 : 1 })}>
+            style={({ pressed }) => ({ width: 34, height: 34, borderRadius: radius.capsule, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.75 : 1 })}>
             <Icon name="send" size={17} color={colors.bg} />
           </Pressable>
         </View>
@@ -261,19 +272,16 @@ export function ObserveCard({ view }: { view: DecisionView }) {
 
 export function ApplyCard({ item, error, onApply, onDismiss }: { item: ApplyItem; error: string | null; onApply: () => void; onDismiss: () => void }) {
   const summary = applySummary(item);
+  const earlier = applyError(item);
   return (
     <CardShell>
       <CardHead mark={<AgentMark agent={null} icon="clock" />} title={item.title} meta={metaLine(['Waiting for Apply', applyArea(item)])} />
       <Ask>{summary}</Ask>
       <View style={{ flexDirection: 'row', gap: space.sm, marginTop: 13 }}>
         <PillButton grow label="Dismiss" accessibilityLabel={`Dismiss ${summary}`} onPress={onDismiss} />
-        <PillButton grow tone="light" label="Apply" accessibilityLabel={`Apply ${summary}`} onPress={onApply} />
+        <PillButton grow tone="light" label={earlier ? 'Apply again' : 'Apply'} accessibilityLabel={`Apply ${summary}`} onPress={onApply} />
       </View>
-      {error ? (
-        <AppText variant="caption" accessibilityLiveRegion="polite" style={{ color: colors.red, marginTop: space.sm }}>
-          {error}
-        </AppText>
-      ) : null}
+      <ErrorText error={error ?? (earlier ? `Last time: ${earlier}` : null)} />
     </CardShell>
   );
 }

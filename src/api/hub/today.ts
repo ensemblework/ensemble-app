@@ -147,13 +147,17 @@ function triagePatch(action: TriageAction): Partial<TodayTask> {
   return action === 'add' ? { owner: 'me', status: 'todo' } : { snoozedUntil: laterUntil() };
 }
 
+const triageKey = ['triage'] as const;
+
 /**
  * Triage on Today: Add to board (`owner: me`, `status: todo`) or Later. The
- * card leaves at once; a failure puts it back.
+ * card leaves at once; a failure puts back that task only. Today is read again
+ * once the last move in flight has settled.
  */
 export function useTriage() {
   const client = useQueryClient();
   return useMutation<unknown, Error, { id: string; action: TriageAction }, { previous: [readonly unknown[], TodayHome | undefined][] }>({
+    mutationKey: triageKey,
     mutationFn: ({ id, action }) =>
       config.useMocks ? Promise.resolve({}) : apiFetch(`/api/tasks/${encodeURIComponent(id)}`, { method: 'PATCH', body: triagePatch(action) }),
     onMutate: async ({ id, action }) => {
@@ -165,11 +169,15 @@ export function useTriage() {
       }
       return { previous };
     },
-    onError: (_error, _input, context) => {
-      for (const [key, home] of context?.previous ?? []) client.setQueryData(key, home);
+    onError: (_error, { id }, context) => {
+      for (const [key, before] of context?.previous ?? []) {
+        const old = before?.tasks.find((task) => task.id === id);
+        if (!old) continue;
+        client.setQueryData<TodayHome>(key, (home) => (home ? { ...home, tasks: home.tasks.map((task) => (task.id === id ? old : task)) } : home));
+      }
     },
     onSettled: () => {
-      if (config.useMocks) return;
+      if (config.useMocks || client.isMutating({ mutationKey: triageKey }) > 1) return;
       void client.invalidateQueries({ queryKey: todayKeys.all });
       void client.invalidateQueries({ queryKey: shellKeys.all });
     },

@@ -51,6 +51,8 @@ test("a run's request uses its thread as the title and links to it", () => {
   expect(view.agent).toBe('codex');
   expect(view.metaParts).toEqual(['Codex', 'web']);
   expect(view.threadId).toBe('t1');
+  const role = decisionView(decision({ source: 'ensemble', origin: { agent: 'Codex', task: { id: 'role', title: 'Reviewer' }, lead: { id: 'lead', title: 'Ship 1.4' } } }));
+  expect(role.threadId).toBe('lead');
   expect(view.computer).toBe('Home');
 });
 
@@ -61,6 +63,8 @@ test('a push is allowed once only, and a folder outside the run for the run', ()
   const outside = decisionView(decision({ source: 'ensemble', toolName: 'outside' }));
   expect(outside.sessionAllow).toBe(false);
   expect(outside.allowScope).toBe('session');
+  expect(outside.allowLabel).toBe('Allow for this run');
+  expect(push.allowLabel).toBe('Allow');
 });
 
 test("a paired computer's request is once only, confirmed by Allow, or approved on the computer", () => {

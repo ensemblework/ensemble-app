@@ -52,6 +52,10 @@ export const type = {
   code: { fontSize: 12.5, lineHeight: 21, fontFamily: fonts.mono, color: colors.tx },
   /** Empty-state title. */
   emptyTitle: { fontSize: 26, fontWeight: '700', letterSpacing: -0.5, color: colors.tx },
+  /** A card's title on Today (Triage) and a stat's label sizes (`.fk .t`, 15.5 / 600). */
+  cardTitle: { fontSize: 15.5, fontWeight: '600', color: colors.tx },
+  /** The request on a Needs me detail ("Wants to run a command", 22 / 700). */
+  askTitle: { fontSize: 22, fontWeight: '700', letterSpacing: -0.4, lineHeight: 26, color: colors.tx },
   /** Header capsule name. */
   capsuleTitle: { fontSize: 15.5, fontWeight: '600', color: colors.tx },
   /** Page property label and value. */

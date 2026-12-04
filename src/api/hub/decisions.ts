@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 
 import { useAuth } from '@/auth/auth-store';
@@ -28,6 +28,8 @@ const OriginSchema = z
     folder: z.string().nullable().optional(),
     computer: z.string().nullable().optional(),
     task: z.object({ id: z.string(), title: z.string() }).loose().nullable().optional(),
+    /** A team role's run: its lead's thread, where the team's asks are answered. */
+    lead: z.object({ id: z.string(), title: z.string() }).loose().nullable().optional(),
   })
   .loose();
 export type DecisionOrigin = z.infer<typeof OriginSchema>;
@@ -71,12 +73,20 @@ export function fetchPendingDecisions(signal?: AbortSignal) {
   return apiFetch('/api/decisions?surface=hub', { schema: DecisionListSchema, signal }).then((r) => r.decisions);
 }
 
+/** Answers being sent: their cards stay hidden, even when a poll brings them back first. */
+const decideKey = ['decide'] as const;
+
 export function usePendingDecisions() {
   const signedIn = useAuth((s) => s.status === 'signed-in');
+  const answering = useMutationState({
+    filters: { mutationKey: decideKey, status: 'pending' },
+    select: (mutation) => (mutation.state.variables as DecideInput | undefined)?.id ?? '',
+  });
   return useQuery({
     queryKey: decisionKeys.pending(),
     enabled: config.useMocks || signedIn,
     queryFn: ({ signal }) => (config.useMocks ? Promise.resolve(mockDecisions) : fetchPendingDecisions(signal)),
+    select: answering.length > 0 ? (rows: Decision[]) => rows.filter((row) => !answering.includes(row.id)) : undefined,
     // The web polls Needs me every 30 s as well as listening to live events.
     refetchInterval: config.useMocks ? false : 30_000,
   });
@@ -92,38 +102,48 @@ export type DecideInput = {
   confirmed?: boolean;
 };
 
-type DecideContext = { decisions?: Decision[]; shell?: Shell };
+type DecideContext = { counted: boolean };
 
 /**
- * Answer one request. The card leaves the list at once (and the Needs me count
- * drops by one); a failure puts both back. A `409` means it was answered or
- * closed elsewhere meanwhile: it stays gone, and the error says so.
+ * Answer one request. Its card leaves the list at once (`usePendingDecisions`
+ * hides it while the answer is sent) and the Needs me count drops by one. A
+ * failure brings back that card and that one count only; a `409` means it was
+ * answered or closed elsewhere meanwhile: it stays gone. The list is read again
+ * once the last answer in flight has settled, so a quick second answer is not
+ * undone by the first one's refresh.
  */
 export function useDecide() {
   const client = useQueryClient();
   return useMutation<unknown, Error, DecideInput, DecideContext>({
+    mutationKey: decideKey,
     mutationFn: ({ id, ...body }: DecideInput) =>
       config.useMocks ? Promise.resolve({}) : apiFetch(`/api/decisions/${encodeURIComponent(id)}/decide`, { method: 'POST', body: { scope: 'once', ...body } }),
     onMutate: async ({ id }) => {
       await client.cancelQueries({ queryKey: decisionKeys.pending() });
-      const decisions = client.getQueryData<Decision[]>(decisionKeys.pending());
-      const shell = client.getQueryData<Shell>(shellKeys.all);
-      const answered = decisions?.find((row) => row.id === id);
-      if (decisions) client.setQueryData(decisionKeys.pending(), decisions.filter((row) => row.id !== id));
-      if (shell && answered?.canAnswer !== false) client.setQueryData(shellKeys.all, { ...shell, needsMe: Math.max(0, shell.needsMe - 1) });
-      return { decisions, shell };
+      const answered = client.getQueryData<Decision[]>(decisionKeys.pending())?.find((row) => row.id === id);
+      const counted = answered?.canAnswer !== false;
+      if (counted) shiftNeedsMe(client, -1);
+      return { counted };
     },
-    onError: (error, _input, context) => {
-      if (isClosedElsewhere(error)) return;
-      if (context?.decisions) client.setQueryData(decisionKeys.pending(), context.decisions);
-      if (context?.shell) client.setQueryData(shellKeys.all, context.shell);
+    onSuccess: (_result, { id }) => removeDecision(client, id),
+    onError: (error, { id }, context) => {
+      if (isClosedElsewhere(error)) removeDecision(client, id);
+      else if (context?.counted) shiftNeedsMe(client, 1);
     },
     onSettled: () => {
-      if (config.useMocks) return;
+      if (config.useMocks || client.isMutating({ mutationKey: decideKey }) > 1) return;
       void client.invalidateQueries({ queryKey: decisionKeys.all });
       void client.invalidateQueries({ queryKey: shellKeys.all });
     },
   });
+}
+
+function removeDecision(client: ReturnType<typeof useQueryClient>, id: string) {
+  client.setQueryData<Decision[]>(decisionKeys.pending(), (rows) => rows?.filter((row) => row.id !== id));
+}
+
+function shiftNeedsMe(client: ReturnType<typeof useQueryClient>, by: number) {
+  client.setQueryData<Shell>(shellKeys.all, (shell) => (shell ? { ...shell, needsMe: Math.max(0, shell.needsMe + by) } : shell));
 }
 
 /** Answered or closed somewhere else first: nothing to put back. */

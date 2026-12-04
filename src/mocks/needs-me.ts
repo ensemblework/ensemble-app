@@ -1,4 +1,5 @@
 import type { Decision } from '@/api/hub/decisions';
+import type { ApplyRoutine } from '@/api/hub/decisions-apply';
 import type { ApplyItem } from '@/api/hub/decisions-apply-view';
 import type { NodeCards } from '@/api/hub/decisions-node';
 import type { WaitingTask } from '@/api/hub/decisions-waiting';
@@ -63,13 +64,19 @@ export const mockDecisions: Decision[] = [
 /** No Node session cards in the mockup. */
 export const mockNodeCards: NodeCards = { approvals: [], nodeUrl: 'https://node.ensemblework.com' };
 
+/** The routine whose conversation holds the change. */
+export const mockApplyRoutines: ApplyRoutine[] = [{ id: 'brief', title: 'Morning brief', conversationId: 'conv-brief', lastRunAt: minutesAgo(30) }];
+
+/** A new id each launch, so dismissing it in mock mode does not hide it for good. */
+const launch = Date.now().toString(36);
+
 export const mockApplyQueue: ApplyItem[] = [
   {
-    id: 'conv-brief:msg-1',
+    id: `conv-brief:msg-${launch}`,
     routineId: 'brief',
     title: 'Morning brief',
     conversationId: 'conv-brief',
-    calls: [{ id: 'call-1', name: 'hub_move_tasks', summary: 'Move 3 cards to Done', area: 'tasks', input: {} }],
+    calls: [{ id: 'call-1', name: 'hub_move_tasks', summary: 'Move 3 cards to Done', area: 'tasks', input: {}, error: null }],
     createdAt: minutesAgo(30),
   },
 ];

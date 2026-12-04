@@ -23,6 +23,7 @@ export const todayNeedsMeEvents: AreaEvents = {
     board: [todayKeys.all],
     labels: [todayKeys.all],
     agent: [workKeys.live],
+    workspace: [workKeys.live],
     routine: [todayKeys.brief, applyKeys.all],
     'assistant.acted': [todayKeys.all, applyKeys.all, waitingKeys.all, shellKeys.all],
     'undo.changed': [todayKeys.all, waitingKeys.all, shellKeys.all],

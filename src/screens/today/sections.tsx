@@ -1,7 +1,8 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
+import { config } from '@/api/config';
 import { useTriage, type TriageAction } from '@/api/hub/today';
 import type { TodayView } from '@/api/hub/today-view';
 import { useLiveWork } from '@/api/hub/today-work';
@@ -10,6 +11,7 @@ import { Avatar } from '@/components/avatar';
 import { Icon } from '@/components/icon';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
 import { SectionHeader } from '@/components/section-header';
+import { ErrorText } from '@/screens/needs-me/cards';
 import { PillButton } from '@/screens/needs-me/pill-button';
 import { colors, radius, space } from '@/theme';
 
@@ -42,13 +44,16 @@ export function TriageSection({ triage }: { triage: TodayView['triage'] }) {
   function act(id: string, action: TriageAction) {
     setFailed(null);
     setMoved((current) => [...current, id]);
-    move.mutate(
-      { id, action },
-      {
-        onError: (error) => {
-          setMoved((current) => current.filter((known) => known !== id));
-          setFailed(error.message || "Couldn't move it. Try again.");
-        },
+    // `mutateAsync`: each move settles on its own, also when several are made quickly.
+    move.mutateAsync({ id, action }).then(
+      () => {
+        // The cache has the move now; a proposal put off with Later can come back tomorrow.
+        // Mock mode draws a fixed list, so the card stays hidden there.
+        if (!config.useMocks) setMoved((current) => current.filter((known) => known !== id));
+      },
+      (error: Error) => {
+        setMoved((current) => current.filter((known) => known !== id));
+        setFailed(error.message || "Couldn't move it. Try again.");
       },
     );
   }
@@ -59,25 +64,21 @@ export function TriageSection({ triage }: { triage: TodayView['triage'] }) {
       <View style={[card, { paddingVertical: 14, paddingHorizontal: space.lg }]}>
         {next ? (
           <>
-            <AppText style={{ fontSize: 15.5, fontWeight: '600', color: colors.tx }}>{next.title}</AppText>
+            <AppText variant="cardTitle">{next.title}</AppText>
             <AppText variant="caption" style={{ marginTop: 2 }}>
               {next.by}
             </AppText>
             <View style={{ flexDirection: 'row', gap: space.sm, marginTop: space.md }}>
               <PillButton size="sm" tone="light" label="Add to board" accessibilityLabel={`Add ${next.title} to the board`} onPress={() => act(next.id, 'add')} />
-              <PillButton size="sm" label="Later" accessibilityLabel={`${next.title}: later`} onPress={() => act(next.id, 'later')} />
+              <PillButton size="sm" label="Later" accessibilityLabel={`Put ${next.title} off until tomorrow`} onPress={() => act(next.id, 'later')} />
             </View>
           </>
         ) : (
           <AppText variant="callout" style={{ color: colors.mu }}>
-            {left > 0 ? 'More proposals are on your board.' : 'No proposals waiting. Later ones come back tomorrow.'}
+            {left > 0 ? 'More proposals are on your board.' : 'No proposals waiting.'}
           </AppText>
         )}
-        {failed ? (
-          <AppText variant="caption" accessibilityLiveRegion="polite" style={{ color: colors.red, marginTop: space.sm }}>
-            {failed}
-          </AppText>
-        ) : null}
+        <ErrorText error={failed} />
       </View>
     </>
   );
@@ -97,7 +98,9 @@ export function RemindersSection({ reminders }: { reminders: TodayView['reminder
               style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 52, paddingVertical: space.xs, borderTopWidth: index === 0 ? 0 : 1, borderTopColor: colors.line }}>
               <Icon name="clock" size={19} color={colors.mu} />
               <View style={{ flex: 1 }}>
-                <AppText style={{ fontSize: 15.5, fontWeight: '500', color: colors.tx }}>{reminder.title}</AppText>
+                <AppText variant="cardTitle" style={{ fontWeight: '500' }}>
+                  {reminder.title}
+                </AppText>
                 <AppText variant="caption" style={{ marginTop: 1 }}>
                   {reminder.when}
                 </AppText>
@@ -129,9 +132,11 @@ export function AgentsAtWorkSection({ waiting }: { waiting: number }) {
             <LoadingSkeleton height={28} width="60%" />
           </View>
         ) : work.isError && !glance ? (
-          <AppText variant="callout" style={{ color: colors.mu }} onPress={() => void work.refetch()} accessibilityRole="button">
-            {"Couldn't load your runs. Tap to try again."}
-          </AppText>
+          <Pressable accessibilityRole="button" onPress={() => void work.refetch()} style={{ minHeight: 44, justifyContent: 'center' }}>
+            <AppText variant="callout" style={{ color: colors.mu }}>
+              {"Couldn't load your runs. Tap to try again."}
+            </AppText>
+          </Pressable>
         ) : (
           <>
             <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -142,7 +147,7 @@ export function AgentsAtWorkSection({ waiting }: { waiting: number }) {
             {glance && glance.agents.length > 0 ? (
               <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 14 }}>
                 {glance.agents.map((agent, index) => (
-                  <View key={agent} style={{ marginLeft: index === 0 ? 0 : -6, borderRadius: 16, borderWidth: 2, borderColor: colors.s1 }}>
+                  <View key={agent} style={{ marginLeft: index === 0 ? 0 : -6, borderRadius: radius.capsule, borderWidth: 2, borderColor: colors.s1 }}>
                     <Avatar kind="agent" agent={agent} size={28} />
                   </View>
                 ))}
@@ -163,8 +168,10 @@ export function AgentsAtWorkSection({ waiting }: { waiting: number }) {
 function Stat({ value, label, amber }: { value: number; label: string; amber?: boolean }) {
   return (
     <View style={{ flex: 1 }} accessible accessibilityLabel={`${value} ${label.toLowerCase()}`}>
-      <AppText style={{ fontSize: 24, fontWeight: '700', color: amber ? colors.amber : colors.tx, fontVariant: ['tabular-nums'] }}>{value}</AppText>
-      <AppText style={{ fontSize: 12, color: colors.mu }}>{label}</AppText>
+      <AppText variant="title" style={{ color: amber ? colors.amber : colors.tx, fontVariant: ['tabular-nums'] }}>
+        {value}
+      </AppText>
+      <AppText variant="caption">{label}</AppText>
     </View>
   );
 }
@@ -181,7 +188,7 @@ export function YourWeekSection({ week }: { week: TodayView['week'] }) {
   ]
     .filter(Boolean)
     .join(' · ');
-  const spoken = week.days.map((day) => `${day.today ? 'today' : day.date} ${day.finished}`).join(', ');
+  const spoken = week.days.map((day) => `${day.today ? 'today' : weekdayName(day.date)} ${day.finished}`).join(', ');
   return (
     <>
       <SectionHeader title="Your week" action="Recap" chevron onActionPress={() => router.push('/more/recap')} />
@@ -195,8 +202,8 @@ export function YourWeekSection({ week }: { week: TodayView['week'] }) {
                 height: Math.max(4, Math.round((day.finished / most) * BAR_AREA * 0.9)),
                 borderTopLeftRadius: radius.xs,
                 borderTopRightRadius: radius.xs,
-                borderBottomLeftRadius: 3,
-                borderBottomRightRadius: 3,
+                borderBottomLeftRadius: radius.xs / 2,
+                borderBottomRightRadius: radius.xs / 2,
                 backgroundColor: day.today ? colors.tx : colors.s3,
               }}
             />
@@ -204,7 +211,7 @@ export function YourWeekSection({ week }: { week: TodayView['week'] }) {
         </View>
         <View style={{ flexDirection: 'row', gap: space.sm, paddingTop: space.xs, paddingHorizontal: space.xxs }} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
           {week.days.map((day) => (
-            <AppText key={day.date} style={{ flex: 1, textAlign: 'center', fontSize: 11.5, color: colors.mu2 }}>
+            <AppText key={day.date} variant="time" style={{ flex: 1, textAlign: 'center' }}>
               {day.day}
             </AppText>
           ))}
@@ -215,4 +222,9 @@ export function YourWeekSection({ week }: { week: TodayView['week'] }) {
       </View>
     </>
   );
+}
+
+/** `2026-11-27` as "Friday", for the week chart's spoken label. */
+function weekdayName(date: string): string {
+  return new Date(`${date}T12:00:00.000Z`).toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' });
 }

@@ -1,5 +1,5 @@
 import * as Clipboard from 'expo-clipboard';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
@@ -7,18 +7,20 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { Decision } from '@/api/hub/decisions';
 import { positionOf } from '@/api/hub/decisions-list';
+import { useThreadExists } from '@/api/hub/decisions-thread';
 import { decisionView, timeLeft } from '@/api/hub/decisions-view';
 import { AppText } from '@/components/app-text';
 import { Avatar } from '@/components/avatar';
 import { EmptyState } from '@/components/empty-state';
+import { ErrorState } from '@/components/error-state';
 import { GlassButton } from '@/components/glass-button';
 import { GlassSurface } from '@/components/glass-surface';
 import { Icon } from '@/components/icon';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
-import { colors, fonts, radius, space } from '@/theme';
+import { colors, radius, space } from '@/theme';
 import { relativeTime } from '@/utils/relative-time';
 
-import { AgentMark, ApprovalButtons, CommandWell, ReplyBox, metaLine } from './cards';
+import { AgentMark, ApprovalButtons, CommandWell, ErrorText, ReplyBox, metaLine } from './cards';
 import { useDrafts } from './drafts';
 import { useAnswer, type Answer } from './use-answer';
 import { useNeedsMe } from './use-needs-me';
@@ -32,8 +34,9 @@ import { useNeedsMe } from './use-needs-me';
  */
 export function NeedsMeDetailScreen() {
   const router = useRouter();
+  const navigation = useNavigation();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { list, decisions, ready } = useNeedsMe('all');
+  const { list, decisions, ready, decisionsFailed, refresh } = useNeedsMe('all');
   const { answer } = useAnswer();
   const insets = useSafeAreaInsets();
   const live = decisions.find((row) => row.id === id && row.canAnswer !== false);
@@ -44,13 +47,17 @@ export function NeedsMeDetailScreen() {
   const shown = live ?? (sending ? last : undefined);
   const view = shown ? decisionView(shown) : null;
   const position = positionOf(list, id);
+  const thread = useThreadExists(view?.threadId ?? null);
+  const threadId = thread.data ? (view?.threadId ?? null) : null;
 
   function send(input: Answer) {
     if (!view || sending) return;
     setSending(true);
     answer(view, input, (ok) => {
-      setSending(false);
-      if (ok) router.back();
+      // Stay "sending" while the screen leaves, so it never flashes "Already answered".
+      if (!ok) setSending(false);
+      // Only if the person is still here: they may have gone back or opened the thread meanwhile.
+      else if (navigation.isFocused()) router.back();
     });
   }
 
@@ -69,9 +76,11 @@ export function NeedsMeDetailScreen() {
       <>
         {header}
         <View style={{ flex: 1, backgroundColor: colors.bg, justifyContent: 'center', paddingBottom: 80 }}>
-          {!ready ? (
+          {decisionsFailed ? (
+            <ErrorState title="Couldn't load this request" onRetry={() => void refresh()} />
+          ) : !ready ? (
             <View accessibilityLabel="Loading" style={{ paddingHorizontal: space.screen, gap: space.lg }}>
-              <LoadingSkeleton height={56} width={56} radius={28} />
+              <LoadingSkeleton height={56} width={56} radius={radius.capsule} />
               <LoadingSkeleton height={80} radius={radius.lg} />
               <LoadingSkeleton height={200} radius={radius.xl} />
             </View>
@@ -97,11 +106,11 @@ export function NeedsMeDetailScreen() {
   return (
     <>
       {header}
-      {process.env.EXPO_OS === 'ios' && (view.command || view.threadId) ? (
+      {process.env.EXPO_OS === 'ios' && (view.command || threadId) ? (
         <Stack.Toolbar placement="right">
           <Stack.Toolbar.Menu icon="ellipsis" accessibilityLabel="More">
             {view.command ? <Stack.Toolbar.MenuAction onPress={() => void Clipboard.setStringAsync(view.command ?? '')}>Copy command</Stack.Toolbar.MenuAction> : null}
-            {view.threadId ? <Stack.Toolbar.MenuAction onPress={() => openThread(router, view.threadId!)}>Open thread</Stack.Toolbar.MenuAction> : null}
+            {threadId ? <Stack.Toolbar.MenuAction onPress={() => openThread(router, threadId)}>Open thread</Stack.Toolbar.MenuAction> : null}
           </Stack.Toolbar.Menu>
         </Stack.Toolbar>
       ) : null}
@@ -113,17 +122,19 @@ export function NeedsMeDetailScreen() {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
             {view.agent ? <Avatar kind="agent" agent={view.agent} size={56} status="needs-you" /> : <AgentMark agent={null} size={56} />}
             <View style={{ flex: 1 }}>
-              <AppText accessibilityRole="header" style={{ fontSize: 22, fontWeight: '700', letterSpacing: -0.4, lineHeight: 26, color: colors.tx }}>
+              <AppText variant="askTitle" accessibilityRole="header">
                 {view.ask}
               </AppText>
-              <AppText style={{ fontSize: 14, color: colors.mu, marginTop: 3 }}>{metaLine([view.headline, agoLabel(view.requestedAt)])}</AppText>
+              <AppText variant="rowPreview" style={{ marginTop: 3 }}>
+                {metaLine([view.headline, agoLabel(view.requestedAt)])}
+              </AppText>
             </View>
           </View>
 
           {view.command ? (
             <>
               <Label>Command</Label>
-              <View style={{ padding: 14, borderRadius: 20, backgroundColor: colors.stepsBg, borderWidth: 1, borderColor: colors.line, borderCurve: 'continuous' }}>
+              <View style={{ padding: 14, borderRadius: radius.pin, backgroundColor: colors.stepsBg, borderWidth: 1, borderColor: colors.line, borderCurve: 'continuous' }}>
                 <CommandWell command={view.command} style={{ marginTop: 0, backgroundColor: colors.codeWell }} />
               </View>
             </>
@@ -133,6 +144,14 @@ export function NeedsMeDetailScreen() {
             <>
               <Label>{view.options.length ? 'Reply' : 'Your answer'}</Label>
               <ReplyBox view={view} onAnswer={send} />
+              {view.yesNo ? null : (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => send({ decision: 'deny', scope: 'once' })}
+                  style={{ alignItems: 'center', justifyContent: 'center', minHeight: 44, marginTop: space.sm }}>
+                  <AppText variant="meta">Skip, let the agent decide</AppText>
+                </Pressable>
+              )}
             </>
           ) : null}
 
@@ -144,20 +163,24 @@ export function NeedsMeDetailScreen() {
                 accessible
                 accessibilityLabel={`${row.label}: ${row.value}`}
                 style={{ flexDirection: 'row', alignItems: 'center', minHeight: 46, paddingVertical: 10, gap: 10, borderTopWidth: index === 0 ? 0 : 1, borderTopColor: colors.line }}>
-                <AppText style={{ width: 96, fontSize: 14.5, color: colors.mu }}>{row.label}</AppText>
-                <AppText selectable style={{ flex: 1, minWidth: 0, color: colors.tx, ...(row.mono ? { fontFamily: fonts.mono, fontSize: 13 } : { fontSize: 14.5 }) }}>
+                <AppText variant="property" style={{ width: 96, color: colors.mu }}>
+                  {row.label}
+                </AppText>
+                <AppText variant={row.mono ? 'mono' : 'property'} selectable style={{ flex: 1, minWidth: 0 }}>
                   {row.value}
                 </AppText>
               </View>
             ))}
           </View>
 
-          {view.threadId ? (
+          {threadId ? (
             <Pressable
               accessibilityRole="link"
-              onPress={() => openThread(router, view.threadId!)}
+              onPress={() => openThread(router, threadId)}
               style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 18, minHeight: 44 }}>
-              <AppText style={{ fontSize: 14, fontWeight: '500', color: colors.tx2 }}>Open thread</AppText>
+              <AppText variant="rowPreview" style={{ fontWeight: '500', color: colors.tx2 }}>
+                Open thread
+              </AppText>
               <Icon name="chevronRight" size={13} color={colors.tx2} />
             </Pressable>
           ) : null}
@@ -165,9 +188,22 @@ export function NeedsMeDetailScreen() {
         </KeyboardAwareScrollView>
 
         {approval ? (
-          <View style={{ position: 'absolute', left: space.screen, right: space.screen, bottom: Math.max(insets.bottom, 12) + 12, opacity: sending ? 0.6 : 1 }} pointerEvents={sending ? 'none' : 'auto'}>
-            <ApprovalButtons view={view} onAnswer={send} size="lg" />
-            <DetailError id={view.id} />
+          // A solid strip behind the buttons, so the details never scroll visibly under them.
+          <View
+            style={{
+              position: 'absolute',
+              left: 0,
+              right: 0,
+              bottom: 0,
+              paddingHorizontal: space.screen,
+              paddingTop: space.md,
+              paddingBottom: Math.max(insets.bottom, 12) + 12,
+              backgroundColor: colors.bg,
+            }}>
+            <View style={{ opacity: sending ? 0.6 : 1 }} pointerEvents={sending ? 'none' : 'auto'}>
+              <ApprovalButtons view={view} onAnswer={send} size="lg" />
+              <DetailError id={view.id} />
+            </View>
           </View>
         ) : null}
       </View>
@@ -180,17 +216,16 @@ function openThread(router: ReturnType<typeof useRouter>, threadId: string) {
 }
 
 function Label({ children }: { children: string }) {
-  return <AppText style={{ fontSize: 13, fontWeight: '500', color: colors.mu, marginTop: 26, marginBottom: space.sm, marginHorizontal: 2 }}>{children}</AppText>;
+  return (
+    <AppText variant="meta" style={{ fontWeight: '500', marginTop: 26, marginBottom: space.sm, marginHorizontal: 2 }}>
+      {children}
+    </AppText>
+  );
 }
 
 function DetailError({ id }: { id: string }) {
   const error = useDrafts((s) => s.errors[id]);
-  if (!error) return null;
-  return (
-    <AppText variant="caption" accessibilityLiveRegion="polite" style={{ color: colors.red, marginTop: space.sm, textAlign: 'center' }}>
-      {error}
-    </AppText>
-  );
+  return <ErrorText error={error} center />;
 }
 
 /** "● Needs you · 1 of 3" in the header. Amber: Needs you. */
@@ -199,7 +234,7 @@ function NeedsYouCapsule({ position }: { position: { index: number; total: numbe
   return (
     <GlassSurface fill="glass" style={{ height: 44, borderRadius: radius.xl, paddingLeft: 14, paddingRight: 16 }}>
       <View accessible accessibilityRole="header" accessibilityLabel={label} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 9 }}>
-        <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: colors.amber }} />
+        <View style={{ width: 7, height: 7, borderRadius: radius.capsule, backgroundColor: colors.amber }} />
         <AppText variant="capsuleTitle" numberOfLines={1}>
           {label}
         </AppText>

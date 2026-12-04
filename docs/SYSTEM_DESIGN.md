@@ -172,7 +172,7 @@ The web apps keep fresh with **server-sent events**, and so does the phone (`src
 
 | Stream | How to open | Events the phone uses |
 | --- | --- | --- |
-| Hub | `POST /api/events/ticket` (60 s ticket), then `GET /api/events?ticket=…` | `decision`, `permission`, `question`, `approval` (Needs me), `agent` (threads, runs; no query until that screen exists), `task`, `page`, `board`, `labels`, `routine`, `notification`, `settings.changed`, `device`, plus `assistant.acted`, `undo.changed` and `reminder.due` |
+| Hub | `POST /api/events/ticket` (60 s ticket), then `GET /api/events?ticket=…` | `decision`, `permission`, `question`, `approval` (Needs me), `agent` (threads; pause and resume), `workspace` (a run queued, started or ended: Today's Agents at work), `task`, `page`, `board`, `labels`, `routine`, `notification`, `settings.changed`, `device`, plus `assistant.acted`, `undo.changed` and `reminder.due` |
 | Node | `GET /api/node/events` (pings every 25 s) | `node.message`, `node.message.updated`, `node.frame` (streaming reply), `node.status`, `node.room`, `node.needs`, `node.files`, `node.cards` |
 
 Rules, as `src/api/live-events.ts` and `src/api/stream-reconnect.ts` do them:

@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
 
 import { decisionKeys, usePendingDecisions } from '@/api/hub/decisions';
-import { useApplyQueue } from '@/api/hub/decisions-apply';
+import { applyKeys, useApplyQueue } from '@/api/hub/decisions-apply';
 import { needsMeList, type NeedsMeFilter } from '@/api/hub/decisions-list';
 import { useNodeCards } from '@/api/hub/decisions-node';
 import { useWaitingTasks } from '@/api/hub/decisions-waiting';
@@ -13,6 +13,8 @@ import { shellKeys } from '@/api/hub/shell';
  * Node run cards (`/api/node/approvals`), routine changes waiting for Apply
  * (`/api/routines` + conversations) and blocked tasks (`/api/tasks?needsMe=true`).
  * `ready` once every read has answered, so "All clear" never shows early.
+ * `failed`: some read failed. `decisionsFailed`: the requests themselves did,
+ * so the list cannot say it is clear.
  */
 export function useNeedsMe(filter: NeedsMeFilter = 'all') {
   const client = useQueryClient();
@@ -33,10 +35,15 @@ export function useNeedsMe(filter: NeedsMeFilter = 'all') {
 
   const ready = reads.every((read) => read.data !== undefined || read.isError);
   const failed = reads.some((read) => read.isError);
+  const decisionsFailed = decisions.isError && decisions.data === undefined;
 
   function refresh() {
-    return Promise.allSettled([client.refetchQueries({ queryKey: decisionKeys.all }), client.refetchQueries({ queryKey: shellKeys.all })]);
+    return Promise.allSettled([
+      client.refetchQueries({ queryKey: decisionKeys.all }),
+      client.refetchQueries({ queryKey: applyKeys.all }),
+      client.refetchQueries({ queryKey: shellKeys.all }),
+    ]);
   }
 
-  return { list, nodeUrl: node.data?.nodeUrl ?? null, decisions: decisions.data ?? [], ready, failed, refresh };
+  return { list, nodeUrl: node.data?.nodeUrl ?? null, decisions: decisions.data ?? [], ready, failed, decisionsFailed, refresh };
 }

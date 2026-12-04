@@ -99,6 +99,8 @@ export const radius = {
   ask: 28,
   /** A Needs me card (`.nmc`). */
   needsCard: 26,
+  /** The command well inside a Needs me card (`.nmc .cmd`). */
+  well: 14,
   /** Date pill. */
   pill: 14,
   /** Board and property tags. */

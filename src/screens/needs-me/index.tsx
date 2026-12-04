@@ -1,6 +1,6 @@
 import { FlashList } from '@shopify/flash-list';
+import * as Linking from 'expo-linking';
 import { Stack, useRouter } from 'expo-router';
-import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
@@ -48,7 +48,7 @@ type Row = NeedsMeItem | { type: 'observe-header'; key: string } | { type: 'obse
 export function NeedsMeScreen() {
   const router = useRouter();
   const [filter, setFilter] = useState<NeedsMeFilter>('all');
-  const { list, nodeUrl, ready, failed, refresh } = useNeedsMe(filter);
+  const { list, nodeUrl, ready, failed, decisionsFailed, refresh } = useNeedsMe(filter);
   const { answer } = useAnswer();
   const apply = useApply();
   const dismiss = useDismissedApply((s) => s.dismiss);
@@ -59,8 +59,10 @@ export function NeedsMeScreen() {
 
   const total = list.counts.all;
   // Nothing waits on the person. Requests only someone else answers stay listed under it.
-  const clear = ready && !failed && total === 0;
+  const clear = ready && !decisionsFailed && total === 0;
   const loading = !ready && total === 0;
+  // A filter left on from before would hide the next request that arrives.
+  if (total === 0 && filter !== 'all') setFilter('all');
 
   const rows: Row[] = [
     ...list.items,
@@ -97,12 +99,13 @@ export function NeedsMeScreen() {
           />
         );
       case 'node':
-        return <NodeSessionCard card={item.card} url={nodeCardUrl(item.card, nodeUrl)} onOpen={(url) => void WebBrowser.openBrowserAsync(url)} />;
+        // The phone's browser, where the person is signed in to Ensemble Node.
+        return <NodeSessionCard card={item.card} url={nodeCardUrl(item.card, nodeUrl)} onOpen={(url) => void Linking.openURL(url)} />;
       case 'waiting':
         return <WaitingCard task={item.task} />;
       case 'observe-header':
         return (
-          <AppText variant="section" accessibilityRole="header" style={{ marginHorizontal: space.screen + 2, marginTop: space.xs, marginBottom: 10, fontSize: 12, letterSpacing: 0.85 }}>
+          <AppText variant="section" accessibilityRole="header" style={{ marginHorizontal: space.screen + 2, marginTop: space.xs, marginBottom: 10 }}>
             Only someone else can answer
           </AppText>
         );
@@ -118,9 +121,7 @@ export function NeedsMeScreen() {
           Needs me
         </AppText>
         {!clear && total > 0 ? (
-          <AppText style={{ fontSize: 14, color: colors.mu }}>
-            {total} waiting on you
-          </AppText>
+          <AppText variant="rowPreview">{total} waiting on you</AppText>
         ) : null}
       </View>
       {!clear && total > 0 ? <FilterPills filter={filter} counts={list.counts} onChange={setFilter} /> : null}
@@ -171,7 +172,7 @@ export function NeedsMeScreen() {
           <View style={{ flex: 1, justifyContent: 'center', paddingVertical: 80 }}>
             <EmptyState
               title="All clear"
-              body="Your agents are working without you. We’ll tell you here, and with a notification, when one needs an answer."
+              body="Your agents are working without you. We’ll tell you here when one needs an answer."
               actionLabel="View agents"
               onAction={() => router.navigate('/agents')}
             />
@@ -185,7 +186,7 @@ export function NeedsMeScreen() {
             </View>
           ) : null}
         </ScrollView>
-      ) : failed && total === 0 && ready ? (
+      ) : decisionsFailed && total === 0 ? (
         <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: colors.bg }} contentContainerStyle={{ flexGrow: 1 }}>
           <View style={{ paddingHorizontal: space.screen }}>
             <AppText variant="largeTitle">Needs me</AppText>
@@ -234,7 +235,11 @@ function without(errors: Record<string, string>, id: string): Record<string, str
 
 function FilterPills({ filter, counts, onChange }: { filter: NeedsMeFilter; counts: NeedsMeCounts; onChange: (filter: NeedsMeFilter) => void }) {
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm, paddingHorizontal: space.screen, paddingTop: 26 }}>
+    <ScrollView
+      horizontal
+      accessibilityRole="tablist"
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={{ gap: space.sm, paddingHorizontal: space.screen, paddingTop: 26 }}>
       {FILTERS.map(({ key, label }) => {
         const on = filter === key;
         return (
@@ -246,15 +251,16 @@ function FilterPills({ filter, counts, onChange }: { filter: NeedsMeFilter; coun
             onPress={() => onChange(key)}
             hitSlop={{ top: 6, bottom: 6 }}
             style={{
-              height: 32,
+              minHeight: 32,
               paddingHorizontal: 13,
+              paddingVertical: 5,
               borderRadius: radius.capsule,
               justifyContent: 'center',
               backgroundColor: on ? colors.buttonLight : colors.s1,
               borderWidth: 1,
               borderColor: on ? colors.buttonLight : colors.line,
             }}>
-            <AppText style={{ fontSize: 13.5, fontWeight: '500', color: on ? colors.buttonLightText : colors.tx2 }}>{`${label} ${counts[key]}`}</AppText>
+            <AppText variant="chipTitle" style={{ fontWeight: '500', color: on ? colors.buttonLightText : colors.tx2 }}>{`${label} ${counts[key]}`}</AppText>
           </Pressable>
         );
       })}

@@ -15,6 +15,7 @@ import { todayKeys } from './today';
  * running them and the computer they run on. Server: `GET /api/workspace?live=1`
  * (`apps/hub-api/src/routes/agents.ts`), the board's live runs. "Need you" is
  * `shell.needsMe`. A space without the workspace module answers 404: nothing runs.
+ * The hub sends `workspace` when a run is queued, starts or ends.
  */
 
 const JobSchema = z.object({ id: z.string(), provider: z.string().nullable().optional(), deviceName: z.string().nullable().optional() }).loose();
@@ -53,6 +54,8 @@ export function useLiveWork() {
             throw error;
           }),
     select: workGlance,
+    // `workspace` events refresh it; the poll covers a dropped stream.
+    refetchInterval: config.useMocks ? false : 60_000,
   });
 }
 

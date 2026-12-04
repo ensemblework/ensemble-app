@@ -32,6 +32,7 @@ test('events invalidate the queries that show that data', () => {
   expect(queriesForEvent('node.message')).toEqual([nodeKeys.all]);
   expect(queriesForEvent('node.room')).toEqual([nodeKeys.bootstrap()]);
   expect(queriesForEvent('agent')).toEqual([workKeys.live]);
+  expect(queriesForEvent('workspace')).toEqual([workKeys.live]);
   expect(queriesForEvent('page')).toEqual([]);
 });
 
