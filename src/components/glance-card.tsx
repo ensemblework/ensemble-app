@@ -5,7 +5,7 @@ import { Icon, type IconName } from '@/components/icon';
 import { colors, radius, size } from '@/theme';
 
 type Props = {
-  /** Line icon. Pinned tiles do not use emoji, even though the mockup draws one. */
+  /** Line icon. Pinned tiles never use emoji. */
   icon: IconName;
   title: string;
   onPress?: () => void;

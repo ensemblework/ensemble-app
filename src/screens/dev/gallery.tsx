@@ -60,7 +60,7 @@ export function GalleryScreen() {
       style={{ flex: 1, backgroundColor: colors.bg }}
       contentContainerStyle={{ padding: space.screen, gap: 32, paddingBottom: 64 }}>
       <AppText variant="largeTitle">Gallery</AppText>
-      <AppText variant="callout">Shared components, matched to the mockups. Line icons stand in where a mockup drew an emoji.</AppText>
+      <AppText variant="callout">Shared components, matched to the mockups.</AppText>
 
       <Section id="faces-shapes" title="Shapes">
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>

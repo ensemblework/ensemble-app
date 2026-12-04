@@ -6,7 +6,7 @@ The approved mockups in [`design/`](../design/README.md) are the source of truth
 
 - Each screen is a PNG at 3× (393 × 852 pt). Open the PNG to see it.
 - For exact numbers, open the matching HTML in `design/source/html/` in a browser: 1 CSS px = 1 pt in the app. `v3-*.html` are the Hub screens (Today, Agents, Needs me, Pages, More, Settings); `v5-*.html` are Node and Crew. `design/README.md` maps each PNG to its HTML and lists what is mock or inferred.
-- Screens in the v3 set still show an older Node tab icon. Use the live Node tab from Today, Agents home and Node everywhere.
+- Every screen with a tab bar uses the live Node tab from the Node screens: the coral face and the amber dot.
 
 ## Tokens
 
@@ -53,7 +53,7 @@ Type scale (`type` in `src/theme/typography.ts`, used through `<AppText variant=
 | --- | --- | --- |
 | Node and Crew | Grok Bot iPhone app | Floating glass round buttons, floating header capsule (avatar + name + @handle), rounded bubbles (peach for you), file chips, capsule composer with + / mic / orange send, floating search capsule |
 | Agents | Cursor (list, Changes diff, review actions) and Orca (grouped lists, new-thread sheet, glance cards) | Minimal rows with agent monogram + status dot, Chat / Changes segmented control, Allow card |
-| Pages & Boards | Notion iOS app | Page tree with emoji, property rows, one board column per swipe |
+| Pages & Boards | Notion iOS app | Page tree with monochrome line icons, property rows, one board column per swipe |
 | Today, More, Settings | Ensemble web, laid out for a phone | Glance chips, amber banner, grouped lists |
 
 ## Components
@@ -83,7 +83,7 @@ Built (in `src/components/`):
 | `FileChip` | `file-chip.tsx` | File and PDF chips. Opens through the system share sheet, not in the app |
 | `LinkChip` | `link-chip.tsx` | Inline link |
 | `DatePill` | `date-pill.tsx` | Day marker between messages |
-| `GlanceCard` | `glance-card.tsx` | Pinned tile. Line icon, not the emoji on the Today mockup |
+| `GlanceCard` | `glance-card.tsx` | Pinned tile with a line icon |
 | `BoardCard` | `board-card.tsx` | One card, exactly one tag. Footer is an avatar, a status line and a date, or a plain caption |
 | `PropertyRow` | `property-row.tsx` | Page property: icon, label, value or one tag |
 | `Tag` | `tag.tsx` | The single tag used by board cards and properties |
@@ -111,7 +111,7 @@ Put a component in `src/components/` only when two screens use it. A piece used 
 7. In **Changes**, Accept, Reject and Commit & push are review actions, not editing.
 8. **Metrics** shows each connected agent's limits, usage, reset times and one or two small charts, not the full web Metrics page.
 9. **Files** is in v1, under More.
-10. **No emoji in the app's own UI.** Page icons, pinned tiles, list rows, headings and empty states use a monochrome line icon from `Icon`, or no icon, even where a mockup shows an emoji (page icons in Pages, pinned tiles on Today). Emoji typed in a Node chat message, and message reactions, still render: that is the person's content, not the app's chrome.
+10. **No emoji in the app's own UI.** Page icons, pinned tiles, list rows, headings and empty states use a monochrome line icon from `Icon`, or no icon, as the mockups now show. Emoji typed in a Node chat message, and message reactions, still render: that is the person's content, not the app's chrome.
 
 Colour rules: orange is only for send and stop; amber is only for "Needs you".
 
