@@ -172,7 +172,7 @@ The web apps keep fresh with **server-sent events**, and so does the phone (`src
 
 | Stream | How to open | Events the phone uses |
 | --- | --- | --- |
-| Hub | `POST /api/events/ticket` (60 s ticket), then `GET /api/events?ticket=…` | `decision`, `permission`, `question`, `approval` (Needs me), `agent` (threads, runs; no query until that screen exists), `task`, `page`, `board`, `labels`, `routine`, `notification`, `settings.changed`, `device`, plus `assistant.acted`, `undo.changed` and `reminder.due` |
+| Hub | `POST /api/events/ticket` (60 s ticket), then `GET /api/events?ticket=…` | `decision`, `permission`, `question`, `approval` (Needs me), `agent` (threads; pause and resume), `workspace` (a run queued, started or ended: Today's Agents at work), `task`, `page`, `board`, `labels`, `routine`, `notification`, `settings.changed`, `device`, plus `assistant.acted`, `undo.changed` and `reminder.due` |
 | Node | `GET /api/node/events` (pings every 25 s) | `node.message`, `node.message.updated`, `node.frame` (streaming reply), `node.status`, `node.room`, `node.needs`, `node.files`, `node.cards` |
 
 Rules, as `src/api/live-events.ts` and `src/api/stream-reconnect.ts` do them:
@@ -195,13 +195,13 @@ Rules, as `src/api/live-events.ts` and `src/api/stream-reconnect.ts` do them:
 
 | Area | Reads | Writes | Notes |
 | --- | --- | --- | --- |
-| Today | `GET /api/today/home`, `GET /api/brief/today`, `GET /api/shell` | — | Glance, pinned (`todayFocus` keep), brief and focus are derived on the phone. The agents chip counts open tasks owned by an agent. No emoji icons. Banner count is `shell.needsMe` |
+| Today | `GET /api/today/home` (tasks and reminders), `GET /api/brief/today`, `GET /api/shell`, `GET /api/workspace?live=1` | `PATCH /api/tasks/:id` (triage: Add to board, Later) | Glance, pinned (`todayFocus` keep), brief, focus, triage, reminders and the week are derived on the phone. The agents chip counts open tasks owned by an agent; Agents at work counts live runs. No emoji icons. Banner count is `shell.needsMe` |
 | Agents home | `GET /api/agent/threads`, `GET /api/decisions?surface=hub`, `GET /api/devices` (S2) | `POST /api/decisions/:id/decide` | Composer opens New thread |
 | Thread | `GET /api/agent/threads/:id` (`turns`, `asks`), `agent` events | `POST /api/agent/threads/:id/steer`, `POST /api/agent/jobs/:id/stop`, decide | Thought/steps summary rows, Allow card |
 | Changes review | `POST /api/devices/:id/code` → `reviews`, `diff` (S2) | `reviews/:id/accept\|discard`, `scm/commit`, `push` (S2) | Read-only diff; review actions only |
 | Terminal | Code relay terminal (S2) | — | Only when Settings → "Show terminal in threads" is on |
 | New thread | — | `POST /api/agent/threads`, `POST /api/documents` (images) | |
-| Needs me | `GET /api/decisions?surface=hub`, `GET /api/node/approvals` | `POST /api/decisions/:id/decide {decision, scope, reason}`, `POST /api/assistant/apply` | `scope`: once / session / always |
+| Needs me | `GET /api/decisions?surface=hub`, `GET /api/node/approvals`, `GET /api/tasks?needsMe=true`, `GET /api/routines` + conversation messages (held writes) | `POST /api/decisions/:id/decide {decision, scope, reason, confirmed}`, `POST /api/assistant/apply` | `scope`: once / session (always is web only). A paired computer's request is once only. Node run cards open on the web |
 | Node chats | `GET /api/node/bootstrap` | — | Rooms: `dm`, `crew` (`room` is out of v1) |
 | Node chat | `GET /api/node/rooms/:id/messages` | send (`clientId`, `replyToId`, `files`), read, stop, reactions (8 emoji), pins, delete own | Posting needs a verified email |
 | Search | `GET /api/node/search` | — | |
@@ -270,6 +270,7 @@ All of these are pull requests to `ensemblework/ensemble` (`apps/hub-api`), foll
 | S3 | Push: store Expo push tokens (`POST/DELETE /api/push/devices`), send through the Expo Push Service on Needs me, failed runs and finished work | Android notifications (after a development build) |
 | S4 | ✅ ensemblework/ensemble#496: the server accepts the picker shapes (orb, square, spark, hex, leaf, compass, pebble, bloom, gumdrop) plus legacy `puff` and `capsule`, eyes `dot`, `happy` and `sleepy` plus legacy `line`, `wide`, `star` and `soft`, and any `#RRGGBB` | Create node with the new looks |
 | S5 | Only if measured slow: small combined endpoints (for example Agents home in one call) | Speed on mobile networks |
+| S6 | Optional: list the routine writes held for Apply in one call, count them in `shell.needsMe`, and let the person dismiss one. Today the phone reads each routine's conversation and hides a dismissed one on the phone only | Needs me Apply, a badge that includes it |
 
 ## 14. Security
 

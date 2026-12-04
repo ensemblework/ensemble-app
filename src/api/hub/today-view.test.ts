@@ -1,5 +1,5 @@
 import type { TodayTask } from './today';
-import { briefClock, calendarDay, dueDay, todayView, todayZone } from './today-view';
+import { addDays, briefClock, calendarDay, clockLabel, dueDay, proposedBy, reminderWhen, todayView, todayZone, weekView } from './today-view';
 
 const now = new Date('2026-12-04T18:00:00.000Z');
 
@@ -103,4 +103,82 @@ test('Today counts in the phone zone, and the saved zone only when the phone is 
   expect(todayZone('Asia/Kolkata', 'Europe/London')).toBe('Europe/London');
   expect(todayZone('Asia/Kolkata', 'UTC')).toBe('Asia/Kolkata');
   expect(todayZone('UTC', 'Etc/GMT')).toBe('Etc/GMT');
+});
+
+test('triage lists open proposals, not ones put off or a Node room request', () => {
+  const view = todayView(
+    {
+      timezone: 'UTC',
+      tasks: [
+        task({ id: 'p1', title: 'Dark-mode toggle', status: 'proposed', sourceRef: 'assistant:brief-chat' }),
+        task({ id: 'p2', title: 'From a meeting', status: 'proposed', sourceKind: 'meeting' }),
+        task({ id: 'later', title: 'Later', status: 'proposed', snoozedUntil: '2026-12-10T00:00:00.000Z' }),
+        task({ id: 'room', title: 'Asked in a room', status: 'proposed', peerRequestId: 'pr1' }),
+        task({ id: 'internal', title: 'Node', status: 'proposed', sourceRef: 'node:n1' }),
+      ],
+      reminders: [],
+    },
+    { routine: { id: 'b', when: '', cron: '0 8 * * *', status: 'active', conversationId: 'brief-chat' }, enabled: true, brief: null },
+    now,
+    'UTC',
+  );
+  expect(view.triage.count).toBe(2);
+  expect(view.triage.items).toEqual([
+    { id: 'p1', title: 'Dark-mode toggle', by: 'Proposed by Morning brief' },
+    { id: 'p2', title: 'From a meeting', by: 'From a meeting' },
+  ]);
+});
+
+test('who proposed a task', () => {
+  const base = task({ id: 'x', title: 'X', status: 'proposed' });
+  expect(proposedBy({ ...base, sourceRef: 'assistant:other' }, 'brief')).toBe('Proposed by Ensemble');
+  expect(proposedBy({ ...base, sourceKind: 'github' }, null)).toBe('From GitHub');
+  expect(proposedBy({ ...base, sourceKind: 'manual', createdBy: 'me' }, null)).toBe('Added by you');
+  expect(proposedBy({ ...base, sourceKind: 'manual', createdBy: 'agent' }, null)).toBe('Proposed by an agent');
+});
+
+test('reminders, soonest first, said the way Today says them', () => {
+  const view = todayView(
+    {
+      timezone: 'UTC',
+      tasks: [],
+      reminders: [
+        { id: 'r2', title: 'Later today', dueDate: '2026-12-04', dueTime: '17:00', timeZone: 'UTC' },
+        { id: 'r3', title: 'Next week', dueDate: '2026-12-14', dueTime: null, timeZone: 'UTC' },
+        { id: 'r1', title: 'Morning', dueDate: '2026-12-04', dueTime: '09:30', timeZone: 'UTC' },
+        { id: 'r4', title: 'Fourth', dueDate: '2026-12-20', dueTime: null, timeZone: 'UTC' },
+      ],
+    },
+    null,
+    now,
+    'UTC',
+  );
+  expect(view.reminders.count).toBe(4);
+  expect(view.reminders.items.map((item) => `${item.title}: ${item.when}`)).toEqual(['Morning: Today · 9:30 am', 'Later today: Today · 5:00 pm', 'Next week: Mon 14 Dec']);
+  expect(reminderWhen({ dueDate: '2026-12-05', dueTime: '00:15' }, '2026-12-04')).toBe('Tomorrow · 12:15 am');
+  expect(reminderWhen({ dueDate: '2026-12-08', dueTime: null }, '2026-12-04')).toBe('Tue');
+  expect(reminderWhen({ dueDate: '2026-12-02', dueTime: '12:00' }, '2026-12-04')).toBe('Overdue · 2 Dec · 12:00 pm');
+  expect(clockLabel('25:00')).toBeNull();
+});
+
+test('the week counts board tasks finished each day, and the streak runs back from today', () => {
+  const done = (id: string, completedAt: string, extra: Partial<Parameters<typeof task>[0]> = {}) => task({ id, title: id, status: 'done', completedAt, ...extra });
+  const tasks = [
+    done('a', '2026-12-04T09:00:00.000Z'),
+    done('b', '2026-12-04T10:00:00.000Z'),
+    done('c', '2026-12-03T10:00:00.000Z'),
+    done('d', '2026-12-02T10:00:00.000Z'),
+    done('e', '2026-11-30T10:00:00.000Z'),
+    done('old', '2026-11-20T10:00:00.000Z'),
+    done('node', '2026-12-04T10:00:00.000Z', { sourceRef: 'node:x' }),
+    task({ id: 'reopened', title: 'Reopened', status: 'todo', completedAt: '2026-12-04T10:00:00.000Z' }),
+  ];
+  const week = weekView(tasks, '2026-12-04', 'UTC');
+  expect(week.days.map((day) => `${day.day}${day.finished}`)).toEqual(['S0', 'S0', 'M1', 'T0', 'W1', 'T1', 'F2']);
+  expect(week.days.at(-1)?.today).toBe(true);
+  expect(week.finished).toBe(5);
+  expect(week.streak).toBe(3);
+  // Nothing finished yet today: the streak still counts up to yesterday.
+  expect(weekView(tasks.filter((item) => !['a', 'b'].includes(item.id)), '2026-12-04', 'UTC').streak).toBe(2);
+  expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
 });

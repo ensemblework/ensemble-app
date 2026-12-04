@@ -1,12 +1,17 @@
 import { decisionKeys } from '../hub/decisions';
+import { applyKeys } from '../hub/decisions-apply-view';
+import { waitingKeys } from '../hub/decisions-waiting';
 import { shellKeys } from '../hub/shell';
 import { todayKeys } from '../hub/today';
+import { workKeys } from '../hub/today-work';
 import type { AreaEvents } from './types';
 
 /**
- * Today and Needs me: decisions, the Needs me count (`shell`) and Today's
- * tasks and brief. `approval`, `assistant.acted` and `undo.changed` are events
- * the hub publishes for the same data.
+ * Today and Needs me: decisions, the Needs me count (`shell`), Today's tasks,
+ * reminders and brief, the live runs behind "Agents at work", and the routine
+ * changes waiting for Apply. `approval`, `assistant.acted` and `undo.changed`
+ * are events the hub publishes for the same data. `decisionKeys.all` covers
+ * every Needs me list (requests, Node cards, Apply, blocked tasks).
  */
 export const todayNeedsMeEvents: AreaEvents = {
   hub: {
@@ -14,13 +19,15 @@ export const todayNeedsMeEvents: AreaEvents = {
     permission: [decisionKeys.all, shellKeys.all],
     question: [decisionKeys.all, shellKeys.all],
     approval: [decisionKeys.all, shellKeys.all],
-    task: [todayKeys.all, shellKeys.all],
+    task: [todayKeys.all, waitingKeys.all, shellKeys.all],
     board: [todayKeys.all],
     labels: [todayKeys.all],
-    routine: [todayKeys.brief],
-    'assistant.acted': [todayKeys.all, shellKeys.all],
-    'undo.changed': [todayKeys.all, shellKeys.all],
-    'reminder.due': [shellKeys.all],
+    agent: [workKeys.live],
+    workspace: [workKeys.live],
+    routine: [todayKeys.brief, applyKeys.all],
+    'assistant.acted': [todayKeys.all, applyKeys.all, waitingKeys.all, shellKeys.all],
+    'undo.changed': [todayKeys.all, waitingKeys.all, shellKeys.all],
+    'reminder.due': [todayKeys.all, shellKeys.all],
   },
   node: {
     'node.needs': [shellKeys.all, decisionKeys.all],

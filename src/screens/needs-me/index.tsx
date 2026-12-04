@@ -1,0 +1,269 @@
+import { FlashList } from '@shopify/flash-list';
+import * as Linking from 'expo-linking';
+import { Stack, useRouter } from 'expo-router';
+import { useState } from 'react';
+import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+
+import { useApply, useDismissedApply } from '@/api/hub/decisions-apply';
+import type { NeedsMeCounts, NeedsMeFilter, NeedsMeItem } from '@/api/hub/decisions-list';
+import { nodeCardUrl } from '@/api/hub/decisions-node';
+import type { DecisionView } from '@/api/hub/decisions-view';
+import { AppText } from '@/components/app-text';
+import { EmptyState } from '@/components/empty-state';
+import { ErrorState } from '@/components/error-state';
+import { GlassButton } from '@/components/glass-button';
+import { LoadingSkeleton } from '@/components/loading-skeleton';
+import { colors, radius, space } from '@/theme';
+
+import { ApplyCard, DecisionCard, NodeSessionCard, ObserveCard, WaitingCard } from './cards';
+import { useDrafts } from './drafts';
+import { useAnswer } from './use-answer';
+import { useNeedsMe } from './use-needs-me';
+
+/**
+ * Needs me (design/03-needs-me/01-needs-me.png, 03-needs-me-clear.png; v3-n1, v3-n3).
+ * A modal over the tabs, opened from Today's banner and the Agents badge and
+ * "Needs you" group. Allow, Reply and Apply work from the list; a request opens
+ * its detail. Filters: All / Approvals / Replies / Apply (pills, and the filter
+ * menu in the header on iOS).
+ */
+
+const FILTERS: { key: NeedsMeFilter; label: string }[] = [
+  { key: 'all', label: 'All' },
+  { key: 'approvals', label: 'Approvals' },
+  { key: 'replies', label: 'Replies' },
+  { key: 'apply', label: 'Apply' },
+];
+
+const EMPTY_FILTER: Record<NeedsMeFilter, string> = {
+  all: 'Nothing waits on you.',
+  approvals: 'No approvals waiting.',
+  replies: 'No questions waiting.',
+  apply: 'Nothing waits for Apply.',
+};
+
+type Row = NeedsMeItem | { type: 'observe-header'; key: string } | { type: 'observe'; key: string; view: DecisionView };
+
+export function NeedsMeScreen() {
+  const router = useRouter();
+  const [filter, setFilter] = useState<NeedsMeFilter>('all');
+  const { list, nodeUrl, ready, failed, decisionsFailed, refresh } = useNeedsMe(filter);
+  const { answer } = useAnswer();
+  const apply = useApply();
+  const dismiss = useDismissedApply((s) => s.dismiss);
+  const notice = useDrafts((s) => s.notice);
+  const setNotice = useDrafts((s) => s.setNotice);
+  const [applyErrors, setApplyErrors] = useState<Record<string, string>>({});
+  const [pulling, setPulling] = useState(false);
+
+  const total = list.counts.all;
+  // Nothing waits on the person. Requests only someone else answers stay listed under it.
+  const clear = ready && !decisionsFailed && total === 0;
+  const loading = !ready && total === 0;
+  // A filter left on from before would hide the next request that arrives.
+  if (total === 0 && filter !== 'all') setFilter('all');
+
+  const rows: Row[] = [
+    ...list.items,
+    ...(list.observe.length > 0 ? [{ type: 'observe-header' as const, key: 'observe-header' }, ...list.observe.map((view) => ({ type: 'observe' as const, key: `observe:${view.id}`, view }))] : []),
+  ];
+
+  function pull() {
+    setPulling(true);
+    void refresh().finally(() => setPulling(false));
+  }
+
+  function renderRow({ item }: { item: Row }) {
+    switch (item.type) {
+      case 'decision':
+        return (
+          <DecisionCard
+            view={item.view}
+            onAnswer={(input) => answer(item.view, input)}
+            onOpen={() => router.push({ pathname: '/needs-me/[id]', params: { id: item.view.id } })}
+          />
+        );
+      case 'apply':
+        return (
+          <ApplyCard
+            item={item.item}
+            error={applyErrors[item.item.id] ?? null}
+            onDismiss={() => dismiss(item.item.id)}
+            onApply={() => {
+              setApplyErrors((current) => without(current, item.item.id));
+              apply.mutateAsync(item.item).catch((error: unknown) => {
+                setApplyErrors((current) => ({ ...current, [item.item.id]: (error as Error).message || "Couldn't apply that. Try again." }));
+              });
+            }}
+          />
+        );
+      case 'node':
+        // The phone's browser, where the person is signed in to Ensemble Node.
+        return <NodeSessionCard card={item.card} url={nodeCardUrl(item.card, nodeUrl)} onOpen={(url) => void Linking.openURL(url)} />;
+      case 'waiting':
+        return <WaitingCard task={item.task} />;
+      case 'observe-header':
+        return (
+          <AppText variant="section" accessibilityRole="header" style={{ marginHorizontal: space.screen + 2, marginTop: space.xs, marginBottom: 10 }}>
+            Only someone else can answer
+          </AppText>
+        );
+      case 'observe':
+        return <ObserveCard view={item.view} />;
+    }
+  }
+
+  const header = (
+    <View style={{ paddingBottom: 14 }}>
+      <View style={{ paddingHorizontal: space.screen, gap: 3 }}>
+        <AppText variant="largeTitle" accessibilityRole="header">
+          Needs me
+        </AppText>
+        {!clear && total > 0 ? (
+          <AppText variant="rowPreview">{total} waiting on you</AppText>
+        ) : null}
+      </View>
+      {!clear && total > 0 ? <FilterPills filter={filter} counts={list.counts} onChange={setFilter} /> : null}
+      {notice ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityHint="Hides this note"
+          onPress={() => setNotice(null)}
+          style={{ marginHorizontal: space.screen, marginTop: space.md, padding: space.md, borderRadius: radius.sm, backgroundColor: colors.s1 }}>
+          <AppText variant="callout" accessibilityLiveRegion="polite">
+            {notice}
+          </AppText>
+        </Pressable>
+      ) : null}
+      {failed && ready ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => void refresh()}
+          style={{ marginHorizontal: space.screen, marginTop: space.md, padding: space.md, borderRadius: radius.sm, backgroundColor: colors.s1 }}>
+          <AppText variant="callout">{"Some of Needs me couldn't load. Tap to try again."}</AppText>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+
+  return (
+    <>
+      <Stack.Screen
+        options={{
+          headerLeft: () => <GlassButton icon="back" label="Close Needs me" onPress={() => router.back()} />,
+        }}
+      />
+      {process.env.EXPO_OS === 'ios' && !clear && total > 0 ? (
+        <Stack.Toolbar placement="right">
+          <Stack.Toolbar.Menu icon="line.3.horizontal.decrease" accessibilityLabel="Filter">
+            {FILTERS.map(({ key, label }) => (
+              <Stack.Toolbar.MenuAction key={key} isOn={filter === key} onPress={() => setFilter(key)}>
+                {`${label} ${list.counts[key]}`}
+              </Stack.Toolbar.MenuAction>
+            ))}
+          </Stack.Toolbar.Menu>
+        </Stack.Toolbar>
+      ) : null}
+
+      {clear ? (
+        <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: colors.bg }} contentContainerStyle={{ flexGrow: 1 }}>
+          {header}
+          <View style={{ flex: 1, justifyContent: 'center', paddingVertical: 80 }}>
+            <EmptyState
+              title="All clear"
+              body="Your agents are working without you. We’ll tell you here when one needs an answer."
+              actionLabel="View agents"
+              onAction={() => router.navigate('/agents')}
+            />
+          </View>
+          {list.observe.length > 0 ? (
+            <View style={{ paddingBottom: 60 }}>
+              {renderRow({ item: { type: 'observe-header', key: 'observe-header' } })}
+              {list.observe.map((view) => (
+                <ObserveCard key={view.id} view={view} />
+              ))}
+            </View>
+          ) : null}
+        </ScrollView>
+      ) : decisionsFailed && total === 0 ? (
+        <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: colors.bg }} contentContainerStyle={{ flexGrow: 1 }}>
+          <View style={{ paddingHorizontal: space.screen }}>
+            <AppText variant="largeTitle">Needs me</AppText>
+          </View>
+          <View style={{ flex: 1, justifyContent: 'center', paddingBottom: 120 }}>
+            <ErrorState title="Couldn't load Needs me" onRetry={() => void refresh()} />
+          </View>
+        </ScrollView>
+      ) : (
+        <FlashList
+          data={rows}
+          keyExtractor={(row) => row.key}
+          getItemType={(row) => row.type}
+          renderItem={renderRow}
+          extraData={applyErrors}
+          ListHeaderComponent={header}
+          ListEmptyComponent={
+            loading ? (
+              <View accessibilityLabel="Loading Needs me" style={{ paddingHorizontal: space.screen, gap: space.md }}>
+                <LoadingSkeleton height={196} radius={radius.needsCard} />
+                <LoadingSkeleton height={196} radius={radius.needsCard} />
+              </View>
+            ) : (
+              <AppText variant="callout" style={{ color: colors.mu, paddingHorizontal: space.screen }}>
+                {EMPTY_FILTER[filter]}
+              </AppText>
+            )
+          }
+          renderScrollComponent={KeyboardAwareScrollView}
+          keyboardShouldPersistTaps="handled"
+          contentInsetAdjustmentBehavior="automatic"
+          style={{ backgroundColor: colors.bg }}
+          contentContainerStyle={{ paddingBottom: 60 }}
+          refreshControl={<RefreshControl refreshing={pulling} onRefresh={pull} tintColor={colors.tx2} />}
+        />
+      )}
+    </>
+  );
+}
+
+function without(errors: Record<string, string>, id: string): Record<string, string> {
+  const next = { ...errors };
+  delete next[id];
+  return next;
+}
+
+function FilterPills({ filter, counts, onChange }: { filter: NeedsMeFilter; counts: NeedsMeCounts; onChange: (filter: NeedsMeFilter) => void }) {
+  return (
+    <ScrollView
+      horizontal
+      accessibilityRole="tablist"
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={{ gap: space.sm, paddingHorizontal: space.screen, paddingTop: 26 }}>
+      {FILTERS.map(({ key, label }) => {
+        const on = filter === key;
+        return (
+          <Pressable
+            key={key}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: on }}
+            accessibilityLabel={`${label}, ${counts[key]}`}
+            onPress={() => onChange(key)}
+            hitSlop={{ top: 6, bottom: 6 }}
+            style={{
+              minHeight: 32,
+              paddingHorizontal: 13,
+              paddingVertical: 5,
+              borderRadius: radius.capsule,
+              justifyContent: 'center',
+              backgroundColor: on ? colors.buttonLight : colors.s1,
+              borderWidth: 1,
+              borderColor: on ? colors.buttonLight : colors.line,
+            }}>
+            <AppText variant="chipTitle" style={{ fontWeight: '500', color: on ? colors.buttonLightText : colors.tx2 }}>{`${label} ${counts[key]}`}</AppText>
+          </Pressable>
+        );
+      })}
+    </ScrollView>
+  );
+}
