@@ -1,12 +1,5 @@
-import { ScreenPlaceholder } from '@/components/screen-placeholder';
+import { RoutinesScreen } from '@/screens/more/routines';
 
 export default function RoutinesRoute() {
-  return (
-    <ScreenPlaceholder
-      title="Routines"
-      designs={["06-more/03-routines.png"]}
-      endpoints={["GET /api/routines"]}
-      notes=""
-    />
-  );
+  return <RoutinesScreen />;
 }

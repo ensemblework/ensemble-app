@@ -6,10 +6,10 @@ import { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 
-import { config } from '@/api/config';
 import { useLiveEvents } from '@/api/live-events';
 import { queryClient } from '@/api/query-client';
 import { useAuth } from '@/auth/auth-store';
+import { useForgetDataOnSignOut } from '@/auth/sign-out';
 import { colors } from '@/theme';
 
 void SplashScreen.preventAutoHideAsync();
@@ -25,6 +25,7 @@ const theme = {
  */
 export default function RootLayout() {
   const status = useAuth((s) => s.status);
+  useForgetDataOnSignOut();
   useEffect(() => {
     void useAuth.getState().restore();
   }, []);
@@ -33,7 +34,8 @@ export default function RootLayout() {
   }, [status]);
 
   if (status === 'loading') return null;
-  const signedIn = config.useMocks || status === 'signed-in';
+  // Mock mode starts signed in (src/auth/auth-store.ts) and can sign out and in again.
+  const signedIn = status === 'signed-in';
 
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -49,9 +51,11 @@ export default function RootLayout() {
                 <Stack.Screen name="needs-me" options={{ presentation: 'modal' }} />
                 <Stack.Screen name="settings" options={{ presentation: 'modal' }} />
                 <Stack.Screen name="create" options={{ presentation: 'modal' }} />
-                <Stack.Screen name="account" options={{ presentation: 'formSheet', sheetAllowedDetents: [0.55], sheetGrabberVisible: true }} />
+                <Stack.Screen name="account" options={{ presentation: 'formSheet', sheetAllowedDetents: [0.66], sheetGrabberVisible: true, contentStyle: { backgroundColor: colors.sheet } }} />
+                <Stack.Screen name="sign-out" options={{ presentation: 'formSheet', sheetAllowedDetents: [0.6, 0.92], sheetGrabberVisible: true, contentStyle: { backgroundColor: colors.sheet } }} />
+                <Stack.Screen name="pair-computer" options={{ presentation: 'modal' }} />
                 <Stack.Screen name="new-thread" options={{ presentation: 'formSheet', sheetAllowedDetents: [0.9], sheetGrabberVisible: true }} />
-                <Stack.Screen name="file/[id]" options={{ presentation: 'formSheet', sheetAllowedDetents: [0.92], sheetGrabberVisible: true }} />
+                <Stack.Screen name="file/[id]" options={{ presentation: 'formSheet', sheetAllowedDetents: [0.92], sheetGrabberVisible: true, contentStyle: { backgroundColor: colors.sheet } }} />
                 <Stack.Screen name="dev" />
               </Stack.Protected>
               <Stack.Protected guard={!signedIn}>

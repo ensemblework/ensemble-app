@@ -120,6 +120,8 @@ export const colors = {
   stackGreen: '#1f4033',
   /** Agents: the drop shadow under floating capsules (composer, Commit & push). */
   shadow: 'rgba(0,0,0,0.6)',
+  /** Files: the slides (PPTX) mark. Not the accent: orange stays send/stop only. */
+  fileSlides: '#f59e42',
 } as const;
 
 /** Corner radii used across the mockups. */
@@ -152,6 +154,8 @@ export const radius = {
   key: 10,
   /** Agents: the caret at the end of a reply that is still arriving. */
   caret: 2,
+  /** Usage bars in Metrics, and the foot of a chart bar. */
+  bar: 3,
   /** Composer and floating capsules: half their height. */
   capsule: 999,
 } as const;

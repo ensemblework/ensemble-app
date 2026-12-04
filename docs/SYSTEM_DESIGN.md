@@ -113,7 +113,7 @@ From `apps/hub-api/src/lib/auth.ts`, `routes/auth.ts`, `routes/cli-auth.ts` and 
 - The CLI's **device flow** (`/api/cli/auth/start` → approve on the web → `/api/cli/auth/token`) issues `bridge`, `device` or `transfer` keys for the CLI and desktop app, and since ensemblework/ensemble#489 a **`mobile`** key for the phone (Stage 2 below).
 - Making keys and approving sign-ins need a browser session. Pairing a computer, listing paired computers and the Code relay (`/api/devices/:id/code`, used for Changes review and commit/push) need a browser session **or a `mobile` key**; other keys are refused.
 
-### Stage 1 (now): paste a key
+### Stage 1: paste a key (the fallback)
 
 The sign-in screen (`src/app/sign-in.tsx`) takes a full-access key made in the web app, checks it with `GET /api/shell`, and stores it with `expo-secure-store` (iOS Keychain, Android Keystore). The check parses `needsMe` and `user` (`id`, `email`, `name`) and refuses a body that does not match. Every request sends the key as a bearer key. A `401` signs the app out.
 
@@ -149,7 +149,7 @@ Rules from the server:
 - A `mobile` key works like a `full` key, Ensemble Node included, but cannot make keys or approve other sign-ins. Its home is the account's own space; other spaces are reached with `x-ensemble-space`.
 - **Sign out from the phone:** `POST /api/cli/logout` with the key revokes it. The person can also sign a phone out in the web app: Settings → Connections → Signed-in phones.
 
-Only `src/auth/auth-store.ts` and `src/app/sign-in.tsx` change in the app. Keep "paste a key" as a fallback.
+Built in `src/auth/` (`device-flow.ts` is the tested state machine, `use-device-sign-in.ts` runs it, `device-flow-api.ts` makes the calls) and `src/screens/sign-in/`. The key is written to the Keychain as soon as it arrives, then "Signed in" shows for a moment before the app opens. The store remembers whether the key came from the phone sign-in or was pasted. Sign out (`src/auth/sign-out.ts`) revokes a phone key with `POST /api/cli/logout`, then forgets the key, the query cache and downloaded files; a pasted key is only forgotten (it may be in use elsewhere, and the server would revoke it everywhere). If the revoke fails the key stays and the sheet offers "Sign out on this phone only". Every sign-out, a `401` included, clears the cache and downloaded files (`useForgetDataOnSignOut` in the root layout). "Paste a key" stays as the fallback.
 
 ### Stage 3: phone-only actions (server change S2, same pull request)
 
@@ -209,12 +209,12 @@ Rules, as `src/api/live-events.ts` and `src/api/stream-reconnect.ts` do them:
 | Crew settings | bootstrap | `PATCH /api/node/rooms/:id`, add/remove members, export, delete | |
 | Pages | `GET /api/pages?all=true`, `GET /api/pages/:id`, `GET /api/tasks/:id/page`, `GET /api/tasks/:id` | `PUT /api/pages/:id` or `/api/tasks/:id/page` with `{revision, content}`, `POST /api/pages`, `PATCH` the title, `POST /api/agent/assign` (hand off) | TipTap / ProseMirror JSON in the web's schema (`src/dom/page-editor/page-schema.json`, a copy of `packages/shared-types/src/page-schema.json`); unknown nodes are kept |
 | Board | Ensemble board: `GET /api/tasks?board=default`; custom boards: `GET /api/boards`, `GET /api/boards/:id`; `GET /api/labels?board=`; `GET /api/workspace?live=1` (agents at work) | Ensemble board: `POST /api/tasks/:id/move {status, beforeId, afterId}`; custom boards: `PUT /api/pages/:kind/:id/board {boardId, columnId, beforeId, afterId}` | One tag per card |
-| Runs | `GET /api/runs`, `GET /api/runs/:id`, `GET /api/agent/jobs/:id/logs` | stop | |
-| Routines | `GET /api/routines` | `POST /api/routines/:id/run` | |
-| Metrics | `GET /api/subscriptions/usage`, `GET /api/metrics/summary` | — | Limits, usage, resets, one or two small charts |
-| Weekly recap | `GET /api/recap/week` | — | Optional in v1 |
-| Files | `GET /api/documents`, `GET /api/documents/:id/original` | `POST /api/documents` (base64 JSON, 25 MiB hosted) | See section 10 |
-| Settings | `GET /api/settings`, `GET /api/preferences/:key` | `PATCH /api/settings`, preferences | |
+| Runs | `GET /api/runs?take&skip`, `GET /api/runs/:id`, `GET /api/agent/jobs/:id/logs`, `GET /api/routines` (latest routine runs) | `POST /api/agent/jobs/:id/stop` (there is no run stop) | Routine runs are not in `/api/runs`; the list has no `+/−` counts |
+| Routines | `GET /api/routines` (no detail route); the routine's held writes from the Needs me Apply queue | `POST /api/routines/:id/run`, `PATCH /api/routines/:id {status}`, Apply through `useApply` | The limit (50) is not in the response. New and edit on the web |
+| Metrics | `GET /api/subscriptions/usage`, `GET /api/metrics/summary?days=7&tz=` | — | Limits, usage, resets, one chart (credits per day). Usage comes only from online computers |
+| Weekly recap | `GET /api/recap/week` | — | Optional in v1. No week number, PR count or shipped-PR list on the server |
+| Files | `GET /api/documents`, `GET /api/documents/:id`, `GET /api/documents/:id/text?offset&limit`, `GET /api/documents/:id/original` | `POST /api/documents` (base64 JSON, 25 MiB hosted) | See section 10. No "made by an agent" origin on a file |
+| Settings | `GET /api/settings` | `PATCH /api/settings` (deep-merged) | No plan field anywhere. There is no `GET /api/preferences/:key` (only the list and `PUT`); no phone row needs preferences |
 | Pair a computer | `GET /api/devices` (S2) | `POST /api/devices/pair` (S2) | 10-minute code shown on the phone |
 
 Every screen has four states: loading, error (with retry), empty, content. Never show "empty" while the first load is still running.
@@ -235,7 +235,7 @@ Product rule from the design: **PDFs, Office files and images are never opened i
 | File | In Expo Go (v1) | With a development build |
 | --- | --- | --- |
 | Markdown, text, code | View-only sheet: rendered Markdown, or highlighted code (`prism-react-renderer`), Share button | same |
-| PDF, Word, PowerPoint, Excel, images | Download to the cache (`expo-file-system`), then the system share sheet (`expo-sharing`), which includes **Save to Files** and **Open in…** | Add **Quick Look** with a small local Expo module (`modules/quick-look`, `QLPreviewController` on iOS, an intent on Android) |
+| PDF, Word, PowerPoint, Excel, images | Download to the cache (`expo-file-system`), then the native sheet: **Quick Look** (`File.preview` in expo-file-system, which Expo Go has), **Save to Files** (`Directory.pickDirectoryAsync`, then copy), **Share…** (`expo-sharing`, which offers Open in) | Add **Open in Files** (not possible without native code) |
 
 Only the sender can download a Node attachment; others see the name only. Uploads are JSON with base64 (`POST /api/documents`), up to 8 files per Node message.
 

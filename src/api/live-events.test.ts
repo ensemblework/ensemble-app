@@ -5,6 +5,8 @@ import { decisionKeys } from './hub/decisions';
 import { applyKeys } from './hub/decisions-apply-view';
 import { waitingKeys } from './hub/decisions-waiting';
 import { deviceKeys } from './hub/devices';
+import { routineKeys } from './hub/routines';
+import { runKeys } from './hub/runs';
 import { shellKeys } from './hub/shell';
 import { threadKeys } from './hub/threads';
 import { todayKeys } from './hub/today';
@@ -32,7 +34,7 @@ test('events invalidate the queries that show that data', () => {
   // Other areas add their own queries to shared events: check each area's are there.
   expect(queriesForEvent('task')).toEqual(expect.arrayContaining([todayKeys.all, waitingKeys.all, shellKeys.all, threadKeys.list()]));
   expect(queriesForEvent('workspace')).toEqual(expect.arrayContaining([threadKeys.list(), threadKeys.details()]));
-  expect(queriesForEvent('routine')).toEqual(expect.arrayContaining([todayKeys.brief, applyKeys.all]));
+  expect(queriesForEvent('routine')).toEqual(expect.arrayContaining([todayKeys.brief, applyKeys.all, routineKeys.all, runKeys.all]));
   expect(queriesForEvent('node.needs')).toEqual([shellKeys.all, decisionKeys.all]);
   expect(queriesForEvent('node.message')).toEqual([nodeKeys.all]);
   expect(queriesForEvent('node.room')).toEqual([nodeKeys.bootstrap()]);
