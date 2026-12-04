@@ -24,24 +24,33 @@ const LANGUAGE: Record<string, Language> = {
   json: 'json',
   py: 'python',
   python: 'python',
-  bash: 'bash',
-  sh: 'bash',
   md: 'markdown',
   markdown: 'markdown',
   css: 'css',
   html: 'markup',
-  diff: 'diff',
   rust: 'rust',
   go: 'go',
+  swift: 'swift',
+  kotlin: 'kotlin',
+  kt: 'kotlin',
+  sql: 'sql',
+  yaml: 'yaml',
+  yml: 'yaml',
+  c: 'c',
+  cpp: 'cpp',
 };
 
 type Props = {
   code: string;
-  /** Language hint from a fence. Unknown languages render as plain mono. */
+  /** Language hint from a fence. Languages without a grammar here (shell, diff) render as plain mono. */
   language?: string;
 };
 
-/** View-only source. There is no editor on the phone. */
+/**
+ * View-only source. There is no editor on the phone. Every line is a row, so a
+ * screen that shows a whole file (the file viewer) should split it into a
+ * virtualised list of lines rather than pass thousands of lines here.
+ */
 export function CodeView({ code, language }: Props) {
   const lang = language ? LANGUAGE[language.toLowerCase()] : undefined;
   const source = code.replace(/\n$/, '');
@@ -60,7 +69,7 @@ export function CodeView({ code, language }: Props) {
         <View style={{ backgroundColor: colors.codeBg, borderRadius: radius.md, paddingVertical: 12, borderCurve: 'continuous' }}>
           {tokens.map((line, index) => (
             <View key={index} style={{ flexDirection: 'row', minHeight: 21 }}>
-              <AppText variant="code" color="mu2" style={{ width: 30, textAlign: 'right', paddingRight: 14 }}>
+              <AppText variant="code" color="mu2" numberOfLines={1} style={{ width: gutterWidth(tokens.length), textAlign: 'right', paddingRight: 10 }}>
                 {index + 1}
               </AppText>
               <AppText variant="code" selectable style={{ flex: 1 }}>
@@ -77,6 +86,11 @@ export function CodeView({ code, language }: Props) {
       )}
     </Highlight>
   );
+}
+
+/** Wide enough for the largest line number at 12.5 pt mono, and at least the mockup's 30 pt. */
+function gutterWidth(lines: number) {
+  return Math.max(30, 10 + String(lines).length * 8);
 }
 
 function tokenColor(types: string[]) {

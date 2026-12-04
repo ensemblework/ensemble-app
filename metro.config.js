@@ -16,8 +16,14 @@ config.server.enhanceMiddleware = (middleware, server) => {
   return (req, res, next) => {
     const url = (req.url ?? '').split('?')[0];
     if (url === '/canvaskit.wasm') {
-      res.setHeader('Content-Type', 'application/wasm');
-      fs.createReadStream(wasm).pipe(res);
+      fs.createReadStream(wasm)
+        .on('error', () => {
+          // canvaskit-wasm missing: answer 404 instead of crashing Metro.
+          if (!res.headersSent) res.statusCode = 404;
+          res.end();
+        })
+        .once('open', () => res.setHeader('Content-Type', 'application/wasm'))
+        .pipe(res);
       return;
     }
     return base(req, res, next);

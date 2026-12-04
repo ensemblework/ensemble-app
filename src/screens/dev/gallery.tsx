@@ -119,7 +119,8 @@ export function GalleryScreen() {
           leading={<NodeFace appearance={{ shape: 'bloom', color: '#E8A3B5', eyes: 'happy' }} size={52} animated={false} />}
           title="Researcher"
           subtitle="Reading the brief"
-          time="2m"
+          badge={2}
+          badgeTone="accent"
         />
         <ListRow
           leading={<Avatar kind="agent" agent="codex" status="needs-you" />}
@@ -199,7 +200,7 @@ export function GalleryScreen() {
       <Section id="properties" title="Property rows">
         <PropertyRow icon="circle" label="Status" tag="In progress" tagTone="blue" />
         <PropertyRow icon="person" label="Owner" value="Akash" />
-        <PropertyRow icon="flag" label="Priority" tag="High" tagTone="amber" />
+        <PropertyRow icon="flag" label="Priority" value="High" />
         <PropertyRow icon="calendar" label="Due" value="Friday" />
         <PropertyRow icon="tag" label="Labels" tag="mobile" tagTone="purple" />
         <PropertyRow icon="git" label="GitHub" value="ensemble-app" />

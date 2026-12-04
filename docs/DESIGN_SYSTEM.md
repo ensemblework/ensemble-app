@@ -74,7 +74,7 @@ Built (in `src/components/`):
 | `LinkList` | `link-list.tsx` | Grouped navigation rows |
 | `NodeFace` | `node-face.tsx` | Skia port of the web face. Nine picker shapes (including gumdrop), eight named colours plus any `#RRGGBB`, eyes dot / happy / sleepy, and the legacy fallbacks (`puff`, `capsule`, `line`, `wide`, `star`, `soft`). States: idle, thinking, working, error, sleeping. |
 | `HeaderCapsule` | `header-capsule.tsx` | Thread capsule (name + status dot) and Node chat capsule (name + handle) |
-| `ListRow` | `list-row.tsx` | Avatar, title, subtitle, trailing time, badge or action |
+| `ListRow` | `list-row.tsx` | Avatar, title, subtitle, trailing time, badge or action. `badgeTone="accent"` for Node unread counts |
 | `SegmentedControl` | `segmented-control.tsx` | Glass (36 pt) and solid (44 pt), matched to the mockup rather than the system control |
 | `OwnBubble`, `NodeBubble`, `AgentBubble` | `chat-bubble.tsx` | Peach own bubble, node bubble, agent thread bubbles |
 | `ToolCallRow`, `UsedTools` | `tool-call-row.tsx` | One tool line with the paperclip glyph, and "Used N tools" |
@@ -86,12 +86,12 @@ Built (in `src/components/`):
 | `GlanceCard` | `glance-card.tsx` | Pinned tile with a line icon |
 | `BoardCard` | `board-card.tsx` | One card, exactly one tag. Footer is an avatar, a status line and a date, or a plain caption |
 | `PropertyRow` | `property-row.tsx` | Page property: icon, label, value or one tag |
-| `Tag` | `tag.tsx` | The single tag used by board cards and properties |
+| `Tag` | `tag.tsx` | The single tag used by board cards and properties. Purple, blue or green; never amber |
 | `EmptyState` | `empty-state.tsx` | Clear state, with a line icon |
 | `ErrorState` | `error-state.tsx` | Couldn't load, with Try again |
 | `LoadingSkeleton`, `LoadingRows` | `loading-skeleton.tsx` | Pulsing blocks |
-| `MarkdownView` | `markdown-view.tsx` | `marked` lexer to components. View only |
-| `CodeView` | `code-view.tsx` | `prism-react-renderer`. View only |
+| `MarkdownView` | `markdown-view.tsx` | `marked` lexer to components: headings, paragraphs, lists (ordered, nested, tasks), quotes, tables, code. Unknown blocks show their source. View only |
+| `CodeView` | `code-view.tsx` | `prism-react-renderer`. View only. Shell and diff have no grammar and show as plain mono. A whole file needs a virtualised list of lines |
 | `ScreenPlaceholder` | `screen-placeholder.tsx` | Stand-in for unbuilt screens |
 
 The development gallery (`src/app/dev/gallery.tsx`, hidden in a release build) shows each of these.

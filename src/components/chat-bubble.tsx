@@ -20,7 +20,7 @@ export function OwnBubble({ text, time }: { text: string; time?: string }) {
         style={{
           backgroundColor: colors.bubbleOwn,
           borderRadius: radius.xl,
-          borderBottomRightRadius: 8,
+          borderBottomRightRadius: radius.bubbleTail,
           paddingHorizontal: 16,
           paddingVertical: 12,
           borderCurve: 'continuous',
@@ -42,7 +42,7 @@ export function NodeBubble({ children, time }: { children: ReactNode; time?: str
         style={{
           backgroundColor: colors.bubbleNode,
           borderRadius: radius.xl,
-          borderBottomLeftRadius: 8,
+          borderBottomLeftRadius: radius.bubbleTail,
           paddingHorizontal: 16,
           paddingVertical: 14,
           borderCurve: 'continuous',
@@ -68,8 +68,8 @@ export function AgentBubble({ children, mine = false }: { children: ReactNode; m
         style={{
           backgroundColor: mine ? colors.bubbleAgentOwn : colors.bubbleNode,
           borderRadius: radius.xl,
-          borderBottomRightRadius: mine ? 8 : radius.xl,
-          borderBottomLeftRadius: mine ? radius.xl : 8,
+          borderBottomRightRadius: mine ? radius.bubbleTail : radius.xl,
+          borderBottomLeftRadius: mine ? radius.xl : radius.bubbleTail,
           paddingHorizontal: 16,
           paddingVertical: 12,
           borderCurve: 'continuous',

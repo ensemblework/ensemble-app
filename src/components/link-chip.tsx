@@ -17,7 +17,10 @@ export function LinkChip({ label, onPress }: Props) {
       accessibilityLabel={label}
       disabled={!onPress}
       onPress={onPress}
+      hitSlop={{ top: 12, bottom: 12, left: 4, right: 4 }}
       style={{
+        flexShrink: 1,
+        maxWidth: '100%',
         flexDirection: 'row',
         alignItems: 'center',
         gap: 5,
@@ -30,7 +33,7 @@ export function LinkChip({ label, onPress }: Props) {
         borderCurve: 'continuous',
       }}>
       <Icon name="globe" size={13} color={colors.mu} />
-      <AppText variant="mono">
+      <AppText variant="mono" numberOfLines={1} style={{ flexShrink: 1 }}>
         {label}
       </AppText>
     </Pressable>

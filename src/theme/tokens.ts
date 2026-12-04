@@ -76,8 +76,6 @@ export const colors = {
   tagBlueFg: '#9cc4ff',
   tagGreenBg: 'rgba(76,195,138,0.16)',
   tagGreenFg: '#8fd3a8',
-  tagAmberBg: 'rgba(245,165,36,0.16)',
-  tagAmberFg: '#f6c56b',
   /** Empty-state check well, and the error well. */
   greenSoft: 'rgba(76,195,138,0.08)',
   greenLine: 'rgba(76,195,138,0.5)',
@@ -101,6 +99,8 @@ export const radius = {
   pill: 14,
   /** Board and property tags. */
   tag: 7,
+  /** The tail corner of a chat bubble. */
+  bubbleTail: 8,
   /** Link chips. */
   link: 9,
   /** Composer and floating capsules: half their height. */

@@ -290,20 +290,30 @@ function drawFlat(Skia: SkiaApi, canvas: SkCanvas, shape: ShapeDef, cx: number, 
   canvas.restore();
 }
 
-function drawZed(Skia: SkiaApi, canvas: SkCanvas, x: number, y: number, size: number, color: string, alpha: number) {
-  try {
-    const face = Skia.FontMgr.System().matchFamilyStyle('sans-serif', { weight: WEIGHT_BOLD, width: WIDTH_NORMAL, slant: SLANT_UP });
-    if (face) {
-      const font = Skia.Font(face, size);
-      const paint = fillPaint(Skia, color);
-      paint.setAlphaf(alpha);
-      canvas.drawText('z', x - size * 0.28, y + size * 0.32, paint, font);
-      font.dispose();
-      face.dispose();
-      return;
+/** The sleeping "z" typeface, looked up once. `null`: no font matcher (web), so the z is drawn. */
+let zedTypeface: ReturnType<ReturnType<SkiaApi['FontMgr']['System']>['matchFamilyStyle']> | null | undefined;
+
+function zedFace(Skia: SkiaApi) {
+  if (zedTypeface === undefined) {
+    try {
+      zedTypeface = Skia.FontMgr.System().matchFamilyStyle('sans-serif', { weight: WEIGHT_BOLD, width: WIDTH_NORMAL, slant: SLANT_UP }) ?? null;
+    } catch {
+      // The web CanvasKit build has no font matcher. A drawn z is the same letter.
+      zedTypeface = null;
     }
-  } catch {
-    // The web CanvasKit build has no font matcher. A drawn z is the same letter.
+  }
+  return zedTypeface;
+}
+
+function drawZed(Skia: SkiaApi, canvas: SkCanvas, x: number, y: number, size: number, color: string, alpha: number) {
+  const face = zedFace(Skia);
+  if (face) {
+    const font = Skia.Font(face, size);
+    const paint = fillPaint(Skia, color);
+    paint.setAlphaf(alpha);
+    canvas.drawText('z', x - size * 0.28, y + size * 0.32, paint, font);
+    font.dispose();
+    return;
   }
   const w = size * 0.62;
   const h = size * 0.62;

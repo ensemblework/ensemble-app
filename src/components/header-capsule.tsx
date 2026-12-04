@@ -18,6 +18,8 @@ type Props = {
 };
 
 const STATUS = { working: colors.blue, idle: colors.green, 'needs-you': colors.amber } as const;
+/** The dot's meaning in words, so status is not told by colour alone. */
+const STATUS_LABEL = { working: 'working', idle: 'idle', 'needs-you': 'needs you' } as const;
 
 /**
  * Floating header capsule. With a subtitle it is the Node chat header (48 pt).
@@ -38,7 +40,7 @@ export function HeaderCapsule({ title, subtitle, face, status = 'working', onPre
       }}>
       <Pressable
         accessibilityRole={onPress ? 'button' : 'header'}
-        accessibilityLabel={subtitle ? `${title}, ${subtitle}` : title}
+        accessibilityLabel={subtitle ? `${title}, ${subtitle}` : `${title}, ${STATUS_LABEL[status]}`}
         disabled={!onPress}
         onPress={onPress}
         style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 }}>

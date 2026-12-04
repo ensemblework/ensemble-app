@@ -244,7 +244,7 @@ Nodes have character faces. The web draws them on a 2D canvas in `apps/node-web/
 
 The picker offers nine shapes (orb, square, spark, hex, leaf, compass, pebble, bloom, gumdrop), eyes `dot`, `happy` and `sleepy`, and the eight named colours (Gold `#D7B56F`, Blue `#7FB3D5`, Coral `#E07A5F`, Sage `#81B29A`, Lavender `#B39DDB`, Sand `#F2CC8F`, Teal `#5FB4A2`, Pink `#E8A3B5`). Any other `#RRGGBB` is drawn too. Legacy stored values still render: `puff` as bloom, `capsule` as pebble, `line` as sleepy, and `wide`, `star` and `soft` as dot. States are idle, thinking, working, error and sleeping.
 
-The Node tab icon is a static PNG of the coral spark face (`assets/images/node-tab.png`), from `scripts/export-node-tab-icon.mjs`. The amber attention dot is a badge, not part of that PNG.
+The Node tab icon is a static PNG of the coral spark face (`assets/images/node-tab.png`, 27 pt with `@2x` and `@3x` files), from `scripts/export-node-tab-icon.mjs`. The amber attention dot is a badge, not part of that PNG.
 
 On the phone the face is a Skia canvas. The browser preview draws the same painter into a CPU surface and shows the PNG, because one WebGL canvas per face runs out of contexts. Metro serves CanvasKit at `/canvaskit.wasm` for that preview only. The sleeping "z" is a system glyph on the phone and a drawn letter in the browser, where CanvasKit has no font matcher.
 

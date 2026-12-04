@@ -7,12 +7,11 @@ const TONES = {
   purple: { backgroundColor: colors.tagPurpleBg, color: colors.tagPurpleFg },
   blue: { backgroundColor: colors.tagBlueBg, color: colors.tagBlueFg },
   green: { backgroundColor: colors.tagGreenBg, color: colors.tagGreenFg },
-  amber: { backgroundColor: colors.tagAmberBg, color: colors.tagAmberFg },
 } as const;
 
 export type TagTone = keyof typeof TONES;
 
-/** The single label on a board card or a property. */
+/** The single label on a board card or a property. No amber: amber is only for "Needs you". */
 export function Tag({ label, tone = 'purple' }: { label: string; tone?: TagTone }) {
   const toneStyle = TONES[tone];
   return (

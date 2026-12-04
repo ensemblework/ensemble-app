@@ -35,19 +35,24 @@ const { JsiSkApi } = await import('@shopify/react-native-skia/lib/module/skia/we
 
 const CanvasKit = await CanvasKitInit({ locateFile: () => wasm });
 const Skia = JsiSkApi(CanvasKit);
-const size = 96;
-const surface = Skia.Surface.Make(size, size);
-if (!surface) throw new Error('CanvasKit could not make a surface');
-const canvas = surface.getCanvas();
-paintNodeFace(Skia, canvas, size, size, {
-  shape: 'spark',
-  color: '#E07A5F',
-  eyes: 'dot',
-  state: 'idle',
-  time: 0.4,
-  intensity: 0.7,
-});
-surface.flush();
-const bytes = surface.makeImageSnapshot().encodeToBytes(4);
-writeFileSync(out, bytes);
-console.log(`wrote ${out} (${bytes.byteLength} bytes)`);
+/** 27 pt, as in the tab bar mockup. React Native picks the @2x / @3x file for the screen. */
+const POINTS = 27;
+for (const scale of [1, 2, 3]) {
+  const size = POINTS * scale;
+  const surface = Skia.Surface.Make(size, size);
+  if (!surface) throw new Error('CanvasKit could not make a surface');
+  const canvas = surface.getCanvas();
+  paintNodeFace(Skia, canvas, size, size, {
+    shape: 'spark',
+    color: '#E07A5F',
+    eyes: 'dot',
+    state: 'idle',
+    time: 0.4,
+    intensity: 0.7,
+  });
+  surface.flush();
+  const bytes = surface.makeImageSnapshot().encodeToBytes(4);
+  const file = scale === 1 ? out : out.replace(/\.png$/, `@${scale}x.png`);
+  writeFileSync(file, bytes);
+  console.log(`wrote ${file} (${size} px, ${bytes.byteLength} bytes)`);
+}

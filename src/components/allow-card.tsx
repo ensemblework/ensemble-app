@@ -61,7 +61,7 @@ export function AllowCard({ title, command, cwd, onAllow, onDeny, onAllowSession
         </Pressable>
       </View>
       {onAllowSession ? (
-        <Pressable accessibilityRole="button" onPress={onAllowSession} style={{ alignItems: 'center', paddingVertical: 4 }}>
+        <Pressable accessibilityRole="button" onPress={onAllowSession} hitSlop={10} style={{ alignItems: 'center', paddingVertical: 4 }}>
           <AppText variant="meta">Allow for this session</AppText>
         </Pressable>
       ) : null}

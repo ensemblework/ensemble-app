@@ -79,8 +79,10 @@ function LiveStatus({ text }: { text: string }) {
   }, [opacity]);
   const pulse = useAnimatedStyle(() => ({ opacity: opacity.get() }));
   return (
-    <Animated.Text numberOfLines={1} style={[{ fontSize: 12.5, fontWeight: '500', color: colors.tx }, pulse]}>
-      {text}
-    </Animated.Text>
+    <Animated.View style={[{ flexShrink: 1 }, pulse]}>
+      <AppText variant="caption" numberOfLines={1} style={{ fontWeight: '500', color: colors.tx }}>
+        {text}
+      </AppText>
+    </Animated.View>
   );
 }

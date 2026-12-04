@@ -54,6 +54,8 @@ function NodeFaceImage({ appearance, size = 52, state, animated = false, time = 
         surface.dispose();
         if (live) setUri(`data:image/png;base64,${base64}`);
       } catch (error) {
+        // Let the next frame try again instead of freezing the face.
+        busy.current = false;
         console.error(error);
       }
     };
@@ -104,6 +106,8 @@ function NodeFacePicture({ appearance, size = 52, state, animated = false, time 
       try {
         adopt(recordNodeFace(Skia, size, { ...spec, time: at }));
       } catch (error) {
+        // Let the next frame try again instead of freezing the face.
+        busy.current = false;
         console.error(error);
       }
     };

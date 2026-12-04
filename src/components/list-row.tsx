@@ -12,6 +12,8 @@ type Props = {
   subtitleTone?: 'muted' | 'amber';
   time?: string;
   badge?: number;
+  /** Amber when the count is things that need you; orange (`accent`) for unread messages in Node. */
+  badgeTone?: 'amber' | 'accent';
   leading?: ReactNode;
   actionLabel?: string;
   onAction?: () => void;
@@ -19,7 +21,7 @@ type Props = {
 };
 
 /** Agents and Node list row: avatar, title, preview, and a time, badge or action. */
-export function ListRow({ title, subtitle, subtitleTone = 'muted', time, badge, leading, actionLabel, onAction, onPress }: Props) {
+export function ListRow({ title, subtitle, subtitleTone = 'muted', time, badge, badgeTone = 'amber', leading, actionLabel, onAction, onPress }: Props) {
   return (
     <Pressable
       accessibilityRole={onPress ? 'button' : undefined}
@@ -44,7 +46,7 @@ export function ListRow({ title, subtitle, subtitleTone = 'muted', time, badge, 
           </AppText>
         ) : null}
       </View>
-      {badge ? <Badge count={badge} /> : null}
+      {badge ? <Badge count={badge} tone={badgeTone} /> : null}
       {actionLabel ? (
         <Pressable
           accessibilityRole="button"

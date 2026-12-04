@@ -1,9 +1,10 @@
 import { lexer, type Token, type Tokens } from 'marked';
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
 import { CodeView } from '@/components/code-view';
+import { Icon } from '@/components/icon';
 import { LinkChip } from '@/components/link-chip';
 import { colors, radius } from '@/theme';
 
@@ -13,114 +14,163 @@ type Props = {
   onLink?: (href: string) => void;
 };
 
+type OnLink = ((href: string) => void) | undefined;
+
 /** View-only Markdown. `marked` lexes it; this file turns tokens into components. */
 export function MarkdownView({ source, onLink }: Props) {
-  const tokens = lexer(source);
-  return <View style={{ gap: 12 }}>{tokens.map((token, index) => renderBlock(token, index, onLink))}</View>;
+  const tokens = useMemo(() => lexer(source), [source]);
+  return <View style={{ gap: 12 }}>{renderBlocks(tokens, onLink, 'md')}</View>;
 }
 
-function renderBlock(token: Token, index: number, onLink?: (href: string) => void): ReactNode {
-  const key = `${token.type}-${index}`;
-  if (token.type === 'space') return null;
-  if (token.type === 'heading') {
-    const heading = token as Tokens.Heading;
-    return (
-      <AppText key={key} variant={heading.depth === 1 ? 'markdownTitle' : 'markdownHeading'}>
-        {inlineText(heading.tokens)}
-      </AppText>
-    );
+function renderBlocks(tokens: Token[], onLink: OnLink, keyPrefix: string): ReactNode[] {
+  return tokens.map((token, index) => renderBlock(token, `${keyPrefix}-${index}`, onLink));
+}
+
+function renderBlock(token: Token, key: string, onLink: OnLink): ReactNode {
+  switch (token.type) {
+    case 'space':
+      return null;
+    case 'heading': {
+      const heading = token as Tokens.Heading;
+      return (
+        <AppText key={key} variant={heading.depth === 1 ? 'markdownTitle' : 'markdownHeading'} accessibilityRole="header">
+          {renderInline(heading.tokens, onLink, key)}
+        </AppText>
+      );
+    }
+    case 'paragraph':
+      return <Paragraph key={key} tokens={(token as Tokens.Paragraph).tokens} onLink={onLink} id={key} />;
+    case 'text': {
+      // Loose text at block level (inside list items). It can hold inline tokens.
+      const text = token as Tokens.Text;
+      return <Paragraph key={key} tokens={text.tokens ?? [token]} onLink={onLink} id={key} />;
+    }
+    case 'list':
+      return <List key={key} list={token as Tokens.List} onLink={onLink} id={key} />;
+    case 'code': {
+      const code = token as Tokens.Code;
+      return <CodeView key={key} code={code.text} language={code.lang || undefined} />;
+    }
+    case 'blockquote':
+      return (
+        <View key={key} style={{ borderLeftWidth: 2, borderLeftColor: colors.line, paddingLeft: 12, gap: 8 }}>
+          {renderBlocks((token as Tokens.Blockquote).tokens, onLink, key)}
+        </View>
+      );
+    case 'table':
+      return <Table key={key} table={token as Tokens.Table} onLink={onLink} id={key} />;
+    case 'hr':
+      return <View key={key} style={{ height: 1, backgroundColor: colors.line }} />;
+    default:
+      // HTML blocks and anything else: show the source rather than drop it.
+      return token.raw.trim() ? (
+        <AppText key={key} variant="body" selectable style={{ color: colors.tx2 }}>
+          {token.raw.trim()}
+        </AppText>
+      ) : null;
   }
-  if (token.type === 'paragraph') {
-    return (
-      <View key={key} style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 4 }}>
-        {renderInline((token as Tokens.Paragraph).tokens, onLink)}
-      </View>
-    );
-  }
-  if (token.type === 'list') {
-    const list = token as Tokens.List;
-    return (
-      <View key={key} style={{ gap: 8 }}>
-        {list.items.map((item, itemIndex) => (
-          <View key={`${key}-${itemIndex}`} style={{ flexDirection: 'row', gap: 10 }}>
-            <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: colors.mu, marginTop: 9 }} />
-            <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>{renderInline((item.tokens ?? []).flatMap(itemTokens), onLink)}</View>
+}
+
+function Paragraph({ tokens, onLink, id }: { tokens: Token[] | undefined; onLink: OnLink; id: string }) {
+  return (
+    <AppText variant="body" selectable style={{ color: colors.tx2 }}>
+      {renderInline(tokens, onLink, id)}
+    </AppText>
+  );
+}
+
+function List({ list, onLink, id }: { list: Tokens.List; onLink: OnLink; id: string }) {
+  const start = typeof list.start === 'number' ? list.start : 1;
+  return (
+    <View style={{ gap: 8 }}>
+      {list.items.map((item, itemIndex) => {
+        const key = `${id}-${itemIndex}`;
+        return (
+          <View key={key} style={{ flexDirection: 'row', gap: 10 }}>
+            {item.task ? (
+              <View accessibilityLabel={item.checked ? 'Done' : 'Not done'} style={{ marginTop: 3 }}>
+                <Icon name={item.checked ? 'check' : 'circle'} size={16} color={colors.mu} />
+              </View>
+            ) : list.ordered ? (
+              <AppText variant="body" style={{ color: colors.mu, fontVariant: ['tabular-nums'] }}>
+                {`${start + itemIndex}.`}
+              </AppText>
+            ) : (
+              <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: colors.mu, marginTop: 9 }} />
+            )}
+            <View style={{ flex: 1, gap: 8 }}>{renderBlocks(item.tokens.filter((token) => token.type !== 'checkbox'), onLink, key)}</View>
           </View>
-        ))}
-      </View>
-    );
-  }
-  if (token.type === 'code') {
-    const code = token as Tokens.Code;
-    return <CodeView key={key} code={code.text} language={code.lang || undefined} />;
-  }
-  if (token.type === 'blockquote') {
-    return (
-      <View key={key} style={{ borderLeftWidth: 2, borderLeftColor: colors.line, paddingLeft: 12 }}>
-        <AppText variant="callout">{inlineText((token as Tokens.Blockquote).tokens)}</AppText>
-      </View>
-    );
-  }
-  if (token.type === 'hr') return <View key={key} style={{ height: 1, backgroundColor: colors.line }} />;
-  return null;
+        );
+      })}
+    </View>
+  );
 }
 
-function itemTokens(token: Token): Token[] {
-  if (token.type === 'text' || token.type === 'paragraph') {
-    const withTokens = token as Tokens.Text | Tokens.Paragraph;
-    return withTokens.tokens ?? [token];
-  }
-  return [token];
+function Table({ table, onLink, id }: { table: Tokens.Table; onLink: OnLink; id: string }) {
+  const cell = (tokens: Token[], key: string, header: boolean) => (
+    <AppText key={key} variant="callout" style={{ flex: 1, color: header ? colors.tx : colors.tx2, fontWeight: header ? '600' : undefined }}>
+      {renderInline(tokens, onLink, key)}
+    </AppText>
+  );
+  return (
+    <View style={{ borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, borderCurve: 'continuous', overflow: 'hidden' }}>
+      <View style={{ flexDirection: 'row', gap: 12, padding: 10, backgroundColor: colors.s1 }}>
+        {table.header.map((head, index) => cell(head.tokens, `${id}-h${index}`, true))}
+      </View>
+      {table.rows.map((row, rowIndex) => (
+        <View key={`${id}-r${rowIndex}`} style={{ flexDirection: 'row', gap: 12, padding: 10, borderTopWidth: 1, borderTopColor: colors.line }}>
+          {row.map((rowCell, index) => cell(rowCell.tokens, `${id}-r${rowIndex}-${index}`, false))}
+        </View>
+      ))}
+    </View>
+  );
 }
 
-function renderInline(tokens: Token[] | undefined, onLink?: (href: string) => void): ReactNode {
-  if (!tokens) return null;
+/** Inline tokens as nested text, so a sentence wraps as one run. */
+function renderInline(tokens: Token[] | undefined, onLink: OnLink, keyPrefix: string): ReactNode[] {
+  if (!tokens) return [];
   return tokens.map((token, index) => {
-    const key = `${token.type}-${index}`;
-    if (token.type === 'link') {
-      const link = token as Tokens.Link;
-      return <LinkChip key={key} label={link.text} onPress={onLink ? () => onLink(link.href) : undefined} />;
+    const key = `${keyPrefix}-${index}`;
+    switch (token.type) {
+      case 'link': {
+        const link = token as Tokens.Link;
+        return <LinkChip key={key} label={link.text} onPress={onLink ? () => onLink(link.href) : undefined} />;
+      }
+      case 'codespan':
+        return (
+          <AppText key={key} variant="mono" style={{ backgroundColor: colors.inlineChip, borderRadius: radius.xs }}>
+            {` ${(token as Tokens.Codespan).text} `}
+          </AppText>
+        );
+      case 'strong':
+        return (
+          <AppText key={key} style={{ fontWeight: '700', color: colors.tx }}>
+            {renderInline((token as Tokens.Strong).tokens, onLink, key)}
+          </AppText>
+        );
+      case 'em':
+        return (
+          <AppText key={key} style={{ fontStyle: 'italic' }}>
+            {renderInline((token as Tokens.Em).tokens, onLink, key)}
+          </AppText>
+        );
+      case 'del':
+        return (
+          <AppText key={key} style={{ textDecorationLine: 'line-through' }}>
+            {renderInline((token as Tokens.Del).tokens, onLink, key)}
+          </AppText>
+        );
+      case 'br':
+        return '\n';
+      case 'text': {
+        const text = token as Tokens.Text;
+        return text.tokens ? <AppText key={key}>{renderInline(text.tokens, onLink, key)}</AppText> : text.text;
+      }
+      case 'escape':
+        return (token as Tokens.Escape).text;
+      default:
+        return 'text' in token && typeof token.text === 'string' ? token.text : token.raw;
     }
-    if (token.type === 'codespan') {
-      const code = token as Tokens.Codespan;
-      return (
-        <AppText key={key} variant="mono" style={{ backgroundColor: colors.inlineChip, borderRadius: radius.xs, paddingHorizontal: 6 }}>
-          {code.text}
-        </AppText>
-      );
-    }
-    if (token.type === 'strong') {
-      return (
-        <AppText key={key} variant="body" style={{ fontWeight: '700' }}>
-          {inlineText((token as Tokens.Strong).tokens)}
-        </AppText>
-      );
-    }
-    if (token.type === 'em') {
-      return (
-        <AppText key={key} variant="body" style={{ fontStyle: 'italic' }}>
-          {inlineText((token as Tokens.Em).tokens)}
-        </AppText>
-      );
-    }
-    if (token.type === 'br') return <View key={key} style={{ width: '100%', height: 0 }} />;
-    if ('text' in token && typeof token.text === 'string') {
-      return (
-        <AppText key={key} variant="body" style={{ color: colors.tx2 }}>
-          {token.text}
-        </AppText>
-      );
-    }
-    return null;
   });
 }
 
-function inlineText(tokens: Token[] | undefined) {
-  if (!tokens) return '';
-  return tokens
-    .map((token) => {
-      if ('text' in token && typeof token.text === 'string') return token.text;
-      return '';
-    })
-    .join('');
-}
