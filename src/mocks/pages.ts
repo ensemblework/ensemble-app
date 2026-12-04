@@ -4,40 +4,48 @@
  * in src/api/hub/{pages,boards,labels}.ts. No emoji: pages show line icons (DESIGN_SYSTEM.md).
  */
 import type { Board, BoardPage, BoardTask } from '@/api/hub/boards';
+import type { LiveJob } from '@/api/hub/boards-jobs';
 import type { BoardLabel } from '@/api/hub/labels';
 import type { DirectoryPage, Page, TaskPage } from '@/api/hub/pages';
+import type { Task, TaskRun } from '@/api/hub/pages-task';
+import type { IconName } from '@/components/icon';
 import type { PageDocument, PageNode } from '@/dom/page-editor/page-doc';
 
 const ENSEMBLE = { id: 'ensemble', title: 'Ensemble board' };
 const at = (day: number, hour = 9) => new Date(Date.UTC(2026, 11, day, hour)).toISOString();
 
-const entry = (id: string, title: string, options: Partial<DirectoryPage> = {}): DirectoryPage => ({
+/**
+ * The API has no page icons. Mock pages carry the line icon the mockup draws (`icon`, an
+ * `Icon` name), so mock mode matches the design; real pages show the plain page icon.
+ */
+const entry = (id: string, title: string, icon: IconName | null, options: Partial<DirectoryPage> = {}): DirectoryPage => ({
   id,
   kind: 'page',
   title,
   parentId: null,
   board: null,
   updatedAt: at(3),
+  ...(icon ? { icon } : {}),
   ...options,
 });
 
 /** `GET /api/pages?all=true`: the Ensemble board's task pages, then pages of their own. */
 export const mockPageDirectory: DirectoryPage[] = [
-  entry('t-agents-spec', 'Agents tab spec', { kind: 'task', board: ENSEMBLE, updatedAt: at(3, 18) }),
-  entry('t-board-redesign', 'Board redesign', { kind: 'task', board: ENSEMBLE, updatedAt: at(3, 16) }),
-  entry('pg-column-swipe', 'Column swipe', { parentId: 't-board-redesign' }),
-  entry('pg-card-peek', 'Card peek states', { parentId: 't-board-redesign' }),
-  entry('pg-tag-colours', 'Tag colours', { parentId: 't-board-redesign' }),
-  entry('pg-empty-columns', 'Empty columns', { parentId: 't-board-redesign' }),
-  entry('t-routines-ideas', 'Routines ideas', { kind: 'task', board: ENSEMBLE, updatedAt: at(2) }),
-  entry('pg-deep-learning', 'Deep Learning Prep', { updatedAt: at(2, 20) }),
-  entry('pg-iphone-research', 'iPhone app research', { parentId: 'pg-deep-learning', updatedAt: at(3, 19) }),
-  entry('pg-q1-goals', 'Q1 goals', { parentId: 'pg-deep-learning', updatedAt: at(1) }),
-  entry('pg-transformers', 'Transformers reading list', { parentId: 'pg-deep-learning' }),
-  entry('pg-backprop', 'Backprop by hand', { parentId: 'pg-deep-learning' }),
-  entry('pg-gpu-setup', 'GPU setup', { parentId: 'pg-deep-learning' }),
-  entry('pg-release-notes', 'Release notes', { updatedAt: at(1, 12) }),
-  entry('pg-writing-drafts', 'Writing drafts', { updatedAt: at(1, 8) }),
+  entry('t-agents-spec', 'Agents tab spec', 'compass', { kind: 'task', board: ENSEMBLE, updatedAt: at(3, 18) }),
+  entry('t-board-redesign', 'Board redesign', 'puzzle', { kind: 'task', board: ENSEMBLE, updatedAt: at(3, 16) }),
+  entry('pg-column-swipe', 'Column swipe', null, { parentId: 't-board-redesign' }),
+  entry('pg-card-peek', 'Card peek states', null, { parentId: 't-board-redesign' }),
+  entry('pg-tag-colours', 'Tag colours', null, { parentId: 't-board-redesign' }),
+  entry('pg-empty-columns', 'Empty columns', null, { parentId: 't-board-redesign' }),
+  entry('t-routines-ideas', 'Routines ideas', 'sync', { kind: 'task', board: ENSEMBLE, updatedAt: at(2) }),
+  entry('pg-deep-learning', 'Deep Learning Prep', 'book', { updatedAt: at(2, 20) }),
+  entry('pg-iphone-research', 'iPhone app research', 'device', { parentId: 'pg-deep-learning', updatedAt: at(3, 19) }),
+  entry('pg-q1-goals', 'Q1 goals', 'target', { parentId: 'pg-deep-learning', updatedAt: at(1) }),
+  entry('pg-transformers', 'Transformers reading list', null, { parentId: 'pg-deep-learning' }),
+  entry('pg-backprop', 'Backprop by hand', null, { parentId: 'pg-deep-learning' }),
+  entry('pg-gpu-setup', 'GPU setup', null, { parentId: 'pg-deep-learning' }),
+  entry('pg-release-notes', 'Release notes', 'paperPlane', { updatedAt: at(1, 12) }),
+  entry('pg-writing-drafts', 'Writing drafts', 'compose', { updatedAt: at(1, 8) }),
 ];
 
 /** Favourites are kept on the phone (the web has none); these are the two in the mockup. */
@@ -62,6 +70,7 @@ const boardColumnsDoc: PageDocument = {
 /** `GET /api/tasks/:id/page` for the task in the mockup. */
 export const mockTaskPage: TaskPage = {
   taskId: 't-board-columns',
+  icon: 'puzzle',
   revision: 4,
   content: boardColumnsDoc,
   notes: '',
@@ -207,3 +216,61 @@ export const mockCustomBoard: { board: Board; pages: BoardPage[] } = {
     boardPage('pg-r4', 'Shape Up', 'c-done', ['book']),
   ],
 };
+
+const shortDoc = (title: string): PageDocument => ({ type: 'doc', content: [paragraph(text(`Notes for ${title}.`))] });
+
+/** `GET /api/pages/:id` for any page in the mock tree. */
+export function mockPageFor(id: string): Page {
+  if (id === mockPage.id) return mockPage;
+  const found = mockPageDirectory.find((page) => page.id === id);
+  const parent = found?.parentId ? mockPageDirectory.find((page) => page.id === found.parentId) : undefined;
+  const title = found?.title ?? 'Untitled';
+  return {
+    ...mockPage,
+    id,
+    title,
+    icon: found?.icon,
+    parentId: found?.parentId ?? null,
+    ancestors: parent ? [{ id: parent.id, title: parent.title, taskId: parent.kind === 'task' ? parent.id : null }] : [],
+    revision: 1,
+    content: found ? shortDoc(title) : { type: 'doc', content: [{ type: 'paragraph' }] },
+  };
+}
+
+/** `GET /api/tasks/:id/page` for any task in the mocks. */
+export function mockTaskPageFor(taskId: string): TaskPage {
+  if (taskId === mockTaskPage.taskId) return mockTaskPage;
+  const task = mockTaskFor(taskId);
+  return { taskId, revision: 1, content: shortDoc(task.title), notes: '', updatedAt: at(2) };
+}
+
+/** `GET /api/tasks/:id` for any task in the mocks. */
+export function mockTaskFor(id: string): Task {
+  const card = mockEnsembleTasks.find((task) => task.id === id);
+  const listed = mockPageDirectory.find((page) => page.id === id);
+  const base: Task = {
+    id,
+    title: card?.title ?? listed?.title ?? 'Untitled',
+    status: card?.status ?? 'todo',
+    owner: card?.owner ?? 'me',
+    priority: card?.priority ?? 'p1',
+    due: card?.due ?? null,
+    labels: card?.labels ?? [],
+    sourceKind: 'manual',
+    sourceUrl: null,
+    nodeAssignee: card?.nodeAssignee ?? null,
+    updatedAt: card?.updatedAt ?? at(2),
+  };
+  if (id !== 't-board-columns') return base;
+  return { ...base, labels: ['mobile', 'board'], sourceKind: 'github', sourceUrl: 'https://github.com/ensemblework/ensemble-app/pull/271' };
+}
+
+/** `GET /api/tasks/:id/runs` for the mockup's task: Codex at work. */
+export const mockTaskRuns: TaskRun[] = [{ id: 'run-1', outcome: null, requestedModel: 'gpt-5-codex', startedAt: at(4, 8) }];
+
+/** `GET /api/workspace?live=1`: the agents at work on the board's cards. */
+export const mockLiveJobs: LiveJob[] = [
+  { taskId: 't-board-columns', status: 'running', provider: 'codex', model: 'gpt-5-codex' },
+  { taskId: 't-i2', status: 'queued', provider: 'copilot', model: null },
+  { taskId: 't-i5', status: 'waiting_approval', provider: 'claude-code', model: 'claude-opus' },
+];

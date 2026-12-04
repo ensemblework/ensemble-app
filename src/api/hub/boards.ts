@@ -6,6 +6,7 @@ import { mockBoards, mockCustomBoard, mockEnsembleTasks } from '@/mocks/pages';
 import { apiFetch } from '../client';
 import { config } from '../config';
 import { pageKeys } from './pages';
+import { taskKeys } from './pages-task';
 import { ENSEMBLE_BOARD_ID } from './pages-tree';
 
 /**
@@ -193,6 +194,16 @@ export function moveNeighbours(column: BoardColumnView, cardId: string, index?: 
 
 export type MoveCardInput = { card: BoardCard; to: BoardColumnView; index?: number };
 
+/** The board with a card moved, as the server will order it: for mock mode, which has no server. */
+export function movedBoard(view: BoardView, { card, to, index }: MoveCardInput): BoardView {
+  const columns = view.columns.map((column) => ({ ...column, cards: column.cards.filter((each) => each.id !== card.id) }));
+  const target = columns.find((column) => column.id === to.id);
+  if (!target) return view;
+  const at = Math.max(0, Math.min(index ?? target.cards.length, target.cards.length));
+  target.cards.splice(at, 0, card);
+  return { ...view, columns };
+}
+
 /**
  * Moves a card to another column (or another place in its own). On the Ensemble board the
  * column is the task's status; on a custom board it is the page's column.
@@ -201,7 +212,10 @@ export function useMoveCard(boardId: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: async ({ card, to, index }: MoveCardInput) => {
-      if (config.useMocks) return;
+      if (config.useMocks) {
+        client.setQueryData<BoardView>(boardKeys.detail(boardId), (view) => (view ? movedBoard(view, { card, to, index }) : view));
+        return;
+      }
       const neighbours = moveNeighbours(to, card.id, index);
       if (boardId === ENSEMBLE_BOARD_ID) {
         await apiFetch(`/api/tasks/${encodeURIComponent(card.id)}/move`, { method: 'POST', body: { status: to.id, ...neighbours } });
@@ -211,6 +225,35 @@ export function useMoveCard(boardId: string) {
           body: { boardId, columnId: to.id, ...neighbours },
         });
       }
+    },
+    onSettled: () => {
+      if (config.useMocks) return;
+      void client.invalidateQueries({ queryKey: boardKeys.detail(boardId) });
+      void client.invalidateQueries({ queryKey: pageKeys.directories() });
+      void client.invalidateQueries({ queryKey: taskKeys.all });
+    },
+  });
+}
+
+const CreatedTaskSchema = z.object({ task: z.object({ id: z.string() }).loose() });
+const CreatedBoardPageSchema = z.object({ page: BoardPageSchema });
+
+/**
+ * The board's + button: a new card in a column, opened right away. On the Ensemble board it is
+ * a task with that status (`POST /api/tasks`); on a custom board a page in that column
+ * (`POST /api/boards/:id/pages`).
+ */
+export function useCreateCard(boardId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (column: BoardColumnView): Promise<{ id: string; kind: 'page' | 'task' }> => {
+      if (config.useMocks) return { id: boardId === ENSEMBLE_BOARD_ID ? 't-board-columns' : 'pg-r1', kind: boardId === ENSEMBLE_BOARD_ID ? 'task' : 'page' };
+      if (boardId === ENSEMBLE_BOARD_ID) {
+        const { task } = await apiFetch('/api/tasks', { method: 'POST', body: { title: 'Untitled', status: column.id, sourceKind: 'manual' }, schema: CreatedTaskSchema });
+        return { id: task.id, kind: 'task' };
+      }
+      const { page } = await apiFetch(`/api/boards/${encodeURIComponent(boardId)}/pages`, { method: 'POST', body: { columnId: column.id, kind: 'page' }, schema: CreatedBoardPageSchema });
+      return { id: page.id, kind: page.kind };
     },
     onSettled: () => {
       void client.invalidateQueries({ queryKey: boardKeys.detail(boardId) });

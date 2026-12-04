@@ -36,6 +36,7 @@ const BoardLabelListSchema = z.object({
 export const labelKeys = {
   all: ['labels'] as const,
   board: (boardId: string) => [...labelKeys.all, 'board', boardId] as const,
+  item: (kind: 'page' | 'task', id: string) => [...labelKeys.all, kind, id] as const,
 };
 
 /** `GET /api/labels?board=<id>`; `ensemble` is the Ensemble board's list. */
@@ -47,6 +48,17 @@ export function useBoardLabels(boardId: string = ENSEMBLE_BOARD_ID) {
   return useQuery({
     queryKey: labelKeys.board(boardId),
     queryFn: ({ signal }) => (config.useMocks ? Promise.resolve(mockLabels) : fetchBoardLabels(boardId, signal)),
+  });
+}
+
+/** The labels of the board an item is on (`GET /api/labels?page=` or `?task=`), for its label colours. */
+export function useItemLabels(item: { kind: 'page' | 'task'; id: string }) {
+  return useQuery({
+    queryKey: labelKeys.item(item.kind, item.id),
+    queryFn: ({ signal }) =>
+      config.useMocks
+        ? Promise.resolve(mockLabels)
+        : apiFetch(`/api/labels?${item.kind}=${encodeURIComponent(item.id)}`, { schema: BoardLabelListSchema, signal }).then((r) => r.labels),
   });
 }
 

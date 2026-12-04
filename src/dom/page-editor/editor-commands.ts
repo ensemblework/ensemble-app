@@ -95,7 +95,7 @@ export function blockKind($pos: ResolvedPos): PageEditorState['block'] {
 
 const MARKS: MarkKind[] = ['bold', 'italic', 'underline', 'strike', 'code'];
 
-export function editorState(editor: Editor, focused: boolean): PageEditorState {
+export function editorState(editor: Editor, focused: boolean, pending: boolean): PageEditorState {
   const { selection } = editor.state;
   let caret: PageEditorState['caret'] = null;
   if (focused) {
@@ -112,6 +112,7 @@ export function editorState(editor: Editor, focused: boolean): PageEditorState {
     marks: Object.fromEntries(MARKS.map((mark) => [mark, editor.isActive(mark)])) as PageEditorState['marks'],
     canUndo: editor.can().undo(),
     canRedo: editor.can().redo(),
+    pending,
     caret,
   };
 }

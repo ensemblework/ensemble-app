@@ -45,6 +45,8 @@ export type PageEditorState = {
   marks: Record<MarkKind, boolean>;
   canUndo: boolean;
   canRedo: boolean;
+  /** An edit is waiting for the typing pause before `onChange` sends it. */
+  pending: boolean;
   /** The caret's top and bottom in the editor's content, for keeping it above the keyboard. */
   caret: { top: number; bottom: number } | null;
 };

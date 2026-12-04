@@ -1,12 +1,9 @@
-import { ScreenPlaceholder } from '@/components/screen-placeholder';
+import { useLocalSearchParams } from 'expo-router';
 
+import { BoardScreen } from '@/screens/pages/board-screen';
+
+/** `/pages/board/ensemble` is the Ensemble board; any other id is a custom board. */
 export default function BoardRoute() {
-  return (
-    <ScreenPlaceholder
-      title="Board"
-      designs={["05-pages-and-boards/03-board.png"]}
-      endpoints={["GET /api/boards/:id", "POST /api/tasks/:id/move", "GET /api/labels"]}
-      notes="One column per swipe. Exactly one tag per card."
-    />
-  );
+  const { boardId } = useLocalSearchParams<{ boardId: string }>();
+  return <BoardScreen key={boardId} boardId={boardId} />;
 }

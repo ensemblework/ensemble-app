@@ -1,13 +1,14 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { fetch } from 'expo/fetch';
 import { z } from 'zod';
 
 import { useAuth } from '@/auth/auth-store';
 import type { PageDocument, PageNode } from '@/dom/page-editor/page-doc';
-import { mockPage, mockPageDirectory, mockTaskPage } from '@/mocks/pages';
+import { mockPageDirectory, mockPageFor, mockTaskPageFor } from '@/mocks/pages';
 
 import { ApiError, apiFetch } from '../client';
 import { config } from '../config';
+import { taskKeys } from './pages-task';
 
 /**
  * Pages: the page directory (the Pages tab's tree), one page, a task's page, and saving.
@@ -96,29 +97,36 @@ export function fetchTaskPage(taskId: string, signal?: AbortSignal) {
 
 /** The revision and content to edit, from either kind of page. */
 export async function fetchPageVersion(target: PageTarget, signal?: AbortSignal): Promise<PageVersion> {
-  if (config.useMocks) return pageVersionOf(target.kind === 'page' ? mockPage : mockTaskPage);
+  if (config.useMocks) return pageVersionOf(target.kind === 'page' ? mockPageFor(target.id) : mockTaskPageFor(target.id));
   const page = target.kind === 'page' ? await fetchPage(target.id, signal) : await fetchTaskPage(target.id, signal);
   return pageVersionOf(page);
 }
 
-export function usePageDirectory(query = '') {
+export function usePageDirectory(query = '', enabled = true) {
   return useQuery({
+    enabled,
     queryKey: pageKeys.directory(query.trim()),
-    queryFn: ({ signal }) => (config.useMocks ? Promise.resolve(mockPageDirectory) : fetchPageDirectory(query, signal)),
+    queryFn: ({ signal }) => {
+      if (!config.useMocks) return fetchPageDirectory(query, signal);
+      const words = query.trim().toLowerCase();
+      return Promise.resolve(words ? mockPageDirectory.filter((page) => page.title.toLowerCase().includes(words)) : mockPageDirectory);
+    },
   });
 }
 
-export function usePage(id: string) {
+export function usePage(id: string, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: pageKeys.page({ kind: 'page', id }),
-    queryFn: ({ signal }) => (config.useMocks ? Promise.resolve({ ...mockPage, id }) : fetchPage(id, signal)),
+    queryFn: ({ signal }) => (config.useMocks ? Promise.resolve(mockPageFor(id)) : fetchPage(id, signal)),
   });
 }
 
-export function useTaskPage(taskId: string) {
+export function useTaskPage(taskId: string, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: pageKeys.page({ kind: 'task', id: taskId }),
-    queryFn: ({ signal }) => (config.useMocks ? Promise.resolve({ ...mockTaskPage, taskId }) : fetchTaskPage(taskId, signal)),
+    queryFn: ({ signal }) => (config.useMocks ? Promise.resolve(mockTaskPageFor(taskId)) : fetchTaskPage(taskId, signal)),
   });
 }
 
@@ -152,6 +160,45 @@ export async function savePage(target: PageTarget, body: { revision: number; con
 }
 
 export const isSaveConflict = (error: unknown) => error instanceof ApiError && error.status === 409;
+
+/** The page on the web app, for Share and "Open on the web". */
+export function pageWebUrl(target: PageTarget) {
+  return `${config.webUrl}/${target.kind === 'page' ? 'pages' : 'tasks'}/${encodeURIComponent(target.id)}`;
+}
+
+const CreatedPageSchema = z.object({ page: z.object({ id: z.string(), title: z.string() }).loose() });
+
+/** `POST /api/pages`: a new, empty page of its own (the Pages header's compose button). */
+export function useCreatePage() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      if (config.useMocks) return { id: `pg-new-${Date.now().toString(36)}`, title: 'Untitled' };
+      const { page } = await apiFetch('/api/pages', { method: 'POST', body: {}, schema: CreatedPageSchema });
+      return page;
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: pageKeys.directories() }),
+  });
+}
+
+/**
+ * Renames a page: `PATCH /api/pages/:id { title }`, or for a task's page the task's title
+ * (`PATCH /api/tasks/:id { title }`).
+ */
+export function useRenamePage(target: PageTarget) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (title: string) => {
+      if (config.useMocks) return;
+      const path = target.kind === 'page' ? `/api/pages/${encodeURIComponent(target.id)}` : `/api/tasks/${encodeURIComponent(target.id)}`;
+      await apiFetch(path, { method: 'PATCH', body: { title } });
+    },
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: pageKeys.all });
+      void client.invalidateQueries({ queryKey: taskKeys.all });
+    },
+  });
+}
 
 /**
  * An image kept in Files (`fileId` on an image node), as a data URI for the editor's web view,

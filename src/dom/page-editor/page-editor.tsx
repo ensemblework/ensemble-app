@@ -118,6 +118,7 @@ export default function PageEditor(props: PageEditorProps) {
     const editor = current.current;
     if (!editor || editor.isDestroyed) return;
     void latest.current.onChange?.(toPageDoc(editor.getJSON() as PageDocument, originals.current));
+    emitState();
   };
   const flush = () => {
     if (timer.current !== undefined) emitChange();
@@ -125,7 +126,7 @@ export default function PageEditor(props: PageEditorProps) {
   const emitState = () => {
     const editor = current.current;
     if (!editor || editor.isDestroyed || !latest.current.onStateChange) return;
-    const state = editorState(editor, focused.current);
+    const state = editorState(editor, focused.current, timer.current !== undefined);
     const key = JSON.stringify(state);
     if (key === lastState.current) return;
     lastState.current = key;

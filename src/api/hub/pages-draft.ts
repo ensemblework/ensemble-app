@@ -25,6 +25,11 @@ export type PageDraftState = {
   saving: PageDocument | null;
   status: DraftStatus;
   error: string | null;
+  /**
+   * The content the editor was last given: the first load, a reload, or a newer version that
+   * came in while there were no edits. The person's own saves leave it, so the editor keeps its text.
+   */
+  loaded: PageDocument | null;
   /** False until the page has loaded. */
   ready: boolean;
   /**
@@ -48,17 +53,17 @@ export type PageDraftAction =
 const NOT_LOADED: PageVersion = { revision: 0, content: null, fromNotes: false };
 
 export function initialDraft(page: PageVersion | null): PageDraftState {
-  return { base: page ?? NOT_LOADED, draft: null, saving: null, status: 'saved', error: null, ready: Boolean(page), loads: page ? 1 : 0 };
+  return { base: page ?? NOT_LOADED, loaded: page?.content ?? null, draft: null, saving: null, status: 'saved', error: null, ready: Boolean(page), loads: page ? 1 : 0 };
 }
 
 export function pageDraftReducer(state: PageDraftState, action: PageDraftAction): PageDraftState {
   switch (action.type) {
     case 'loaded':
-      if (!state.ready) return { ...state, base: action.page, ready: true, loads: state.loads + 1 };
+      if (!state.ready) return { ...state, base: action.page, loaded: action.page.content, ready: true, loads: state.loads + 1 };
       // A refetch while the person has edits keeps them: the next save finds out about a conflict.
       if (state.draft || state.saving || state.status === 'conflict') return state;
       if (action.page.revision === state.base.revision) return state;
-      return { ...state, base: action.page, status: 'saved', error: null, loads: state.loads + 1 };
+      return { ...state, base: action.page, loaded: action.page.content, status: 'saved', error: null, loads: state.loads + 1 };
     case 'edited':
       return { ...state, draft: action.content, status: state.status === 'saving' || state.status === 'conflict' ? state.status : 'unsaved', error: state.status === 'conflict' ? state.error : null };
     case 'saveStarted':
@@ -75,7 +80,7 @@ export function pageDraftReducer(state: PageDraftState, action: PageDraftAction)
     case 'failed':
       return { ...state, draft: state.draft ?? state.saving, saving: null, status: 'failed', error: action.error };
     case 'reloaded':
-      return { base: action.page, draft: null, saving: null, status: 'saved', error: null, ready: true, loads: state.loads + 1 };
+      return { base: action.page, loaded: action.page.content, draft: null, saving: null, status: 'saved', error: null, ready: true, loads: state.loads + 1 };
     case 'overwrite':
       // Save the draft over the newer version: the next save names its revision.
       if (!state.draft) return { ...state, base: { ...state.base, revision: action.revision }, status: 'saved', error: null };

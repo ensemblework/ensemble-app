@@ -84,7 +84,7 @@ Built (in `src/components/`):
 | `LinkChip` | `link-chip.tsx` | Inline link |
 | `DatePill` | `date-pill.tsx` | Day marker between messages |
 | `GlanceCard` | `glance-card.tsx` | Pinned tile with a line icon |
-| `BoardCard` | `board-card.tsx` | One card, exactly one tag. Footer is an avatar, a status line and a date, or a plain caption |
+| `BoardCard` | `board-card.tsx` | One card, at most one tag (none when the item has no label). Footer is an avatar, a status line and a date, or a plain caption. `onLongPress` for moving it |
 | `PropertyRow` | `property-row.tsx` | Page property: icon, label, value or one tag |
 | `Tag` | `tag.tsx` | The single tag used by board cards and properties. Purple, blue or green; never amber |
 | `EmptyState` | `empty-state.tsx` | Clear state, with a line icon |

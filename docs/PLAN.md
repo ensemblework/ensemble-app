@@ -72,7 +72,7 @@ Build every shared component the screens need, once, before the screens. The com
 ## M6 · Pages and Boards
 
 - Pages list (tree, favourites) and the Pages / Boards switch.
-- Page: native properties, TipTap editor in an Expo DOM component using Ensemble's page schema, save with `_base`, conflict handling, "Hand off to an agent".
+- Page: native properties, TipTap editor in an Expo DOM component using Ensemble's page schema, save with the loaded revision, conflict handling, "Hand off to an agent".
 - Board: one column per swipe, exactly one tag per card, open a card, move a card.
 
 **Done when:** a page edited on the phone shows the same content on the web, and a board card moved on the phone moves on the web.

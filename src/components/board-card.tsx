@@ -11,8 +11,8 @@ type Who = { kind: 'person'; initial: string } | { kind: 'agent'; agent: AgentKi
 
 type Props = {
   title: string;
-  /** Exactly one tag. A second tag is a product bug, not a prop. */
-  tag: string;
+  /** At most one tag (a card with no label has none). A second tag is a product bug, not a prop. */
+  tag?: string;
   tagTone?: TagTone;
   /**
    * Plain caption, for a card with no one on it ("Done").
@@ -28,16 +28,22 @@ type Props = {
   /** Trailing date, for example "Fri". */
   date?: string;
   onPress?: () => void;
+  /** Hold the card, for example to move it to another column. */
+  onLongPress?: () => void;
+  accessibilityHint?: string;
 };
 
 /** One card in a board column. */
-export function BoardCard({ title, tag, tagTone = 'purple', footer, avatar, status, statusLive = false, date, onPress }: Props) {
+export function BoardCard({ title, tag, tagTone = 'purple', footer, avatar, status, statusLive = false, date, onPress, onLongPress, accessibilityHint }: Props) {
   const structured = avatar !== undefined || status !== undefined || date !== undefined;
   return (
     <Pressable
       accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityHint={accessibilityHint}
       onPress={onPress}
-      disabled={!onPress}
+      onLongPress={onLongPress}
+      delayLongPress={350}
+      disabled={!onPress && !onLongPress}
       style={{
         backgroundColor: colors.s1,
         borderWidth: 1,
@@ -51,7 +57,7 @@ export function BoardCard({ title, tag, tagTone = 'purple', footer, avatar, stat
       <AppText variant="nodeBubble" style={{ fontWeight: '600' }}>
         {title}
       </AppText>
-      <Tag label={tag} tone={tagTone} />
+      {tag ? <Tag label={tag} tone={tagTone} /> : null}
       {structured ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           {avatar ? <Avatar {...avatar} size={20} /> : null}
