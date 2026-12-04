@@ -83,8 +83,8 @@
     "preset": "jest-expo",
     "testPathIgnorePatterns": [
       "/node_modules/",
-      "/design/",
-      "/.claude/"
+      "<rootDir>/design/",
+      "<rootDir>/.claude/"
     ],
     "modulePathIgnorePatterns": [
       "<rootDir>/.claude/"
