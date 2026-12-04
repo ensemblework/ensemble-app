@@ -1,5 +1,5 @@
 import { Link, Stack } from 'expo-router';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 
 import { config } from '@/api/config';
@@ -38,10 +38,16 @@ export function TodayScreen() {
   const loading = !view && home.isPending;
   const failed = !view && home.isError;
 
+  // The spinner shows only for a pull, not for live-event or foreground refetches.
+  const [pulling, setPulling] = useState(false);
+
   function reload() {
-    void home.refetch();
-    void brief.refetch();
-    void shell.refetch();
+    return Promise.allSettled([home.refetch(), brief.refetch(), shell.refetch()]);
+  }
+
+  function pull() {
+    setPulling(true);
+    void reload().finally(() => setPulling(false));
   }
 
   return (
@@ -62,7 +68,7 @@ export function TodayScreen() {
         contentInsetAdjustmentBehavior="automatic"
         style={{ backgroundColor: colors.bg }}
         contentContainerStyle={{ paddingBottom: 120 }}
-        refreshControl={<RefreshControl refreshing={!config.useMocks && (home.isRefetching || brief.isRefetching)} onRefresh={reload} tintColor={colors.tx2} />}>
+        refreshControl={<RefreshControl refreshing={pulling} onRefresh={pull} tintColor={colors.tx2} />}>
         <View style={{ paddingHorizontal: space.screen, gap: 2 }}>
           <AppText variant="largeTitle">{greeting()}</AppText>
           <AppText variant="callout" style={{ color: colors.mu }}>
@@ -74,7 +80,7 @@ export function TodayScreen() {
 
         {failed ? (
           <View style={{ paddingTop: space.xxl }}>
-            <ErrorState title="Couldn't load Today" onRetry={reload} />
+            <ErrorState title="Couldn't load Today" onRetry={() => void reload()} />
           </View>
         ) : null}
 

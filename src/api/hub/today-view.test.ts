@@ -1,5 +1,5 @@
 import type { TodayTask } from './today';
-import { briefClock, calendarDay, todayView } from './today-view';
+import { briefClock, calendarDay, dueDay, todayView, todayZone } from './today-view';
 
 const now = new Date('2026-12-04T18:00:00.000Z');
 
@@ -47,6 +47,7 @@ test('today view counts open work, pins, focus and the brief', () => {
     },
     { routine: { id: 'b', when: 'Every day at 08:00', cron: '0 8 * * *', status: 'active' }, enabled: true, brief: '  Three things.  ' },
     now,
+    'UTC',
   );
 
   expect(view.glance).toEqual({ open: 6, dueToday: 1, overdue: 2, agents: 1 });
@@ -67,8 +68,39 @@ test('a due just after midnight UTC can still be today in the person zone', () =
     },
     null,
     evening,
+    'America/Los_Angeles',
   );
   expect(view.glance.dueToday).toBe(1);
   expect(view.glance.overdue).toBe(0);
   expect(view.focus[0]?.meta).toBe('Due today · High');
+});
+
+test('a date-only due keeps its date west of UTC', () => {
+  // The hub stores "due 4 Dec" as midnight UTC. In New York that instant is still 3 Dec.
+  expect(dueDay('2026-12-04T00:00:00.000Z', 'America/New_York')).toBe('2026-12-04');
+  expect(dueDay('2026-12-04', 'Asia/Kolkata')).toBe('2026-12-04');
+  expect(dueDay('2026-12-05T01:00:00.000Z', 'America/Los_Angeles')).toBe('2026-12-04');
+  expect(dueDay('soon', 'UTC')).toBeNull();
+
+  const morning = new Date('2026-12-04T14:00:00.000Z'); // 09:00 in New York
+  const view = todayView(
+    {
+      timezone: 'Asia/Kolkata',
+      tasks: [
+        task({ id: 'today', title: 'Due today', due: '2026-12-04T00:00:00.000Z' }),
+        task({ id: 'sat', title: 'Due Saturday', due: '2026-12-05T00:00:00.000Z' }),
+      ],
+    },
+    null,
+    morning,
+    'America/New_York',
+  );
+  expect(view.glance).toEqual({ open: 2, dueToday: 1, overdue: 0, agents: 0 });
+  expect(view.focus.map((item) => item.meta)).toEqual(['Due today', 'Due Sat']);
+});
+
+test('Today counts in the phone zone, and the saved zone only when the phone is vague', () => {
+  expect(todayZone('Asia/Kolkata', 'Europe/London')).toBe('Europe/London');
+  expect(todayZone('Asia/Kolkata', 'UTC')).toBe('Asia/Kolkata');
+  expect(todayZone('UTC', 'Etc/GMT')).toBe('Etc/GMT');
 });

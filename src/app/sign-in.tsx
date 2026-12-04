@@ -38,7 +38,8 @@ export default function SignInRoute() {
       await signIn(token);
     } catch (e) {
       useAuth.setState({ token: null });
-      if (e instanceof ApiError && e.status === 401) setError('That key was not accepted.');
+      if (e instanceof ApiError && (e.status === 401 || e.status === 403)) setError('That key was not accepted.');
+      else if (e instanceof ApiError) setError(`The server had a problem (${e.status}). Try again in a moment.`);
       else if (e instanceof ZodError) setError('The server sent a response this app could not read.');
       else setError(`Could not reach ${config.apiUrl}.`);
     } finally {

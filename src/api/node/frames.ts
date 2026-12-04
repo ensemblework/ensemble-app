@@ -5,6 +5,14 @@ import { z } from 'zod';
  * The chat screen is not built yet. When it loads `nodeKeys.messages(roomId)`,
  * frames update the in-progress row (id `turn:<turnId>`) instead of refetching
  * the thread on every token.
+ *
+ * For the Node chats area, before the chat screen ships: a `node.message`
+ * event invalidates `nodeKeys.all`, and a refetch of the message list that
+ * lands mid-reply replaces the array and drops the draft (later deltas then
+ * start a new draft mid-sentence). Keep drafts under their own query key,
+ * merge them into the list when rendering, and drop a draft by `turnId` when
+ * its final message arrives. Frames from a thread (`threadRootId`) are not
+ * merged here; route them to the thread view when it exists.
  */
 export type NodeToolCall = { id: string; name: string; state: string; summary?: string };
 
@@ -24,6 +32,7 @@ const FrameSchema = z
     roomId: z.string(),
     nodeId: z.string(),
     turnId: z.string().optional(),
+    threadRootId: z.string().nullable().optional(),
     frame: z
       .object({
         type: z.string(),
@@ -66,6 +75,8 @@ export function mergeNodeFrame(cache: readonly unknown[] | undefined, data: unkn
   if (!cache) return undefined;
   const parsed = FrameSchema.safeParse(data);
   if (!parsed.success) return cache;
+  // A reply inside a thread does not belong in the room's main list.
+  if (typeof parsed.data.threadRootId === 'string' && parsed.data.threadRootId) return cache;
   const { roomId, nodeId, turnId, frame } = parsed.data;
   if (frame.type !== 'delta' && frame.type !== 'tool' && frame.type !== 'pending' && frame.type !== 'status' && frame.type !== 'refs') {
     return cache;

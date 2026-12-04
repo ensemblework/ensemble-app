@@ -94,7 +94,7 @@ function onStreamEvent(client: QueryClient, event: StreamEvent) {
  */
 export function useLiveEvents() {
   const signedIn = useAuth((s) => s.status === 'signed-in');
-  const [active, setActive] = useState(AppState.currentState === 'active');
+  const [active, setActive] = useState(AppState.currentState !== 'background');
 
   useEffect(() => {
     let remove = () => {};
@@ -102,14 +102,19 @@ export function useLiveEvents() {
     // The query client starts a timer. Load it here so importing this module from a test does not.
     void import('./query-client').then(({ queryClient }) => {
       if (disposed) return;
-      if (Platform.OS !== 'web') focusManager.setFocused(AppState.currentState === 'active');
+      // Read the state again: it may have changed while the import loaded.
+      let wasActive = AppState.currentState !== 'background';
+      setActive(wasActive);
+      if (Platform.OS !== 'web') focusManager.setFocused(wasActive);
       const sub = AppState.addEventListener('change', (next) => {
-        const on = next === 'active';
+        // Only `background` closes the streams. iOS passes through `inactive` for
+        // Control Centre, the app switcher and Face ID; that is not leaving the app.
+        const on = next !== 'background';
+        if (on === wasActive) return;
+        wasActive = on;
         if (Platform.OS !== 'web') focusManager.setFocused(on);
-        setActive((prev) => {
-          if (on && !prev && !config.useMocks) void queryClient.invalidateQueries({ refetchType: 'active' });
-          return on;
-        });
+        setActive(on);
+        if (on && !config.useMocks) void queryClient.invalidateQueries({ refetchType: 'active' });
       });
       remove = () => sub.remove();
     });

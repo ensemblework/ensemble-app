@@ -6,7 +6,9 @@ import { mockBrief, mockTodayHome } from '@/mocks/today';
 
 import { apiFetch } from '../client';
 import { config } from '../config';
-import { calendarDay } from './today-view';
+import { calendarDay, deviceTimeZone } from './today-view';
+
+export { deviceTimeZone };
 
 /**
  * Today: the day's tasks, and the morning brief.
@@ -65,13 +67,6 @@ export const todayKeys = {
   brief: ['today', 'brief'] as const,
 };
 
-export function deviceTimeZone(): string {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-  } catch {
-    return 'UTC';
-  }
-}
 
 /** The query `GET /api/today/home` requires. The window is this local day. */
 export function todayQuery(now = new Date()): { from: string; to: string; tz: string; day: string } {
