@@ -11,7 +11,7 @@ const AGENT_STYLE: Record<AgentKind, { label: string; bg: string; fg: string }> 
   'claude-code': { label: 'CC', bg: '#d9774b', fg: '#fff' },
   codex: { label: 'Cx', bg: '#ececee', fg: '#111' },
   cursor: { label: 'Cu', bg: '#2a2a2e', fg: '#fff' },
-  copilot: { label: 'Co', bg: '#3b3b44', fg: '#fff' },
+  copilot: { label: 'Co', bg: '#6d4fe0', fg: '#fff' },
   routine: { label: '', bg: '#2a2a2e', fg: '#fff' },
 };
 

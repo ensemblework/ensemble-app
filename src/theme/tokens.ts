@@ -48,6 +48,40 @@ export const colors = {
   /** Primary light button (Allow, Accept): near-white with black text. */
   buttonLight: '#f4f4f5',
   buttonLightText: '#000000',
+
+  /** Tool-call rows (`#161618` in the thread mockups). */
+  toolRow: '#161618',
+  /** Inline code and link chips. */
+  inlineChip: 'rgba(255,255,255,0.09)',
+  /** Segmented control track and the selected segment (glass style). */
+  segment: 'rgba(255,255,255,0.07)',
+  segmentOn: 'rgba(255,255,255,0.16)',
+  /** Allow card edge and the soft amber ring. Amber stays "Needs you" only; this ring marks a decision. */
+  amberLine: 'rgba(245,165,36,0.32)',
+  amberGlow: 'rgba(245,165,36,0.05)',
+  /** PDF chip icon well. */
+  redSoft: 'rgba(240,113,107,0.16)',
+  /** Code block surface, and the command well inside an Allow card. */
+  codeBg: '#151517',
+  codeWell: '#0b0b0c',
+  /** Syntax colours from the diff mockups. */
+  syntaxKeyword: '#c69cf5',
+  syntaxString: '#8fd3a8',
+  syntaxFunction: '#7fb7ff',
+  syntaxComment: '#6e6e76',
+  /** Board and property tags. One tag per card. */
+  tagPurpleBg: 'rgba(167,139,250,0.16)',
+  tagPurpleFg: '#c4b5fd',
+  tagBlueBg: 'rgba(106,167,255,0.16)',
+  tagBlueFg: '#9cc4ff',
+  tagGreenBg: 'rgba(76,195,138,0.16)',
+  tagGreenFg: '#8fd3a8',
+  /** Empty-state check well, and the error well. */
+  greenSoft: 'rgba(76,195,138,0.08)',
+  greenLine: 'rgba(76,195,138,0.5)',
+  redLine: 'rgba(240,113,107,0.45)',
+  /** Shimmer row behind a steps summary. */
+  stepsBg: '#121214',
 } as const;
 
 /** Corner radii used across the mockups. */
@@ -57,6 +91,18 @@ export const radius = {
   md: 16,
   lg: 18,
   xl: 22,
+  /** Glance cards on Today (`.pin`). */
+  pin: 20,
+  /** Allow card in a thread. */
+  ask: 28,
+  /** Date pill. */
+  pill: 14,
+  /** Board and property tags. */
+  tag: 7,
+  /** The tail corner of a chat bubble. */
+  bubbleTail: 8,
+  /** Link chips. */
+  link: 9,
   /** Composer and floating capsules: half their height. */
   capsule: 999,
 } as const;
@@ -84,6 +130,20 @@ export const size = {
   tabBar: 66,
   avatarRow: 52,
   avatarSmall: 28,
+  /** Node chat header capsule (`.cap2`). */
+  headerCapsule: 48,
+  /** Thread header capsule (`.cap`). */
+  headerCapsuleShort: 44,
+  /** Glass segmented control (`.gseg`) and the solid one (`.seg`). */
+  segmentGlass: 36,
+  segmentSolid: 44,
+  /** List rows in Agents and Node (`.arow`). */
+  listRow: 70,
+  /** Glance card (`.pin`). */
+  glanceWidth: 132,
+  glanceHeight: 84,
+  /** Date pill. */
+  datePill: 28,
 } as const;
 
 export type ColorToken = keyof typeof colors;

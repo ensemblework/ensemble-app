@@ -22,7 +22,7 @@ The backend is **not** here. The app is a client of the existing hub API (`ensem
 ## Hard rules
 
 - **Build from the design.** Open the screen's PNG in `design/` and its HTML in `design/source/html/` for exact sizes (1 CSS px = 1 pt). When a generic skill and the mockup disagree, the mockup wins.
-- **Product rules** (DESIGN_SYSTEM.md): code and agent output are view-only; documents (PDF, Office, images) open only through the native share menu; terminal only behind its setting; one tag per board card; Node has no new-chat page; Create is Node and Crew only; orange is only send/stop; amber is only "Needs you".
+- **Product rules** (DESIGN_SYSTEM.md): code and agent output are view-only; documents (PDF, Office, images) open only through the native share menu; terminal only behind its setting; one tag per board card; Node has no new-chat page; Create is Node and Crew only; orange is only send/stop; amber is only "Needs you". No emoji in the app's own UI (page icons, pinned tiles, list rows, headings, empty states): use a monochrome line icon from `Icon`, or no icon. Emoji in Node chat messages and message reactions still render, because that is the person's content.
 - **Don't build what wasn't asked for.** Features marked later (Room, "Work here", push, voice) stay unbuilt and unlinked. Never link to a screen that isn't in SCREENS.md.
 - **Expo Go first.** Everything must keep running in Expo Go (the owner has no paid Apple account). Before adding a library with native code, check it is in Expo Go (`npx @expo/agent-cli status`). If it isn't, stop and say so in the PR.
 - **No backend code here.** A needed server change is a separate PR to `ensemblework/ensemble`; list it in SYSTEM_DESIGN.md section 13.

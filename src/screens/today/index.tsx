@@ -5,6 +5,7 @@ import { useShell } from '@/api/hub/shell';
 import { AppText } from '@/components/app-text';
 import { Avatar } from '@/components/avatar';
 import { Chip } from '@/components/chip';
+import { GlanceCard } from '@/components/glance-card';
 import { GlassButton } from '@/components/glass-button';
 import { Icon } from '@/components/icon';
 import { SectionHeader } from '@/components/section-header';
@@ -87,12 +88,7 @@ export function TodayScreen() {
         <SectionHeader title="Pinned" action="Pin to Today" />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.md, paddingHorizontal: space.screen, paddingTop: space.md }}>
           {today.pinned.map((p) => (
-            <View key={p.id} style={{ width: 130, height: 84, padding: space.md, justifyContent: 'space-between', borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: colors.s1 }}>
-              <AppText style={{ fontSize: 22 }}>{p.emoji}</AppText>
-              <AppText variant="headline" numberOfLines={2} style={{ fontSize: 15 }}>
-                {p.title}
-              </AppText>
-            </View>
+            <GlanceCard key={p.id} icon={p.icon} title={p.title} />
           ))}
         </ScrollView>
 

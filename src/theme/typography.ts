@@ -28,6 +28,36 @@ export const type = {
   section: { fontSize: 12.5, fontWeight: '600', letterSpacing: 1.2, textTransform: 'uppercase', color: colors.mu },
   /** Commands, file paths, diffs, code. */
   mono: { fontSize: 13.5, fontFamily: fonts.mono, color: colors.tx },
+  /** Agents and Node list titles (16.5 / 700 in the mockups). */
+  rowTitle: { fontSize: 16.5, fontWeight: '700', color: colors.tx },
+  /** Row preview line under a list title. */
+  rowPreview: { fontSize: 14, lineHeight: 18, color: colors.mu },
+  /** Node bubble copy (15.5 / 1.5). */
+  nodeBubble: { fontSize: 15.5, lineHeight: 23, color: colors.tx },
+  /** Your bubble in a Node chat. */
+  ownBubble: { fontSize: 16, lineHeight: 23, color: colors.bubbleOwnText },
+  /** File names on chips, glance titles. */
+  chipTitle: { fontSize: 13.5, fontWeight: '600', color: colors.tx },
+  /** File meta, tool rows, date pills. */
+  caption: { fontSize: 12.5, lineHeight: 16, color: colors.mu },
+  /** Timestamps under bubbles. */
+  time: { fontSize: 11.5, color: colors.mu2 },
+  /** One tag on a board card or property. */
+  tag: { fontSize: 12.5, fontWeight: '500' },
+  /** Markdown title in the view-only sheet. */
+  markdownTitle: { fontSize: 27, fontWeight: '700', letterSpacing: -0.4, color: colors.tx },
+  /** Markdown section heading. */
+  markdownHeading: { fontSize: 19, fontWeight: '700', color: colors.tx },
+  /** Highlighted source, line height 21. */
+  code: { fontSize: 12.5, lineHeight: 21, fontFamily: fonts.mono, color: colors.tx },
+  /** Empty-state title. */
+  emptyTitle: { fontSize: 26, fontWeight: '700', letterSpacing: -0.5, color: colors.tx },
+  /** Header capsule name. */
+  capsuleTitle: { fontSize: 15.5, fontWeight: '600', color: colors.tx },
+  /** Page property label and value. */
+  property: { fontSize: 14.5, lineHeight: 20, color: colors.tx },
+  /** The letters on a PDF chip. */
+  fileMark: { fontSize: 9.5, fontWeight: '800', color: colors.red },
 } satisfies Record<string, TextStyle>;
 
 export type TypeVariant = keyof typeof type;

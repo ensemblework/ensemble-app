@@ -240,7 +240,13 @@ Only the sender can download a Node attachment; others see the name only. Upload
 
 ## 11. Node faces
 
-Nodes have character faces (9 shapes, 8 colours, 3 eye styles, and idle / thinking / working / error / sleeping states). The web draws them on a 2D canvas in `apps/node-web/lib/node-face.js` (ensemble-node). The phone ports that file to **Skia** (`@shopify/react-native-skia`, in Expo Go) in `src/components/node-face.tsx`, so both draw the same faces. The current file is a placeholder orb. A static PNG export of a face is also needed for the Node tab icon.
+Nodes have character faces. The web draws them on a 2D canvas in `apps/node-web/lib/node-face.js` (ensemble-node). The phone ports that file to **Skia** (`@shopify/react-native-skia`, in Expo Go): `src/components/node-face-model.ts` holds the maths and `src/components/node-face-paint.ts` draws it, so a stored node looks the same as on the web.
+
+The picker offers nine shapes (orb, square, spark, hex, leaf, compass, pebble, bloom, gumdrop), eyes `dot`, `happy` and `sleepy`, and the eight named colours (Gold `#D7B56F`, Blue `#7FB3D5`, Coral `#E07A5F`, Sage `#81B29A`, Lavender `#B39DDB`, Sand `#F2CC8F`, Teal `#5FB4A2`, Pink `#E8A3B5`). Any other `#RRGGBB` is drawn too. Legacy stored values still render: `puff` as bloom, `capsule` as pebble, `line` as sleepy, and `wide`, `star` and `soft` as dot. States are idle, thinking, working, error and sleeping.
+
+The Node tab icon is a static PNG of the coral spark face (`assets/images/node-tab.png`, 27 pt with `@2x` and `@3x` files), from `scripts/export-node-tab-icon.mjs`. The amber attention dot is a badge, not part of that PNG.
+
+On the phone the face is a Skia canvas. The browser preview draws the same painter into a CPU surface and shows the PNG, because one WebGL canvas per face runs out of contexts. Metro serves CanvasKit at `/canvaskit.wasm` for that preview only. The sleeping "z" is a system glyph on the phone and a drawn letter in the browser, where CanvasKit has no font matcher.
 
 ## 12. What needs a development build
 
@@ -261,7 +267,7 @@ All of these are pull requests to `ensemblework/ensemble` (`apps/hub-api`), foll
 | S1 | ✅ ensemblework/ensemble#489: `mobile` scope on the device flow (`/api/cli/auth/*`), treated as `full` except minting keys and approving sign-ins; accepted by `nodeAccount()`; listed and revocable in Settings | Proper phone sign-in |
 | S2 | ✅ ensemblework/ensemble#489: `mobile` keys on the Code relay and terminal (`/api/devices/:id/code\|terminal`), `GET /api/devices`, `POST /api/devices/pair`; Origin check only for cookie requests | Changes review, commit & push, terminal, computer picker, Pair a computer |
 | S3 | Push: store Expo push tokens (`POST/DELETE /api/push/devices`), send through the Expo Push Service on Needs me, failed runs and finished work | Android notifications (after a development build) |
-| S4 | Fix the Node avatar mismatch: the server accepts eyes `dot\|line\|wide` and 8 shapes; the web (and the design) use `dot\|happy\|sleepy` and a 9th shape `gumdrop` (`apps/hub-api/src/node/routes.ts`, `helpers.ts`) | Create node with the new looks |
+| S4 | ✅ ensemblework/ensemble#496: the server accepts the picker shapes (orb, square, spark, hex, leaf, compass, pebble, bloom, gumdrop) plus legacy `puff` and `capsule`, eyes `dot`, `happy` and `sleepy` plus legacy `line`, `wide`, `star` and `soft`, and any `#RRGGBB` | Create node with the new looks |
 | S5 | Only if measured slow: small combined endpoints (for example Agents home in one call) | Speed on mobile networks |
 
 ## 14. Security
