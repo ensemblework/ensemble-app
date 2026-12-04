@@ -1,4 +1,4 @@
-import { Stack, router } from 'expo-router';
+import { Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 
@@ -11,6 +11,7 @@ import { LoadingSkeleton } from '@/components/loading-skeleton';
 import { PillButton } from '@/screens/more/ui';
 import { openWeb, WEB } from '@/screens/more/web';
 import { colors, radius, space } from '@/theme';
+import { goBackOr } from '@/utils/go-back';
 
 import { CodeCard } from './code-card';
 
@@ -47,7 +48,7 @@ export function PairComputerScreen() {
           headerTransparent: true,
           headerShadowVisible: false,
           headerTitle: '',
-          headerLeft: () => <GlassButton icon="back" label="Back" onPress={() => router.back()} />,
+          headerLeft: () => <GlassButton icon="back" label="Back" onPress={() => goBackOr()} />,
           contentStyle: { backgroundColor: colors.bg },
         }}
       />

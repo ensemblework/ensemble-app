@@ -88,12 +88,17 @@ export const isDeleted = (message: Pick<NodeMessage, 'data'>): boolean => Boolea
 /** The node turn that posted a message (`data.turnId`), for its owner's trace. */
 export const turnOf = (message: Pick<NodeMessage, 'data'>): string | null => text(message.data.turnId);
 
-/** An approval card's state: waiting for its owner, allowed, or not allowed. */
+/** Card statuses still waiting on its owner, or being carried out (`applying`, `working`, `saving`). */
+const WAITING = new Set(['pending', 'needs_code', 'working', 'saving', 'applying']);
+/** Card statuses where the owner said yes (the web's checkpoint states: applied, posted, released…). */
+const SAID_YES = new Set(['approved', 'allowed', 'done', 'applied', 'partial', 'posted', 'released', 'saved', 'signed_in', 'passed']);
+
+/** An approval card's state: waiting for its owner, allowed, or not allowed (discarded, declined, expired). */
 export function approvalState(message: Pick<NodeMessage, 'kind' | 'data'>): 'pending' | 'allowed' | 'denied' | null {
   if (message.kind !== 'approval') return null;
   const status = typeof message.data.status === 'string' ? message.data.status : 'pending';
-  if (status === 'pending' || status === 'needs_code' || status === 'working' || status === 'saving') return 'pending';
-  if (status === 'approved' || status === 'allowed' || status === 'done' || status === 'applied') return 'allowed';
+  if (WAITING.has(status)) return 'pending';
+  if (SAID_YES.has(status)) return 'allowed';
   return 'denied';
 }
 

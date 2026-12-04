@@ -6,6 +6,8 @@ Read first: [SYSTEM_DESIGN.md](SYSTEM_DESIGN.md) · [TECH_STACK.md](TECH_STACK.m
 
 **Focus:** iPhone first (the owner's phone). Android comes from the same code and is checked at the end of each milestone, not designed separately.
 
+**Where it stands:** M2 to M8 are built (✅); what is still left in one is listed under it as **Left**. M9 waits for development builds. Every screen's state is in [SCREENS.md](SCREENS.md); the server changes a left item needs are in [SYSTEM_DESIGN.md](SYSTEM_DESIGN.md#13-server-changes-the-phone-needs).
+
 ## M0 · Foundation ✅
 
 The setup in this repo.
@@ -28,7 +30,7 @@ Get the skeleton onto real devices, before building more.
 
 **Done when:** Today and all placeholder screens open on the iPhone (Expo Go) and on Android (APK); tabs, the account sheet, Settings and Needs me can be reached.
 
-## M2 · Design system
+## M2 · Design system ✅
 
 Build every shared component the screens need, once, before the screens. The components, the Markdown and code views, the Skia node faces (including legacy looks) and the Node tab PNG are in the repo. The gallery is `src/app/dev/gallery.tsx` (hidden in a release build).
 
@@ -39,17 +41,17 @@ Build every shared component the screens need, once, before the screens. The com
 
 **Done when:** every component in the list renders in the gallery on the iPhone and matches the mockups side by side. The member cluster is built too. The image stack (Node chats), the diff view (Agents) and the context menu (`@expo/ui`, used directly) come with their screens.
 
-## M3 · Real data
+## M3 · Real data ✅
 
 - Mock mode is off unless `EXPO_PUBLIC_USE_MOCKS=1` (design fixtures, so Expo Go works with no account).
 - Paste-key sign-in checks `GET /api/shell` against the fields the app reads (`needsMe`, `user`).
 - Live events: the hub stream (`POST /api/events/ticket`, then `GET /api/events`) and the Node stream (`GET /api/node/events`). Each event invalidates the queries its area lists in `src/api/events/<area>.ts`, merged by `src/api/live-events.ts`. `node.frame` merges into the in-progress message. Reconnect with backoff, then refetch. Streams run only in the foreground; returning refetches. Needs me (`GET /api/shell` and pending decisions) also polls every 30 s.
 - Today reads `GET /api/today/home` and `GET /api/brief/today`. The Agents badge and Today's waiting banner use `shell.needsMe`.
-- Phone sign-in (approve on the web, a `mobile` key, server change S1) is a separate change. Paste a key stays the sign-in until then.
+- Phone sign-in: approve on the web, a `mobile` key (server change S1). Paste a key stays as the fallback.
 
 **Done when:** the owner signs in on the iPhone with a pasted key and Today, the Agents badge and the Needs me count show real, live numbers.
 
-## M4 · Agents and Needs me (the hero)
+## M4 · Agents and Needs me (the hero) ✅
 
 - Needs me: list, detail, all-clear state; Allow / Deny / Reply / Apply from the list and the detail.
 - Agents home: Needs you group with inline actions, Pinned, Active, computer picker, composer.
@@ -59,17 +61,20 @@ Build every shared component the screens need, once, before the screens. The com
 
 **Done when:** from the iPhone the owner can start a thread on a paired computer, watch it, answer its permission requests, and review and push its changes.
 
-## M5 · Node
+**Left:** the progress text, `#PR` chip and checks in Agents rows (server change S8); New thread's Advanced row (branch, worktree, cloud run); opening a finished turn's images and binary files (server change S9).
+
+## M5 · Node ✅
 
 - Chats list (All / Unread / Groups, unread counts, Needs you, crew clusters) and Search.
 - Node chat and crew chat: streaming replies, tool rows, link and file chips, reply with quote, long-press menu (React, Reply, Copy, Pin, Trace, Delete own), Stop, empty chat with suggestions.
 - Files in chats open the native share menu, never an in-app viewer.
 - Create: Node (templates → name and look → instructions) and Crew (name, suggestions, new and existing nodes). **Server change S4** first, so the new face options save.
 - Node profile, crew profile, edit crew, members (make lead, remove, add), export, delete.
+- Approval cards answered in the chat where the server takes the answer from the phone; the ones that need the web (a secret, a sign-in, a computer request) open there.
 
 **Done when:** every Node screen in SCREENS.md works against the real API on the iPhone.
 
-## M6 · Pages and Boards
+## M6 · Pages and Boards ✅
 
 - Pages list (tree, favourites) and the Pages / Boards switch.
 - Page: native properties, TipTap editor in an Expo DOM component using Ensemble's page schema, save with the loaded revision, conflict handling, "Hand off to an agent".
@@ -77,7 +82,9 @@ Build every shared component the screens need, once, before the screens. The com
 
 **Done when:** a page edited on the phone shows the same content on the web, and a board card moved on the phone moves on the web.
 
-## M7 · More, Files and Settings
+**Left:** pages nested inside a task's page show at the top of the tree, not under the task (server change S7).
+
+## M7 · More, Files and Settings ✅
 
 - Runs and a run's detail; Routines and Run now; Metrics (limits, usage, resets, one or two small charts); Weekly recap.
 - Files: Documents vs "From agents · view only"; native share menu for documents; view-only sheet for Markdown and code.
@@ -85,7 +92,9 @@ Build every shared component the screens need, once, before the screens. The com
 
 **Done when:** every More and Settings screen in SCREENS.md works against the real API.
 
-## M8 · Polish and Android pass
+**Left:** "Open in Files" for a document (native code, with Quick Look in M9); a new routine and editing one stay on the web (no phone design).
+
+## M8 · Polish and Android pass ✅
 
 - Every screen has loading, error, empty and content states.
 - Haptics and motion per the `expo-animation` skill; no motion for its own sake.
@@ -96,9 +105,11 @@ Build every shared component the screens need, once, before the screens. The com
 
 **Done when:** a walk through every screen on both phones finds no broken state, clipped text or unreachable action.
 
+**Left:** persisting the query cache; the Android pass on an Android phone (after the first APK, M1); on the iPhone, a look at what only the phone shows (the Agents composer and the Chats search capsule just above the floating tab bar, approval cards answered in a Node chat).
+
 ## M9 · Native extras (development builds)
 
-iPhone development builds are made on the Mac with Xcode and a free Apple ID (re-signed every 7 days). Android can go first with a free EAS build.
+Waits for development builds; nothing here is built yet. iPhone development builds are made on the Mac with Xcode and a free Apple ID (re-signed every 7 days). Android can go first with a free EAS build.
 
 - Quick Look for documents (local Expo module).
 - Push notifications (**server change S3**) on **Android**: Needs me, failed runs, finished work. iPhone push needs a paid Apple account, which is not planned; the iPhone relies on badges and live updates while the app is open.

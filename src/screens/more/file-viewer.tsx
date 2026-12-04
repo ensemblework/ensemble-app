@@ -1,5 +1,5 @@
 import { FlashList } from '@shopify/flash-list';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { normalizeTokens, Prism, type Token } from 'prism-react-renderer';
 import { useMemo, type ReactNode } from 'react';
 import { ScrollView, Share, View } from 'react-native';
@@ -16,6 +16,7 @@ import { Icon } from '@/components/icon';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
 import { MarkdownView } from '@/components/markdown-view';
 import { colors, radius, space } from '@/theme';
+import { goBackOr } from '@/utils/go-back';
 
 import { useOpenFile } from './open-file';
 import { PillButton, StateBlock } from './ui';
@@ -155,7 +156,7 @@ function Sheet({ title, meta, onShare, sharing, children }: { title?: string; me
   return (
     <View style={{ flex: 1, backgroundColor: colors.sheet }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.lg, paddingTop: space.xl, gap: 10 }}>
-        <GlassButton icon="close" label="Close" onPress={() => router.back()} />
+        <GlassButton icon="close" label="Close" onPress={() => goBackOr()} />
         <View style={{ flex: 1, alignItems: 'center', minWidth: 0 }}>
           <AppText variant="listTitle" style={{ color: colors.tx }} numberOfLines={1} accessibilityRole="header">
             {title ?? ' '}

@@ -1,6 +1,7 @@
 import { createContext, memo, useContext, useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 
+import { chatApprovalAnswers, useSettleApproval } from '@/api/node/approvals';
 import type { NodeLiveMessage } from '@/api/node/frames';
 import { authHeaders, originalUrl } from '@/api/node/messages-files';
 import { fileMeta, isDeleted, isImage, isPdf, messageFiles, messagePreview, reactionsOf, replyOf, type ChatMessage, type MessageFile, type MessageTool } from '@/api/node/messages-schema';
@@ -12,6 +13,8 @@ import { Icon } from '@/components/icon';
 import { ImageStack } from '@/components/image-stack';
 import { MarkdownView, type RenderLink } from '@/components/markdown-view';
 import { ToolCallRow } from '@/components/tool-call-row';
+import { ErrorText } from '@/screens/needs-me/cards';
+import { PillButton } from '@/screens/needs-me/pill-button';
 import { colors, radius, space } from '@/theme';
 
 import { ChatFace } from './face';
@@ -29,7 +32,7 @@ export type ChatContextValue = {
   onOpenImages: (message: ChatMessage, files: MessageFile[]) => void;
   onRetry: (message: ChatMessage) => void;
   onLink: (href: string) => void;
-  /** A card waiting for you: Needs me when it lists it, otherwise the chat on Ensemble Node's web. */
+  /** A card waiting for you that needs more than its two answers: Needs me when it lists it, otherwise the chat on Ensemble Node's web. */
   onOpenApproval: (message: ChatMessage) => void;
 };
 
@@ -291,8 +294,11 @@ function inNeedsMe(message: ChatMessage): boolean {
 
 function ApprovalCard({ card, node }: { card: ApprovalCardItem; node: NodeInfo | null }) {
   const chat = useChat();
+  const settle = useSettleApproval(card.message.roomId);
   const handle = node?.handle;
-  const tool = Array.isArray(card.message.data.calls) ? (card.message.data.calls[0] as { name?: unknown } | undefined)?.name : undefined;
+  const data = card.message.data;
+  const type = typeof data.type === 'string' ? data.type : 'tools';
+  const tool = Array.isArray(data.calls) ? (data.calls[0] as { name?: unknown } | undefined)?.name : undefined;
   const body = card.message.body;
   const named = typeof tool === 'string' && body.startsWith(tool) ? [tool, body.slice(tool.length)] : null;
   const text = named ? (
@@ -305,45 +311,93 @@ function ApprovalCard({ card, node }: { card: ApprovalCardItem; node: NodeInfo |
   );
   const pending = card.state === 'pending';
   const allowed = card.state === 'allowed';
-  return (
-    <Pressable
-      accessibilityRole={pending ? 'button' : undefined}
-      accessibilityLabel={`${pending ? 'Needs you' : allowed ? 'Allowed' : 'Not allowed'}: ${handle ? `@${handle} ` : ''}${body}`}
-      disabled={!pending}
-      onPress={() => chat.onOpenApproval(card.message)}
-      style={{
-        flexDirection: 'row',
-        alignItems: 'flex-start',
-        gap: 8,
-        padding: 10,
-        paddingVertical: 8,
-        borderRadius: radius.md,
-        borderCurve: 'continuous',
-        borderWidth: 1,
-        backgroundColor: allowed ? colors.approvalBg : pending ? colors.amberGlow : colors.s1,
-        borderColor: allowed ? colors.approvalLine : pending ? colors.amberLine : colors.line,
-      }}>
+  // Answered here when the server takes the answer from the phone; only the card's owner may.
+  const answers = card.message.authorAccountId === chat.meId && !card.message.local ? chatApprovalAnswers(card.message) : null;
+  const working = pending && !answers && data.status === 'applying';
+  const opensElsewhere = pending && !answers && !working;
+  // A failed answer, or the server's reason when the work did not go through (the card waits again).
+  const error = settle.error?.message ?? (pending && typeof data.error === 'string' && data.error ? data.error : null);
+  const tools = type === 'tools';
+  // Settled: tools say Allowed / Not allowed, as in the crew mockup; other cards say what came of them.
+  const closed = data.status === 'expired' || data.status === 'ended';
+  const settledAs = allowed ? (tools ? 'Allowed' : 'Approved') : tools ? 'Not allowed' : closed ? 'Closed' : 'Not approved';
+  const prefix = pending ? '' : allowed && tools ? 'Allowed ' : `${settledAs}: `;
+
+  function answer(decision: 'approve' | 'discard') {
+    settle.mutate({ message: card.message, decision });
+  }
+
+  const content = (
+    <>
       <View style={{ width: 22, height: 22, borderRadius: radius.capsule, marginTop: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: allowed ? colors.green : pending ? colors.amber : colors.s3 }}>
         <Icon name={allowed ? 'check' : pending ? 'clock' : 'close'} size={13} color={allowed || pending ? colors.bg : colors.tx2} />
       </View>
       <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
         <AppText variant="rowPreview" style={{ color: colors.tx2, lineHeight: 19 }}>
-          {allowed ? 'Allowed ' : pending ? '' : 'Not allowed: '}
-          {handle && allowed ? <MentionChip handle={handle} face={node?.face} /> : null}
-          {allowed ? ' to use ' : pending ? `${node?.name ?? 'A node'} asks: ` : ''}
+          {prefix}
+          {handle && allowed && tools ? <MentionChip handle={handle} face={node?.face} /> : null}
+          {allowed && tools ? ' to use ' : pending ? `${node?.name ?? 'A node'} asks: ` : ''}
           {text}
         </AppText>
         {pending ? (
-          <AppText variant="caption" style={{ color: colors.amber, fontWeight: '600' }}>
-            {inNeedsMe(card.message) ? 'Needs you · Open Needs me' : 'Needs you · Answer in Ensemble Node'}
+          <AppText variant="caption" style={{ color: working ? colors.mu : colors.amber, fontWeight: '600' }}>
+            {working ? 'Working on it…' : answers ? 'Needs you' : inNeedsMe(card.message) ? 'Needs you · Open Needs me' : 'Needs you · Answer in Ensemble Node'}
           </AppText>
         ) : null}
+        {answers ? (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: 4 }}>
+            <PillButton
+              size="sm"
+              tone="light"
+              label={answers.approve}
+              accessibilityLabel={`${answers.approve}: ${body}`}
+              disabled={settle.isPending}
+              onPress={() => answer('approve')}
+            />
+            <PillButton size="sm" label={answers.discard} accessibilityLabel={`${answers.discard}: ${body}`} disabled={settle.isPending} onPress={() => answer('discard')} />
+          </View>
+        ) : null}
+        {answers ? <ErrorText error={error} /> : null}
       </View>
       {!pending ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 }}>
           {card.message.private ? <Icon name="lock" size={13} color={colors.mu} /> : null}
         </View>
       ) : null}
+    </>
+  );
+
+  const frame = {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    padding: 10,
+    paddingVertical: 8,
+    borderRadius: radius.md,
+    borderCurve: 'continuous',
+    borderWidth: 1,
+    backgroundColor: allowed ? colors.approvalBg : pending && !working ? colors.amberGlow : colors.s1,
+    borderColor: allowed ? colors.approvalLine : pending && !working ? colors.amberLine : colors.line,
+  } as const;
+
+  // A card answered here holds its own buttons; one answered elsewhere opens there when tapped.
+  if (answers) return <View style={frame}>{content}</View>;
+  if (!opensElsewhere) {
+    const state = working ? 'Working on it' : settledAs;
+    return (
+      <View accessible accessibilityLabel={`${state}: ${handle ? `@${handle} ` : ''}${body}`} style={frame}>
+        {content}
+      </View>
+    );
+  }
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Needs you: ${handle ? `@${handle} ` : ''}${body}`}
+      accessibilityHint={inNeedsMe(card.message) ? 'Opens Needs me' : 'Opens this chat in Ensemble Node on the web'}
+      onPress={() => chat.onOpenApproval(card.message)}
+      style={frame}>
+      {content}
     </Pressable>
   );
 }

@@ -2,10 +2,10 @@ import { useMutation, useMutationState, useQuery, useQueryClient } from '@tansta
 import { z } from 'zod';
 
 import { useAuth } from '@/auth/auth-store';
-import { mockDecisions } from '@/mocks/needs-me';
 
 import { ApiError, apiFetch } from '../client';
 import { config } from '../config';
+import { mockPendingDecisions, useMockNeedsMe } from './decisions-mock';
 import { shellKeys, type Shell } from './shell';
 
 /**
@@ -85,7 +85,8 @@ export function usePendingDecisions() {
   return useQuery({
     queryKey: decisionKeys.pending(),
     enabled: config.useMocks || signedIn,
-    queryFn: ({ signal }) => (config.useMocks ? Promise.resolve(mockDecisions) : fetchPendingDecisions(signal)),
+    // Mock mode: the fixtures less what this session answered (`decisions-mock.ts`).
+    queryFn: ({ signal }) => (config.useMocks ? Promise.resolve(mockPendingDecisions()) : fetchPendingDecisions(signal)),
     select: answering.length > 0 ? (rows: Decision[]) => rows.filter((row) => !answering.includes(row.id)) : undefined,
     // The web polls Needs me every 30 s as well as listening to live events.
     refetchInterval: config.useMocks ? false : 30_000,
@@ -116,8 +117,14 @@ export function useDecide() {
   const client = useQueryClient();
   return useMutation<unknown, Error, DecideInput, DecideContext>({
     mutationKey: decideKey,
-    mutationFn: ({ id, ...body }: DecideInput) =>
-      config.useMocks ? Promise.resolve({}) : apiFetch(`/api/decisions/${encodeURIComponent(id)}/decide`, { method: 'POST', body: { scope: 'once', ...body } }),
+    mutationFn: ({ id, ...body }: DecideInput) => {
+      if (config.useMocks) {
+        // The mock shell counts from the same store, so the badge and Today's banner drop too.
+        useMockNeedsMe.getState().answer(id);
+        return Promise.resolve({});
+      }
+      return apiFetch(`/api/decisions/${encodeURIComponent(id)}/decide`, { method: 'POST', body: { scope: 'once', ...body } });
+    },
     onMutate: async ({ id }) => {
       await client.cancelQueries({ queryKey: decisionKeys.pending() });
       const answered = client.getQueryData<Decision[]>(decisionKeys.pending())?.find((row) => row.id === id);
@@ -131,6 +138,9 @@ export function useDecide() {
       else if (context?.counted) shiftNeedsMe(client, 1);
     },
     onSettled: () => {
+      // Mock mode: the threads read the same store, so a thread that waited on this works on
+      // (`threadKeys.all`; threads.ts imports this file).
+      if (config.useMocks) void client.invalidateQueries({ queryKey: ['threads'] });
       if (config.useMocks || client.isMutating({ mutationKey: decideKey }) > 1) return;
       void client.invalidateQueries({ queryKey: decisionKeys.all });
       void client.invalidateQueries({ queryKey: shellKeys.all });

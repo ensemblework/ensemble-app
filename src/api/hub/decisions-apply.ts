@@ -5,11 +5,12 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
 import { useAuth } from '@/auth/auth-store';
-import { mockApplyQueue, mockApplyRoutines } from '@/mocks/needs-me';
+import { mockApplyRoutines } from '@/mocks/needs-me';
 
 import { ApiError, apiFetch } from '../client';
 import { config } from '../config';
 import { applyKeys, heldWrites, type ApplyItem } from './decisions-apply-view';
+import { mockHeldItem, useMockNeedsMe } from './decisions-mock';
 
 export type { ApplyItem, HeldCall } from './decisions-apply-view';
 export { applyArea, applyKeys, applySummary } from './decisions-apply-view';
@@ -115,7 +116,7 @@ export function useApplyQueue(): ApplyQueue {
     queries: withChat.map((routine) => ({
       queryKey: [...chatKey(routine.conversationId), routine.lastRunAt ?? ''],
       queryFn: ({ signal }: { signal: AbortSignal }) =>
-        config.useMocks ? Promise.resolve(mockApplyQueue.find((item) => item.conversationId === routine.conversationId) ?? null) : fetchHeld(routine, signal),
+        config.useMocks ? Promise.resolve(mockHeldItem(routine.conversationId)) : fetchHeld(routine, signal),
       // A new run changes `lastRunAt`, and so the key; Apply and events refresh it.
       staleTime: Infinity,
     })),
@@ -142,7 +143,11 @@ export function useApply() {
   return useMutation<unknown, Error, ApplyItem>({
     mutationKey: applyKey,
     mutationFn: async (item) => {
-      if (config.useMocks) return {};
+      if (config.useMocks) {
+        // Out of the mock store, so the mock shell's count drops as well.
+        useMockNeedsMe.getState().answer(item.id);
+        return {};
+      }
       const result = await apiFetch('/api/assistant/apply', {
         method: 'POST',
         schema: ApplyResultSchema,

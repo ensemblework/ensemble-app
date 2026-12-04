@@ -1,7 +1,7 @@
 import type { FileDiff, Repo, ReviewSource, TerminalOutput } from '@/api/hub/code';
 import type { Device } from '@/api/hub/devices';
+import { mockPendingDecisions, useMockNeedsMe } from '@/api/hub/decisions-mock';
 import type { Ask, ThreadDetail, ThreadSummary, Turn, TurnFile, TurnRun } from '@/api/hub/threads';
-import { mockDecisions } from '@/mocks/needs-me';
 import { parseUnifiedDiff } from '@/screens/agents/diff';
 
 /**
@@ -232,9 +232,13 @@ const turnFiles: TurnFile[] = [
 
 // ---------- Other threads, for opening any row ----------
 
-/** What a waiting thread asks: the Needs me fixture's request from it, so Open thread shows the same ask. */
+/**
+ * What a waiting thread asks: the Needs me fixture's request from it, so Open thread shows the same
+ * ask. Answered in Needs me, in Agents' Needs you or in the thread, it is gone from all three (the
+ * Needs me mock store, `decisions-mock.ts`).
+ */
 function asksOf(threadId: string): Ask[] {
-  return mockDecisions
+  return mockPendingDecisions()
     .filter((decision) => decision.canAnswer && (decision as { origin?: { task?: { id?: string } } }).origin?.task?.id === threadId)
     .map((decision) => ({
       id: decision.id,
@@ -247,6 +251,12 @@ function asksOf(threadId: string): Ask[] {
       detail: (decision as { detail?: unknown }).detail,
       sessionId: decision.sessionId ?? null,
     }));
+}
+
+/** A waiting thread whose asks are all answered works on, as the server's would. */
+function withAnswers(summary: ThreadSummary): ThreadSummary {
+  if (summary.last?.status !== 'waiting_approval' || asksOf(summary.id).length) return summary;
+  return { ...summary, last: { ...summary.last, status: 'running' } };
 }
 
 function simpleThread(summary: ThreadSummary): ThreadDetail {
@@ -361,7 +371,6 @@ function terminalOutput(_runId: string): TerminalOutput {
 
 // ---------- What the person did in mock mode, so the next read keeps it ----------
 
-const answered = new Set<string>();
 const stopped = new Set<string>();
 const sent = new Map<string, Turn[]>();
 
@@ -373,7 +382,8 @@ function withActions(detail: ThreadDetail): ThreadDetail {
     if (index < all.length - 1 && extra.length && row.status === 'running') return { ...row, status: 'cancelled' };
     return row;
   });
-  return { ...detail, turns, asks: detail.asks.filter((ask) => !answered.has(ask.id)) };
+  const answered = useMockNeedsMe.getState().answered;
+  return { ...detail, turns, asks: detail.asks.filter((ask) => !answered.includes(ask.id)) };
 }
 
 export const mockAgents = {
@@ -381,14 +391,19 @@ export const mockAgents = {
   finishedThreadId: FINISHED_ID,
   threads,
   pinned,
+  /** `GET /api/agent/threads` with this session's answers. */
+  threadsNow(): ThreadSummary[] {
+    return threads.map(withAnswers);
+  },
   thread(id: string): Promise<ThreadDetail> {
     if (id === LIVE_ID) return Promise.resolve(withActions(liveThread()));
     if (id === FINISHED_ID) return Promise.resolve(withActions(finishedThread));
     const summary = threads.find((row) => row.id === id);
-    return summary ? Promise.resolve(withActions(simpleThread(summary))) : Promise.reject(new Error('That thread is gone.'));
+    return summary ? Promise.resolve(withActions(simpleThread(withAnswers(summary)))) : Promise.reject(new Error('That thread is gone.'));
   },
+  /** An ask answered in the thread leaves Needs me and the counts too (one mock store). */
   answer(askId: string) {
-    answered.add(askId);
+    useMockNeedsMe.getState().answer(askId);
   },
   stop(jobId: string) {
     stopped.add(jobId);

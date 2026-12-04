@@ -1,4 +1,4 @@
-import { router, Stack } from 'expo-router';
+import { Stack } from 'expo-router';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Alert, ScrollView, TextInput, View } from 'react-native';
 
@@ -13,6 +13,7 @@ import { usePhoneSettings } from '@/stores/phone-settings';
 import { ScreenTitle, SearchField, SectionLabel } from '@/screens/more/ui';
 import { openWeb, showActionSheet, WEB } from '@/screens/more/web';
 import { colors, space, type } from '@/theme';
+import { goBackOr } from '@/utils/go-back';
 
 import { RowGroup, SettingRow, SettingSwitch } from './rows';
 
@@ -126,7 +127,7 @@ export function SettingsScreen() {
           headerTransparent: true,
           headerShadowVisible: false,
           headerTitle: '',
-          headerLeft: () => <GlassButton icon="back" label="Back" onPress={() => router.back()} />,
+          headerLeft: () => <GlassButton icon="back" label="Back" onPress={() => goBackOr()} />,
           contentStyle: { backgroundColor: colors.bg },
         }}
       />

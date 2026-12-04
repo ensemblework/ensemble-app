@@ -4,7 +4,8 @@ import { z } from 'zod';
 import { apiFetch } from '../client';
 import { config } from '../config';
 import { NodeMessageSchema } from './messages-schema';
-import { mockActivity, mockBootstrap } from '@/mocks/node';
+import { mockBootstrap } from '@/mocks/node';
+import { mockActivityNow } from './approvals-mock';
 import { mockNodeStore } from './nodes-mock';
 
 /**
@@ -144,7 +145,8 @@ export function waitingRooms(activity: Pick<NodeActivity, 'approvals' | 'runs'> 
 export function useNodeWaiting() {
   return useQuery({
     queryKey: nodeKeys.activity(),
-    queryFn: ({ signal }) => (config.useMocks ? Promise.resolve(mockActivity) : apiFetch('/api/node/activity', { schema: ActivitySchema, signal })),
+    // Mock mode: the fixture without the cards answered in a chat (`approvals-mock.ts`).
+    queryFn: ({ signal }) => (config.useMocks ? Promise.resolve(mockActivityNow()) : apiFetch('/api/node/activity', { schema: ActivitySchema, signal })),
     select: waitingRooms,
     // Live events refresh it; the poll only catches what they missed (the endpoint also lists runs and turns).
     refetchInterval: 60_000,

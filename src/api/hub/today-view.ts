@@ -244,6 +244,28 @@ export function weekView(tasks: readonly TodayTask[], today: string, timeZone: s
   return { days, finished: days.reduce((sum, day) => sum + day.finished, 0), streak };
 }
 
+/**
+ * Tasks "Pin to Today" offers: open work on the board that is not pinned yet (`todayFocus` is not
+ * `keep`), without proposals (Triage answers those) and the hub's own rows. Pinning one sets
+ * `todayFocus: "keep"`, as the web's "Pin to Today" on a task's page does. Soonest due first,
+ * then the rest; work in progress before To do.
+ */
+export function pinCandidates(home: TodayHome, now = new Date(), zone?: string): { id: string; title: string }[] {
+  const timeZone = zone ? timeZoneOrUtc(zone) : todayZone(home.timezone);
+  const nowMs = now.getTime();
+  return home.tasks
+    .map((task, index) => ({ task, index, day: dueDay(task.due, timeZone) }))
+    .filter(({ task }) => isOpen(task, nowMs) && task.status !== 'proposed' && task.todayFocus !== 'keep' && !NOT_WORK.has(task.taskType ?? ''))
+    .sort(
+      (a, b) =>
+        (a.day ? 0 : 1) - (b.day ? 0 : 1) ||
+        (a.day ?? '').localeCompare(b.day ?? '') ||
+        (a.task.status === 'in_progress' ? 0 : 1) - (b.task.status === 'in_progress' ? 0 : 1) ||
+        a.index - b.index,
+    )
+    .map(({ task }) => ({ id: task.id, title: task.title }));
+}
+
 export function todayView(home: TodayHome, brief: MorningBrief | null, now = new Date(), zone?: string): TodayView {
   const timeZone = zone ? timeZoneOrUtc(zone) : todayZone(home.timezone);
   const today = calendarDay(now, timeZone);

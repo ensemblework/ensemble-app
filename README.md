@@ -7,7 +7,7 @@
 
 The app is a client of the existing Ensemble API (`api.ensemblework.com`, self-hosted); there is no backend in this repo. It is for personal use and installed by hand: no App Store or Play Store.
 
-> **Status:** setup and plan. Navigation, design tokens, base components, the API layer and the Today screen exist (real data once you sign in; fixtures when mock mode is on). The other screens are placeholders that name their design and API. See [docs/PLAN.md](docs/PLAN.md) and [docs/SCREENS.md](docs/SCREENS.md).
+> **Status:** every screen in the designs is in the app (milestones M2 to M8): Today, Agents, Needs me, Node, Pages & Boards, More and Settings, on the real API once you sign in and on the design fixtures in mock mode. A few details wait on server changes; what is left is listed in [docs/PLAN.md](docs/PLAN.md). The native extras (M9: Quick Look, Android push, voice) wait for development builds. Every screen's state: [docs/SCREENS.md](docs/SCREENS.md).
 
 ## Run it
 

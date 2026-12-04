@@ -11,6 +11,7 @@ import { fetchPageImage, pageVersionOf, pageWebUrl, usePage, usePageDirectory, u
 import { usePageDraft } from '@/api/hub/pages-draft';
 import { useHandOff, useTask, useTaskRuns } from '@/api/hub/pages-task';
 import { ENSEMBLE_BOARD_ID } from '@/api/hub/pages-tree';
+import { usePinToday } from '@/api/hub/today';
 import { ApiError } from '@/api/client';
 import { AppText } from '@/components/app-text';
 import { EmptyState } from '@/components/empty-state';
@@ -110,10 +111,14 @@ export function PageScreen({ target }: { target: PageTarget }) {
 /** Back, the breadcrumb (the board or parent page), Share and •••. */
 function PageHeader({ target, title }: { target: PageTarget; title?: string }) {
   const page = usePage(target.id, target.kind === 'page');
+  const task = useTask(target.id, target.kind === 'task');
   const directory = usePageDirectory();
   const favourites = useFavourites();
+  const pin = usePinToday();
   const [menu, setMenu] = useState(false);
   const favourite = favourites.ids.includes(target.id);
+  // A task can be pinned to Today, as on the web's task page; a page of its own cannot.
+  const pinnedToday = task.data?.todayFocus === 'keep';
 
   const crumb = useMemo((): { label: string; icon: IconName; href: ReturnType<typeof boardHref> } | null => {
     const parent = page.data?.ancestors?.at(-1);
@@ -126,6 +131,7 @@ function PageHeader({ target, title }: { target: PageTarget; title?: string }) {
 
   const items: MenuItem[] = [
     { key: 'favourite', label: favourite ? 'Remove from favourites' : 'Add to favourites', icon: 'star' },
+    ...(target.kind === 'task' && task.data ? [{ key: 'today', label: pinnedToday ? 'Unpin from Today' : 'Pin to Today', icon: 'pin' as const }] : []),
     { key: 'web', label: 'Open on the web', icon: 'openExternal' },
   ];
 
@@ -159,6 +165,7 @@ function PageHeader({ target, title }: { target: PageTarget; title?: string }) {
         onClose={() => setMenu(false)}
         onSelect={(key) => {
           if (key === 'favourite') favourites.toggle(target.id);
+          if (key === 'today') pin.mutate({ id: target.id, pinned: !pinnedToday }, { onError: (error) => Alert.alert(pinnedToday ? "Couldn't unpin it" : "Couldn't pin it", error.message || 'Try again.') });
           if (key === 'web') void WebBrowser.openBrowserAsync(pageWebUrl(target));
         }}
       />
