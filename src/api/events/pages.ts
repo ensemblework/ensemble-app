@@ -16,7 +16,8 @@ export const pagesEvents: AreaEvents = {
     board: [boardKeys.all, pageKeys.directories()],
     labels: [labelKeys.all, boardKeys.all, pageKeys.all],
     task: [boardKeys.all, taskKeys.all, pageKeys.directories()],
-    // A run starting or finishing changes a card's "Codex is working".
+    // A run starting, finishing or pausing changes a card's "Codex is working" and the page's owner.
+    workspace: [liveJobKeys.all, taskKeys.all],
     agent: [liveJobKeys.all, taskKeys.all],
   },
   node: {},

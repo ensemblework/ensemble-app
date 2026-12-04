@@ -13,7 +13,7 @@ import { GlassButton } from '@/components/glass-button';
 import { Icon, type IconName } from '@/components/icon';
 import { LoadingRows } from '@/components/loading-skeleton';
 import { SegmentedControl } from '@/components/segmented-control';
-import { colors, radius, space } from '@/theme';
+import { colors, radius, space, type } from '@/theme';
 
 import { useFavourites } from './favourites';
 import { pageIcon } from './format';
@@ -96,7 +96,7 @@ function Header({ tab, onTab, searching, query, onQuery }: { tab: number; onTab:
             placeholderTextColor={colors.mu2}
             returnKeyType="search"
             clearButtonMode="while-editing"
-            style={{ flex: 1, color: colors.tx, fontSize: 15.5, paddingVertical: 0 }}
+            style={[type.treeRow, { flex: 1, paddingVertical: 0 }]}
           />
         </View>
       ) : null}
@@ -261,7 +261,7 @@ function TreeRow({ icon, title, subtitle, count, depth, twisty, onToggle, onPres
           <Icon name={icon} size={19} color={colors.mu} />
         </View>
         <View style={{ flex: 1, paddingVertical: subtitle ? 6 : 0 }}>
-          <AppText variant="body" style={{ fontSize: 15.5 }} numberOfLines={1}>
+          <AppText variant="treeRow" numberOfLines={1}>
             {title}
           </AppText>
           {subtitle ? (
@@ -312,7 +312,7 @@ function BoardsTab({ header }: { header: ReactNode }) {
 function SectionLabel({ title, count }: { title: string; count?: number }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: space.xxl, marginBottom: 10, paddingHorizontal: 2 }}>
-      <AppText variant="section" accessibilityRole="header" style={{ fontSize: 12, letterSpacing: 0.84 }}>
+      <AppText variant="section" accessibilityRole="header">
         {title}
       </AppText>
       {count !== undefined ? (

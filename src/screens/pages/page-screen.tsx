@@ -1,7 +1,7 @@
 import { Stack, router } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import * as WebBrowser from 'expo-web-browser';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Keyboard, Pressable, ScrollView, Share, TextInput, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 import { KeyboardStickyView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -20,7 +20,7 @@ import { Icon, type IconName } from '@/components/icon';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
 import type { BlockKind, MarkKind, PageEditorHandle, PageEditorState, PageMentionTarget } from '@/dom/page-editor/commands';
 import PageEditor from '@/dom/page-editor/page-editor';
-import { colors, radius, space } from '@/theme';
+import { colors, radius, space, type } from '@/theme';
 
 import { useFavourites } from './favourites';
 import { pageIcon } from './format';
@@ -32,6 +32,14 @@ const SIDE = 22;
 /** Room the floating bar takes at the bottom, so the caret stays above it. */
 const BAR_SPACE = 96;
 const LEAVE_WAIT_MS = 6000;
+
+/**
+ * The editor re-renders only when its own props change: every render of a DOM component sends
+ * all its props, the whole page included, into the web view.
+ */
+const Editor = memo(PageEditor);
+const EDITOR_INSET = { horizontal: SIDE };
+const EDITOR_DOM = { matchContents: true, scrollEnabled: false, style: { backgroundColor: colors.bg } };
 
 const INSERT: MenuItem[] = [
   { key: 'paragraph', label: 'Text' },
@@ -169,19 +177,28 @@ function PageBody({ target }: { target: PageTarget }) {
   const rename = useRenamePage(target);
   const handOff = useHandOff();
 
-  const data = isTask ? taskPage.data : page.data;
-  const version = useMemo(() => (data ? pageVersionOf(data) : null), [data]);
-  const { state, edit, reload, overwrite, retry } = usePageDraft(target, version);
-
   const editor = useRef<PageEditorHandle>(null);
   const [ui, setUi] = useState<PageEditorState | null>(null);
+  const typing = Boolean(ui?.focused || ui?.pending);
+
+  const data = isTask ? taskPage.data : page.data;
+  const version = useMemo(() => (data ? pageVersionOf(data) : null), [data]);
+  const { state, edit, reload, overwrite, retry, remounted } = usePageDraft(target, version, { hold: typing });
+
   const [sheet, setSheet] = useState<'insert' | 'style' | null>(null);
   const savedTitle = (isTask ? task.data?.title : page.data?.title) ?? '';
   // The title being typed; the saved one shows otherwise.
   const [typedTitle, setTypedTitle] = useState<string | null>(null);
   const title = typedTitle ?? savedTitle;
+  const titleDirty = typedTitle !== null && typedTitle.trim() !== '' && typedTitle.trim() !== savedTitle;
   const icon = data ? pageIcon(data) : null;
   const editable = !version?.fromNotes;
+
+  /** A command for the editor. Its methods arrive once the web view has loaded; before that, nothing. */
+  function command<K extends keyof PageEditorHandle>(name: K, ...args: Parameters<PageEditorHandle[K]>) {
+    const method = (editor.current as Partial<PageEditorHandle> | null)?.[name];
+    if (typeof method === 'function') (method as (...values: unknown[]) => void)(...args);
+  }
 
   // Keep the caret above the keyboard and the floating bar: the editor does not scroll itself.
   const scroll = useRef<ScrollViewInstance>(null);
@@ -199,7 +216,7 @@ function PageBody({ target }: { target: PageTarget }) {
     };
   }, []);
 
-  function onEditorState(next: PageEditorState) {
+  const onEditorState = useCallback((next: PageEditorState) => {
     setUi(next);
     if (!next.focused || !next.caret) return;
     const m = metrics.current;
@@ -208,48 +225,94 @@ function PageBody({ target }: { target: PageTarget }) {
     const top = m.editorTop + next.caret.top - space.xxl;
     if (bottom > m.scrollY + room) scroll.current?.scrollTo({ y: bottom - room, animated: true });
     else if (top < m.scrollY) scroll.current?.scrollTo({ y: Math.max(0, top), animated: true });
-  }
+  }, []);
 
-  // Leaving the page waits for the last edit to save (a few seconds at most).
-  const busy = Boolean(ui?.pending) || state.status === 'unsaved' || state.status === 'saving';
-  const [exit, setExit] = useState<{ repeat: () => void; at: number } | null>(null);
-  usePreventRemove(busy && !exit, ({ repeat }) => {
-    editor.current?.flush();
-    setExit({ repeat, at: Date.now() });
-  });
-  useEffect(() => {
-    if (!exit) return;
-    if (!busy) return exit.repeat();
-    const timer = setTimeout(exit.repeat, Math.max(0, LEAVE_WAIT_MS - (Date.now() - exit.at)));
-    return () => clearTimeout(timer);
-  }, [exit, busy]);
+  // The editor reports each start. The same content key twice: its web view was reloaded and
+  // shows the text it first opened with, so hand it the newest text.
+  const started = useRef(new Set<string>());
+  const onReady = useCallback(
+    (key: string) => {
+      if (started.current.has(key)) remounted();
+      else started.current.add(key);
+    },
+    [remounted],
+  );
+
+  const openPage = useCallback((pageId: string) => router.push(pageHref({ kind: 'page', id: pageId })), []);
+  const openMention = useCallback((mention: PageMentionTarget) => {
+    if (mention.kind === 'page') router.push(pageHref({ kind: 'page', id: mention.id }));
+    else if (mention.kind === 'task') router.push(pageHref({ kind: 'task', id: mention.id }));
+  }, []);
 
   function saveTitle() {
     const next = title.trim();
     if (!next || next === savedTitle) return setTypedTitle(null);
-    rename.mutate(next, { onError: () => setTypedTitle(null) });
+    rename.mutate(next, { onSettled: () => setTypedTitle(null) });
   }
 
-  function openMention(mention: PageMentionTarget) {
-    if (mention.kind === 'page') router.push(pageHref({ kind: 'page', id: mention.id }));
-    else if (mention.kind === 'task') router.push(pageHref({ kind: 'task', id: mention.id }));
+  // Leaving waits for the last edit to save. Edits that could not be saved (offline, or someone
+  // else saved first) are never dropped without asking.
+  const busy = Boolean(ui?.pending) || state.status === 'unsaved' || state.status === 'saving';
+  const unsaved = (state.status === 'failed' || state.status === 'conflict') && state.draft !== null;
+  const [exit, setExit] = useState<{ repeat: () => void; at: number; anyway?: boolean } | null>(null);
+
+  function askToLeave(repeat: () => void, title: string, body: string) {
+    Alert.alert(title, body, [
+      { text: 'Stay', style: 'cancel' },
+      { text: 'Leave', style: 'destructive', onPress: () => setExit({ repeat, at: Date.now(), anyway: true }) },
+    ]);
   }
+
+  usePreventRemove((busy || unsaved || titleDirty) && !exit, ({ repeat }) => {
+    if (titleDirty) saveTitle();
+    command('flush');
+    if (unsaved) askToLeave(repeat, "Your edits aren't saved", 'Stay to save them, or leave and lose them.');
+    else setExit({ repeat, at: Date.now() });
+  });
+  useEffect(() => {
+    if (!exit) return;
+    if (exit.anyway || (!busy && !unsaved)) return exit.repeat();
+    // The save failed while leaving, or is still going after a few seconds: ask.
+    const wait = unsaved ? 0 : Math.max(0, LEAVE_WAIT_MS - (Date.now() - exit.at));
+    const timer = setTimeout(() => {
+      setExit(null);
+      if (unsaved) askToLeave(exit.repeat, "Your edits aren't saved", 'Stay to save them, or leave and lose them.');
+      else askToLeave(exit.repeat, 'Still saving', 'Leave now and the last edits may be lost.');
+    }, wait);
+    return () => clearTimeout(timer);
+  }, [exit, busy, unsaved]);
+
+  // Hand off once the last edit is saved, so the agent reads the page as it is now.
+  const [handingOff, setHandingOff] = useState<number | null>(null);
+  useEffect(() => {
+    if (handingOff === null) return;
+    const timer = setTimeout(
+      () => {
+        setHandingOff(null);
+        handOff.mutate(target.id, {
+          onSuccess: (result) => {
+            if (result.threadId) router.push({ pathname: '/agents/[threadId]', params: { threadId: result.threadId } });
+            else Alert.alert('Handed off to an agent', 'Follow it in Agents.');
+          },
+          onError: (error) => Alert.alert("Couldn't hand off", error.message),
+        });
+      },
+      busy ? Math.max(0, LEAVE_WAIT_MS - (Date.now() - handingOff)) : 0,
+    );
+    return () => clearTimeout(timer);
+  }, [handingOff, busy, handOff, target.id]);
 
   function handOffTask() {
-    editor.current?.flush();
-    handOff.mutate(target.id, {
-      onSuccess: (result) => {
-        if (result.threadId) router.push({ pathname: '/agents/[threadId]', params: { threadId: result.threadId } });
-        else Alert.alert('Handed off to an agent', 'Follow it in Agents.');
-      },
-      onError: (error) => Alert.alert("Couldn't hand off", error.message),
-    });
+    if (handingOff !== null || handOff.isPending) return;
+    command('flush');
+    setHandingOff(Date.now());
   }
 
   const styleItems: MenuItem[] = [
     ...STYLES.map((style) => ({ key: style.key, label: style.label, selected: ui?.block === style.key })),
     ...MARKS.map((mark) => ({ key: `mark:${mark.key}`, label: mark.label, selected: Boolean(ui?.marks[mark.key]) })),
   ];
+  const handOffBusy = handingOff !== null || handOff.isPending;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -280,7 +343,7 @@ function PageBody({ target }: { target: PageTarget }) {
             placeholder="Untitled"
             placeholderTextColor={colors.mu2}
             accessibilityLabel="Title"
-            style={{ marginTop: icon ? space.md : 0, marginBottom: 14, padding: 0, color: colors.tx, fontSize: 27, lineHeight: 32, fontWeight: '700', letterSpacing: -0.7 }}
+            style={[type.pageTitle, { marginTop: icon ? space.md : 0, marginBottom: 14, padding: 0 }]}
           />
           <PageProperties target={target} task={task.data} runs={runs.data} pageLabels={page.data?.labels} boardLabels={labels.data} />
           <View style={{ height: 1, backgroundColor: colors.line, marginTop: space.md, marginBottom: space.lg }} />
@@ -295,24 +358,25 @@ function PageBody({ target }: { target: PageTarget }) {
             metrics.current.editorTop = event.nativeEvent.layout.y;
           }}>
           {state.ready ? (
-            <PageEditor
+            <Editor
               ref={editor}
               content={state.loaded}
               contentKey={`${target.kind}:${target.id}:${state.loads}`}
               editable={editable}
               placeholder="Write something"
-              inset={{ horizontal: SIDE }}
+              inset={EDITOR_INSET}
               onChange={edit}
               onStateChange={onEditorState}
-              onOpenPage={(pageId) => router.push(pageHref({ kind: 'page', id: pageId }))}
+              onReady={onReady}
+              onOpenPage={openPage}
               onOpenMention={openMention}
               loadImage={fetchPageImage}
-              dom={{ matchContents: true, scrollEnabled: false, style: { backgroundColor: colors.bg } }}
+              dom={EDITOR_DOM}
             />
           ) : null}
         </View>
         {/* Tapping below the text puts the caret at the end. */}
-        <Pressable accessibilityLabel="Write at the end" onPress={() => editor.current?.focus()} style={{ height: 180 + insets.bottom }} />
+        <Pressable accessibilityLabel="Write at the end" onPress={() => command('focus')} style={{ height: 180 + insets.bottom }} />
       </ScrollView>
 
       <KeyboardStickyView offset={{ closed: 0, opened: insets.bottom - space.sm }} style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 10 }}>
@@ -327,7 +391,7 @@ function PageBody({ target }: { target: PageTarget }) {
           {isTask ? (
             <Pressable
               accessibilityRole="button"
-              disabled={handOff.isPending}
+              disabled={handOffBusy}
               onPress={handOffTask}
               style={({ pressed }) => ({
                 height: 48,
@@ -337,24 +401,24 @@ function PageBody({ target }: { target: PageTarget }) {
                 alignItems: 'center',
                 gap: space.sm,
                 backgroundColor: colors.buttonLight,
-                opacity: pressed || handOff.isPending ? 0.7 : 1,
+                opacity: pressed || handOffBusy ? 0.7 : 1,
               })}>
               <Icon name="terminal" size={17} color={colors.buttonLightText} />
               <AppText variant="callout" style={{ color: colors.buttonLightText, fontWeight: '600' }}>
-                {handOff.isPending ? 'Handing off…' : 'Hand off to an agent'}
+                {handOffBusy ? 'Handing off…' : 'Hand off to an agent'}
               </AppText>
             </Pressable>
           ) : null}
         </View>
       </KeyboardStickyView>
 
-      <MenuSheet visible={sheet === 'insert'} title="Add a block" items={INSERT} onClose={() => setSheet(null)} onSelect={(key) => editor.current?.insertBlock(key as BlockKind)} />
+      <MenuSheet visible={sheet === 'insert'} title="Add a block" items={INSERT} onClose={() => setSheet(null)} onSelect={(key) => command('insertBlock', key as BlockKind)} />
       <MenuSheet
         visible={sheet === 'style'}
         title="Text style"
         items={styleItems}
         onClose={() => setSheet(null)}
-        onSelect={(key) => (key.startsWith('mark:') ? editor.current?.toggleMark(key.slice(5) as MarkKind) : editor.current?.setBlock(key as BlockKind))}
+        onSelect={(key) => (key.startsWith('mark:') ? command('toggleMark', key.slice(5) as MarkKind) : command('setBlock', key as BlockKind))}
       />
     </View>
   );
@@ -390,7 +454,7 @@ function SaveBanner({ status, error, onRetry, onReload, onKeep }: { status: stri
       accessibilityLiveRegion="polite"
       style={{ marginHorizontal: space.screen, marginBottom: space.md, padding: space.lg, gap: space.md, borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: colors.s1, borderWidth: 1, borderColor: colors.line }}>
       <View style={{ gap: 2 }}>
-        <AppText variant="headline" style={{ fontSize: 15.5 }}>
+        <AppText variant="capsuleTitle">
           {conflict ? 'This page changed in another place' : "Couldn't save"}
         </AppText>
         <AppText variant="caption">{conflict ? 'Your edits are kept here. Reload to see the other version, or keep yours and save over it.' : (error ?? 'Check the connection.')}</AppText>
@@ -415,7 +479,7 @@ function BannerButton({ label, onPress, primary = false }: { label: string; onPr
       accessibilityRole="button"
       onPress={onPress}
       style={{ height: 36, paddingHorizontal: 15, borderRadius: radius.capsule, alignItems: 'center', justifyContent: 'center', backgroundColor: primary ? colors.buttonLight : colors.s2 }}>
-      <AppText variant="callout" style={{ fontSize: 14, fontWeight: '600', color: primary ? colors.buttonLightText : colors.tx }}>
+      <AppText variant="chipTitle" style={{ color: primary ? colors.buttonLightText : colors.tx }}>
         {label}
       </AppText>
     </Pressable>

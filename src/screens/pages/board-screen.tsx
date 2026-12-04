@@ -1,5 +1,5 @@
 import { Link, Stack, router } from 'expo-router';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, ScrollView, View, useWindowDimensions, type ListViewToken } from 'react-native';
 
 import { ENSEMBLE_BOARD_TITLE, ENSEMBLE_COLUMNS, useBoard, useBoards, useCreateCard, useMoveCard, type BoardCard as Card, type BoardColumnView } from '@/api/hub/boards';
@@ -63,10 +63,16 @@ export function BoardScreen({ boardId }: { boardId: string }) {
     return [...names].sort((a, b) => a.localeCompare(b));
   }, [view]);
 
-  const onViewable = useCallback(({ viewableItems }: { viewableItems: ListViewToken[] }) => {
-    const first = viewableItems.find((item) => item.isViewable);
-    if (first?.index != null) setCurrent(first.index);
-  }, []);
+  // FlatList refuses a new viewability callback after the first render: make it once.
+  const [viewability] = useState(() => [
+    {
+      viewabilityConfig: { itemVisiblePercentThreshold: 60 },
+      onViewableItemsChanged: ({ viewableItems }: { viewableItems: ListViewToken[] }) => {
+        const first = viewableItems.find((item) => item.isViewable);
+        if (first?.index != null) setCurrent(first.index);
+      },
+    },
+  ]);
 
   function jump(index: number) {
     setCurrent(index);
@@ -154,8 +160,7 @@ export function BoardScreen({ boardId }: { boardId: string }) {
               contentContainerStyle={{ paddingHorizontal: space.screen, gap: GAP }}
               initialScrollIndex={Math.min(current, Math.max(0, columns.length - 1))}
               getItemLayout={(_data, index) => ({ length: columnWidth + GAP, offset: (columnWidth + GAP) * index, index })}
-              onViewableItemsChanged={onViewable}
-              viewabilityConfig={{ itemVisiblePercentThreshold: 60 }}
+              viewabilityConfigCallbackPairs={viewability}
               renderItem={({ item: column, index }) => (
                 <View style={{ width: columnWidth, gap: 10, opacity: index === current ? 1 : 0.45 }}>
                   {column.cards.length ? (

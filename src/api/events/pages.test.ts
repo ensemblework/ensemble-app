@@ -11,4 +11,5 @@ test('page, board, label and task events refresh the pages, boards and task page
   expect(queriesForEvent('labels')).toEqual(expect.arrayContaining([labelKeys.all, boardKeys.all, pageKeys.all]));
   expect(queriesForEvent('task')).toEqual(expect.arrayContaining([boardKeys.all, taskKeys.all, pageKeys.directories()]));
   expect(queriesForEvent('agent')).toEqual(expect.arrayContaining([liveJobKeys.all, taskKeys.all]));
+  expect(queriesForEvent('workspace')).toEqual(expect.arrayContaining([liveJobKeys.all, taskKeys.all]));
 });

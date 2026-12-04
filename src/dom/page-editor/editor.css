@@ -474,16 +474,16 @@
   font-weight: 600;
 }
 
-/* Text colours from imported pages: the page's own content, not app UI. */
+/* Text colours from imported pages: the page's own content, not app UI (colors.ink* tokens). */
 
 .ens-page-editor .pe-color[data-color^='gray'] { --pe-ink: var(--pe-mu); }
-.ens-page-editor .pe-color[data-color^='brown'] { --pe-ink: #b8957a; }
-.ens-page-editor .pe-color[data-color^='orange'] { --pe-ink: #e59a5c; }
-.ens-page-editor .pe-color[data-color^='yellow'] { --pe-ink: #d9b95c; }
+.ens-page-editor .pe-color[data-color^='brown'] { --pe-ink: var(--pe-ink-brown); }
+.ens-page-editor .pe-color[data-color^='orange'] { --pe-ink: var(--pe-ink-orange); }
+.ens-page-editor .pe-color[data-color^='yellow'] { --pe-ink: var(--pe-ink-yellow); }
 .ens-page-editor .pe-color[data-color^='green'] { --pe-ink: var(--pe-green); }
 .ens-page-editor .pe-color[data-color^='blue'] { --pe-ink: var(--pe-blue); }
 .ens-page-editor .pe-color[data-color^='purple'] { --pe-ink: var(--pe-purple); }
-.ens-page-editor .pe-color[data-color^='pink'] { --pe-ink: #e58fb6; }
+.ens-page-editor .pe-color[data-color^='pink'] { --pe-ink: var(--pe-ink-pink); }
 .ens-page-editor .pe-color[data-color^='red'] { --pe-ink: var(--pe-red); }
 
 .ens-page-editor .pe-color[data-color]:not([data-color$='_background']) {

@@ -35,6 +35,12 @@ export type PageEditorProps = {
   onChange?: (doc: PageDocument) => void | Promise<void>;
   /** The toolbar's state, when it changes. */
   onStateChange?: (state: PageEditorState) => void | Promise<void>;
+  /**
+   * The editor has loaded `content` for this `contentKey`. Called again with the same key, the
+   * web view was reloaded (iOS or Android ended its process) and shows the first props: replace
+   * the content with the newest text.
+   */
+  onReady?: (contentKey: string) => void | Promise<void>;
   /** The content's height, when it changes (for a page that scrolls natively). */
   onHeight?: (height: number) => void | Promise<void>;
   onOpenMention?: (target: PageMentionTarget) => void | Promise<void>;
@@ -69,6 +75,10 @@ const themeVars = {
   '--pe-red': colors.red,
   '--pe-purple': colors.purple,
   '--pe-amber': colors.amber,
+  '--pe-ink-brown': colors.inkBrown,
+  '--pe-ink-orange': colors.inkOrange,
+  '--pe-ink-yellow': colors.inkYellow,
+  '--pe-ink-pink': colors.inkPink,
   '--pe-radius-xs': `${radius.xs}px`,
   '--pe-radius-sm': `${radius.sm}px`,
 } as CSSProperties;
@@ -149,6 +159,7 @@ export default function PageEditor(props: PageEditorProps) {
         originals.current = rememberOriginals(loaded.page, editor.getJSON() as PageDocument);
         lastState.current = '';
         emitState();
+        void latest.current.onReady?.(contentKey);
       },
       onUpdate: () => {
         clearTimeout(timer.current);

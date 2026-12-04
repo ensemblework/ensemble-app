@@ -65,7 +65,7 @@ export function MenuSheet({ visible, title, items, onSelect, onClose }: Props) {
                   borderTopColor: colors.line,
                   backgroundColor: pressed ? colors.s2 : 'transparent',
                 })}>
-                <AppText variant="body" style={{ flex: 1, fontSize: 17, color: item.destructive ? colors.red : colors.tx }} numberOfLines={2}>
+                <AppText variant="sheetItem" style={{ flex: 1, color: item.destructive ? colors.red : colors.tx }} numberOfLines={2}>
                   {item.label}
                 </AppText>
                 {item.selected ? <Icon name="check" size={18} color={colors.blue} /> : item.icon ? <Icon name={item.icon} size={20} color={colors.blue} /> : null}
@@ -84,7 +84,7 @@ export function MenuSheet({ visible, title, items, onSelect, onClose }: Props) {
             justifyContent: 'center',
             backgroundColor: pressed ? colors.s2 : colors.s3,
           })}>
-          <AppText variant="body" style={{ fontSize: 17, fontWeight: '600', color: colors.blue }}>
+          <AppText variant="sheetItem" style={{ fontWeight: '600', color: colors.blue }}>
             Cancel
           </AppText>
         </Pressable>

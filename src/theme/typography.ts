@@ -58,6 +58,13 @@ export const type = {
   property: { fontSize: 14.5, lineHeight: 20, color: colors.tx },
   /** The letters on a PDF chip. */
   fileMark: { fontSize: 9.5, fontWeight: '800', color: colors.red },
+  // pages
+  /** A page's title above its properties (v3-p2-page-doc: 27 / 1.2, bold). */
+  pageTitle: { fontSize: 27, lineHeight: 32, fontWeight: '700', letterSpacing: -0.7, color: colors.tx },
+  /** A row of the page tree (v3-p1-pages-list `.tr .nm`). */
+  treeRow: { fontSize: 15.5, color: colors.tx },
+  /** A choice in an action sheet (v3-f4-native-action-sheet `.it`). */
+  sheetItem: { fontSize: 17, lineHeight: 22, color: colors.tx },
 } satisfies Record<string, TextStyle>;
 
 export type TypeVariant = keyof typeof type;

@@ -42,13 +42,16 @@ export type PageDraftState = {
 export type PageDraftAction =
   | { type: 'loaded'; page: PageVersion }
   | { type: 'edited'; content: PageDocument }
-  | { type: 'saveStarted' }
+  /** `content` is the draft the request carries, so a newer edit that lands first stays a draft. */
+  | { type: 'saveStarted'; content: PageDocument }
   | { type: 'saved'; revision: number }
   | { type: 'conflict' }
   | { type: 'failed'; error: string }
   | { type: 'reloaded'; page: PageVersion }
   | { type: 'overwrite'; revision: number }
-  | { type: 'retry' };
+  | { type: 'retry' }
+  /** The editor started again (its web view was reloaded): give it the newest text. */
+  | { type: 'remounted' };
 
 const NOT_LOADED: PageVersion = { revision: 0, content: null, fromNotes: false };
 
@@ -62,13 +65,14 @@ export function pageDraftReducer(state: PageDraftState, action: PageDraftAction)
       if (!state.ready) return { ...state, base: action.page, loaded: action.page.content, ready: true, loads: state.loads + 1 };
       // A refetch while the person has edits keeps them: the next save finds out about a conflict.
       if (state.draft || state.saving || state.status === 'conflict') return state;
-      if (action.page.revision === state.base.revision) return state;
+      // An older or the same version (a late refetch, the echo of our own save) changes nothing.
+      if (action.page.revision <= state.base.revision) return state;
       return { ...state, base: action.page, loaded: action.page.content, status: 'saved', error: null, loads: state.loads + 1 };
     case 'edited':
       return { ...state, draft: action.content, status: state.status === 'saving' || state.status === 'conflict' ? state.status : 'unsaved', error: state.status === 'conflict' ? state.error : null };
     case 'saveStarted':
-      if (!state.draft || state.saving || state.status === 'conflict') return state;
-      return { ...state, saving: state.draft, draft: null, status: 'saving', error: null };
+      if (state.saving || state.status === 'conflict') return state;
+      return { ...state, saving: action.content, draft: state.draft === action.content ? null : state.draft, status: 'saving', error: null };
     case 'saved': {
       if (!state.saving) return state;
       const base = { revision: action.revision, content: state.saving, fromNotes: false };
@@ -87,6 +91,9 @@ export function pageDraftReducer(state: PageDraftState, action: PageDraftAction)
       return { ...state, base: { ...state.base, revision: action.revision }, status: 'unsaved', error: null };
     case 'retry':
       return state.status === 'failed' && state.draft ? { ...state, status: 'unsaved', error: null } : state;
+    case 'remounted':
+      if (!state.ready) return state;
+      return { ...state, loaded: state.draft ?? state.saving ?? state.base.content, loads: state.loads + 1 };
   }
 }
 
@@ -96,23 +103,30 @@ export const canSave = (state: PageDraftState) => Boolean(state.draft) && !state
 /**
  * Edits from the editor (`onChange`) save as they come, one save at a time. `page` is the
  * loaded page (memoised; `pageVersionOf` of the query's data); while it is loading, pass null.
+ * `hold`: the person is typing, so a newer version from elsewhere waits until they stop (with
+ * edits by then, it never replaces them: the next save finds the conflict).
  */
-export function usePageDraft(target: PageTarget, page: PageVersion | null) {
+export function usePageDraft(target: PageTarget, page: PageVersion | null, { hold = false }: { hold?: boolean } = {}) {
   const client = useQueryClient();
   const [state, dispatch] = useReducer(pageDraftReducer, page, initialDraft);
+  const ready = state.ready;
 
   useEffect(() => {
-    if (page) dispatch({ type: 'loaded', page });
-  }, [page]);
+    if (page && (!hold || !ready)) dispatch({ type: 'loaded', page });
+  }, [page, hold, ready]);
 
   const save = useCallback(
     async (current: PageDraftState) => {
       if (!canSave(current) || !current.draft) return;
       const body = { revision: current.base.revision, content: current.draft };
-      dispatch({ type: 'saveStarted' });
+      dispatch({ type: 'saveStarted', content: body.content });
       try {
         const saved = await savePage(target, body);
         dispatch({ type: 'saved', revision: saved.revision });
+        // The cached page is now this version, so opening it again starts from it.
+        client.setQueryData<{ revision: number; content: PageDocument | null }>(pageKeys.page(target), (old) =>
+          old ? { ...old, revision: saved.revision, content: body.content } : old,
+        );
         void client.invalidateQueries({ queryKey: pageKeys.directories() });
       } catch (error) {
         if (isSaveConflict(error)) dispatch({ type: 'conflict' });
@@ -145,5 +159,8 @@ export function usePageDraft(target: PageTarget, page: PageVersion | null) {
   /** Try a failed save again. */
   const retry = useCallback(() => dispatch({ type: 'retry' }), []);
 
-  return { state, edit, reload, overwrite, retry };
+  /** The editor started again after its first start: hand it the newest text. */
+  const remounted = useCallback(() => dispatch({ type: 'remounted' }), []);
+
+  return { state, edit, reload, overwrite, retry, remounted };
 }

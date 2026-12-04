@@ -82,6 +82,14 @@ export const colors = {
   redLine: 'rgba(240,113,107,0.45)',
   /** Shimmer row behind a steps summary. */
   stepsBg: '#121214',
+  /**
+   * Text colours that imported pages carry (Notion's brown, orange, yellow and pink), shown in
+   * the page editor only. Page content, not app chrome: orange here is not the send colour.
+   */
+  inkBrown: '#b8957a',
+  inkOrange: '#e59a5c',
+  inkYellow: '#d9b95c',
+  inkPink: '#e58fb6',
 } as const;
 
 /** Corner radii used across the mockups. */
