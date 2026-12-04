@@ -72,7 +72,7 @@ Built (in `src/components/`):
 | `SectionHeader` | `section-header.tsx` | Uppercase label + right link |
 | `Composer` | `composer.tsx` | Capsule composer: + / text / mic / send or stop |
 | `LinkList` | `link-list.tsx` | Grouped navigation rows |
-| `NodeFace` | `node-face.tsx` | Skia port of the web face. Nine picker shapes (including gumdrop), eight named colours plus any `#RRGGBB`, eyes dot / happy / sleepy, and the legacy fallbacks (`puff`, `capsule`, `line`, `wide`, `star`, `soft`). States: idle, thinking, working, error, sleeping. |
+| `NodeFace` | `node-face.tsx` | Skia port of the web face. Nine picker shapes (including gumdrop), eight named colours plus any `#RRGGBB`, eyes dot / happy / sleepy, and the legacy fallbacks (`puff`, `capsule`, `line`, `wide`, `star`, `soft`). States: idle, thinking, working, error, sleeping. `size` is the whole frame: the body fills about 0.56 of it (the web face's camera), where the mockups' placeholder blobs fill about 0.88. `MemberCluster` compensates; a list row or header may need a larger `size` to match a mockup. |
 | `HeaderCapsule` | `header-capsule.tsx` | Thread capsule (name + status dot) and Node chat capsule (name + handle) |
 | `ListRow` | `list-row.tsx` | Avatar, title, subtitle, trailing time, badge or action. `badgeTone="accent"` for Node unread counts |
 | `SegmentedControl` | `segmented-control.tsx` | Glass (36 pt) and solid (44 pt), matched to the mockup rather than the system control |
