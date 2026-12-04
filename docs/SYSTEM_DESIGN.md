@@ -178,9 +178,9 @@ The web apps keep fresh with **server-sent events**, and so does the phone (`src
 Rules, as `src/api/live-events.ts` and `src/api/stream-reconnect.ts` do them:
 
 - Each event **invalidates** the queries in `HUB_EVENTS` / `NODE_EVENTS`. A known event with no screen yet (pages, devices, agent runs) is in the map and refreshes nothing. `ping` is ignored.
-- Streaming frames (`node.frame`: `delta{text}`, `tool{call}`, `pending`, `status`, `refs`) are merged into the in-progress message (`turn:<turnId>`) on `nodeKeys.messages(roomId)` when that query is already in the cache. They do not invalidate.
+- Streaming frames (`node.frame`: `delta{text}`, `tool{call}`, `pending`, `status`, `refs`) are merged into the in-progress message (`turn:<turnId>`) on `nodeKeys.messages(roomId)` when that query is already in the cache. They do not invalidate. Frames with a `threadRootId` are left for a thread view. Before the chat screen ships, drafts move to their own query key so a message refetch cannot drop them (note in `src/api/node/frames.ts`).
 - Streams reconnect with backoff (2 s, then 4 s, capping at 30 s). The first open does not refetch. Every later open does, because events missed while disconnected are not replayed.
-- Streams run only while the app is signed in and `AppState` is `active`. On return to the foreground the app refetches active queries and opens the streams again. iOS does not keep connections open in the background. On native, TanStack's focus manager follows `AppState`, so polling pauses in the background too.
+- Streams run while the app is signed in and not in the background (iOS `inactive` moments such as Control Centre or Face ID keep them open). On return from the background the app refetches active queries and opens the streams again. iOS does not keep connections open in the background. On native, TanStack's focus manager follows `AppState`, so polling pauses in the background too.
 - Needs me also polls every 30 s: `useShell` (the Agents badge and Today's banner) and `usePendingDecisions`.
 - The API fans events out in one process (`src/lib/sse.ts`), and the Cloudflare Tunnel already carries the web's streams, so the phone needs no proxy change.
 

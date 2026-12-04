@@ -76,5 +76,7 @@ test('node.frame deltas append and tool rows update the in-progress message', ()
 
   const same = mergeNodeFrame(cache, { roomId: 'r' });
   expect(same).toBe(cache);
+  expect(mergeNodeFrame(cache, { ...frame('delta', { text: '!' }), threadRootId: 'm1' })).toBe(cache);
+  expect(mergeNodeFrame(cache, { ...frame('delta', { text: '!' }), threadRootId: null })).not.toBe(cache);
   expect(mergeNodeFrame(undefined, frame('delta', { text: 'x' }))).toBeUndefined();
 });
