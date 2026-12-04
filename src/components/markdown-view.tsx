@@ -1,5 +1,5 @@
 import { lexer, type Token, type Tokens } from 'marked';
-import { useMemo, type ReactNode } from 'react';
+import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import { View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
@@ -8,18 +8,57 @@ import { Icon } from '@/components/icon';
 import { LinkChip } from '@/components/link-chip';
 import { colors, radius } from '@/theme';
 
+/** Draws a link some other way (a mention, an issue number). Return undefined for the usual link chip. */
+export type RenderLink = (link: { href: string; label: string; key: string }) => ReactNode | undefined;
+
 type Props = {
   /** Markdown the person wrote, or an agent wrote. Emoji in that text still render. */
   source: string;
   onLink?: (href: string) => void;
+  renderLink?: RenderLink;
+  /** Gap between blocks. Defaults to 12. */
+  gap?: number;
+  /** `chat` sets text and headings at the node bubble's size (15.5), as the Node chat mockups draw them. */
+  variant?: 'document' | 'chat';
 };
 
 type OnLink = ((href: string) => void) | undefined;
 
 /** View-only Markdown. `marked` lexes it; this file turns tokens into components. */
-export function MarkdownView({ source, onLink }: Props) {
+export function MarkdownView({ source, onLink, renderLink, gap = 12, variant = 'document' }: Props) {
   const tokens = useMemo(() => lexer(source), [source]);
-  return <View style={{ gap: 12 }}>{renderBlocks(tokens, onLink, 'md')}</View>;
+  return (
+    <Variant.Provider value={variant}>
+      <LinkRenderer.Provider value={renderLink}>
+        <View style={{ gap }}>{renderBlocks(tokens, onLink, 'md')}</View>
+      </LinkRenderer.Provider>
+    </Variant.Provider>
+  );
+}
+
+const LinkRenderer = createContext<RenderLink | undefined>(undefined);
+const Variant = createContext<'document' | 'chat'>('document');
+
+function Heading({ depth, children }: { depth: number; children: ReactNode }) {
+  const chat = useContext(Variant) === 'chat';
+  if (chat) {
+    return (
+      <AppText variant="nodeBubble" accessibilityRole="header" style={{ fontWeight: '700', marginTop: 2 }}>
+        {children}
+      </AppText>
+    );
+  }
+  return (
+    <AppText variant={depth === 1 ? 'markdownTitle' : 'markdownHeading'} accessibilityRole="header">
+      {children}
+    </AppText>
+  );
+}
+
+function Link({ href, label, id, onLink }: { href: string; label: string; id: string; onLink: OnLink }) {
+  const custom = useContext(LinkRenderer)?.({ href, label, key: id });
+  if (custom !== undefined) return <>{custom}</>;
+  return <LinkChip label={label} onPress={onLink ? () => onLink(href) : undefined} />;
 }
 
 function renderBlocks(tokens: Token[], onLink: OnLink, keyPrefix: string): ReactNode[] {
@@ -33,9 +72,9 @@ function renderBlock(token: Token, key: string, onLink: OnLink): ReactNode {
     case 'heading': {
       const heading = token as Tokens.Heading;
       return (
-        <AppText key={key} variant={heading.depth === 1 ? 'markdownTitle' : 'markdownHeading'} accessibilityRole="header">
+        <Heading key={key} depth={heading.depth}>
           {renderInline(heading.tokens, onLink, key)}
-        </AppText>
+        </Heading>
       );
     }
     case 'paragraph':
@@ -72,8 +111,10 @@ function renderBlock(token: Token, key: string, onLink: OnLink): ReactNode {
 }
 
 function Paragraph({ tokens, onLink, id }: { tokens: Token[] | undefined; onLink: OnLink; id: string }) {
+  const chat = useContext(Variant) === 'chat';
   return (
-    <AppText variant="body" selectable style={{ color: colors.tx2 }}>
+    // In a chat, Copy is in the message's long-press menu: selection would fight that press.
+    <AppText variant={chat ? 'nodeBubble' : 'body'} selectable={!chat} style={{ color: chat ? colors.tx : colors.tx2 }}>
       {renderInline(tokens, onLink, id)}
     </AppText>
   );
@@ -134,7 +175,7 @@ function renderInline(tokens: Token[] | undefined, onLink: OnLink, keyPrefix: st
     switch (token.type) {
       case 'link': {
         const link = token as Tokens.Link;
-        return <LinkChip key={key} label={link.text} onPress={onLink ? () => onLink(link.href) : undefined} />;
+        return <Link key={key} href={link.href} label={link.text} id={key} onLink={onLink} />;
       }
       case 'codespan':
         return (

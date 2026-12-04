@@ -178,7 +178,8 @@ The web apps keep fresh with **server-sent events**, and so does the phone (`src
 Rules, as `src/api/live-events.ts` and `src/api/stream-reconnect.ts` do them:
 
 - Each event **invalidates** the queries in `HUB_EVENTS` / `NODE_EVENTS`. Each area lists its own events in `src/api/events/<area>.ts` (`today-needs-me`, `agents`, `node-chats`, `node-create`, `pages`, `more-settings`); `live-events.ts` merges them, so an event several areas list refreshes each area's queries once. A known event with no screen yet (devices) is in a map and refreshes nothing. `ping` is ignored.
-- Streaming frames (`node.frame`: `delta{text}`, `tool{call}`, `pending`, `status`, `refs`) are merged into the in-progress message (`turn:<turnId>`) on `nodeKeys.messages(roomId)` when that query is already in the cache. They do not invalidate. Frames with a `threadRootId` are left for a thread view. Before the chat screen ships, drafts move to their own query key so a message refetch cannot drop them (note in `src/api/node/frames.ts`).
+- Streaming frames (`node.frame`: `delta{text}`, `tool{call}`, `pending`, `status`, `refs`) are merged into a draft (`turn:<turnId>`) under the room's own drafts key, `nodeKeys.drafts(roomId)`, apart from the messages, so a refetch of the messages cannot drop a reply mid-sentence. They do not invalidate. A draft ends when its node posts the reply (`node.message` of kind text from that node with the same `data.turnId`), or shortly after the node goes idle (`node.status`). Frames with a `threadRootId` are left for a thread view (`src/api/node/frames.ts`).
+- `node.message` and `node.message.updated` carry the whole message: they are merged into the room's loaded messages (by id, or by `clientId` for a message this phone sent), and refresh only the chats list and what waits for you.
 - Streams reconnect with backoff (2 s, then 4 s, capping at 30 s). The first open does not refetch. Every later open does, because events missed while disconnected are not replayed.
 - Streams run while the app is signed in and not in the background (iOS `inactive` moments such as Control Centre or Face ID keep them open). On return from the background the app refetches active queries and opens the streams again. iOS does not keep connections open in the background. On native, TanStack's focus manager follows `AppState`, so polling pauses in the background too.
 - Needs me also polls every 30 s: `useShell` (the Agents badge and Today's banner) and `usePendingDecisions`.
@@ -253,7 +254,6 @@ On the phone the face is a Skia canvas. The browser preview draws the same paint
 
 Expo Go runs only the native modules it ships with. These features need custom native code, so they wait for a development build (for the iPhone, built on the Mac with Xcode and a free Apple ID; for Android, a free EAS build):
 
-- **Quick Look** for documents (a local Expo module).
 - **Push notifications.** Android works with an EAS build and free FCM credentials. iPhone needs APNs, which needs a paid Apple Developer account; that is not planned, so the iPhone has no push.
 - **Voice input** for the mic button (speech recognition module). Until then the mic is hidden or uses the keyboard's own dictation.
 

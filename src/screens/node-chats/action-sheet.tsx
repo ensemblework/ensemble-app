@@ -1,0 +1,82 @@
+import { useCallback, useState } from 'react';
+import { ActionSheetIOS, Modal, Pressable, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { AppText } from '@/components/app-text';
+import { colors, radius, space } from '@/theme';
+
+export type SheetOption = { label: string; destructive?: boolean; onPress: () => void };
+export type SheetRequest = { title?: string; message?: string; options: SheetOption[] };
+
+/**
+ * A short list of choices: the system action sheet on iPhone, and a sheet
+ * drawn to match it on Android and in the web preview. Render `element` once
+ * in the screen.
+ */
+export function useActionSheet() {
+  const [request, setRequest] = useState<SheetRequest | null>(null);
+  const show = useCallback((next: SheetRequest) => {
+    if (process.env.EXPO_OS === 'ios') {
+      const labels = next.options.map((option) => option.label);
+      ActionSheetIOS.showActionSheetWithOptions(
+        {
+          title: next.title,
+          message: next.message,
+          options: [...labels, 'Cancel'],
+          cancelButtonIndex: labels.length,
+          destructiveButtonIndex: next.options.flatMap((option, index) => (option.destructive ? [index] : [])),
+          userInterfaceStyle: 'dark',
+        },
+        (index) => {
+          if (index < labels.length) next.options[index]?.onPress();
+        },
+      );
+      return;
+    }
+    setRequest(next);
+  }, []);
+  const element = <Sheet request={request} onClose={() => setRequest(null)} />;
+  return { show, element };
+}
+
+function Sheet({ request, onClose }: { request: SheetRequest | null; onClose: () => void }) {
+  const insets = useSafeAreaInsets();
+  return (
+    <Modal visible={Boolean(request)} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+      <View style={{ flex: 1, justifyContent: 'flex-end', padding: space.sm, paddingBottom: insets.bottom + space.sm, gap: space.sm }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Cancel" onPress={onClose} style={{ position: 'absolute', inset: 0, backgroundColor: colors.scrim }} />
+        <View style={{ borderRadius: radius.xl, borderCurve: 'continuous', backgroundColor: colors.menuBg, overflow: 'hidden' }}>
+          {request?.title || request?.message ? (
+            <View style={{ padding: space.lg, alignItems: 'center', gap: 2, borderBottomWidth: 1, borderBottomColor: colors.line }}>
+              {request.title ? (
+                <AppText variant="chipTitle" numberOfLines={1}>
+                  {request.title}
+                </AppText>
+              ) : null}
+              {request.message ? <AppText variant="caption">{request.message}</AppText> : null}
+            </View>
+          ) : null}
+          {request?.options.map((option, index) => (
+            <Pressable
+              key={option.label}
+              accessibilityRole="button"
+              onPress={() => {
+                onClose();
+                option.onPress();
+              }}
+              style={({ pressed }) => ({ height: 54, alignItems: 'center', justifyContent: 'center', borderTopWidth: index ? 1 : 0, borderTopColor: colors.line, backgroundColor: pressed ? colors.s3 : 'transparent' })}>
+              <AppText variant="body" style={{ color: option.destructive ? colors.red : colors.blue }}>
+                {option.label}
+              </AppText>
+            </Pressable>
+          ))}
+        </View>
+        <Pressable accessibilityRole="button" onPress={onClose} style={{ height: 56, borderRadius: radius.xl, backgroundColor: colors.menuBg, alignItems: 'center', justifyContent: 'center' }}>
+          <AppText variant="headline" style={{ color: colors.blue }}>
+            Cancel
+          </AppText>
+        </Pressable>
+      </View>
+    </Modal>
+  );
+}

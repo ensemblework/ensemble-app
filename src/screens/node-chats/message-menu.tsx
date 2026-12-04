@@ -1,0 +1,100 @@
+import * as Haptics from 'expo-haptics';
+import { useState } from 'react';
+import { Modal, Pressable, View } from 'react-native';
+
+import { AppText } from '@/components/app-text';
+import { Icon } from '@/components/icon';
+import { colors, radius, space } from '@/theme';
+
+import type { MessageMenuProps } from './message-menu-types';
+
+/**
+ * Long-press menu on Android and in the web preview, drawn from
+ * design/04-node/06 and 07: the eight reactions in a bar, the message, and
+ * the actions under it. The iPhone uses the native context menu
+ * (`message-menu.ios.tsx`).
+ */
+export function MessageMenu({ children, actions, reactions, onReact, preview, disabled, align }: MessageMenuProps) {
+  const [open, setOpen] = useState(false);
+  if (disabled) return <>{children}</>;
+  const close = () => setOpen(false);
+  const run = (task: () => void) => {
+    close();
+    task();
+  };
+  const side = align === 'right' ? 'flex-end' : 'flex-start';
+  return (
+    <>
+      <Pressable
+        // Full width, so a bubble's own max width is a share of the row, not of itself.
+        style={{ alignSelf: 'stretch' }}
+        accessibilityHint="Long press for reactions, reply, copy and more"
+        accessibilityActions={[{ name: 'longpress', label: 'Message actions' }]}
+        onAccessibilityAction={() => setOpen(true)}
+        delayLongPress={350}
+        onLongPress={() => {
+          if (process.env.EXPO_OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+          setOpen(true);
+        }}>
+        {children}
+      </Pressable>
+      <Modal visible={open} transparent animationType="fade" onRequestClose={close} statusBarTranslucent>
+        <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: space.lg, gap: 12 }}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Close menu" onPress={close} style={{ position: 'absolute', inset: 0, backgroundColor: colors.scrim }} />
+          <View accessibilityRole="toolbar" style={{ alignSelf: side, flexDirection: 'row', gap: 4, paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.capsule, backgroundColor: colors.menuBg }}>
+            {reactions.map((reaction) => (
+              <Pressable
+                key={reaction.emoji}
+                accessibilityRole="button"
+                accessibilityLabel={`React ${reaction.emoji}`}
+                accessibilityState={{ selected: reaction.mine }}
+                onPress={() => run(() => onReact(reaction.emoji))}
+                style={{ width: 36, height: 40, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', backgroundColor: reaction.mine ? colors.segmentOn : 'transparent' }}>
+                <AppText variant="emoji">{reaction.emoji}</AppText>
+              </Pressable>
+            ))}
+          </View>
+          <View
+            style={{
+              alignSelf: side,
+              maxWidth: '88%',
+              paddingHorizontal: 16,
+              paddingVertical: 12,
+              borderRadius: radius.xl,
+              borderCurve: 'continuous',
+              borderBottomRightRadius: preview.mine ? radius.bubbleTail : radius.xl,
+              borderBottomLeftRadius: preview.mine ? radius.xl : radius.bubbleTail,
+              backgroundColor: preview.mine ? colors.bubbleOwn : colors.bubbleNode,
+            }}>
+            <AppText variant={preview.mine ? 'ownBubble' : 'nodeBubble'} numberOfLines={4}>
+              {preview.text}
+            </AppText>
+          </View>
+          <View style={{ alignSelf: side, width: 236, borderRadius: radius.xl, borderCurve: 'continuous', backgroundColor: colors.menuBg, overflow: 'hidden' }}>
+            {actions.map((action, index) => (
+              <Pressable
+                key={action.key}
+                accessibilityRole="menuitem"
+                onPress={() => run(action.onPress)}
+                style={({ pressed }) => ({
+                  height: 48,
+                  paddingHorizontal: 18,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  borderTopWidth: index ? 1 : 0,
+                  borderTopColor: colors.line,
+                  backgroundColor: pressed ? colors.s3 : 'transparent',
+                })}>
+                <AppText variant="body" style={{ color: action.destructive ? colors.red : colors.tx }}>
+                  {action.label}
+                </AppText>
+                <Icon name={action.icon} size={19} color={action.destructive ? colors.red : colors.tx2} />
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      </Modal>
+    </>
+  );
+}

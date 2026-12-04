@@ -76,6 +76,8 @@ const ICONS = {
   trash: { sf: 'trash', md: 'delete-outline' }, // message menu: Delete (own messages); also Delete crew (node-create)
   quickLook: { sf: 'eye', md: 'visibility' }, // native document sheet: Quick Look; also Files (more-settings)
   download: { sf: 'square.and.arrow.down', md: 'file-download' }, // native document sheet: Save to Files; also Export as Markdown (node-create) and Files (more-settings)
+  react: { sf: 'face.smiling', md: 'add-reaction' }, // message menu: React (the eight reactions)
+  photo: { sf: 'photo', md: 'image' }, // attach a photo from the library
 
   // node-create
   group: { sf: 'person.2', md: 'people-outline' }, // Create: Crew; crew profile Members row; also Settings "Spaces & sharing" (more-settings)

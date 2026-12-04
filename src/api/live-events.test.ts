@@ -35,9 +35,9 @@ test('events invalidate the queries that show that data', () => {
   expect(queriesForEvent('task')).toEqual(expect.arrayContaining([todayKeys.all, waitingKeys.all, shellKeys.all, threadKeys.list()]));
   expect(queriesForEvent('workspace')).toEqual(expect.arrayContaining([threadKeys.list(), threadKeys.details()]));
   expect(queriesForEvent('routine')).toEqual(expect.arrayContaining([todayKeys.brief, applyKeys.all, routineKeys.all, runKeys.all]));
-  expect(queriesForEvent('node.needs')).toEqual([shellKeys.all, decisionKeys.all]);
-  expect(queriesForEvent('node.message')).toEqual([nodeKeys.all]);
-  expect(queriesForEvent('node.room')).toEqual([nodeKeys.bootstrap()]);
+  expect(queriesForEvent('node.needs')).toEqual(expect.arrayContaining([shellKeys.all, decisionKeys.all, nodeKeys.activity()]));
+  expect(queriesForEvent('node.message')).toEqual(expect.arrayContaining([nodeKeys.bootstrap(), nodeKeys.activity()]));
+  expect(queriesForEvent('node.room')).toEqual(expect.arrayContaining([nodeKeys.bootstrap(), nodeKeys.pinsAll()]));
   expect(queriesForEvent('agent')).toEqual(expect.arrayContaining([workKeys.live]));
   expect(queriesForEvent('workspace')).toEqual(expect.arrayContaining([workKeys.live]));
 });
@@ -58,8 +58,6 @@ test('applyLiveEvent invalidates from the map and does not invalidate a frame', 
   expect(invalidated).toEqual([decisionKeys.all, shellKeys.all, threadKeys.details()]);
 
   invalidated.length = 0;
-  const key = nodeKeys.messages('room-1');
-  client.setQueryData(key, []);
   applyLiveEvent(client, 'node.frame', {
     roomId: 'room-1',
     nodeId: 'node-1',
@@ -67,7 +65,9 @@ test('applyLiveEvent invalidates from the map and does not invalidate a frame', 
     frame: { type: 'delta', text: 'Hello' },
   });
   expect(invalidated).toEqual([]);
-  expect(client.getQueryData(key)).toEqual([expect.objectContaining({ id: 'turn:turn-1', text: 'Hello', pending: true })]);
+  // Drafts live under their own key, so a refetch of the messages cannot drop them.
+  expect(client.getQueryData(nodeKeys.drafts('room-1'))).toEqual([expect.objectContaining({ id: 'turn:turn-1', text: 'Hello', pending: true })]);
+  expect(client.getQueryData(nodeKeys.messages('room-1'))).toBeUndefined();
 });
 
 test('node.frame deltas append and tool rows update the in-progress message', () => {
@@ -86,9 +86,10 @@ test('node.frame deltas append and tool rows update the in-progress message', ()
 
   const same = mergeNodeFrame(cache, { roomId: 'r' });
   expect(same).toBe(cache);
-  expect(mergeNodeFrame(cache, { ...frame('delta', { text: '!' }), threadRootId: 'm1' })).toBe(cache);
+  // The server names the message that started the turn on nearly every frame: it is still this room's reply.
+  expect(mergeNodeFrame(cache, { ...frame('delta', { text: '!' }), threadRootId: 'm1' })).not.toBe(cache);
   expect(mergeNodeFrame(cache, { ...frame('delta', { text: '!' }), threadRootId: null })).not.toBe(cache);
-  expect(mergeNodeFrame(undefined, frame('delta', { text: 'x' }))).toBeUndefined();
+  expect(mergeNodeFrame(undefined, frame('delta', { text: 'x' }))).toEqual([expect.objectContaining({ text: 'x' })]);
 });
 
 test('area maps merge: an event several areas list refreshes each query once', () => {

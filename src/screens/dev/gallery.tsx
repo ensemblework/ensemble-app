@@ -14,6 +14,7 @@ import { ErrorState } from '@/components/error-state';
 import { FileChip } from '@/components/file-chip';
 import { GlanceCard } from '@/components/glance-card';
 import { HeaderCapsule } from '@/components/header-capsule';
+import { ImageStack } from '@/components/image-stack';
 import { LinkChip } from '@/components/link-chip';
 import { ListRow } from '@/components/list-row';
 import { LoadingRows } from '@/components/loading-skeleton';
@@ -266,6 +267,12 @@ export function GalleryScreen() {
           <MemberCluster members={CREW.slice(0, 2)} size={54} faceSize={36} />
         </View>
         <MemberCluster members={CREW} size={120} faceSize={68} label="EnsembleWork crew" />
+      </Section>
+
+      <Section id="image-stack" title="Image stack">
+        <ImageStack images={[{ key: 'a' }, { key: 'b' }, { key: 'c' }, { key: 'd' }]} caption="Screenshots · Codex" onPress={() => undefined} />
+        <ImageStack images={[{ key: 'a' }, { key: 'b' }]} caption="Photos" />
+        <ImageStack images={[{ key: 'a' }]} label="1 image" caption="receipt.png" />
       </Section>
     </ScrollView>
   );

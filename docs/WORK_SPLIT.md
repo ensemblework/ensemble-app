@@ -57,9 +57,9 @@ Built and in `/dev/gallery`: everything in DESIGN_SYSTEM.md's component table, i
 | Piece | Built by | Where |
 | --- | --- | --- |
 | Diff view (Changes review, view only) | Agents | `src/screens/agents/` first; move to `src/components/` only if another area needs it |
-| Image stack (photos in a chat) | Node chats | `src/components/image-stack.tsx` |
+| Image stack (photos in a chat) | Node chats (built) | `src/components/image-stack.tsx` |
 | Context menu (message menu, member menu) | Each area that needs one | `@expo/ui`'s menu, used directly in the screen; no shared wrapper |
-| Drafts of a streaming reply under their own query key | Node chats | `src/api/node/frames.ts` (see the note at its top) |
+| Drafts of a streaming reply under their own query key | Node chats (built) | `src/api/node/frames.ts`, `nodeKeys.drafts(roomId)` |
 
 Data that two areas read: import the other area's hook, don't copy it. Today + Needs me owns `useShell` (`src/api/hub/shell.ts`, the Needs me count) and `usePendingDecisions` (`src/api/hub/decisions.ts`, the Agents "Needs you" group reads it too). Node chats owns `useNodeBootstrap` and `nodeKeys` (`src/api/node/bootstrap.ts`, which Node create reads for nodes, rooms and templates).
 

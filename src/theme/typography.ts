@@ -122,6 +122,12 @@ export const type = {
   pillLabelSmall: { fontSize: 14, fontWeight: '600', color: colors.tx },
   pillLabel: { fontSize: 15, fontWeight: '600', color: colors.tx },
   pillLabelLarge: { fontSize: 16.5, fontWeight: '600', color: colors.tx },
+  /** Node chats: a node's name over its reply. */
+  nodeName: { fontSize: 13, fontWeight: '700', color: colors.nodeName },
+  /** Node chats: the reactions in a message's menu. */
+  emoji: { fontSize: 26, lineHeight: 32 },
+  /** Node chats: "Replying to Researcher" over the quote. */
+  quoteLabel: { fontSize: 12, fontWeight: '600', color: colors.mu },
 } satisfies Record<string, TextStyle>;
 
 export type TypeVariant = keyof typeof type;
