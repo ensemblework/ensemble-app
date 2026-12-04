@@ -1,5 +1,5 @@
 import type { Decision } from '@/api/hub/decisions';
-import type { ThreadSummary, TurnFile } from '@/api/hub/threads';
+import { followUpSettings, pendingTurn, turnBody, type ThreadSummary, type TurnFile } from '@/api/hub/threads';
 
 import { askCommand, askedText, askView, chatItems, checksLine, folderName, homeGroups, imagesCaption, pullRequestUrl, rowStatus, rowSubtitle, toolKind, turnArtifacts, turnSteps } from './thread-model';
 
@@ -183,5 +183,20 @@ describe('chatItems', () => {
       ['note', 'Waiting to start'],
     ]);
     expect(items[2]).toMatchObject({ pending: true });
+  });
+});
+
+describe('follow-up turns', () => {
+  it('runs the next message as the last real turn did', () => {
+    const detail = {
+      thread: { id: 't', title: 'T', place: { deviceId: 'dev', deviceName: null, folder: '/code/app' } },
+      turns: [
+        { id: 'j1', status: 'succeeded', instructions: 'a', summary: null, progress: null, error: null, provider: 'claude-code', model: 'default', deviceId: 'dev', unattended: false, accessMode: 'auto', files: [], results: [], createdAt: '', startedAt: null, finishedAt: null },
+        pendingTurn('b', null),
+      ],
+      asks: [],
+    };
+    expect(followUpSettings(detail)).toEqual({ engine: 'claude-code', model: null, deviceId: 'dev', folder: '/code/app', mode: 'review' });
+    expect(turnBody({ engine: 'codex', model: 'gpt', deviceId: 'dev', folder: null, mode: 'ask' }, 'hi')).toEqual({ kind: 'code', engine: 'codex', model: 'gpt', instructions: 'hi', deviceId: 'dev', chat: true, surface: 'code', branchMode: 'as-is', markDone: false, mode: 'ask' });
   });
 });

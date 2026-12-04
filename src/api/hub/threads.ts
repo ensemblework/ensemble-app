@@ -276,7 +276,7 @@ export function turnMode(turn: Pick<Turn, 'unattended' | 'accessMode'>): RunMode
 
 /** The next message runs as the last turn did, in the thread's own place. */
 export function followUpSettings(detail: ThreadDetail): TurnSettings | null {
-  const last = detail.turns.at(-1);
+  const last = detail.turns.filter((turn) => !turn.id.startsWith('local-')).at(-1);
   const deviceId = detail.thread.place.deviceId ?? last?.deviceId ?? null;
   if (!last || !last.provider || !deviceId) return null;
   return { engine: last.provider, model: last.model && last.model !== 'default' ? last.model : null, deviceId, folder: detail.thread.place.folder, mode: turnMode(last) };
@@ -322,11 +322,13 @@ export function useSendMessage(threadId: string) {
         mockAgents.send(threadId, text, settings.engine);
         return { jobId: 'mock' };
       }
-      const live = [...detail.turns].reverse().find((turn) => isLive(turn.status));
+      // A message still on its way (shown at once, `local-…`) is not a turn the server knows yet.
+      const turns = detail.turns.filter((turn) => !turn.id.startsWith('local-'));
+      const live = [...turns].reverse().find((turn) => isLive(turn.status));
       if (live) {
         return apiFetch(`/api/agent/threads/${threadId}/steer`, { method: 'POST', body: { jobId: live.id, turn: turnBody(settings, text) }, schema: SteerSchema });
       }
-      const last = detail.turns.at(-1);
+      const last = turns.at(-1);
       return apiFetch('/api/agent/assign', { method: 'POST', body: { ...turnBody(settings, text), taskId: threadId, ...(last ? { continueFromJobId: last.id } : {}) }, schema: AssignSchema });
     },
     onMutate: async ({ text, detail }) => {
