@@ -68,26 +68,31 @@ EAS cannot build an app that installs on a physical iPhone without a **paid** Ap
    pnpm start:lan
    ```
 
-3. Scan the QR code with the iPhone camera. The phone and computer must be on the same Wi-Fi. Away from home, use a tunnel instead:
+3. Sign in to Expo Go (account icon, top right) with the **same Expo account** as this computer's CLI (`npx expo whoami`). On a real iPhone, Expo Go only opens a project when both are signed in to the same account.
+4. Scan the QR code with the iPhone camera, or open Expo Go and tap the project under **Development servers** (it is listed there because both are signed in).
 
-   ```bash
-   pnpm start:tunnel
-   ```
+**Not on the same Wi-Fi** (away from home, or working on this computer remotely, e.g. over AnyDesk):
+
+```bash
+pnpm start:tunnel
+```
+
+This uses Expo's own tunnel tied to your Expo account (an `exps://…on.expo.app` address). Nothing extra to install, and it works from any network. Open the project from **Development servers** in Expo Go, or type the `exps://…` address under **Enter URL manually**. The address is public while the tunnel runs (random, but not secret): stop the server when you're done.
+
+With **Tailscale** on the phone and this computer (same tailnet), `pnpm start:tailscale` also works from anywhere, privately and usually faster than the tunnel.
 
 Notes:
 
-- No cable and no account are needed.
+- No cable is needed. The app runs only while the dev server runs on this computer.
 - If the QR code shows an address like `169.254.x.x` or `172.x.x.x` (this computer also has an unplugged Ethernet port, Docker and Tailscale networks), use `pnpm start:lan`: it points the QR code at the real Wi-Fi / LAN address.
-- With Tailscale on both the phone and this computer, `pnpm start:tailscale` works from anywhere, without a tunnel.
-- The app runs only while `pnpm start` runs on this computer.
 - The App Store's Expo Go runs only the **newest** Expo SDK. When it updates to a new SDK, upgrade this app first (`expo-upgrade` skill).
-- Real data is the default. Sign in with a key from the Ensemble web app (Settings → Editors). For the design fixtures with no account, create `.env.local` with `EXPO_PUBLIC_USE_MOCKS=1` and restart `pnpm start`.
+- Real data is the default: sign in with the phone flow (approve a short code on the Ensemble web app) or paste a key. For the design fixtures with no account, create `.env.local` with `EXPO_PUBLIC_USE_MOCKS=1` and restart the dev server.
 
 ### 2. The Mac, with a cable and a free Apple ID
 
-For a stand-alone install (works without this computer running), or for features that need a development build:
+For a stand-alone install (the app is on the iPhone and works with no dev server or tunnel, from any network), or for features that need a development build:
 
-1. On the Mac: Xcode, Node, pnpm; clone the repo and `pnpm install`.
+1. On the Mac: Xcode (with its iOS platform installed), Node 22+, and pnpm (`corepack enable`); then `git clone https://github.com/ensemblework/ensemble-app && cd ensemble-app && pnpm install`.
 2. Sign in to Xcode with your Apple ID (Settings → Accounts). A free account is a "Personal Team".
 3. Plug in the iPhone, trust the Mac, and turn on **Developer Mode** (Settings → Privacy & Security).
 4. Run:
