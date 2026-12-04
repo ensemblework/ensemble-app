@@ -1,7 +1,395 @@
+import type { FileDiff, Repo, ReviewSource, TerminalOutput } from '@/api/hub/code';
+import type { Device } from '@/api/hub/devices';
+import type { ThreadDetail, ThreadSummary, Turn, TurnFile, TurnRun } from '@/api/hub/threads';
+import { parseUnifiedDiff } from '@/screens/agents/diff';
+
 /**
- * Mock-mode fixtures (`EXPO_PUBLIC_USE_MOCKS=1`) for Agents: Agents home, a live and a finished thread, Changes review, the terminal and New thread.
- * Copy the content from design/02-agents. Give each fixture the type its API module
- * exports (src/api/hub/{threads,devices,code}*.ts), as `src/mocks/needs-me.ts` does with `Decision`.
- * Owned by the Agents area (docs/WORK_SPLIT.md). Empty until that area builds its screens.
+ * Mock-mode fixtures (`EXPO_PUBLIC_USE_MOCKS=1`) for Agents: Agents home, a live
+ * and a finished thread, Changes review, the terminal and New thread. Content
+ * is copied from design/02-agents (agent names, titles, diffs and numbers there
+ * are mock data too). The live thread streams: its reply grows a few words at
+ * each read, as a real turn's steps do while the screen polls them.
+ *
+ * Owned by the Agents area (docs/WORK_SPLIT.md).
  */
-export const mockAgents = {} satisfies Record<string, unknown>;
+
+const MIN = 60_000;
+const started = Date.now();
+const ago = (ms: number) => new Date(started - ms).toISOString();
+
+/** Mock computers, as drawn in the Agents header and the sign-out sheet. */
+export const mockDevices: Device[] = [
+  {
+    id: 'dev-home',
+    name: "Akash's-HomeServer",
+    platform: 'linux',
+    online: true,
+    lastSeenAt: '2026-12-04T09:40:00.000Z',
+    createdAt: '2026-10-01T10:00:00.000Z',
+    folders: ['~/code/ensemble'],
+    capabilities: {
+      engines: ['claude-code', 'codex', 'cursor-agent', 'copilot-cli'],
+      webTerminal: true,
+      agents: [
+        { id: 'codex', signedIn: true, models: [{ id: 'gpt-6.1-sol', label: 'gpt-6.1-sol', isDefault: true }, { id: 'gpt-6.1-terra', label: 'gpt-6.1-terra' }, { id: 'gpt-6-luna', label: 'gpt-6-luna' }] },
+        { id: 'claude-code', signedIn: true, models: [{ id: 'opus', label: 'Opus', isDefault: true }, { id: 'sonnet', label: 'Sonnet' }] },
+        { id: 'cursor-agent', signedIn: true, models: [{ id: 'auto', label: 'Auto', isDefault: true }] },
+        { id: 'copilot-cli', signedIn: true, models: [{ id: 'mai-code-2', label: 'MAI Code 2', isDefault: true }] },
+      ],
+    },
+  },
+  {
+    id: 'dev-mac',
+    name: "Akash's MacBook",
+    platform: 'darwin',
+    online: false,
+    lastSeenAt: '2026-12-02T18:10:00.000Z',
+    createdAt: '2026-11-12T10:00:00.000Z',
+    folders: [],
+    capabilities: { engines: ['claude-code', 'codex'], agents: [{ id: 'claude-code', signedIn: true, models: [] }, { id: 'codex', signedIn: true, models: [] }] },
+  },
+];
+
+const HOME = { deviceId: 'dev-home', deviceName: "Akash's-HomeServer", folder: '~/code/ensemble' };
+
+const LIVE_ID = 't-summarise';
+const FINISHED_ID = 't-board-columns';
+
+/**
+ * Agents home rows. Test reply working and Agent's own cloud wait on the person:
+ * their ids match `mockDecisions` d1 and d2 in `src/mocks/needs-me.ts` (`origin.task.id`, `sessionId`).
+ */
+const threads: ThreadSummary[] = [
+  { id: LIVE_ID, title: 'Summarise repo', updatedAt: ago(0), turns: 1, last: { id: 'j-summarise', status: 'running', engine: 'codex', model: 'gpt-6.1-sol' }, place: HOME },
+  { id: 'thread-1', title: 'Test reply working', updatedAt: ago(2 * MIN), turns: 2, last: { id: 'job-1', status: 'waiting_approval', engine: 'claude-code', model: 'opus' }, place: HOME },
+  { id: 'thread-2', title: "Agent's own cloud", updatedAt: ago(3 * MIN), turns: 1, last: { id: 'job-2', status: 'waiting_approval', engine: 'codex', model: 'gpt-6.1-sol' }, place: HOME },
+  { id: 't-peek', title: 'Peek tap feedback', updatedAt: ago(4 * MIN), turns: 2, last: { id: 'j-peek', status: 'running', engine: 'cursor-agent', model: 'auto' }, place: HOME },
+  { id: FINISHED_ID, title: 'Board columns swipe', updatedAt: ago(60 * MIN), turns: 1, last: { id: 'j-board', status: 'succeeded', engine: 'codex', model: 'gpt-6.1-sol' }, place: HOME },
+  { id: 't-settings', title: 'Settings grouped list', updatedAt: ago(3 * 60 * MIN), turns: 3, last: { id: 'j-settings', status: 'succeeded', engine: 'copilot-cli', model: 'mai-code-2' }, place: HOME },
+  { id: 't-sync', title: 'Retry calendar sync', updatedAt: ago(26 * 60 * MIN), turns: 1, last: { id: 'j-sync', status: 'failed', engine: 'claude-code', model: 'opus' }, place: HOME },
+];
+
+/** Pinned on this phone, as drawn: Summarise repo and Board columns swipe. */
+const pinned = [LIVE_ID, FINISHED_ID];
+
+function turn(fields: Partial<Turn> & Pick<Turn, 'id' | 'status' | 'instructions'>): Turn {
+  return {
+    summary: null,
+    progress: null,
+    error: null,
+    provider: 'codex',
+    model: 'gpt-6.1-sol',
+    runId: null,
+    folder: '~/code/ensemble',
+    branch: 'main',
+    deviceId: 'dev-home',
+    unattended: false,
+    accessMode: 'read-write',
+    files: [],
+    deviceReviewId: null,
+    results: [],
+    completion: null,
+    createdAt: ago(5 * MIN),
+    startedAt: ago(5 * MIN),
+    finishedAt: null,
+    ...fields,
+  };
+}
+
+// ---------- The live thread (design/02-agents/02-thread-live.png) ----------
+
+const LIVE_REPLY =
+  '**Ensemble** is an AI notes app and workspace for tasks, pages and files. It runs your coding agents on a paired computer. Threads live in the `Code` tab, one per folder, and each turn continues the agent session before it.';
+
+/** How much of the live reply has "arrived": a few more words at each read. */
+function streamedReply(): string {
+  const words = LIVE_REPLY.split(' ');
+  const shown = Math.min(words.length, 4 + Math.floor((Date.now() - started) / 450));
+  return words.slice(0, shown).join(' ');
+}
+
+const call = (name: string, path: string, ok: boolean | null = true) => ({ name, args: JSON.stringify({ path }), summary: path, ...(ok === null ? {} : { ok }) });
+
+function liveRun(): TurnRun {
+  return {
+    id: 'r-summarise',
+    startedAt: ago(90_000),
+    endedAt: null,
+    steps: [
+      { id: 's1', index: 0, title: 'Thinking', status: 'done', reasoning: 'Read the overview and the Code tab doc first, then search for how Needs me is wired before summarising.', startedAt: ago(90_000), endedAt: ago(86_000) },
+      {
+        id: 's2',
+        index: 1,
+        title: 'Tools',
+        status: 'running',
+        startedAt: ago(86_000),
+        toolCalls: [
+          call('Read', 'docs/00_PROJECT_OVERVIEW.md'),
+          call('Read', 'docs/01_ARCHITECTURE.md'),
+          call('Grep', '"Needs me"'),
+          call('Read', 'apps/hub-api/src/routes/decisions.ts'),
+          call('Glob', 'apps/*/package.json'),
+          call('Read', 'README.md'),
+          call('Read', 'docs/16_CODE_TAB.md', null),
+        ],
+      },
+      { id: 's3', index: 2, title: 'Message', status: 'running', output: streamedReply(), startedAt: ago(10_000) },
+    ],
+  };
+}
+
+function liveThread(): ThreadDetail {
+  return {
+    thread: { id: LIVE_ID, title: 'Summarise repo', place: HOME },
+    turns: [turn({ id: 'j-summarise', status: 'running', instructions: 'Summarise repo', runId: 'r-summarise', progress: 'Reading docs/16_CODE_TAB.md', startedAt: ago(90_000) })],
+    asks: [
+      {
+        id: 'ask-install',
+        source: 'codex',
+        event: 'permission',
+        toolName: 'Shell',
+        title: 'Run `pnpm install --frozen-lockfile`',
+        cwd: '~/code/ensemble',
+        canAnswer: true,
+        detail: { command: 'pnpm install --frozen-lockfile' },
+        sessionId: 'j-summarise',
+      },
+    ],
+  };
+}
+
+// ---------- The finished thread (design/02-agents/03-thread-artifacts.png) ----------
+
+const BOARD_FILES = [
+  { path: 'components/board/BoardColumn.tsx', added: 84, removed: 12 },
+  { path: 'components/board/BoardView.tsx', added: 61, removed: 9 },
+  { path: 'hooks/useColumnSnap.ts', added: 102, removed: 0 },
+  { path: 'styles/board.module.css', added: 48, removed: 27 },
+  { path: 'tests/board-columns.test.tsx', added: 17, removed: 0 },
+];
+
+const finishedThread: ThreadDetail = {
+  thread: { id: FINISHED_ID, title: 'Board columns', place: HOME },
+  turns: [
+    turn({
+      id: 'j-board',
+      status: 'succeeded',
+      instructions: 'Make board columns snap one per swipe, then screenshot it.',
+      summary: 'Done. Columns now snap one per swipe via `useColumnSnap`. Notes and a test are attached.',
+      runId: 'r-board',
+      branch: 'feat/board-columns',
+      files: BOARD_FILES,
+      deviceReviewId: 'rev-board',
+      results: [
+        { kind: 'commit', url: null, sha: 'dca4b19' },
+        { kind: 'pr', url: 'https://github.com/ensemblework/ensemble/pull/271' },
+      ],
+      completion: { checks: { state: 'passed', passed: 3, failed: 0 }, pr: { state: 'open', url: 'https://github.com/ensemblework/ensemble/pull/271' }, accepted: { state: 'pending' } },
+      createdAt: ago(70 * MIN),
+      startedAt: ago(70 * MIN),
+      finishedAt: ago(60 * MIN),
+    }),
+  ],
+  asks: [],
+};
+
+const finishedRun: TurnRun = {
+  id: 'r-board',
+  startedAt: ago(70 * MIN),
+  endedAt: ago(60 * MIN),
+  steps: [
+    { id: 'b1', index: 0, title: 'Thinking', status: 'done', reasoning: 'Snap needs one column per page width; a hook can own the scroll snapping.', startedAt: ago(70 * MIN), endedAt: ago(70 * MIN - 6000) },
+    {
+      id: 'b2',
+      index: 1,
+      title: 'Tools',
+      status: 'done',
+      startedAt: ago(69 * MIN),
+      endedAt: ago(61 * MIN),
+      toolCalls: [
+        call('Read', 'components/board/BoardColumn.tsx'),
+        call('Read', 'components/board/BoardView.tsx'),
+        call('Edit', 'components/board/BoardColumn.tsx'),
+        call('Write', 'hooks/useColumnSnap.ts'),
+        call('Edit', 'styles/board.module.css'),
+        { name: 'Bash', args: JSON.stringify({ command: 'pnpm test board-columns' }), summary: 'pnpm test board-columns', ok: true },
+      ],
+    },
+  ],
+};
+
+/** The finished turn's files: its five changes, plus the notes, the test script and the screenshots it left outside them. */
+const turnFiles: TurnFile[] = [
+  ...BOARD_FILES.map((file) => ({ ...file, status: 'modified', binary: false, stored: true })),
+  { path: 'notes/SUMMARY.md', status: 'added', added: 48, removed: 0, binary: false, stored: true },
+  { path: 'notes/snap_test.py', status: 'added', added: 36, removed: 0, binary: false, stored: true },
+  { path: 'screenshots/board-1.png', status: 'added', added: 0, removed: 0, binary: true, stored: false },
+  { path: 'screenshots/board-2.png', status: 'added', added: 0, removed: 0, binary: true, stored: false },
+  { path: 'screenshots/board-3.png', status: 'added', added: 0, removed: 0, binary: true, stored: false },
+  { path: 'screenshots/board-4.png', status: 'added', added: 0, removed: 0, binary: true, stored: false },
+];
+
+// ---------- Other threads, for opening any row ----------
+
+function simpleThread(summary: ThreadSummary): ThreadDetail {
+  const status = summary.last?.status ?? 'succeeded';
+  const done = status === 'succeeded';
+  return {
+    thread: { id: summary.id, title: summary.title, place: summary.place },
+    turns: [
+      turn({
+        id: summary.last?.id ?? `${summary.id}-turn`,
+        status,
+        provider: summary.last?.engine ?? 'codex',
+        model: summary.last?.model ?? null,
+        instructions: summary.title,
+        summary: done ? 'Done. The change is ready for review.' : null,
+        error: status === 'failed' ? 'The calendar answered 503 three times. Try again later.' : null,
+        progress: status === 'running' ? 'Editing components/peek/Peek.tsx' : null,
+        finishedAt: done || status === 'failed' ? summary.updatedAt : null,
+      }),
+    ],
+    asks: [],
+  };
+}
+
+// ---------- Changes review (design/02-agents/04-changes-review.png) ----------
+
+const reviewSource: ReviewSource = {
+  review: { id: 'rev-board', completedAt: null, runBranch: true, canPush: true },
+  repo: '~/code/ensemble',
+  branch: 'feat/board-columns',
+  title: 'Board columns swipe',
+  files: BOARD_FILES.map((file) => ({ ...file, status: file.path.includes('useColumnSnap') || file.path.includes('.test.') ? 'A' : 'M', binary: false })),
+  decisions: [],
+};
+
+const COLUMN_DIFF = `--- a/components/board/BoardColumn.tsx
++++ b/components/board/BoardColumn.tsx
+@@ -34,5 +34,6 @@
+ export function BoardColumn({ cards }) {
+-  return <div style={{ width: 280 }}>
++  const ref = useColumnSnap()
++  return <section ref={ref} className={s.col}>
+     {cards.map(renderCard)}
+-  </div>
++    <ColumnFooter n={cards.length} />
++  </section>
+@@ -75,3 +76,3 @@
+ }
+-export default BoardColumn
++export default memo(BoardColumn)
+`;
+
+const GENERIC_DIFF = (path: string) => `--- a/${path}
++++ b/${path}
+@@ -1,4 +1,5 @@
+ import { useRef } from 'react'
+-const WIDTH = 280
++const WIDTH = 'calc(100vw - 32px)'
++const SNAP = 'x mandatory'
+ export const board = { WIDTH }
+-// old layout
++export const snap = { SNAP }
+`;
+
+function fileDiff(path: string): FileDiff {
+  const [parsed] = parseUnifiedDiff(path.endsWith('BoardColumn.tsx') ? COLUMN_DIFF : GENERIC_DIFF(path));
+  return {
+    diff: {
+      path,
+      isNew: false,
+      binary: false,
+      hunks: (parsed?.hunks ?? []).map((hunk, index) => ({
+        key: `${path}#${index}`,
+        oldStart: hunk.oldStart,
+        newStart: hunk.newStart,
+        lines: hunk.lines.map((line) => ({ type: line.kind, text: line.text, oldNo: line.oldNo, newNo: line.newNo })),
+      })),
+    },
+    decisions: [],
+  };
+}
+
+// ---------- New thread and terminal ----------
+
+const repos: Repo[] = [
+  { path: '~/code/ensemble', name: 'ensemble', branch: 'main' },
+  { path: '~/code/ensemble-app', name: 'ensemble-app', branch: 'main' },
+  { path: '~/code/ensemble-node', name: 'ensemble-node', branch: 'main' },
+];
+
+/** The agent's own session output, as the terminal tab draws it (design/02-agents/06-thread-terminal-advanced.png). */
+const log = [
+  '› Summarise repo',
+  '',
+  '● Read docs/00_PROJECT_OVERVIEW.md',
+  '● Read docs/16_CODE_TAB.md',
+  '● Search "Needs me" · 14 hits',
+  '',
+  'Ensemble is one account across 4 surfaces:',
+  '  1. Hub web app     apps/web',
+  '  2. Desktop app     apps/desktop',
+  '  3. CLI             packages/cli',
+  '  4. Editor bridge   packages/bridge',
+  '',
+  '✻ Cogitated for 1m 19s',
+  '',
+].join('\n');
+
+function terminalOutput(_runId: string): TerminalOutput {
+  return { chunks: [{ seq: 0, text: 'On branch main\nYour branch is up to date with origin/main.\n\nnothing to commit, working tree clean\n' }], done: true, exitCode: 0 };
+}
+
+// ---------- What the person did in mock mode, so the next read keeps it ----------
+
+const answered = new Set<string>();
+const stopped = new Set<string>();
+const sent = new Map<string, Turn[]>();
+
+function withActions(detail: ThreadDetail): ThreadDetail {
+  const extra = sent.get(detail.thread.id) ?? [];
+  const turns = [...detail.turns, ...extra].map((row, index, all) => {
+    if (stopped.has(row.id)) return { ...row, status: 'cancelled', finishedAt: row.finishedAt ?? new Date().toISOString() };
+    // A message sent after a working turn steers it: that turn stops for it.
+    if (index < all.length - 1 && extra.length && row.status === 'running') return { ...row, status: 'cancelled' };
+    return row;
+  });
+  return { ...detail, turns, asks: detail.asks.filter((ask) => !answered.has(ask.id)) };
+}
+
+export const mockAgents = {
+  liveThreadId: LIVE_ID,
+  finishedThreadId: FINISHED_ID,
+  threads,
+  pinned,
+  thread(id: string): Promise<ThreadDetail> {
+    if (id === LIVE_ID) return Promise.resolve(withActions(liveThread()));
+    if (id === FINISHED_ID) return Promise.resolve(withActions(finishedThread));
+    const summary = threads.find((row) => row.id === id);
+    return summary ? Promise.resolve(withActions(simpleThread(summary))) : Promise.reject(new Error('That thread is gone.'));
+  },
+  answer(askId: string) {
+    answered.add(askId);
+  },
+  stop(jobId: string) {
+    stopped.add(jobId);
+  },
+  send(threadId: string, text: string, engine: string | null) {
+    const list = sent.get(threadId) ?? [];
+    const now = new Date().toISOString();
+    list.push(turn({ id: `mock-sent-${list.length}`, status: 'queued', instructions: text, provider: engine ?? 'codex', progress: 'Waiting for the computer', createdAt: now, startedAt: null }));
+    sent.set(threadId, list);
+  },
+  run(runId: string): Promise<TurnRun> {
+    if (runId === 'r-summarise') return Promise.resolve(liveRun());
+    if (runId === 'r-board') return Promise.resolve(finishedRun);
+    return Promise.resolve({ id: runId, startedAt: ago(MIN), endedAt: null, steps: [] });
+  },
+  turnFiles,
+  reviewSource,
+  fileDiff,
+  repos,
+  log,
+  terminalOutput,
+};

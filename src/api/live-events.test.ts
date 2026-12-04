@@ -1,9 +1,12 @@
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
 
+import { codeKeys } from './hub/code';
 import { decisionKeys } from './hub/decisions';
 import { applyKeys } from './hub/decisions-apply-view';
 import { waitingKeys } from './hub/decisions-waiting';
+import { deviceKeys } from './hub/devices';
 import { shellKeys } from './hub/shell';
+import { threadKeys } from './hub/threads';
 import { todayKeys } from './hub/today';
 import { workKeys } from './hub/today-work';
 import { applyLiveEvent, AREA_EVENTS, HUB_EVENTS, mergeEventMaps, NODE_EVENTS, queriesForEvent } from './live-events';
@@ -22,12 +25,13 @@ test('every live event in the design has a map entry', () => {
 });
 
 test('events invalidate the queries that show that data', () => {
-  expect(queriesForEvent('decision')).toEqual([decisionKeys.all, shellKeys.all]);
+  expect(queriesForEvent('decision')).toEqual([decisionKeys.all, shellKeys.all, threadKeys.details()]);
   expect(queriesForEvent('permission')).toEqual([decisionKeys.all, shellKeys.all]);
   expect(queriesForEvent('question')).toEqual([decisionKeys.all, shellKeys.all]);
   expect(queriesForEvent('approval')).toEqual([decisionKeys.all, shellKeys.all]);
-  // Other areas add their own queries to shared events: check this area's are there.
-  expect(queriesForEvent('task')).toEqual(expect.arrayContaining([todayKeys.all, waitingKeys.all, shellKeys.all]));
+  // Other areas add their own queries to shared events: check each area's are there.
+  expect(queriesForEvent('task')).toEqual(expect.arrayContaining([todayKeys.all, waitingKeys.all, shellKeys.all, threadKeys.list()]));
+  expect(queriesForEvent('workspace')).toEqual(expect.arrayContaining([threadKeys.list(), threadKeys.details()]));
   expect(queriesForEvent('routine')).toEqual(expect.arrayContaining([todayKeys.brief, applyKeys.all]));
   expect(queriesForEvent('node.needs')).toEqual([shellKeys.all, decisionKeys.all]);
   expect(queriesForEvent('node.message')).toEqual([nodeKeys.all]);
@@ -49,7 +53,7 @@ test('applyLiveEvent invalidates from the map and does not invalidate a frame', 
     },
   } as unknown as QueryClient;
   applyLiveEvent(client, 'decision', {});
-  expect(invalidated).toEqual([decisionKeys.all, shellKeys.all]);
+  expect(invalidated).toEqual([decisionKeys.all, shellKeys.all, threadKeys.details()]);
 
   invalidated.length = 0;
   const key = nodeKeys.messages('room-1');
@@ -93,7 +97,7 @@ test('area maps merge: an event several areas list refreshes each query once', (
   expect(merged.y).toEqual([]);
   expect(queriesForEvent('toString')).toEqual([]);
   expect(queriesForEvent('board')).toEqual(expect.arrayContaining([todayKeys.all]));
-  expect(queriesForEvent('device')).toEqual([]);
+  expect(queriesForEvent('device')).toEqual(expect.arrayContaining([deviceKeys.all, codeKeys.allRepos()]));
 });
 
 test('each area keeps hub events and Node events in their own map', () => {

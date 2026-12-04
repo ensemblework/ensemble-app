@@ -11,9 +11,18 @@ type Props = {
   /** A live run shows an orange Stop instead of Send (Agents threads, crew chats). */
   running?: boolean;
   onStop?: () => void;
-  onAttach?: () => void;
+  /** `null` hides the + (a thread's steer composer has nothing to attach). */
+  onAttach?: (() => void) | null;
   /** Mic is shown in Node chats and on Agents home. Voice input is a later milestone. */
   showMic?: boolean;
+  /**
+   * While running, typed text shows Send instead of Stop, so a message can
+   * steer the run (Agents threads). Off: Stop always shows while running.
+   */
+  sendWhileRunning?: boolean;
+  /** Controlled text. With it, the screen clears the text itself (and can keep it when a send fails). */
+  value?: string;
+  onChangeText?: (text: string) => void;
 };
 
 /**
@@ -21,9 +30,16 @@ type Props = {
  * right. Orange is reserved for send and stop. Place it above the keyboard
  * with react-native-keyboard-controller (see the expo-animation skill).
  */
-export function Composer({ placeholder, onSend, running, onStop, onAttach, showMic }: Props) {
-  const [text, setText] = useState('');
+export function Composer({ placeholder, onSend, running, onStop, onAttach, showMic, sendWhileRunning, value, onChangeText }: Props) {
+  const [own, setOwn] = useState('');
+  const controlled = value !== undefined;
+  const text = controlled ? value : own;
+  const setText = (next: string) => {
+    if (!controlled) setOwn(next);
+    onChangeText?.(next);
+  };
   const canSend = text.trim().length > 0;
+  const showStop = running && !(sendWhileRunning && canSend);
 
   return (
     <View
@@ -38,9 +54,11 @@ export function Composer({ placeholder, onSend, running, onStop, onAttach, showM
         borderWidth: 1,
         borderColor: colors.glassLine,
       }}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Attach" onPress={onAttach} style={roundButton(colors.s3)}>
-        <Icon name="add" size={20} />
-      </Pressable>
+      {onAttach !== null ? (
+        <Pressable accessibilityRole="button" accessibilityLabel="Attach" onPress={onAttach ?? undefined} style={roundButton(colors.s3)}>
+          <Icon name="add" size={20} />
+        </Pressable>
+      ) : null}
       <TextInput
         value={text}
         onChangeText={setText}
@@ -50,7 +68,7 @@ export function Composer({ placeholder, onSend, running, onStop, onAttach, showM
         style={{ flex: 1, color: colors.tx, fontSize: 17, maxHeight: 120, paddingVertical: 8 }}
       />
       {showMic && !canSend && !running ? <Icon name="mic" size={20} color={colors.tx2} /> : null}
-      {running ? (
+      {showStop ? (
         <Pressable accessibilityRole="button" accessibilityLabel="Stop" onPress={onStop} style={roundButton(colors.accent)}>
           <Icon name="stop" size={16} color="#000" />
         </Pressable>
@@ -61,7 +79,7 @@ export function Composer({ placeholder, onSend, running, onStop, onAttach, showM
           disabled={!canSend}
           onPress={() => {
             onSend?.(text.trim());
-            setText('');
+            if (!controlled) setOwn('');
           }}
           style={[roundButton(colors.accent), { opacity: canSend ? 1 : 0.55 }]}>
           <Icon name={canSend ? 'send' : 'waveform'} size={20} color="#000" />

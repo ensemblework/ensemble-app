@@ -16,48 +16,56 @@ type Props = {
   badgeTone?: 'amber' | 'accent';
   leading?: ReactNode;
   actionLabel?: string;
+  /** Light for the main answer (Allow); dark for one that opens more (Reply, Apply). */
+  actionTone?: 'light' | 'dark';
   onAction?: () => void;
   onPress?: () => void;
 };
 
-/** Agents and Node list row: avatar, title, preview, and a time, badge or action. */
-export function ListRow({ title, subtitle, subtitleTone = 'muted', time, badge, badgeTone = 'amber', leading, actionLabel, onAction, onPress }: Props) {
+/**
+ * Agents and Node list row: avatar, title, preview, and a time, badge or action.
+ * The action button sits beside the row's own button, not inside it, so screen
+ * readers reach both and the web does not nest one button in another.
+ */
+export function ListRow({ title, subtitle, subtitleTone = 'muted', time, badge, badgeTone = 'amber', leading, actionLabel, actionTone = 'light', onAction, onPress }: Props) {
   return (
-    <Pressable
-      accessibilityRole={onPress ? 'button' : undefined}
-      disabled={!onPress}
-      onPress={onPress}
-      style={{ minHeight: size.listRow, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 4 }}>
-      {leading}
-      <View style={{ flex: 1, gap: 2 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
-          <AppText variant="rowTitle" numberOfLines={1} style={{ flex: 1 }}>
-            {title}
-          </AppText>
-          {time ? (
-            <AppText variant="caption" color="mu2" style={{ marginTop: 2 }}>
-              {time}
+    <View style={{ minHeight: size.listRow, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 4 }}>
+      <Pressable
+        accessibilityRole={onPress ? 'button' : undefined}
+        disabled={!onPress}
+        onPress={onPress}
+        style={{ flex: 1, alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+        {leading}
+        <View style={{ flex: 1, gap: 2 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
+            <AppText variant="rowTitle" numberOfLines={1} style={{ flex: 1 }}>
+              {title}
+            </AppText>
+            {time ? (
+              <AppText variant="caption" color="mu2" style={{ marginTop: 2 }}>
+                {time}
+              </AppText>
+            ) : null}
+          </View>
+          {subtitle ? (
+            <AppText variant="rowPreview" numberOfLines={2} style={{ color: subtitleTone === 'amber' ? colors.amber : colors.mu }}>
+              {subtitle}
             </AppText>
           ) : null}
         </View>
-        {subtitle ? (
-          <AppText variant="rowPreview" numberOfLines={2} style={{ color: subtitleTone === 'amber' ? colors.amber : colors.mu }}>
-            {subtitle}
-          </AppText>
-        ) : null}
-      </View>
-      {badge ? <Badge count={badge} tone={badgeTone} /> : null}
+        {badge ? <Badge count={badge} tone={badgeTone} /> : null}
+      </Pressable>
       {actionLabel ? (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={actionLabel}
           onPress={onAction}
-          style={{ height: 36, paddingHorizontal: 14, borderRadius: radius.capsule, backgroundColor: colors.buttonLight, alignItems: 'center', justifyContent: 'center' }}>
-          <AppText variant="caption" style={{ color: colors.buttonLightText, fontWeight: '600' }}>
+          style={{ height: 36, paddingHorizontal: 14, borderRadius: radius.capsule, backgroundColor: actionTone === 'light' ? colors.buttonLight : colors.s2, alignItems: 'center', justifyContent: 'center' }}>
+          <AppText variant="caption" style={{ color: actionTone === 'light' ? colors.buttonLightText : colors.tx, fontWeight: '600' }}>
             {actionLabel}
           </AppText>
         </Pressable>
       ) : null}
-    </Pressable>
+    </View>
   );
 }

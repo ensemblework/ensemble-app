@@ -172,7 +172,7 @@ The web apps keep fresh with **server-sent events**, and so does the phone (`src
 
 | Stream | How to open | Events the phone uses |
 | --- | --- | --- |
-| Hub | `POST /api/events/ticket` (60 s ticket), then `GET /api/events?ticket=…` | `decision`, `permission`, `question`, `approval` (Needs me), `agent` (threads, runs; pause and resume), `workspace` (a run queued, started or ended: Today's Agents at work, the board cards' agent at work), `task`, `page`, `board`, `labels`, `routine`, `notification`, `settings.changed`, `device`, plus `assistant.acted`, `undo.changed` and `reminder.due` |
+| Hub | `POST /api/events/ticket` (60 s ticket), then `GET /api/events?ticket=…` | `decision`, `permission`, `question`, `approval` (Needs me), `workspace` (`{id: jobId}`: a run or turn was queued, assigned, claimed, reported progress, steps or log, asked, finished or was steered; refreshes the Agents threads, Today's Agents at work and the board cards' agent at work), `agent` (`{paused}`: pause and resume), `task`, `page`, `board`, `labels`, `routine`, `notification`, `settings.changed`, `device`, plus `assistant.acted`, `undo.changed` and `reminder.due` |
 | Node | `GET /api/node/events` (pings every 25 s) | `node.message`, `node.message.updated`, `node.frame` (streaming reply), `node.status`, `node.room`, `node.needs`, `node.files`, `node.cards` |
 
 Rules, as `src/api/live-events.ts` and `src/api/stream-reconnect.ts` do them:
@@ -196,11 +196,11 @@ Rules, as `src/api/live-events.ts` and `src/api/stream-reconnect.ts` do them:
 | Area | Reads | Writes | Notes |
 | --- | --- | --- | --- |
 | Today | `GET /api/today/home` (tasks and reminders), `GET /api/brief/today`, `GET /api/shell`, `GET /api/workspace?live=1` | `PATCH /api/tasks/:id` (triage: Add to board, Later) | Glance, pinned (`todayFocus` keep), brief, focus, triage, reminders and the week are derived on the phone. The agents chip counts open tasks owned by an agent; Agents at work counts live runs. No emoji icons. Banner count is `shell.needsMe` |
-| Agents home | `GET /api/agent/threads`, `GET /api/decisions?surface=hub`, `GET /api/devices` (S2) | `POST /api/decisions/:id/decide` | Composer opens New thread |
-| Thread | `GET /api/agent/threads/:id` (`turns`, `asks`), `agent` events | `POST /api/agent/threads/:id/steer`, `POST /api/agent/jobs/:id/stop`, decide | Thought/steps summary rows, Allow card |
-| Changes review | `POST /api/devices/:id/code` → `reviews`, `diff` (S2) | `reviews/:id/accept\|discard`, `scm/commit`, `push` (S2) | Read-only diff; review actions only |
-| Terminal | Code relay terminal (S2) | — | Only when Settings → "Show terminal in threads" is on |
-| New thread | — | `POST /api/agent/threads`, `POST /api/documents` (images) | |
+| Agents home | `GET /api/agent/threads`, `GET /api/decisions?surface=hub`, `GET /api/devices` (S2) | `POST /api/decisions/:id/decide` | Composer opens New thread. Pins are kept on the phone (the web keeps its own in the browser) |
+| Thread | `GET /api/agent/threads/:id` (`turns`, `asks`), `GET /api/runs/:runId` (a live turn's steps, every 1.5 s), `GET /api/agent/jobs/:id/files`, `workspace` events | `POST /api/agent/assign` (next turn, `continueFromJobId`), `POST /api/agent/threads/:id/steer` (while a turn works), `POST /api/agent/jobs/:id/stop`, decide, `POST /api/agent/threads/:id/watch` | Thought/steps summary rows, Allow card |
+| Changes review | `POST /api/devices/:id/code` → `GET /api/code/source`, `GET /api/code/diff` (JSON hunks) (S2) | `POST /api/code/decide` (one change), `POST /api/code/reviews/:id/accept` (Accept all), then `…/push` (Commit & push) (S2) | Read-only diff; review actions only. The review is the turn's `deviceReviewId` on the computer that ran it |
+| Terminal | `GET /api/agent/jobs/:id/logs` (the agent's output); `POST /api/devices/:id/terminal` `run` / `kill`, `GET /api/devices/:id/terminal/output` (S2) | — | Only when Settings → "Show terminal in threads" is on. One command line at a time, in the thread's folder |
+| New thread | `GET /api/devices` (agents and models in `capabilities`), `POST /api/devices/:id/code` → `GET /api/code/repos` | `POST /api/agent/threads`, `POST /api/documents` (images, tagged with the thread), `POST /api/agent/assign` | If the first message cannot start, the empty thread is deleted again (`DELETE /api/tasks/:id`), as on the web |
 | Needs me | `GET /api/decisions?surface=hub`, `GET /api/node/approvals`, `GET /api/tasks?needsMe=true`, `GET /api/routines` + conversation messages (held writes) | `POST /api/decisions/:id/decide {decision, scope, reason, confirmed}`, `POST /api/assistant/apply` | `scope`: once / session (always is web only). A paired computer's request is once only. Node run cards open on the web |
 | Node chats | `GET /api/node/bootstrap` | — | Rooms: `dm`, `crew` (`room` is out of v1) |
 | Node chat | `GET /api/node/rooms/:id/messages` | send (`clientId`, `replyToId`, `files`), read, stop, reactions (8 emoji), pins, delete own | Posting needs a verified email |
@@ -272,6 +272,8 @@ All of these are pull requests to `ensemblework/ensemble` (`apps/hub-api`), foll
 | S5 | Only if measured slow: small combined endpoints (for example Agents home in one call) | Speed on mobile networks |
 | S6 | Optional: list the routine writes held for Apply in one call, count them in `shell.needsMe`, and let the person dismiss one. Today the phone reads each routine's conversation and hides a dismissed one on the phone only | Needs me Apply, a badge that includes it |
 | S7 | `GET /api/pages?all=true`: give a page nested inside a task's page its parent task's id (today `parentId` is the task page's own row id, which the list does not contain) | Pages nested under a task show under it in the Pages tree, not at the top |
+| S8 | `GET /api/agent/threads`: the last turn's `progress`, its pull request number and its checks state, so a row can say "ensemble · Reading docs/16_CODE_TAB.md" or "Checks passed · +312 −48" with the `#271` chip, as the Agents mockup draws. Today a row says the folder and the status ("ensemble · Working") | Agents home rows |
+| S9 | Keep a copy of the images (and other binary files) a turn leaves, or let a paired computer send them on request, so the thread's image stack and PDF chips can open in the share sheet. Today `GET /api/agent/jobs/:id/file` has text only, so the stack is drawn and binary chips show their name | Finished thread files |
 
 ## 14. Security
 
