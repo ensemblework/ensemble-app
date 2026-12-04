@@ -22,6 +22,7 @@ All in `src/theme`. Never hard-code a colour, radius or font size in a screen.
 | `colors.glass` / `glassLine` | 8.5 % / 13 % white | Glass fallback fill and edge |
 | `colors.accent` | `#ff7a3d` orange | **Send and Stop only** |
 | `colors.amber` | `#f5a524` | **"Needs you" only** (badges, banners, labels) |
+| `colors.leadBg` / `leadText` | gold tint / `#e8c98a` | The "Lead" badge on a crew's lead node (not amber) |
 | `colors.blue` / `green` / `red` / `purple` | status | Working, success / additions, overdue / deletions, done |
 | `colors.bubbleOwn` / `bubbleOwnText` | peach tint | Your bubbles in Node chats |
 | `colors.bubbleNode` / `bubbleAgentOwn` | greys | Node bubbles; your bubbles in Agents threads |

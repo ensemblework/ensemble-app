@@ -84,6 +84,9 @@ export const colors = {
   redLine: 'rgba(240,113,107,0.45)',
   /** Shimmer row behind a steps summary. */
   stepsBg: '#121214',
+  /** The "Lead" badge on a crew's lead node (`.leadb` in the crew members mockup): gold, not amber. */
+  leadBg: 'rgba(215,181,111,0.18)',
+  leadText: '#e8c98a',
 } as const;
 
 /** Corner radii used across the mockups. */
