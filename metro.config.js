@@ -13,6 +13,15 @@ const existing = config.resolver.blockList;
 config.resolver.blockList = existing ? [].concat(existing, worktrees) : worktrees;
 
 /**
+ * Metro's default cache lives in the OS temp folder and is shared by every
+ * checkout on the machine. Expo DOM components bake a relative path into
+ * their generated entry, so one worktree's cached entry broke another's build.
+ * Keep the cache inside this checkout instead.
+ */
+const { FileStore } = require('metro-cache');
+config.cacheStores = [new FileStore({ root: path.join(__dirname, 'node_modules', '.cache', 'metro') })];
+
+/**
  * Skia's web preview fetches canvaskit.wasm. Metro would otherwise answer
  * that URL with the HTML app, so the wasm comes from the installed package.
  * The phone uses native Skia and never requests this file.
