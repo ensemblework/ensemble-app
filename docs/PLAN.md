@@ -37,13 +37,13 @@ Build every shared component the screens need, once, before the screens. The com
 - **Node faces**: port `node-face.js` from ensemble-node to Skia (all shapes, colours, eyes, states, and the legacy fallbacks) and export a PNG for the Node tab icon.
 - A development-only **gallery** route (`src/app/dev/gallery.tsx`, hidden in production) showing every component.
 
-**Done when:** every component in the list renders in the gallery on the iPhone and matches the mockups side by side. Image stack, diff view, context menu and member cluster stay unbuilt.
+**Done when:** every component in the list renders in the gallery on the iPhone and matches the mockups side by side. The member cluster is built too. The image stack (Node chats), the diff view (Agents) and the context menu (`@expo/ui`, used directly) come with their screens.
 
 ## M3 · Real data
 
 - Mock mode is off unless `EXPO_PUBLIC_USE_MOCKS=1` (design fixtures, so Expo Go works with no account).
 - Paste-key sign-in checks `GET /api/shell` against the fields the app reads (`needsMe`, `user`).
-- Live events: the hub stream (`POST /api/events/ticket`, then `GET /api/events`) and the Node stream (`GET /api/node/events`). Each event invalidates the queries in `src/api/live-events.ts`. `node.frame` merges into the in-progress message. Reconnect with backoff, then refetch. Streams run only in the foreground; returning refetches. Needs me (`GET /api/shell` and pending decisions) also polls every 30 s.
+- Live events: the hub stream (`POST /api/events/ticket`, then `GET /api/events`) and the Node stream (`GET /api/node/events`). Each event invalidates the queries its area lists in `src/api/events/<area>.ts`, merged by `src/api/live-events.ts`. `node.frame` merges into the in-progress message. Reconnect with backoff, then refetch. Streams run only in the foreground; returning refetches. Needs me (`GET /api/shell` and pending decisions) also polls every 30 s.
 - Today reads `GET /api/today/home` and `GET /api/brief/today`. The Agents badge and Today's waiting banner use `shell.needsMe`.
 - Phone sign-in (approve on the web, a `mobile` key, server change S1) is a separate change. Paste a key stays the sign-in until then.
 

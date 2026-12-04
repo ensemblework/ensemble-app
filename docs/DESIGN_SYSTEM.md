@@ -63,7 +63,7 @@ Built (in `src/components/`):
 | Component | File | Notes |
 | --- | --- | --- |
 | `AppText` | `app-text.tsx` | Text with a type variant |
-| `Icon` | `icon.tsx` | SF Symbol on iOS, Material icon on Android; add names to its map |
+| `Icon` | `icon.tsx` | SF Symbol on iOS, Material icon on Android. The map holds every icon the mockups draw, grouped by area; add a missing one at the end of your area's group |
 | `GlassSurface` | `glass-surface.tsx` | Liquid glass on iOS 26, blur on older iOS, translucent fill on Android |
 | `GlassButton` | `glass-button.tsx` | 44 pt round glass icon button with haptics |
 | `Avatar` | `avatar.tsx` | Person ("A") or agent monogram, with status dot |
@@ -72,7 +72,7 @@ Built (in `src/components/`):
 | `SectionHeader` | `section-header.tsx` | Uppercase label + right link |
 | `Composer` | `composer.tsx` | Capsule composer: + / text / mic / send or stop |
 | `LinkList` | `link-list.tsx` | Grouped navigation rows |
-| `NodeFace` | `node-face.tsx` | Skia port of the web face. Nine picker shapes (including gumdrop), eight named colours plus any `#RRGGBB`, eyes dot / happy / sleepy, and the legacy fallbacks (`puff`, `capsule`, `line`, `wide`, `star`, `soft`). States: idle, thinking, working, error, sleeping. |
+| `NodeFace` | `node-face.tsx` | Skia port of the web face. Nine picker shapes (including gumdrop), eight named colours plus any `#RRGGBB`, eyes dot / happy / sleepy, and the legacy fallbacks (`puff`, `capsule`, `line`, `wide`, `star`, `soft`). States: idle, thinking, working, error, sleeping. `size` is the whole frame: the body fills about 0.56 of it (the web face's camera), where the mockups' placeholder blobs fill about 0.88. `MemberCluster` compensates; a list row or header may need a larger `size` to match a mockup. |
 | `HeaderCapsule` | `header-capsule.tsx` | Thread capsule (name + status dot) and Node chat capsule (name + handle) |
 | `ListRow` | `list-row.tsx` | Avatar, title, subtitle, trailing time, badge or action. `badgeTone="accent"` for Node unread counts |
 | `SegmentedControl` | `segmented-control.tsx` | Glass (36 pt) and solid (44 pt), matched to the mockup rather than the system control |
@@ -92,11 +92,12 @@ Built (in `src/components/`):
 | `LoadingSkeleton`, `LoadingRows` | `loading-skeleton.tsx` | Pulsing blocks |
 | `MarkdownView` | `markdown-view.tsx` | `marked` lexer to components: headings, paragraphs, lists (ordered, nested, tasks), quotes, tables, code. Unknown blocks show their source. View only |
 | `CodeView` | `code-view.tsx` | `prism-react-renderer`. View only. Shell and diff have no grammar and show as plain mono. A whole file needs a virtualised list of lines |
+| `MemberCluster` | `member-cluster.tsx` | A crew's avatar: up to four member faces in the corners of a square (54/36 in Chats, 40/24 in the crew chat header, 120/68 on the crew profile) |
 | `ScreenPlaceholder` | `screen-placeholder.tsx` | Stand-in for unbuilt screens |
 
 The development gallery (`src/app/dev/gallery.tsx`, hidden in a release build) shows each of these.
 
-Later, not in this set: image stack, diff view, context menu, member cluster. A diff stays view only when it is built. The segmented control is custom: `@expo/ui`'s system control does not match the glass sizes in the mockups.
+Not built yet, and who builds them (docs/WORK_SPLIT.md): the **diff view** (Agents, in `src/screens/agents/` first; view only), the **image stack** for photos in a chat (Node chats, as `src/components/image-stack.tsx`), and the **context menu**, which is `@expo/ui`'s menu used directly in each screen, not a wrapper here. The segmented control is custom: `@expo/ui`'s system control does not match the glass sizes in the mockups.
 
 Put a component in `src/components/` only when two screens use it. A piece used by one screen lives next to that screen in `src/screens/<area>/`.
 

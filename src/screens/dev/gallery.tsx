@@ -7,6 +7,7 @@ import { AllowCard } from '@/components/allow-card';
 import { Avatar } from '@/components/avatar';
 import { BoardCard } from '@/components/board-card';
 import { CodeView } from '@/components/code-view';
+import { Composer } from '@/components/composer';
 import { DatePill } from '@/components/date-pill';
 import { EmptyState } from '@/components/empty-state';
 import { ErrorState } from '@/components/error-state';
@@ -17,6 +18,7 @@ import { LinkChip } from '@/components/link-chip';
 import { ListRow } from '@/components/list-row';
 import { LoadingRows } from '@/components/loading-skeleton';
 import { MarkdownView } from '@/components/markdown-view';
+import { MemberCluster } from '@/components/member-cluster';
 import { FACE_COLORS, FACE_SHAPES, LEGACY_EYES, LEGACY_SHAPE, NodeFace } from '@/components/node-face';
 import { PropertyRow } from '@/components/property-row';
 import { SegmentedControl } from '@/components/segmented-control';
@@ -63,6 +65,13 @@ The phone app is a client of the hub, and a long sentence with **bold words** an
 export const ready = true;
 \`\`\`
 `;
+
+const CREW = [
+  { id: 'c1', name: 'steam-buy', appearance: { shape: 'spark', color: '#E07A5F', eyes: 'dot' } },
+  { id: 'c2', name: 'SWE-1', appearance: { shape: 'hex', color: '#81B29A', eyes: 'dot' } },
+  { id: 'c3', name: 'Planner', appearance: { shape: 'leaf', color: '#B39DDB', eyes: 'sleepy' } },
+  { id: 'c4', name: 'Docs', appearance: { shape: 'compass', color: '#F2CC8F', eyes: 'dot' } },
+];
 
 const COLOUR_NAMES = ['Gold', 'Blue', 'Coral', 'Sage', 'Lavender', 'Sand', 'Teal', 'Pink'] as const;
 
@@ -243,6 +252,20 @@ export function GalleryScreen() {
 
       <Section id="loading" title="Loading">
         <LoadingRows />
+      </Section>
+
+      <Section id="composer" title="Composer">
+        <Composer placeholder="Message Researcher" showMic onAttach={() => undefined} onSend={() => undefined} />
+        <Composer placeholder="Steer this thread" running onStop={() => undefined} />
+      </Section>
+
+      <Section id="cluster" title="Member cluster">
+        <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 24 }}>
+          <MemberCluster members={CREW} size={54} faceSize={36} />
+          <MemberCluster members={CREW} size={40} faceSize={24} />
+          <MemberCluster members={CREW.slice(0, 2)} size={54} faceSize={36} />
+        </View>
+        <MemberCluster members={CREW} size={120} faceSize={68} label="EnsembleWork crew" />
       </Section>
     </ScrollView>
   );

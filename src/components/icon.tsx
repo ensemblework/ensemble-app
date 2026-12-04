@@ -10,8 +10,14 @@ type MaterialName = ComponentProps<typeof MaterialIcons>['name'];
  * Every icon the app uses, by meaning. Each maps to an SF Symbol (iOS) and a
  * Material icon (Android), as the expo-native-ui skill requires.
  * Add new icons here; never use an SF Symbol name directly in a screen.
+ *
+ * Grouped by area (docs/WORK_SPLIT.md): every icon the mockups draw is here.
+ * An area that needs another adds it at the end of its own group. Reuse an
+ * icon from any group when the meaning matches. Page icons and pinned tiles
+ * come from data: map the stored icon to a name here, never render an emoji.
  */
 const ICONS = {
+  // shared: used by several areas, and by the built screens and components
   add: { sf: 'plus', md: 'add' },
   back: { sf: 'chevron.left', md: 'arrow-back' },
   bell: { sf: 'bell', md: 'notifications-none' },
@@ -53,6 +59,55 @@ const ICONS = {
   sparkle: { sf: 'sparkles', md: 'auto-awesome' },
   alert: { sf: 'exclamationmark.triangle', md: 'error-outline' },
   target: { sf: 'target', md: 'my-location' },
+
+  // today-needs-me
+  filter: { sf: 'line.3.horizontal.decrease', md: 'filter-list' }, // Needs me header; also Files (more-settings) and Board (pages) headers
+
+  // agents
+  pullRequest: { sf: 'arrow.triangle.pull', md: 'call-merge' }, // thread Changes card, View PR pill; also the page GitHub property (pages)
+  chevronUpDown: { sf: 'chevron.up.chevron.down', md: 'unfold-more' }, // New thread repository and agent pickers; "N unmodified lines" in Changes
+
+  // node-chats
+  chevronUp: { sf: 'chevron.up', md: 'expand-less' }, // "Used 16 tools" when expanded
+  scrollDown: { sf: 'arrow.down', md: 'arrow-downward' }, // round jump-to-latest button over a chat
+  reply: { sf: 'arrowshape.turn.up.left', md: 'reply' }, // message menu: Reply
+  pin: { sf: 'pin', md: 'push-pin' }, // message menu: Pin
+  trace: { sf: 'waveform.path.ecg', md: 'monitor-heart' }, // message menu: Trace (node messages)
+  trash: { sf: 'trash', md: 'delete-outline' }, // message menu: Delete (own messages); also Delete crew (node-create)
+  quickLook: { sf: 'eye', md: 'visibility' }, // native document sheet: Quick Look; also Files (more-settings)
+  download: { sf: 'square.and.arrow.down', md: 'file-download' }, // native document sheet: Save to Files; also Export as Markdown (node-create) and Files (more-settings)
+
+  // node-create
+  group: { sf: 'person.2', md: 'people-outline' }, // Create: Crew; crew profile Members row; also Settings "Spaces & sharing" (more-settings)
+  model: { sf: 'sparkle', md: 'auto-awesome' }, // Chat model field, node profile Model row; also Settings Assistant row (more-settings)
+  crown: { sf: 'crown', md: 'workspace-premium' }, // "Lead" badge on a crew member; member menu: Make lead
+  removePerson: { sf: 'person.badge.minus', md: 'person-remove' }, // member menu: Remove
+  checkbox: { sf: 'square', md: 'check-box-outline-blank' }, // Create crew "Your nodes" multi-select; also an open to-do on a page (pages)
+
+  // pages
+  checkboxChecked: { sf: 'checkmark.square', md: 'check-box' }, // a done to-do on a page
+  compose: { sf: 'square.and.pencil', md: 'edit-square' }, // Pages header new page; also a page icon
+  board: { sf: 'rectangle.split.3x1', md: 'view-column' }, // board page icon in the tree and the page breadcrumb
+  compass: { sf: 'location.north.circle', md: 'explore' }, // page icon
+  sync: { sf: 'arrow.triangle.2.circlepath', md: 'sync' }, // page icon
+  book: { sf: 'book', md: 'menu-book' }, // page icon
+  paperPlane: { sf: 'paperplane', md: 'send' }, // page icon
+  textFormat: { sf: 'textformat', md: 'text-fields' }, // page editor bottom bar: text style
+
+  // more-settings
+  run: { sf: 'play', md: 'play-arrow' }, // More: Runs row; routine detail Run now
+  pause: { sf: 'pause', md: 'pause' }, // routine detail: pause
+  metrics: { sf: 'chart.bar.xaxis', md: 'bar-chart' }, // More: Metrics row
+  files: { sf: 'doc.on.doc', md: 'file-copy' }, // More: Files row (two stacked documents)
+  recap: { sf: 'text.alignleft', md: 'notes' }, // More: Weekly recap row
+  succeeded: { sf: 'checkmark.circle', md: 'check-circle-outline' }, // Runs: a finished run
+  failed: { sf: 'xmark.circle', md: 'highlight-off' }, // Runs: a failed or stopped run
+  computer: { sf: 'cpu', md: 'memory' }, // account sheet Pair a computer; Settings Computers; sign-out computer row
+  help: { sf: 'questionmark.circle', md: 'help-outline' }, // account sheet Help & feedback
+  signOut: { sf: 'rectangle.portrait.and.arrow.right', md: 'logout' }, // account sheet Sign out
+  appearance: { sf: 'moon', md: 'dark-mode' }, // Settings Appearance
+  link: { sf: 'link', md: 'link' }, // Settings Connections
+  openExternal: { sf: 'arrow.up.right.square', md: 'open-in-new' }, // sign-in waiting: Open Ensemble on the web
 } as const satisfies Record<string, { sf: SFSymbol; md: MaterialName }>;
 
 export type IconName = keyof typeof ICONS;
