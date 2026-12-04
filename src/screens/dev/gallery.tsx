@@ -7,6 +7,7 @@ import { AllowCard } from '@/components/allow-card';
 import { Avatar } from '@/components/avatar';
 import { BoardCard } from '@/components/board-card';
 import { CodeView } from '@/components/code-view';
+import { Composer } from '@/components/composer';
 import { DatePill } from '@/components/date-pill';
 import { EmptyState } from '@/components/empty-state';
 import { ErrorState } from '@/components/error-state';
@@ -251,6 +252,11 @@ export function GalleryScreen() {
 
       <Section id="loading" title="Loading">
         <LoadingRows />
+      </Section>
+
+      <Section id="composer" title="Composer">
+        <Composer placeholder="Message Researcher" showMic onAttach={() => undefined} onSend={() => undefined} />
+        <Composer placeholder="Steer this thread" running onStop={() => undefined} />
       </Section>
 
       <Section id="cluster" title="Member cluster">

@@ -11,14 +11,14 @@ git -C /home/akash/codes/ensemble-app fetch origin
 ```
 
 ```bash
-git -C /home/akash/codes/ensemble-app worktree add /home/akash/codes/ensemble-app/.claude/worktrees/<area> -b <area> origin/main
+git -C /home/akash/codes/ensemble-app worktree add --no-track -b area/<area> /home/akash/codes/ensemble-app/.claude/worktrees/<area> origin/main
 ```
 
 ```bash
 cd /home/akash/codes/ensemble-app/.claude/worktrees/<area> && pnpm install
 ```
 
-When the pull request has merged, remove it: `git -C /home/akash/codes/ensemble-app worktree remove /home/akash/codes/ensemble-app/.claude/worktrees/<area>`.
+Push with `git push -u origin area/<area>`. If your worktree was made from an older `main`, rebase it onto `origin/main` before you build on the shared files. When the pull request has merged, remove it: `git -C /home/akash/codes/ensemble-app worktree remove /home/akash/codes/ensemble-app/.claude/worktrees/<area>`.
 
 ## Areas and the files each one owns
 
@@ -31,9 +31,9 @@ When the pull request has merged, remove it: `git -C /home/akash/codes/ensemble-
 | **Node chats** (`node-chats`) | Chats, Search, node chat, crew chat (streaming, tools, files, menus, reply) | `src/app/(tabs)/node/{index,search,[roomId]}.tsx`, `src/screens/node-chats/**`, `src/api/node/{bootstrap,messages,search,frames}*.ts` (`bootstrap.ts` and `frames.ts` exist), `src/api/events/node-chats.ts`, `src/mocks/node.ts` |
 | **Node create + profiles** (`node-create`) | Create (Node, Crew), node profile, crew profile, edit, members | `src/app/create/**`, `src/app/(tabs)/node/{node-profile,crew}/**`, `src/screens/node-create/**`, `src/screens/node-profiles/**`, `src/api/node/{nodes,crews}*.ts`, `src/api/events/node-create.ts`, `src/mocks/node-create.ts` |
 | **Pages & Boards** (`pages`) | Pages list, page (editor), board | `src/app/(tabs)/pages/**`, `src/screens/pages/**`, `src/dom/**` (the TipTap DOM component), `src/api/hub/{pages,boards,labels}*.ts`, `src/api/events/pages.ts`, `src/mocks/pages.ts` |
-| **More + Settings + account** (`more-settings`) | More, Runs, Routines, Metrics, Weekly recap, Files, file viewer, Settings, account sheet, sign-in (phone flow), sign-out, pair a computer | `src/app/(tabs)/more/**`, `src/app/{settings,account,sign-in}.tsx`, `src/app/file/**`, `src/screens/{more,settings,account,sign-in}/**`, `src/auth/**`, `src/api/hub/{runs,routines,metrics,recap,documents,settings,devices-pair}*.ts`, `src/api/events/more-settings.ts`, `src/mocks/{more,settings}.ts` |
+| **More + Settings + account** (`more-settings`) | More, Runs, Routines, Metrics, Weekly recap, Files, file viewer, Settings, account sheet, sign-in (phone flow), sign-out, pair a computer | `src/app/(tabs)/more/**`, `src/app/{settings,account,sign-in}.tsx`, `src/app/file/**`, `src/screens/{more,settings,account,sign-in}/**`, `src/auth/**`, `src/api/hub/{runs,routines,metrics,recap,documents,settings,pairing}*.ts`, `src/api/events/more-settings.ts`, `src/mocks/{more,settings}.ts` |
 
-Paired computers: the Agents area owns `src/api/hub/devices.ts` (the computer picker, `GET /api/devices`). More + Settings imports it for the sign-out list and puts the pairing call (`POST /api/devices/pair`) in its own `src/api/hub/devices-pair.ts`.
+Paired computers: the Agents area owns `src/api/hub/devices.ts` (the computer picker, `GET /api/devices`). More + Settings imports it for the sign-out list and puts the pairing call (`POST /api/devices/pair`) in its own `src/api/hub/pairing.ts`.
 
 ## Shared files: small, additive edits only
 
@@ -41,9 +41,10 @@ Paired computers: the Agents area owns `src/api/hub/devices.ts` (the computer pi
 - `src/components/icon.tsx`: every icon the mockups show is already in the map, grouped by area. If you still need one, add it at the end of your area's group.
 - `src/api/live-events.ts` only merges the area maps and handles `node.frame`. Add your events, and the queries they refresh, in your own `src/api/events/<area>.ts`. Several areas may list the same event; their query lists are merged.
 - `src/api/{client,config,sse,stream-reconnect,query-client}.ts` and `src/api/events/types.ts`: shared plumbing. Change only to fix a bug, and say so in the PR.
+- Layouts: `src/app/_layout.tsx` (modals and sheets of every area), `src/app/(tabs)/_layout.tsx` (tabs and their badges) and `src/app/(tabs)/node/_layout.tsx` (Node chats and Node create). Change only the lines for your own routes or your own tab badge.
 - `src/theme/*`: add a token only if the mockup needs one that doesn't exist; never change existing values.
 - `docs/SCREENS.md`: change only your area's rows.
-- `package.json`: new libraries only with `npx expo install`, and only if they run in Expo Go.
+- `package.json` and `pnpm-lock.yaml`: new libraries only with `npx expo install`, and only if they run in Expo Go. If the lockfile conflicts on rebase, take `origin/main`'s and run `pnpm install` again.
 
 Before opening the PR: `git fetch origin && git rebase origin/main`, fix conflicts, run the checks again.
 

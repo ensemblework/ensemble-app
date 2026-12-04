@@ -54,7 +54,7 @@ Rules:
 
 ## 3. Mock it
 
-Add a fixture to `src/mocks/<area>.ts` with values from the mockup, typed with the module's type. No emoji icons in fixtures. Mock mode is on only when `EXPO_PUBLIC_USE_MOCKS=1` (Expo Go with no account). It is off otherwise. Screens must still work from the fixtures.
+Add a fixture to your area's mock file (`src/mocks/…`; docs/WORK_SPLIT.md lists which, for example Node chats uses `node.ts`) with values from the mockup, typed with the module's type. No emoji icons in fixtures. Mock mode is on only when `EXPO_PUBLIC_USE_MOCKS=1` (Expo Go with no account). It is off otherwise. Screens must still work from the fixtures.
 
 ## 4. Live refresh
 
