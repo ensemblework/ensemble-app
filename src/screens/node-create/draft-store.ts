@@ -11,7 +11,7 @@ import type { NodeDraft, NodeField } from './node-draft';
  */
 
 /** Refusals from the server that belong to a field of step 2, shown there after a failed Create node. */
-export type Refused = { name?: string; slug?: string };
+export type Refused = { name?: string; slug?: string; look?: string };
 
 type DraftStore = {
   draft: NodeDraft | null;

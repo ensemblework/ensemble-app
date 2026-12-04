@@ -6,7 +6,7 @@ import type { NodeAppearance } from '@/components/node-face-model';
 import { AppearancePicker, HandleInput } from './appearance-picker';
 import { Field, TextField } from './ui';
 
-export type BasicsErrors = { name?: string | null; slug?: string | null; role?: string | null };
+export type BasicsErrors = { name?: string | null; slug?: string | null; role?: string | null; look?: string | null };
 
 /** Name, Handle, Role and Appearance (design 12), shared by Create node and Edit node. */
 export function NodeBasicsFields({
@@ -46,7 +46,7 @@ export function NodeBasicsFields({
         <TextField accessibilityLabel="Role" value={role} onChangeText={onRole} placeholder={placeholders?.role ?? 'researcher'} maxLength={ROLE_MAX} invalid={Boolean(errors.role)} autoCapitalize="none" />
       </Field>
       <View style={{ gap: 8, marginTop: 4 }}>
-        <Field label="Appearance">
+        <Field label="Appearance" error={errors.look}>
           <AppearancePicker value={look} onChange={onLook} />
         </Field>
       </View>

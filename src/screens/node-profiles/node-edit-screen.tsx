@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ApiError } from '@/api/client';
 import { useNodeDirectory, useUpdateNode, type NodeInfo } from '@/api/node/nodes';
 import { handleProblem, nameProblem, refusedField } from '@/api/node/nodes-handle';
+import { lookRefusal } from '@/api/node/nodes-look';
 import { colors, space } from '@/theme';
 import { ModelField } from '@/screens/node-create/model-field';
 import { InstructionsField, NodeBasicsFields } from '@/screens/node-create/node-fields';
@@ -47,7 +48,7 @@ function EditForm({ node, others, focusInstructions, onDone }: { node: NodeInfo;
   const insets = useSafeAreaInsets();
   const update = useUpdateNode();
   const [form, setForm] = useState<NodeForm>(() => formOf(node));
-  const [refused, setRefused] = useState<{ name?: string; slug?: string }>({});
+  const [refused, setRefused] = useState<{ name?: string; slug?: string; look?: string }>({});
   const [error, setError] = useState<string | null>(null);
   const names = others.map((row) => row.name);
   const handles = new Set(others.map((row) => row.slug));
@@ -55,21 +56,24 @@ function EditForm({ node, others, focusInstructions, onDone }: { node: NodeInfo;
     name: refused.name ?? nameProblem(form.name, names),
     slug: refused.slug ?? handleProblem(form.slug, handles),
     role: form.role.trim() ? null : 'Give it a role.',
+    look: refused.look,
   };
   const changes = nodeChanges(node, form);
   const dirty = Object.keys(changes).length > 0;
 
   const save = () => {
     setError(null);
-    if (errors.name || errors.slug || errors.role) return;
+    if (errors.name || errors.slug || errors.role || errors.look) return;
     if (!dirty) return onDone();
     update.mutate(
       { id: node.id, changes },
       {
         onSuccess: onDone,
         onError: (failure) => {
+          const look = failure instanceof ApiError ? lookRefusal(failure.status, failure.message) : null;
           const field = failure instanceof ApiError ? refusedField(failure.status, failure.message) : null;
-          if (field) setRefused({ [field]: failure.message });
+          if (look) setRefused({ ...refused, look });
+          else if (field) setRefused({ ...refused, [field]: failure.message });
           else setError(failure.message);
         },
       },
@@ -94,7 +98,10 @@ function EditForm({ node, others, focusInstructions, onDone }: { node: NodeInfo;
             setRefused({ ...refused, slug: undefined });
           }}
           onRole={(role) => setForm({ ...form, role })}
-          onLook={(look) => setForm({ ...form, look })}
+          onLook={(look) => {
+            setForm({ ...form, look });
+            setRefused({ ...refused, look: undefined });
+          }}
           errors={errors}
           slugFollowsName={false}
         />
@@ -105,7 +112,7 @@ function EditForm({ node, others, focusInstructions, onDone }: { node: NodeInfo;
         <FormError text={error} />
       </KeyboardAwareScrollView>
       <View style={{ paddingHorizontal: 18, paddingTop: 12, paddingBottom: Math.max(insets.bottom, 12) + 12 }}>
-        <PrimaryButton label="Save" busy={update.isPending} disabled={!dirty || Boolean(errors.name || errors.slug || errors.role)} onPress={save} />
+        <PrimaryButton label="Save" busy={update.isPending} disabled={!dirty || Boolean(errors.name || errors.slug || errors.role || errors.look)} onPress={save} />
       </View>
     </View>
   );

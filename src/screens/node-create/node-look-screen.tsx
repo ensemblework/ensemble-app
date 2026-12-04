@@ -55,11 +55,12 @@ export function NodeLookScreen() {
     name: refused.name ?? (draft.name.trim() || tried ? nameProblem(draft.name, names) : null),
     slug: refused.slug ?? (draft.slug || tried ? handleProblem(draft.slug, new Set(handles)) : null),
     role: tried && !draft.role.trim() ? 'Give it a role.' : null,
+    look: refused.look,
   };
 
   const next = () => {
     setTried(true);
-    if (nameProblem(draft.name, names) || handleProblem(draft.slug, new Set(handles)) || !draft.role.trim() || refused.name || refused.slug) return;
+    if (nameProblem(draft.name, names) || handleProblem(draft.slug, new Set(handles)) || !draft.role.trim() || refused.name || refused.slug || refused.look) return;
     router.push('/create/node-instructions');
   };
 
@@ -84,7 +85,10 @@ export function NodeLookScreen() {
           setRefused({ ...refused, slug: undefined });
         }}
         onRole={(role) => update({ role }, 'role')}
-        onLook={(look) => update({ look }, 'look')}
+        onLook={(look) => {
+          update({ look }, 'look');
+          if (refused.look) setRefused({ ...refused, look: undefined });
+        }}
         errors={errors}
         slugFollowsName={!draft.edited.includes('slug')}
         placeholders={{ name: template?.name, role: template?.role }}

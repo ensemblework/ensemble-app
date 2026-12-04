@@ -8,7 +8,7 @@ import { ApiError } from '@/api/client';
 import { useCreateCrew } from '@/api/node/crews';
 import { DEFAULT_CREW_NODES, MAX_NODES, useCreateNode, type NodeDirectory, type NodeInfo, type NodeTemplate } from '@/api/node/nodes';
 import { CREW_TITLE_MAX, NAME_MAX, titleTaken } from '@/api/node/nodes-handle';
-import { serverLook } from '@/api/node/nodes-look';
+import { lookRefusal, serverLook } from '@/api/node/nodes-look';
 import { AppText } from '@/components/app-text';
 import { Icon } from '@/components/icon';
 import { colors, radius, space, type as typeScale } from '@/theme';
@@ -113,7 +113,8 @@ export function CrewForm({ directory, header }: { directory: NodeDirectory; head
         made.set(row.key, node.id);
         setRows((current) => current.map((item) => (item.key === row.key ? { ...item, createdId: node.id } : item)));
       } catch (failure) {
-        setRowErrors((current) => ({ ...current, [row.key]: failure instanceof Error ? failure.message : "Couldn't make this node." }));
+        const look = failure instanceof ApiError ? lookRefusal(failure.status, failure.message) : null;
+        setRowErrors((current) => ({ ...current, [row.key]: look ?? (failure instanceof Error ? failure.message : "Couldn't make this node.") }));
         setBusy(false);
         return;
       }

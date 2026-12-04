@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ApiError } from '@/api/client';
 import { useCreateNode, useNodeDirectory } from '@/api/node/nodes';
 import { refusedField } from '@/api/node/nodes-handle';
-import { serverLook } from '@/api/node/nodes-look';
+import { lookRefusal, serverLook } from '@/api/node/nodes-look';
 import { AppText } from '@/components/app-text';
 import { colors, space } from '@/theme';
 
@@ -68,6 +68,13 @@ export function NodeInstructionsScreen() {
           router.navigate({ pathname: '/node/[roomId]', params: { roomId } });
         },
         onError: (failure) => {
+          // A look the server does not take yet (S4): back to the picker, everything kept.
+          const look = failure instanceof ApiError ? lookRefusal(failure.status, failure.message) : null;
+          if (look) {
+            setRefused({ look });
+            router.back();
+            return;
+          }
           const field = failure instanceof ApiError ? refusedField(failure.status, failure.message) : null;
           if (field) {
             setRefused({ [field]: failure.message });

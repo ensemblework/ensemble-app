@@ -1,23 +1,31 @@
-import { blankLook, pickerEyes, pickerLook, pickerShapes, readLook, sameLook, serverLook } from './nodes-look';
+import { blankLook, lookRefusal, needsNewLooks, pickerEyes, pickerLook, pickerShapes, readLook, sameLook, SERVER_TAKES_NEW_LOOKS, serverLook } from './nodes-look';
 
-describe('S4: the picker offers only looks the server takes', () => {
-  test('today: eight shapes (no gumdrop), dot and sleepy eyes', () => {
+describe('S4: picker and server', () => {
+  test('the picker offers the full set (gumdrop, happy, sleepy)', () => {
+    expect(SERVER_TAKES_NEW_LOOKS).toBe(true);
+    expect(pickerShapes()).toHaveLength(9);
+    expect(pickerShapes()).toContain('gumdrop');
+    expect(pickerEyes()).toEqual(['dot', 'happy', 'sleepy']);
+  });
+
+  test('switched off (if #496 does not land): eight shapes, dot and sleepy', () => {
     expect(pickerShapes(false)).toEqual(['orb', 'square', 'spark', 'hex', 'leaf', 'compass', 'pebble', 'bloom']);
     expect(pickerEyes(false)).toEqual(['dot', 'sleepy']);
   });
 
-  test('with ensemblework/ensemble#496: nine shapes and three eye styles', () => {
-    expect(pickerShapes(true)).toContain('gumdrop');
-    expect(pickerShapes(true)).toHaveLength(9);
-    expect(pickerEyes(true)).toEqual(['dot', 'happy', 'sleepy']);
+  test('sleepy is always sent as line, which every server takes and draws as sleepy', () => {
+    expect(serverLook({ shape: 'orb', color: '#7fb3d5', eyes: 'sleepy' })).toEqual({ shape: 'orb', color: '#7FB3D5', eyes: 'line' });
+    expect(serverLook({ shape: 'orb', color: '#7FB3D5', eyes: 'sleepy' }, false)).toEqual({ shape: 'orb', color: '#7FB3D5', eyes: 'line' });
   });
 
-  test('sleepy is sent as line, which the face draws as sleepy', () => {
-    expect(serverLook({ shape: 'orb', color: '#7fb3d5', eyes: 'sleepy' }, false)).toEqual({ shape: 'orb', color: '#7FB3D5', eyes: 'line' });
-    expect(serverLook({ shape: 'orb', color: '#7FB3D5', eyes: 'sleepy' }, true)).toEqual({ shape: 'orb', color: '#7FB3D5', eyes: 'sleepy' });
+  test('gumdrop and happy go as they are, and are the only values that need #496', () => {
+    expect(serverLook({ shape: 'gumdrop', color: '#E8A3B5', eyes: 'happy' })).toEqual({ shape: 'gumdrop', color: '#E8A3B5', eyes: 'happy' });
+    expect(needsNewLooks({ shape: 'gumdrop', color: '#E8A3B5', eyes: 'dot' })).toBe(true);
+    expect(needsNewLooks({ shape: 'orb', color: '#E8A3B5', eyes: 'happy' })).toBe(true);
+    expect(needsNewLooks({ shape: 'bloom', color: '#E8A3B5', eyes: 'sleepy' })).toBe(false);
   });
 
-  test('never sends a value the server refuses', () => {
+  test('switched off, nothing today\'s server refuses is ever sent', () => {
     const accepted = { shapes: ['orb', 'square', 'spark', 'hex', 'leaf', 'compass', 'pebble', 'bloom'], eyes: ['dot', 'line', 'wide'] };
     for (const shape of [...pickerShapes(true), 'puff', 'weird']) {
       for (const eyes of ['dot', 'happy', 'sleepy', 'line', 'odd']) {
@@ -29,8 +37,23 @@ describe('S4: the picker offers only looks the server takes', () => {
     }
   });
 
+  test('every look a template or a stored node has goes back in names today\'s server takes', () => {
+    const accepted = ['dot', 'line', 'wide'];
+    for (const eyes of ['dot', 'line', 'wide', 'star', 'soft']) {
+      expect(accepted).toContain(serverLook(pickerLook({ shape: 'compass', color: '#D7B56F', eyes })).eyes);
+    }
+  });
+
+  test('a refused look is told apart from other refusals', () => {
+    const zod = 'avatar.shape: Invalid option: expected one of "orb"|"square"|"spark"|"hex"|"leaf"|"compass"|"pebble"|"bloom"';
+    expect(lookRefusal(400, zod)).toMatch(/does not take this look yet/);
+    expect(lookRefusal(400, 'name: Too small; avatar.eyes: Invalid option')).toMatch(/gumdrop shape and happy eyes/);
+    expect(lookRefusal(409, zod)).toBeNull();
+    expect(lookRefusal(400, 'slug: Use lowercase letters, digits and dashes.')).toBeNull();
+  });
+
   test('a bad colour falls back to blue', () => {
-    expect(serverLook({ shape: 'orb', color: 'red', eyes: 'dot' }, false).color).toBe('#7FB3D5');
+    expect(serverLook({ shape: 'orb', color: 'red', eyes: 'dot' }).color).toBe('#7FB3D5');
   });
 });
 
@@ -62,8 +85,9 @@ describe('stored looks in the picker', () => {
     expect(sameLook(shown, { shape: 'leaf', color: '#81B29A', eyes: 'sleepy' })).toBe(true);
   });
 
-  test('blank looks differ from node to node and stay within the picker', () => {
-    const looks = [0, 1, 2, 3, 8, 9].map((index) => blankLook(index, false));
+  test('blank looks differ from node to node and never need #496', () => {
+    const looks = [0, 1, 2, 3, 8, 9].map((index) => blankLook(index));
+    for (const look of looks) expect(needsNewLooks(look)).toBe(false);
     expect(new Set(looks.map((look) => `${look.shape}${look.color}${look.eyes}`)).size).toBe(looks.length);
     for (const look of looks) {
       expect(pickerShapes(false)).toContain(look.shape);
