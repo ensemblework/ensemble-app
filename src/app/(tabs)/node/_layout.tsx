@@ -8,6 +8,8 @@ export default function NodeStack() {
       {/* Node create + profiles: the two edit sheets open over their profile. */}
       <Stack.Screen name="crew/[roomId]/edit" options={{ presentation: 'formSheet', headerShown: false, sheetAllowedDetents: [0.7], sheetGrabberVisible: true }} />
       <Stack.Screen name="node-profile/[nodeId]/edit" options={{ presentation: 'formSheet', headerShown: false, sheetAllowedDetents: [0.92], sheetGrabberVisible: true }} />
+      {/* Node chats: Search floats over the chats as a glass card (design/04-node/02-search.png). */}
+      <Stack.Screen name="search" options={{ presentation: 'transparentModal', animation: 'fade', headerShown: false, contentStyle: { backgroundColor: 'transparent' } }} />
     </Stack>
   );
 }

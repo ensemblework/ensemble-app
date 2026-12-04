@@ -1,15 +1,290 @@
-import type { Bootstrap } from '@/api/node/bootstrap';
+import type { Bootstrap, NodeActivity, NodeRoom, RoomMember } from '@/api/node/bootstrap';
+import type { NodeMessage } from '@/api/node/messages-schema';
+import type { SearchResult } from '@/api/node/search';
 
-/** Node chats as drawn in design/04-node/01-chats.png. Avatars use the Node face system. */
-export const mockBootstrap: Bootstrap = {
-  nodes: [
-    { id: 'n1', slug: 'researcher', name: 'Researcher', role: 'researcher', avatar: { shape: 'bloom', color: '#E8A3B5', eyes: 'dot' } },
-    { id: 'n2', slug: 'steam-buy', name: 'steam-buy', role: 'assistant', avatar: { shape: 'spark', color: '#E07A5F', eyes: 'dot' } },
-    { id: 'n3', slug: 'swe-1', name: 'SWE-1', role: 'software developer', avatar: { shape: 'hex', color: '#81B29A', eyes: 'dot' } },
-  ],
-  rooms: [
-    { id: 'r1', kind: 'dm', title: 'Researcher' },
-    { id: 'r2', kind: 'dm', title: 'steam-buy' },
-    { id: 'r3', kind: 'crew', title: 'EnsembleWork' },
-  ],
+/**
+ * Node chats as drawn in design/04-node (01 to 10 and 15): Researcher,
+ * steam-buy, Flight-booking, browse-amazon, the EnsembleWork crew, and nodes
+ * with no messages yet. Avatars use the Node face system. Times have no
+ * offset, so they read as drawn in any time zone.
+ */
+
+const ME = 'me';
+
+const face = (shape: string, color: string, eyes = 'dot') => ({ shape, color, eyes });
+
+const NODES = {
+  researcher: { id: 'n1', slug: 'researcher', name: 'Researcher', role: 'researcher', avatar: face('bloom', '#E8A3B5') },
+  steam: { id: 'n2', slug: 'steam-buy', name: 'steam-buy', role: 'shopper', avatar: face('spark', '#E07A5F') },
+  flight: { id: 'n5', slug: 'flight-booking', name: 'Flight-booking', role: 'travel', avatar: face('pebble', '#B39DDB', 'sleepy') },
+  amazon: { id: 'n4', slug: 'browse-amazon', name: 'browse-amazon', role: 'shopper', avatar: face('spark', '#E07A5F') },
+  techlead: { id: 'n6', slug: 'techlead', name: 'TechLead', role: 'techlead', avatar: face('spark', '#E07A5F') },
+  swe1: { id: 'n3', slug: 'swe-1', name: 'SWE-1', role: 'software developer', avatar: face('hex', '#81B29A') },
+  swe2: { id: 'n7', slug: 'swe-2', name: 'SWE-2', role: 'software developer', avatar: face('pebble', '#B39DDB', 'sleepy') },
+  docs: { id: 'n8', slug: 'docs', name: 'Docs', role: 'technical writer', avatar: face('compass', '#F2CC8F') },
+  issues: { id: 'n9', slug: 'issue-maintainer', name: 'issue-maintainer', role: 'issue triage', avatar: face('hex', '#D7B56F') },
+} as const;
+
+type MockNode = (typeof NODES)[keyof typeof NODES];
+
+const meMember: RoomMember = { id: 'm-me', kind: 'person', handle: 'akash', name: 'Akash sharma', me: true };
+const nodeMember = (node: MockNode, lead = false): RoomMember => ({ id: `m-${node.id}`, kind: 'node', handle: node.slug, lead, node: { ...node, status: 'active' } });
+
+let seq = 0;
+function message(roomId: string, at: string, fields: Partial<NodeMessage> & Pick<NodeMessage, 'body'>): NodeMessage {
+  seq += 1;
+  return {
+    id: `msg-${roomId}-${seq}`,
+    roomId,
+    seq,
+    authorKind: 'human',
+    authorAccountId: ME,
+    authorNodeId: null,
+    kind: 'text',
+    data: {},
+    private: false,
+    clientId: null,
+    createdAt: at,
+    ...fields,
+  };
+}
+const fromNode = (node: MockNode, roomId: string, at: string, body: string, data: Record<string, unknown> = {}, kind = 'text') =>
+  message(roomId, at, { authorKind: 'node', authorNodeId: node.id, body, data, kind });
+const fromMe = (roomId: string, at: string, body: string, data: Record<string, unknown> = {}) => message(roomId, at, { body, data });
+
+const tool = (id: string, name: string, summary: string, state = 'ok') => ({ id, name, state, summary });
+
+const RESEARCH_TOOLS = [
+  tool('t1', 'Deep research', 'Read 2 sources on “Find research papers and authoritative surveys”'),
+  tool('t2', 'Deep research', 'Read 2 sources on “Find research papers and authoritative surveys”'),
+  tool('t3', 'Search papers', '6 papers, by relevance.'),
+  tool('t4', 'Search papers', 'No papers found. Try other words, or fewer.'),
+  tool('t5', 'Search papers', '2 papers, by relevance.'),
+  tool('t6', 'Search papers', '1 paper, by relevance.'),
+  tool('t7', 'Save file', 'Saved “Lewis_et_al_2020_Retrieval-Augmented_Generation.pdf” (375 KB) to Ensemble Files.'),
+  tool('t8', 'Save file', 'Saved “Karpukhin_et_al_2020_DPR.pdf” (409 KB) to Ensemble Files.'),
+  tool('t9', 'Save file', 'Saved “Guu_et_al_2020_REALM.pdf” (409 KB) to Ensemble Files.'),
+  tool('t10', 'Save file', 'Saved “Feng_et_al_2020_CodeBERT.pdf” (1.3 MB) to Ensemble Files.'),
+  tool('t11', 'Save file', 'Saved “Guo_et_al_2020_GraphCodeBERT.pdf” (1.2 MB) to Ensemble Files.'),
+  tool('t12', 'Save file', 'Saved “Zeng_et_al_2024_RAG_privacy.pdf” (603 KB) to Ensemble Files.'),
+  tool('t13', 'Search papers', '3 papers, by relevance.'),
+  tool('t14', 'Read page', 'arxiv.org/abs/2005.11401'),
+  tool('t15', 'Read page', 'arxiv.org/abs/2004.04906'),
+  tool('t16', 'Search papers', '4 papers, by relevance.'),
+];
+
+const pdf = (id: string, name: string, size: number) => ({ id, name, kind: 'pdf', size });
+
+/** Ids match Node create's fixtures (`src/mocks/node-create.ts`), so a profile opened from a chat finds its node or crew. */
+const ROOM = { researcher: 'r1', steam: 'r2', crew: 'r3', amazon: 'r4', flight: 'r5', techlead: 'r6', swe1: 'r7', swe2: 'r8', docs: 'r9', issues: 'r10' } as const;
+
+const researcherMessages: NodeMessage[] = [
+  fromMe(ROOM.researcher, '2026-11-30T15:49:00', 'hi can get me the papers related to the knowledge base usage for coding agents ? -- its a ML research/websearch task'),
+  fromNode(
+    NODES.researcher,
+    ROOM.researcher,
+    '2026-11-30T16:02:00',
+    [
+      'Partial — I collected the core retrieval papers that directly show how external knowledge indexes are used with generation (useful for coding agents), but I could not complete a broader grab of code-specific grounding papers.',
+      '',
+      '#### What I found and saved here (evidence)',
+      '',
+      '- Retrieval-Augmented Generation (RAG). Lewis et al., NeurIPS 2020. Link: [arxiv.org/abs/2005.11401](https://arxiv.org/abs/2005.11401) (I read the arXiv page.)',
+      '- Dense Passage Retrieval (DPR). Karpukhin et al., EMNLP 2020. Link: [arxiv.org/abs/2004.04906](https://arxiv.org/abs/2004.04906)',
+    ].join('\n'),
+    { turnId: 'turn-r1', tools: RESEARCH_TOOLS.slice(0, 6) },
+  ),
+  fromMe(ROOM.researcher, '2026-11-30T16:20:00', 'Yes, fetch the PDFs for the core items and save them to my Files.'),
+  fromNode(
+    NODES.researcher,
+    ROOM.researcher,
+    '2026-11-30T16:31:00',
+    [
+      'Done — I fetched PDFs for the core items I listed and saved them into your Ensemble Files. Each saved file is below.',
+      '',
+      '#### What I could not finish and why',
+      '',
+      'Some paper index searches hit rate limits, so I stopped re-querying.',
+      '',
+      '**Which do you want next?**',
+      '',
+      '- Continue the search and save more papers',
+      '- Make an annotated bibliography saved as markdown in Files',
+    ].join('\n'),
+    {
+      turnId: 'turn-r2',
+      tools: RESEARCH_TOOLS,
+      files: [
+        pdf('f-lewis', 'Lewis_et_al_2020_Retrieval-Augmented_Generation.pdf', 384_000),
+        pdf('f-dpr', 'Karpukhin_et_al_2020_DPR.pdf', 418_800),
+        pdf('f-realm', 'Guu_et_al_2020_REALM.pdf', 418_800),
+        pdf('f-codebert', 'Feng_et_al_2020_CodeBERT.pdf', 1_363_000),
+        pdf('f-graphcodebert', 'Guo_et_al_2020_GraphCodeBERT.pdf', 1_258_000),
+      ],
+    },
+  ),
+];
+
+const steamMessages: NodeMessage[] = [
+  fromMe(ROOM.steam, '2026-12-01T09:12:00', 'Is the Hades sale still on? Buy it if it is under ₹600.'),
+  fromNode(NODES.steam, ROOM.steam, '2026-12-01T09:14:00', 'I checked: only the Hades store tab is open and nothing is in the cart yet. The sale price is ₹549. Shall I add it to the cart?', { turnId: 'turn-s1', tools: [tool('s1', 'Open tab', 'store.steampowered.com/app/1145360'), tool('s2', 'Read page', 'Hades: ₹549, sale ends 6 Dec')] }),
+];
+
+const flightMessages: NodeMessage[] = [
+  fromMe(ROOM.flight, '2026-11-30T17:40:00', 'Find the cheapest nonstop from Bengaluru to Delhi on 12 December, one way.'),
+  fromNode(NODES.flight, ROOM.flight, '2026-11-30T17:52:00', 'Cheapest Air India or IndiGo nonstops, one way, are below. Which should I hold?\n\n- IndiGo 6E 2131 · 06:10 · ₹5,412\n- Air India AI 804 · 08:40 · ₹5,890', { turnId: 'turn-f1' }),
+  fromNode(NODES.flight, ROOM.flight, '2026-11-30T17:53:00', 'Hold a seat on IndiGo 6E 2131 with your saved details', { type: 'tools', status: 'pending' }, 'approval'),
+];
+
+const amazonMessages: NodeMessage[] = [
+  fromMe(ROOM.amazon, '2026-11-22T11:02:00', 'Compare the print editions of the three papers on Amazon and send me screenshots.'),
+  fromNode(NODES.amazon, ROOM.amazon, '2026-11-22T11:05:00', 'Open amazon.in and read the product pages', { type: 'tools', status: 'approved' }, 'approval'),
+  fromNode(NODES.amazon, ROOM.amazon, '2026-11-22T11:09:00', 'Approvals are in. Capturing price screenshots for the papers now.', {
+    turnId: 'turn-a1',
+    files: [
+      { id: 'img-1', name: 'amazon-realm.png', kind: 'image', size: 284_000 },
+      { id: 'img-2', name: 'amazon-dpr.png', kind: 'image', size: 301_000 },
+      { id: 'img-3', name: 'amazon-rag.png', kind: 'image', size: 296_000 },
+      { id: 'img-4', name: 'amazon-cart.png', kind: 'image', size: 190_000 },
+    ],
+  }),
+];
+
+const crewMessages: NodeMessage[] = [
+  fromNode(NODES.techlead, ROOM.crew, '2026-11-26T14:30:00', 'list_issues from io.github.github/github-mcp-server · Once', { type: 'tools', status: 'approved', calls: [{ name: 'list_issues' }] }, 'approval'),
+  fromNode(
+    NODES.techlead,
+    ROOM.crew,
+    '2026-11-26T14:30:30',
+    [
+      '- **Issues:** done. @issue-maintainer opened [#334](https://github.com/ensemblework/ensemble/issues/334) and [#335](https://github.com/ensemblework/ensemble/issues/335).',
+      '- **SWE-2 (#322):** Copilot session running on Akash’s-HomeServer. No PR yet.',
+      '- **SWE-1 (#334):** retry starts when this turn ends.',
+      '- **My reviews and** @docs: waiting on the two builds.',
+      '',
+      'Should I stop the old SWE-1 job still queued on #334?',
+    ].join('\n'),
+    {
+      turnId: 'turn-c1',
+      tools: [
+        tool('c1', 'List agent options', 'Claude Code, Codex, Copilot'),
+        tool('c2', 'List activity', '4 plans running'),
+        tool('c3', 'Plan review', 'Waiting on 2 builds'),
+        tool('c4', 'Read issue', '#334 Retry the import job'),
+        tool('c5', 'Start session', 'The computer did not answer.', 'failed'),
+      ],
+    },
+  ),
+  fromMe(ROOM.crew, '2026-11-26T14:44:00', 'Stop everything'),
+  message(ROOM.crew, '2026-11-26T14:44:05', { authorKind: 'system', kind: 'status', body: 'Stopped 4 plans. What was already done stays.', private: true }),
+];
+
+const MESSAGES: Record<string, NodeMessage[]> = {
+  [ROOM.researcher]: researcherMessages,
+  [ROOM.steam]: steamMessages,
+  [ROOM.flight]: flightMessages,
+  [ROOM.amazon]: amazonMessages,
+  [ROOM.crew]: crewMessages,
 };
+
+/** A room's messages in mock mode, oldest first. Rooms not listed have none yet (the empty chat). */
+export function mockMessages(roomId: string): NodeMessage[] {
+  return (MESSAGES[roomId] ?? []).slice();
+}
+
+const last = (roomId: string) => {
+  const list = MESSAGES[roomId];
+  return list?.length ? list[list.length - 1]! : null;
+};
+
+function dm(id: string, node: MockNode, unread = 0): NodeRoom {
+  const latest = last(id);
+  return {
+    id,
+    kind: 'dm',
+    title: node.name,
+    lastSeq: latest?.seq ?? 0,
+    lastMessageAt: latest?.createdAt ?? null,
+    leadNodeIds: [node.id],
+    pinned: [],
+    members: [meMember, nodeMember(node)],
+    unread,
+    // The list shows the last message people can read: not a card waiting in a plan.
+    last: latest?.kind === 'approval' ? (MESSAGES[id]?.[MESSAGES[id]!.length - 2] ?? null) : latest,
+  };
+}
+
+const crewLast = last(ROOM.crew);
+
+export const mockBootstrap: Bootstrap = {
+  me: { id: ME, name: 'Akash sharma', email: 'akash@example.com', verified: true },
+  nodes: Object.values(NODES).map((node) => ({ ...node, status: 'active' })),
+  rooms: [
+    dm(ROOM.steam, NODES.steam),
+    dm(ROOM.flight, NODES.flight),
+    dm(ROOM.researcher, NODES.researcher, 2),
+    {
+      id: ROOM.crew,
+      kind: 'crew',
+      title: 'EnsembleWork',
+      lastSeq: crewLast?.seq ?? 0,
+      lastMessageAt: crewLast?.createdAt ?? null,
+      leadNodeIds: [NODES.techlead.id],
+      pinned: [],
+      members: [meMember, nodeMember(NODES.techlead, true), nodeMember(NODES.swe1), nodeMember(NODES.swe2), nodeMember(NODES.docs), nodeMember(NODES.issues)],
+      unread: 0,
+      last: crewLast,
+    },
+    dm(ROOM.amazon, NODES.amazon),
+    dm(ROOM.swe1, NODES.swe1),
+    dm(ROOM.swe2, NODES.swe2),
+    dm(ROOM.docs, NODES.docs),
+    dm(ROOM.issues, NODES.issues),
+    dm(ROOM.techlead, NODES.techlead),
+  ],
+  limits: { reactions: ['👍', '❤️', '😂', '🎉', '👀', '✅', '🙏', '🔥'] },
+};
+
+/** Flight-booking waits for an answer: its approval card. */
+export const mockActivity: NodeActivity = {
+  approvals: [{ id: flightMessages[2]!.id, roomId: ROOM.flight, createdAt: flightMessages[2]!.createdAt, data: { type: 'tools' } }],
+  runs: [],
+};
+
+const titleOf = (roomId: string) => mockBootstrap.rooms.find((room) => room.id === roomId)?.title ?? null;
+
+/** Every mock message as a search hit; `filterMockResults` keeps those with the query's words. */
+export const mockSearchResults: SearchResult[] = Object.entries(MESSAGES)
+  .flatMap(([roomId, list]) => list.filter((row) => row.kind === 'text').map((row) => ({ message: row, room: { id: roomId, title: titleOf(roomId), kind: roomId === ROOM.crew ? 'crew' : 'dm' } })))
+  .sort((a, b) => b.message.createdAt.localeCompare(a.message.createdAt));
+
+/** The reply a mock room streams back after you send: the room's node, or the crew's lead. */
+export function mockReplyFor(roomId: string, text: string): { nodeId: string; text: string; tools: { name: string; summary: string }[] } | null {
+  const room = mockBootstrap.rooms.find((row) => row.id === roomId);
+  if (!room) return null;
+  const nodeId = room.leadNodeIds[0];
+  if (!nodeId) return null;
+  if (roomId === ROOM.researcher) {
+    return {
+      nodeId,
+      tools: [
+        { name: 'Read file', summary: 'Lewis_et_al_2020_Retrieval-Augmented_Generation.pdf' },
+        { name: 'Save file', summary: 'Saved “Annotated_bibliography.md” (6 KB) to Ensemble Files.' },
+      ],
+      text: [
+        'Done. I wrote an annotated bibliography of the five papers and saved it as **Annotated_bibliography.md** in your Files.',
+        '',
+        '- **Lewis et al. 2020 (RAG):** pairs a retriever with a generator; the base pattern for grounding a coding agent in docs.',
+        '- **Karpukhin et al. 2020 (DPR):** dense retrieval that beats keyword search on open questions.',
+        '- **Guu et al. 2020 (REALM):** trains the retriever with the language model.',
+        '',
+        'Want me to add the code-specific papers next?',
+      ].join('\n'),
+    };
+  }
+  return {
+    nodeId,
+    tools: [{ name: 'List activity', summary: 'Nothing running' }],
+    text: `On it. You said: “${text.slice(0, 80)}”. I will start now and tell you here when it is done.`,
+  };
+}

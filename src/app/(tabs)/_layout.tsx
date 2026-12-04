@@ -2,6 +2,7 @@ import { useSegments } from 'expo-router';
 import { NativeTabs } from 'expo-router/native-tabs';
 
 import { useShell } from '@/api/hub/shell';
+import { useNodeWaiting } from '@/api/node/bootstrap';
 import { colors } from '@/theme';
 
 /**
@@ -16,9 +17,12 @@ import { colors } from '@/theme';
 export default function TabsLayout() {
   const { data: shell } = useShell();
   const needsMe = shell?.needsMe ?? 0;
+  // Node: the amber dot when something in a chat waits for you.
+  const nodeWaiting = (useNodeWaiting().data?.size ?? 0) > 0;
   // Agents: a thread and its Changes review have no tab bar in the designs (02-agents/02, 03, 04, 06).
+  // Node chats: a chat draws its own composer where the tab bar would be (04-node/03 to 15).
   const segments = useSegments() as string[];
-  const hidden = segments[1] === 'agents' && segments.length > 2;
+  const hidden = (segments[1] === 'agents' && segments.length > 2) || (segments[1] === 'node' && segments[2] === '[roomId]');
 
   return (
     <NativeTabs tintColor={colors.tx} backgroundColor={colors.bg} badgeBackgroundColor={colors.amber} minimizeBehavior="never" hidden={hidden}>
@@ -36,6 +40,7 @@ export default function TabsLayout() {
       <NativeTabs.Trigger name="node">
         <NativeTabs.Trigger.Label>Node</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon src={require('../../../assets/images/node-tab.png')} renderingMode="original" />
+        {nodeWaiting ? <NativeTabs.Trigger.Badge /> : null}
       </NativeTabs.Trigger>
 
       <NativeTabs.Trigger name="pages">

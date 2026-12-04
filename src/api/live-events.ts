@@ -15,8 +15,7 @@ import { nodeCreateEvents } from './events/node-create';
 import { pagesEvents } from './events/pages';
 import { todayNeedsMeEvents } from './events/today-needs-me';
 import type { AreaEvents, EventMap } from './events/types';
-import { nodeKeys } from './node/bootstrap';
-import { frameRoomId, mergeNodeFrame } from './node/frames';
+import { applyNodeStreamEvent } from './node/frames';
 import type { StreamEvent } from './stream-reconnect';
 
 /**
@@ -25,7 +24,7 @@ import type { StreamEvent } from './stream-reconnect';
  * Names are the hub and Node streams in docs/SYSTEM_DESIGN.md section 6, plus
  * events the hub publishes for the same data (`approval`, `assistant.acted`,
  * `undo.changed`). A known event with no screen yet maps to no queries.
- * `node.frame` is in no map on purpose: it merges into the message cache.
+ * `node.frame` is in no map on purpose: it merges into the room's drafts.
  */
 export const AREA_EVENTS: readonly AreaEvents[] = [todayNeedsMeEvents, agentsEvents, nodeChatsEvents, nodeCreateEvents, pagesEvents, moreSettingsEvents];
 
@@ -56,16 +55,8 @@ const TicketSchema = z.object({ ticket: z.string().min(1) }).loose();
 /** Apply one stream event: invalidate the mapped queries, or merge a frame. */
 export function applyLiveEvent(client: QueryClient, event: string, data: unknown): void {
   if (event === 'ping' || event === 'message') return;
-  if (event === 'node.frame') {
-    const roomId = frameRoomId(data);
-    if (!roomId) return;
-    const key = nodeKeys.messages(roomId);
-    const current = client.getQueryData(key);
-    if (!Array.isArray(current)) return;
-    const next = mergeNodeFrame(current, data);
-    if (next && next !== current) client.setQueryData(key, next);
-    return;
-  }
+  // Node messages and frames patch the room's caches (src/api/node/frames.ts); a frame stops here.
+  if (applyNodeStreamEvent(client, event, data)) return;
   for (const queryKey of queriesForEvent(event)) void client.invalidateQueries({ queryKey });
 }
 

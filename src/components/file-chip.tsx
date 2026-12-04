@@ -28,6 +28,8 @@ export function FileChip({ name, meta, kind = 'file', onPress, fill }: Props) {
         alignItems: 'center',
         gap: 9,
         alignSelf: fill ? 'stretch' : 'flex-start',
+        // A long name truncates inside its bubble instead of running past it.
+        maxWidth: '100%',
         backgroundColor: colors.bubbleNode,
         borderRadius: radius.lg,
         paddingVertical: 8,

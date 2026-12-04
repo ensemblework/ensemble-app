@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ComponentRef, type Ref } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
 
 import { Icon } from '@/components/icon';
@@ -23,6 +23,13 @@ type Props = {
   /** Controlled text. With it, the screen clears the text itself (and can keep it when a send fails). */
   value?: string;
   onChangeText?: (text: string) => void;
+  /** Send is allowed with no text (attachments are ready). */
+  canSendEmpty?: boolean;
+  /** Send waits (files still uploading). The text stays. */
+  sendDisabled?: boolean;
+  /** The empty send button: the waveform (Agents home) or a dimmed arrow (Node chats). */
+  idleIcon?: 'waveform' | 'send';
+  inputRef?: Ref<ComponentRef<typeof TextInput>>;
 };
 
 /**
@@ -30,7 +37,7 @@ type Props = {
  * right. Orange is reserved for send and stop. Place it above the keyboard
  * with react-native-keyboard-controller (see the expo-animation skill).
  */
-export function Composer({ placeholder, onSend, running, onStop, onAttach, showMic, sendWhileRunning, value, onChangeText }: Props) {
+export function Composer({ placeholder, onSend, running, onStop, onAttach, showMic, sendWhileRunning, value, onChangeText, canSendEmpty, sendDisabled, idleIcon = 'waveform', inputRef }: Props) {
   const [own, setOwn] = useState('');
   const controlled = value !== undefined;
   const text = controlled ? value : own;
@@ -38,7 +45,7 @@ export function Composer({ placeholder, onSend, running, onStop, onAttach, showM
     if (!controlled) setOwn(next);
     onChangeText?.(next);
   };
-  const canSend = text.trim().length > 0;
+  const canSend = (text.trim().length > 0 || Boolean(canSendEmpty)) && !sendDisabled;
   const showStop = running && !(sendWhileRunning && canSend);
 
   return (
@@ -60,6 +67,7 @@ export function Composer({ placeholder, onSend, running, onStop, onAttach, showM
         </Pressable>
       ) : null}
       <TextInput
+        ref={inputRef}
         value={text}
         onChangeText={setText}
         placeholder={placeholder}
@@ -82,7 +90,7 @@ export function Composer({ placeholder, onSend, running, onStop, onAttach, showM
             if (!controlled) setOwn('');
           }}
           style={[roundButton(colors.accent), { opacity: canSend ? 1 : 0.55 }]}>
-          <Icon name={canSend ? 'send' : 'waveform'} size={20} color="#000" />
+          <Icon name={canSend || idleIcon === 'send' ? 'send' : 'waveform'} size={20} color="#000" />
         </Pressable>
       )}
     </View>

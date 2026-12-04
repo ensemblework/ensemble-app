@@ -122,6 +122,20 @@ export const colors = {
   shadow: 'rgba(0,0,0,0.6)',
   /** Files: the slides (PPTX) mark. Not the accent: orange stays send/stop only. */
   fileSlides: '#f59e42',
+  /** Node chats: a node's name over its reply (`.nname`). */
+  nodeName: '#f0b7c6',
+  /** Node chats: an allowed approval card inside a reply (`.apill`). */
+  approvalBg: 'rgba(76,195,138,0.10)',
+  approvalLine: 'rgba(76,195,138,0.22)',
+  /** Node search: the matched words (`.hit mark`). */
+  searchMark: 'rgba(255,122,61,0.28)',
+  searchMarkText: '#ffd2bd',
+  /** Node chats: the long-press menu and the reply quote above the composer (`.menu4`, `.quote`). */
+  menuBg: 'rgba(40,40,44,0.96)',
+  /** The dimmed chats behind Search and the message menu (`.blur`). */
+  scrim: 'rgba(0,0,0,0.72)',
+  /** Floating search card over the chats (`.glasscard`). */
+  searchCard: 'rgba(30,30,33,0.96)',
 } as const;
 
 /** Corner radii used across the mockups. */
@@ -156,6 +170,8 @@ export const radius = {
   caret: 2,
   /** Usage bars in Metrics, and the foot of a chart bar. */
   bar: 3,
+  /** Node search card over the chats (`.glasscard`). */
+  sheet: 26,
   /** Composer and floating capsules: half their height. */
   capsule: 999,
 } as const;

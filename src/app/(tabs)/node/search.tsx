@@ -1,12 +1,5 @@
-import { ScreenPlaceholder } from '@/components/screen-placeholder';
+import { SearchScreen } from '@/screens/node-chats/search-screen';
 
 export default function SearchChatsRoute() {
-  return (
-    <ScreenPlaceholder
-      title="Search chats"
-      designs={["04-node/02-search.png"]}
-      endpoints={["GET /api/node/search?q=&roomId=&author=&limit="]}
-      notes="All / People / Nodes segmented control."
-    />
-  );
+  return <SearchScreen />;
 }

@@ -13,11 +13,13 @@ type Props = {
   /** Handle under the name. Present on the Node chat header. */
   subtitle?: string;
   face?: Face;
-  /** Drawn instead of the face, such as an agent monogram on an Agents thread. */
+  /** Drawn instead of the face: an agent monogram on an Agents thread, a crew's member cluster or a framed face in Node. */
   leading?: ReactNode;
   /** Working (blue), idle (green) or needs you (amber). */
   status?: 'working' | 'idle' | 'needs-you';
   onPress?: () => void;
+  /** Spoken hint for the button, e.g. "Opens the node profile". */
+  accessibilityHint?: string;
 };
 
 const STATUS = { working: colors.blue, idle: colors.green, 'needs-you': colors.amber } as const;
@@ -28,7 +30,7 @@ const STATUS_LABEL = { working: 'working', idle: 'idle', 'needs-you': 'needs you
  * Floating header capsule. With a subtitle it is the Node chat header (48 pt).
  * Without one it is the thread header (44 pt) plus a status dot.
  */
-export function HeaderCapsule({ title, subtitle, face, leading, status = 'working', onPress }: Props) {
+export function HeaderCapsule({ title, subtitle, face, leading, status = 'working', onPress, accessibilityHint }: Props) {
   const tall = Boolean(subtitle);
   return (
     <GlassSurface
@@ -44,6 +46,7 @@ export function HeaderCapsule({ title, subtitle, face, leading, status = 'workin
       <Pressable
         accessibilityRole={onPress ? 'button' : 'header'}
         accessibilityLabel={subtitle ? `${title}, ${subtitle}` : `${title}, ${STATUS_LABEL[status]}`}
+        accessibilityHint={accessibilityHint}
         disabled={!onPress}
         onPress={onPress}
         style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
