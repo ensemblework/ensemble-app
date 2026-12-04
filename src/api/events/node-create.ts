@@ -1,11 +1,18 @@
+import { nodeKeys } from '../node/bootstrap';
+import { nodeCreateKeys } from '../node/nodes';
 import type { AreaEvents } from './types';
 
 /**
- * Node create and profiles: nodes, crews and members. Nothing of its own yet:
- * the chats area already refreshes the bootstrap on `node.room` and
- * `node.status`. Add profile and member queries here.
+ * Node create and profiles. Nodes, crews and members all live in the
+ * bootstrap: `node.room` (a node or crew made, renamed, its members or lead
+ * changed, deleted) and `node.status` refresh it. `node.routine` refreshes the
+ * routine counts on the profiles.
  */
 export const nodeCreateEvents: AreaEvents = {
   hub: {},
-  node: {},
+  node: {
+    'node.room': [nodeKeys.bootstrap()],
+    'node.status': [nodeKeys.bootstrap()],
+    'node.routine': [nodeCreateKeys.routines()],
+  },
 };

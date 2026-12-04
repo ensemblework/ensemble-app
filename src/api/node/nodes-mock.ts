@@ -1,0 +1,216 @@
+import { mockNodeCreate } from '@/mocks/node-create';
+
+import { ApiError } from '../client';
+import type { CrewChanges, NewCrewInput } from './crews';
+import type { NewNodeInput, NodeChanges, NodeDirectory, NodeInfo, NodeMember, NodeRoomInfo } from './nodes';
+
+/**
+ * Mock mode only: the Node create fixtures as a small in-memory server, so
+ * every action on these screens works with no account. Refusals use the
+ * server's words (`apps/hub-api/src/node/routes.ts`). Nothing is saved.
+ */
+
+const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+const wait = () => new Promise((resolve) => setTimeout(resolve, 250));
+const norm = (value: string) => value.trim().toLowerCase();
+
+let state: NodeDirectory = clone(mockNodeCreate.directory);
+let next = 100;
+const newId = (prefix: string) => `${prefix}${(next += 1)}`;
+
+function room(id: string): NodeRoomInfo {
+  const found = state.rooms.find((row) => row.id === id);
+  if (!found) throw new ApiError(404, 'That room is not available.');
+  return found;
+}
+
+function nodeMembers(target: NodeRoomInfo): NodeMember[] {
+  return target.members.filter((member): member is NodeMember => member.kind === 'node');
+}
+
+/** Members' `lead` follows `leadNodeIds`, as the server's room view does. */
+function view(target: NodeRoomInfo): NodeRoomInfo {
+  for (const member of nodeMembers(target)) member.lead = target.leadNodeIds.includes(member.node.id);
+  return clone(target);
+}
+
+function titleTaken(title: string, except?: string) {
+  return state.rooms.some((row) => row.kind !== 'dm' && row.id !== except && norm(row.title ?? '') === norm(title));
+}
+
+export const mockNodeStore = {
+  directory(): NodeDirectory {
+    const included = mockNodeCreate.models.options.filter((row) => row.group === 'included');
+    return clone({ ...state, models: { default: mockNodeCreate.models.default, options: included } });
+  },
+
+  models() {
+    return clone(mockNodeCreate.models);
+  },
+
+  routines() {
+    return clone(mockNodeCreate.routines.filter((row) => state.nodes.some((node) => node.id === row.nodeId)));
+  },
+
+  async createNode(input: NewNodeInput): Promise<{ node: NodeInfo; roomId: string }> {
+    await wait();
+    if (state.nodes.some((row) => norm(row.name) === norm(input.name))) throw new ApiError(409, `You already have a node called “${input.name.trim()}”. Pick another name.`);
+    if (state.nodes.some((row) => row.slug === input.slug)) throw new ApiError(409, `Another of your nodes is already @${input.slug}. Pick another handle.`);
+    if (state.nodes.length >= 24) throw new ApiError(409, 'You have 24 nodes, the most one account can have.');
+    const made: NodeInfo = {
+      id: newId('n'),
+      slug: input.slug,
+      name: input.name.trim(),
+      role: input.role.trim(),
+      avatar: input.avatar,
+      charter: input.charter,
+      provider: input.model ? (input.provider ?? 'included') : null,
+      model: input.model ?? null,
+      status: 'active',
+      templateId: input.templateId ?? null,
+    };
+    const dm: NodeRoomInfo = {
+      id: newId('r'),
+      kind: 'dm',
+      title: made.name,
+      createdBy: state.me.id,
+      leadNodeIds: [],
+      members: [
+        { id: newId('m'), kind: 'person', handle: 'akash', me: true },
+        { id: newId('m'), kind: 'node', handle: made.slug, lead: false, node: made },
+      ],
+    };
+    state = { ...state, nodes: [...state.nodes, made], rooms: [...state.rooms, dm] };
+    return { node: clone(made), roomId: dm.id };
+  },
+
+  async updateNode(id: string, changes: NodeChanges): Promise<NodeInfo> {
+    await wait();
+    const current = state.nodes.find((row) => row.id === id);
+    if (!current) throw new ApiError(404, 'That node is not available.');
+    if (changes.name !== undefined && state.nodes.some((row) => row.id !== id && norm(row.name) === norm(changes.name ?? ''))) {
+      throw new ApiError(409, `You already have a node called “${changes.name.trim()}”. Pick another name.`);
+    }
+    if (changes.slug !== undefined && state.nodes.some((row) => row.id !== id && row.slug === changes.slug)) {
+      throw new ApiError(409, `Another of your nodes is already @${changes.slug}. Pick another handle.`);
+    }
+    const { provider, model, ...rest } = changes;
+    const updated: NodeInfo = {
+      ...current,
+      ...rest,
+      ...(rest.name !== undefined ? { name: rest.name.trim() } : {}),
+      ...(model !== undefined ? { model, provider: model ? (provider ?? 'included') : null } : {}),
+    };
+    state = {
+      ...state,
+      nodes: state.nodes.map((row) => (row.id === id ? updated : row)),
+      rooms: state.rooms.map((row) => ({
+        ...row,
+        title: row.kind === 'dm' && nodeMembers(row).some((member) => member.node.id === id) ? updated.name : row.title,
+        members: row.members.map((member) => (member.kind === 'node' && member.node.id === id ? { ...member, handle: updated.slug, node: updated } : member)),
+      })),
+    };
+    return clone(updated);
+  },
+
+  async deleteNode(id: string): Promise<void> {
+    await wait();
+    state = {
+      ...state,
+      nodes: state.nodes.filter((row) => row.id !== id),
+      rooms: state.rooms
+        .filter((row) => !(row.kind === 'dm' && nodeMembers(row).some((member) => member.node.id === id)))
+        .map((row) => ({ ...row, leadNodeIds: row.leadNodeIds.filter((lead) => lead !== id), members: row.members.filter((member) => !(member.kind === 'node' && member.node.id === id)) })),
+    };
+  },
+
+  async createCrew(input: NewCrewInput): Promise<NodeRoomInfo> {
+    await wait();
+    const title = input.title.trim();
+    if (!title) throw new ApiError(400, 'Give the crew a name.');
+    if (titleTaken(title)) throw new ApiError(409, `You already have a crew or room called “${title}”. Pick another name.`);
+    const picked = input.nodeIds.map((id) => state.nodes.find((row) => row.id === id));
+    if (picked.some((row) => !row)) throw new ApiError(404, 'That node is not available.');
+    const members = picked as NodeInfo[];
+    const lead = members.find((row) => row.id === input.leadNodeId) ?? members.find((row) => row.role === 'manager') ?? members[0]!;
+    const crew: NodeRoomInfo = {
+      id: newId('r'),
+      kind: 'crew',
+      title,
+      createdBy: state.me.id,
+      leadNodeIds: [lead.id],
+      mode: 'coordinated',
+      members: [
+        { id: newId('m'), kind: 'person', handle: 'akash', me: true },
+        ...members.map((row) => ({ id: newId('m'), kind: 'node' as const, handle: row.slug, lead: row.id === lead.id, node: row })),
+      ],
+    };
+    state = { ...state, rooms: [...state.rooms, crew] };
+    return view(crew);
+  },
+
+  async updateCrew(roomId: string, changes: CrewChanges): Promise<NodeRoomInfo> {
+    await wait();
+    const target = room(roomId);
+    const title = changes.title?.trim();
+    if (title !== undefined) {
+      if (!title) throw new ApiError(400, 'Give it a name.');
+      if (titleTaken(title, roomId)) throw new ApiError(409, `You already have a crew or room called “${title}”. Pick another name.`);
+      target.title = title;
+    }
+    if (changes.mode) target.mode = changes.mode;
+    if (changes.leadNodeIds) target.leadNodeIds = changes.leadNodeIds;
+    return view(target);
+  },
+
+  async addCrewNode(roomId: string, nodeId: string): Promise<NodeRoomInfo> {
+    await wait();
+    const target = room(roomId);
+    const added = state.nodes.find((row) => row.id === nodeId);
+    if (!added) throw new ApiError(404, 'That node is not available.');
+    if (nodeMembers(target).some((member) => member.node.id === nodeId)) throw new ApiError(409, `@${added.slug} is already here.`);
+    if (nodeMembers(target).length >= 24) throw new ApiError(409, 'A crew holds at most 24 nodes.');
+    target.members = [...target.members, { id: newId('m'), kind: 'node', handle: added.slug, lead: false, node: added }];
+    return view(target);
+  },
+
+  async removeCrewMember(roomId: string, memberId: string): Promise<void> {
+    await wait();
+    const target = room(roomId);
+    const member = target.members.find((row) => row.id === memberId);
+    if (!member) throw new ApiError(404, 'That member is not in this room.');
+    target.members = target.members.filter((row) => row.id !== memberId);
+    if (member.kind === 'node' && target.leadNodeIds.includes(member.node.id)) {
+      const remaining = nodeMembers(target);
+      const lead = remaining.find((row) => row.node.role === 'manager') ?? remaining[0];
+      target.leadNodeIds = lead ? [lead.node.id] : [];
+    }
+    view(target);
+  },
+
+  async makeCrewLead(roomId: string, memberId: string): Promise<NodeRoomInfo> {
+    await wait();
+    const target = room(roomId);
+    const member = nodeMembers(target).find((row) => row.id === memberId);
+    if (!member) throw new ApiError(404, 'That is not one of your nodes in this room.');
+    target.leadNodeIds = [member.node.id];
+    return view(target);
+  },
+
+  async deleteCrew(roomId: string): Promise<void> {
+    await wait();
+    room(roomId);
+    state = { ...state, rooms: state.rooms.filter((row) => row.id !== roomId) };
+  },
+
+  exportMarkdown(roomId: string): string {
+    const target = room(roomId);
+    return [`# ${target.title ?? 'Crew'}`, '', `Exported from Ensemble Node on ${new Date().toISOString()}.`, '', '**@techlead** · 2026-12-04T09:00:00.000Z', '', 'Mock export: no messages in mock mode.', ''].join('\n');
+  },
+
+  /** Tests: start again from the fixtures. */
+  reset() {
+    state = clone(mockNodeCreate.directory);
+    next = 100;
+  },
+};

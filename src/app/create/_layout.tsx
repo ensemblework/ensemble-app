@@ -1,8 +1,12 @@
 import { Stack } from 'expo-router';
 
-import { tabStackOptions } from '@/components/tab-stack-options';
+import { colors } from '@/theme';
 
-/** Opens over the tabs as a modal; screens inside push normally. */
+/**
+ * Create opens over the tabs as a modal sheet. Its steps push inside it.
+ * The mockups draw the title and the close button in the sheet itself, so
+ * there is no navigation bar; swipe back returns to the previous step.
+ */
 export default function CreateStack() {
-  return <Stack screenOptions={tabStackOptions} />;
+  return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }} />;
 }

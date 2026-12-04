@@ -118,6 +118,11 @@ type Props = {
   color?: string;
 };
 
+/** The SF Symbol for an icon, for native iOS menus (`@expo/ui` menu items take a symbol name). */
+export function symbolName(name: IconName): SFSymbol {
+  return ICONS[name].sf;
+}
+
 export function Icon({ name, size = 22, color = colors.tx }: Props) {
   const icon = ICONS[name];
   if (process.env.EXPO_OS === 'ios') {

@@ -1,12 +1,8 @@
-import { ScreenPlaceholder } from '@/components/screen-placeholder';
+import { useLocalSearchParams } from 'expo-router';
+
+import { CrewProfileScreen } from '@/screens/node-profiles/crew-profile-screen';
 
 export default function CrewProfileRoute() {
-  return (
-    <ScreenPlaceholder
-      title="Crew profile"
-      designs={["04-node/16-crew-profile.png"]}
-      endpoints={["GET /api/node/bootstrap  (room)"]}
-      notes="Member cluster, name, Edit, Routines / Library / Members rows."
-    />
-  );
+  const { roomId } = useLocalSearchParams<{ roomId: string }>();
+  return <CrewProfileScreen roomId={roomId} />;
 }
