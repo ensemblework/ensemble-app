@@ -2,13 +2,9 @@ import { FlashList } from '@shopify/flash-list';
 import { Link, Stack, router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Alert, Pressable, RefreshControl, TextInput, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-
-import { useQueryClient } from '@tanstack/react-query';
 
 import { ApiError } from '@/api/client';
-import { config } from '@/api/config';
-import { decisionKeys, useDecide, usePendingDecisions, type Decision } from '@/api/hub/decisions';
+import { useDecide, usePendingDecisions } from '@/api/hub/decisions';
 import { applySummary, useApply, useApplyQueue, type ApplyItem } from '@/api/hub/decisions-apply';
 import { useDevices } from '@/api/hub/devices';
 import { useShell } from '@/api/hub/shell';
@@ -20,6 +16,7 @@ import { GlassButton } from '@/components/glass-button';
 import { Icon } from '@/components/icon';
 import { ListRow } from '@/components/list-row';
 import { LoadingRows } from '@/components/loading-skeleton';
+import { useAboveTabBar } from '@/components/tab-bar-inset';
 import { colors, radius, size, space, type } from '@/theme';
 import { relativeTime } from '@/utils/relative-time';
 
@@ -47,8 +44,7 @@ type Item =
   | { type: 'empty'; key: string; text: string };
 
 export function AgentsHomeScreen() {
-  const insets = useSafeAreaInsets();
-  const client = useQueryClient();
+  const composerBottom = useAboveTabBar();
   const shell = useShell();
   const threads = useThreads();
   const decisions = usePendingDecisions();
@@ -111,12 +107,8 @@ export function AgentsHomeScreen() {
       openAsk(item);
       return;
     }
-    // Gone from the list at once; back if the answer fails.
+    // Gone from the list at once; back if the answer fails. Mock mode answers in its store (useDecide).
     setAnswered((prev) => new Set(prev).add(item.decision.id));
-    if (config.useMocks) {
-      client.setQueryData<Decision[]>(decisionKeys.pending(), (prev) => prev?.filter((row) => row.id !== item.decision.id));
-      return;
-    }
     decide.mutate(
       { id: item.decision.id, decision: 'allow' },
       {
@@ -257,8 +249,8 @@ export function AgentsHomeScreen() {
           }
         }}
       />
-      {/* iOS draws the floating tab bar over the screen: the composer sits just above it. */}
-      <ComposerLauncher bottom={process.env.EXPO_OS === 'ios' ? insets.bottom + size.tabBar + space.xxs : space.md} />
+      {/* Just above the tab bar (see useAboveTabBar for why the inset already holds the bar on iOS). */}
+      <ComposerLauncher bottom={composerBottom} />
       <PickerSheet
         visible={picking}
         title="Computer"

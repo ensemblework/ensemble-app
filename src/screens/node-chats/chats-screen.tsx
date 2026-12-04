@@ -1,8 +1,7 @@
 import { FlashList } from '@shopify/flash-list';
 import { Link, router, Stack } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Platform, Pressable, RefreshControl, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Pressable, RefreshControl, View } from 'react-native';
 
 import { useNodeBootstrap, useNodeWaiting } from '@/api/node/bootstrap';
 import { AppText } from '@/components/app-text';
@@ -14,6 +13,7 @@ import { GlassSurface } from '@/components/glass-surface';
 import { Icon } from '@/components/icon';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
 import { MemberCluster } from '@/components/member-cluster';
+import { useAboveTabBar } from '@/components/tab-bar-inset';
 import { colors, radius, size, space } from '@/theme';
 
 import { chatRows, unreadConversations, type ChatFilter, type ChatRowModel } from './chat-list';
@@ -28,15 +28,14 @@ import { ChatFace } from './face';
 export function ChatsScreen() {
   const boot = useNodeBootstrap();
   const waiting = useNodeWaiting();
-  const insets = useSafeAreaInsets();
   const [filter, setFilter] = useState<ChatFilter>('all');
   const [pulling, setPulling] = useState(false);
   const waitingMap = useMemo(() => waiting.data ?? new Map<string, number>(), [waiting.data]);
   const rows = useMemo(() => chatRows(boot.data, waitingMap, filter), [boot.data, waitingMap, filter]);
   const unread = boot.data ? unreadConversations(boot.data.rooms) : 0;
   const initial = boot.data?.me.name?.trim().charAt(0).toUpperCase() || 'A';
-  // iOS draws the tab bar over the screen; its safe area includes it. Android lays the screen out above it.
-  const floatBottom = (Platform.OS === 'ios' ? insets.bottom : 0) + space.md;
+  // The search capsule floats just above the tab bar, as the Agents composer does.
+  const floatBottom = useAboveTabBar();
 
   function pull() {
     setPulling(true);

@@ -2,10 +2,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 
 import { useAuth } from '@/auth/auth-store';
-import { mockBrief, mockTodayHome } from '@/mocks/today';
+import { mockBrief, mockTodayStore } from '@/mocks/today';
 
 import { apiFetch } from '../client';
 import { config } from '../config';
+import { taskKeys, type Task } from './pages-task';
 import { shellKeys } from './shell';
 import { calendarDay, deviceTimeZone } from './today-view';
 
@@ -18,7 +19,8 @@ export { deviceTimeZone };
  * Home requires `from` and `to` (ISO). It returns every task and the open
  * reminders; the screen derives the glance, triage and the week in
  * `today-view.ts`. Triage moves a proposal with `PATCH /api/tasks/:id`
- * (`routes/tasks.ts`), as the web's proposals inbox does.
+ * (`routes/tasks.ts`), as the web's proposals inbox does; "Pin to Today"
+ * sets the same route's `todayFocus`, as the web's task page does.
  */
 
 export const TodayTaskSchema = z
@@ -120,7 +122,8 @@ export function useTodayHome() {
   return useQuery({
     queryKey: todayKeys.home(day),
     enabled: config.useMocks || signedIn,
-    queryFn: ({ signal }) => (config.useMocks ? Promise.resolve(mockTodayHome) : fetchTodayHome(signal)),
+    // Mock mode: the fixture with this session's pins.
+    queryFn: ({ signal }) => (config.useMocks ? Promise.resolve(mockTodayStore.home()) : fetchTodayHome(signal)),
   });
 }
 
@@ -180,6 +183,51 @@ export function useTriage() {
       if (config.useMocks || client.isMutating({ mutationKey: triageKey }) > 1) return;
       void client.invalidateQueries({ queryKey: todayKeys.all });
       void client.invalidateQueries({ queryKey: shellKeys.all });
+    },
+  });
+}
+
+type PinContext = { previous: [readonly unknown[], TodayHome | undefined][]; task: Task | undefined };
+
+/**
+ * Pin a task to Today (`todayFocus: "keep"`) or unpin it (`"auto"`), from Today's "Pin to Today"
+ * or a task's page, as the web's "Pin to Today" / "Unpin from Today" does. Today's tiles and the
+ * page's menu change at once and go back if the server refuses.
+ */
+export function usePinToday() {
+  const client = useQueryClient();
+  return useMutation<unknown, Error, { id: string; pinned: boolean }, PinContext>({
+    mutationFn: ({ id, pinned }) => {
+      const todayFocus = pinned ? 'keep' : 'auto';
+      if (config.useMocks) {
+        mockTodayStore.setFocus(id, todayFocus);
+        return Promise.resolve({});
+      }
+      return apiFetch(`/api/tasks/${encodeURIComponent(id)}`, { method: 'PATCH', body: { todayFocus } });
+    },
+    onMutate: async ({ id, pinned }) => {
+      const todayFocus = pinned ? 'keep' : 'auto';
+      await client.cancelQueries({ queryKey: [...todayKeys.all, 'home'] });
+      await client.cancelQueries({ queryKey: taskKeys.detail(id), exact: true });
+      const previous = client.getQueriesData<TodayHome>({ queryKey: [...todayKeys.all, 'home'] });
+      for (const [key, home] of previous) {
+        if (home) client.setQueryData<TodayHome>(key, { ...home, tasks: home.tasks.map((task) => (task.id === id ? { ...task, todayFocus } : task)) });
+      }
+      const task = client.getQueryData<Task>(taskKeys.detail(id));
+      if (task) client.setQueryData<Task>(taskKeys.detail(id), { ...task, todayFocus });
+      return { previous, task };
+    },
+    onError: (_error, { id }, context) => {
+      for (const [key, before] of context?.previous ?? []) {
+        const old = before?.tasks.find((task) => task.id === id);
+        if (old) client.setQueryData<TodayHome>(key, (home) => (home ? { ...home, tasks: home.tasks.map((task) => (task.id === id ? old : task)) } : home));
+      }
+      if (context?.task) client.setQueryData<Task>(taskKeys.detail(id), context.task);
+    },
+    onSettled: (_result, _error, { id }) => {
+      if (config.useMocks) return;
+      void client.invalidateQueries({ queryKey: [...todayKeys.all, 'home'] });
+      void client.invalidateQueries({ queryKey: taskKeys.detail(id), exact: true });
     },
   });
 }

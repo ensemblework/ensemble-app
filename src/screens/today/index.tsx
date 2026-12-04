@@ -1,12 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { Link, Stack } from 'expo-router';
+import { Link, Stack, router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { Alert, Pressable, RefreshControl, ScrollView, View } from 'react-native';
 
 import { config } from '@/api/config';
 import { useShell } from '@/api/hub/shell';
-import { useMorningBrief, useTodayHome } from '@/api/hub/today';
-import { todayView, type TodayView } from '@/api/hub/today-view';
+import { useMorningBrief, usePinToday, useTodayHome } from '@/api/hub/today';
+import { pinCandidates, todayView, type TodayView } from '@/api/hub/today-view';
 import { workKeys } from '@/api/hub/today-work';
 import { AppText } from '@/components/app-text';
 import { Avatar } from '@/components/avatar';
@@ -17,7 +17,9 @@ import { GlassButton } from '@/components/glass-button';
 import { Icon } from '@/components/icon';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
 import { SectionHeader } from '@/components/section-header';
-import { mockToday } from '@/mocks/today';
+import { mockTodayView } from '@/mocks/today';
+import { pageHref } from '@/screens/pages/links';
+import { MenuSheet } from '@/screens/pages/menu-sheet';
 import { colors, radius, size, space } from '@/theme';
 
 import { AgentsAtWorkSection, RemindersSection, TriageSection, YourWeekSection } from './sections';
@@ -31,7 +33,9 @@ import { AgentsAtWorkSection, RemindersSection, TriageSection, YourWeekSection }
  * read `GET /api/shell`; Agents at work reads `GET /api/workspace?live=1`.
  * Mock mode draws `mockToday`. Pinned tiles use a line icon when there is one
  * (the mock has them; the API sends none) and never an emoji. The banner opens
- * Needs me; Runs and Recap open More's screens.
+ * Needs me; Runs and Recap open More's screens. A pinned tile or a Focus row
+ * opens the task's page in Pages; "Pin to Today" offers the open tasks to pin
+ * (`todayFocus: "keep"`, as the web's task page does).
  */
 export function TodayScreen() {
   const client = useQueryClient();
@@ -40,9 +44,21 @@ export function TodayScreen() {
   const brief = useMorningBrief();
   const waiting = shell.data?.needsMe ?? 0;
   const initial = shell.data?.user.name.trim().charAt(0).toUpperCase() || 'A';
-  const view = useMemo(() => (config.useMocks ? mockToday : home.data ? todayView(home.data, brief.data ?? null) : null), [home.data, brief.data]);
+  const view = useMemo(() => (!home.data ? null : config.useMocks ? mockTodayView(home.data) : todayView(home.data, brief.data ?? null)), [home.data, brief.data]);
   const loading = !view && home.isPending;
   const failed = !view && home.isError;
+  const pin = usePinToday();
+  const [picking, setPicking] = useState(false);
+  const candidates = useMemo(() => (home.data ? pinCandidates(home.data) : []), [home.data]);
+
+  function openPicker() {
+    if (candidates.length) setPicking(true);
+    else Alert.alert('Nothing to pin', 'Open tasks on your board that are not pinned yet show here.');
+  }
+
+  function pinTask(id: string) {
+    pin.mutate({ id, pinned: true }, { onError: (error) => Alert.alert("Couldn't pin it", error.message || 'Try again.') });
+  }
 
   // The spinner shows only for a pull, not for live-event or foreground refetches.
   const [pulling, setPulling] = useState(false);
@@ -90,7 +106,7 @@ export function TodayScreen() {
           </View>
         ) : null}
 
-        {view ? <TodayBody view={view} waiting={waiting} briefLoading={!config.useMocks && brief.isPending} /> : null}
+        {view ? <TodayBody view={view} waiting={waiting} briefLoading={!config.useMocks && brief.isPending} onPin={openPicker} /> : null}
         {view ? (
           <>
             <TriageSection triage={view.triage} />
@@ -100,11 +116,23 @@ export function TodayScreen() {
           </>
         ) : null}
       </ScrollView>
+      <MenuSheet
+        visible={picking}
+        title="Pin to Today"
+        items={candidates.map((task) => ({ key: task.id, label: task.title }))}
+        onSelect={pinTask}
+        onClose={() => setPicking(false)}
+      />
     </>
   );
 }
 
-function TodayBody({ view, waiting, briefLoading }: { view: TodayView; waiting: number; briefLoading: boolean }) {
+/** A task's page, in the Pages tab, with Pages' list under it so back reaches it. */
+function openTask(id: string) {
+  router.push(pageHref({ kind: 'task', id }), { withAnchor: true });
+}
+
+function TodayBody({ view, waiting, briefLoading, onPin }: { view: TodayView; waiting: number; briefLoading: boolean; onPin: () => void }) {
   return (
     <>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm, paddingHorizontal: space.screen, paddingTop: space.xl }}>
@@ -145,11 +173,11 @@ function TodayBody({ view, waiting, briefLoading }: { view: TodayView; waiting: 
         </Link>
       ) : null}
 
-      <SectionHeader title="Pinned" action="Pin to Today" />
+      <SectionHeader title="Pinned" action="Pin to Today" onActionPress={onPin} />
       {view.pinned.length > 0 ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.md, paddingHorizontal: space.screen, paddingTop: space.md }}>
           {view.pinned.map((item) => (
-            <GlanceCard key={item.id} icon={item.icon} title={item.title} />
+            <GlanceCard key={item.id} icon={item.icon} title={item.title} onPress={() => openTask(item.id)} />
           ))}
         </ScrollView>
       ) : (
@@ -173,16 +201,30 @@ function TodayBody({ view, waiting, briefLoading }: { view: TodayView; waiting: 
       </View>
 
       <SectionHeader title="Focus now" action={view.focus.length > 0 ? `Next ${view.focus.length}` : undefined} />
-      <View style={{ marginHorizontal: space.screen, marginTop: space.md, borderRadius: radius.xl, borderCurve: 'continuous', backgroundColor: colors.s1 }}>
+      <View style={{ marginHorizontal: space.screen, marginTop: space.md, borderRadius: radius.xl, borderCurve: 'continuous', backgroundColor: colors.s1, overflow: 'hidden' }}>
         {view.focus.length > 0 ? (
           view.focus.map((item, index) => (
-            <View key={item.id} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg, borderTopWidth: index === 0 ? 0 : 1, borderTopColor: colors.line }}>
+            <Pressable
+              key={item.id}
+              accessibilityRole="button"
+              accessibilityLabel={item.meta ? `${item.title}, ${item.meta}` : item.title}
+              accessibilityHint="Opens the task's page"
+              onPress={() => openTask(item.id)}
+              style={({ pressed }) => ({
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: space.md,
+                padding: space.lg,
+                borderTopWidth: index === 0 ? 0 : 1,
+                borderTopColor: colors.line,
+                backgroundColor: pressed ? colors.s2 : 'transparent',
+              })}>
               <Icon name="circle" size={22} color={colors.mu2} />
               <View style={{ flex: 1 }}>
                 <AppText variant="body">{item.title}</AppText>
                 {item.meta ? <AppText variant="meta">{item.meta}</AppText> : null}
               </View>
-            </View>
+            </Pressable>
           ))
         ) : (
           <AppText variant="callout" style={{ color: colors.mu, padding: space.lg }}>

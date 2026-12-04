@@ -4,9 +4,10 @@
  * Shapes follow the real API responses where known; keep them in sync.
  */
 import type { Shell } from '@/api/hub/shell';
-import type { MorningBrief, TodayHome } from '@/api/hub/today';
+import type { MorningBrief, TodayHome, TodayTask } from '@/api/hub/today';
 import type { TodayView } from '@/api/hub/today-view';
 import type { LiveWork } from '@/api/hub/today-work';
+import type { IconName } from '@/components/icon';
 
 export const mockShell: Shell = {
   needsMe: 3,
@@ -14,22 +15,26 @@ export const mockShell: Shell = {
   user: { id: 'u1', email: 'akash@example.com', name: 'Akash' },
 };
 
-/** Design copy for Today while `EXPO_PUBLIC_USE_MOCKS=1`. Pinned tiles use line icons, never emoji. */
+/**
+ * Design copy for Today while `EXPO_PUBLIC_USE_MOCKS=1`. Pinned tiles use line icons, never emoji.
+ * Pinned and Focus ids are tasks: they open the task's page from the Pages mocks
+ * (`mockTaskFor` reads the ones the board has not got from `mockTodayHome`).
+ */
 export const mockToday = {
   glance: { open: 12, dueToday: 4, overdue: 1, agents: 2 },
   pinned: [
-    { id: 'p1', icon: 'target', title: 'Q1 goals' },
-    { id: 'p2', icon: 'device', title: 'iPhone app research' },
-    { id: 'p3', icon: 'puzzle', title: 'Peek tap feedback' },
+    { id: 't-q1-goals', icon: 'target', title: 'Q1 goals' },
+    { id: 't-iphone-research', icon: 'device', title: 'iPhone app research' },
+    { id: 't-i3', icon: 'puzzle', title: 'Peek tap feedback' },
   ],
   brief: {
     time: '08:00',
     text: '4 tasks due today on Ensemble board. Codex opened #271 and checks passed. 2 pinned tasks still in To do.',
   },
   focus: [
-    { id: 't1', title: 'Board columns swipe', meta: 'Due Fri · High' },
-    { id: 't2', title: 'Tap feedback on card peek', meta: 'Due Fri' },
-    { id: 't3', title: 'Review #268 settings list', meta: 'Overdue · 1d' },
+    { id: 't-board-columns', title: 'Board columns swipe', meta: 'Due Fri · High' },
+    { id: 't-card-peek-tap', title: 'Tap feedback on card peek', meta: 'Due Fri' },
+    { id: 't-review-268', title: 'Review #268 settings list', meta: 'Overdue · 1d' },
   ],
   triage: {
     count: 3,
@@ -71,24 +76,65 @@ export const mockLiveWork: LiveWork = {
   waiting: [],
 };
 
-/** API-shaped fixture for `useTodayHome` in mock mode. The screen still draws `mockToday`. */
+const todayTask = (id: string, title: string, fields: Partial<TodayTask> = {}): TodayTask => ({
+  id,
+  title,
+  status: 'todo',
+  due: null,
+  priority: 'p1',
+  owner: 'me',
+  todayFocus: 'auto',
+  taskType: null,
+  snoozedUntil: null,
+  sourceRef: '',
+  ...fields,
+});
+
+/**
+ * API-shaped fixture for `useTodayHome` in mock mode: the pinned tasks, the Focus tasks and a few
+ * more from the Ensemble board (same ids as `src/mocks/pages.ts`) for "Pin to Today" to offer.
+ * The screen draws `mockToday`, with the pinned tiles taken from here (`mockTodayView`).
+ */
 export const mockTodayHome: TodayHome = {
   timezone: 'Europe/London',
   tasks: [
-    {
-      id: 'p1',
-      title: 'Q1 goals',
-      status: 'todo',
-      due: null,
-      priority: 'p1',
-      owner: 'me',
-      todayFocus: 'keep',
-      taskType: null,
-      snoozedUntil: null,
-      sourceRef: '',
-    },
+    todayTask('t-q1-goals', 'Q1 goals', { todayFocus: 'keep' }),
+    todayTask('t-iphone-research', 'iPhone app research', { todayFocus: 'keep' }),
+    todayTask('t-i3', 'Peek tap feedback', { status: 'in_progress', owner: 'agent', todayFocus: 'keep', due: '2026-12-04T09:00:00.000Z' }),
+    todayTask('t-board-columns', 'Board columns swipe one at a time', { status: 'in_progress', owner: 'agent', priority: 'p0', due: '2026-12-11T09:00:00.000Z' }),
+    todayTask('t-card-peek-tap', 'Tap feedback on card peek', { due: '2026-12-11' }),
+    todayTask('t-review-268', 'Review #268 settings list', { due: '2026-12-02' }),
+    todayTask('t-i2', 'Settings as a grouped list', { status: 'in_progress', owner: 'agent', due: '2026-12-07T09:00:00.000Z' }),
+    todayTask('t-t1', 'Pages list favourites', { due: '2026-12-07T09:00:00.000Z' }),
+    todayTask('t-t6', 'Release notes for 0.2'),
   ],
 };
+
+/** Mock mode only: what "Pin to Today" and "Unpin from Today" changed this session, by task id. */
+const focusChanges = new Map<string, string>();
+
+export const mockTodayStore = {
+  /** `GET /api/today/home` with this session's pins. */
+  home(): TodayHome {
+    return { ...mockTodayHome, tasks: mockTodayHome.tasks.map((task) => (focusChanges.has(task.id) ? { ...task, todayFocus: focusChanges.get(task.id)! } : task)) };
+  },
+  /** A task's `todayFocus` now, for its page; undefined when Today does not know it. */
+  focusOf(id: string): string | undefined {
+    return focusChanges.get(id) ?? mockTodayHome.tasks.find((task) => task.id === id)?.todayFocus;
+  },
+  setFocus(id: string, todayFocus: string) {
+    focusChanges.set(id, todayFocus);
+  },
+};
+
+/** Line icons for the mock's pinned tiles (the API sends none). */
+const PIN_ICONS: Record<string, IconName> = { 't-q1-goals': 'target', 't-iphone-research': 'device', 't-i3': 'puzzle' };
+
+/** Today in mock mode: the design copy, with the pinned tiles of the tasks pinned now. */
+export function mockTodayView(home: TodayHome): TodayView {
+  const pinned = home.tasks.filter((task) => task.todayFocus === 'keep' && task.status !== 'done' && task.status !== 'dropped');
+  return { ...mockToday, pinned: pinned.map((task) => ({ id: task.id, title: task.title, icon: PIN_ICONS[task.id] })) };
+}
 
 export const mockBrief: MorningBrief = {
   routine: { id: 'brief', when: 'Every day at 08:00', cron: '0 8 * * *', status: 'active' },

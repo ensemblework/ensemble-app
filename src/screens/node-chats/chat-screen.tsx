@@ -55,9 +55,10 @@ const SUGGESTIONS = {
 } as const;
 
 /**
- * A card waiting for you. Needs me lists only what a node's runs ask for their
- * agents; a node's own requests (tools, posts, sessions) are answered in its
- * Node chat, which the phone opens on the web at that card.
+ * A card waiting for you that the phone does not answer in place (the card's
+ * own buttons do that: `chatApprovalAnswers`). Needs me lists only what a
+ * node's runs ask for their agents; the rest (a secret, a sign-in, a computer
+ * request) opens in the Node chat on the web, at that card.
  */
 async function openApproval(client: QueryClient, message: ChatMessage) {
   const cards = await client.fetchQuery({ ...nodeCardsQuery(), staleTime: 30_000 }).catch(() => null);

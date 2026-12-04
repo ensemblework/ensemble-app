@@ -15,6 +15,7 @@ import { ErrorState } from '@/components/error-state';
 import { GlassButton } from '@/components/glass-button';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
 import { colors, radius, space } from '@/theme';
+import { goBackOr } from '@/utils/go-back';
 
 import { ApplyCard, DecisionCard, NodeSessionCard, ObserveCard, WaitingCard } from './cards';
 import { useDrafts } from './drafts';
@@ -151,7 +152,7 @@ export function NeedsMeScreen() {
     <>
       <Stack.Screen
         options={{
-          headerLeft: () => <GlassButton icon="back" label="Close Needs me" onPress={() => router.back()} />,
+          headerLeft: () => <GlassButton icon="back" label="Close Needs me" onPress={() => goBackOr()} />,
         }}
       />
       {process.env.EXPO_OS === 'ios' && !clear && total > 0 ? (

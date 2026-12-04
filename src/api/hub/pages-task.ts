@@ -28,6 +28,8 @@ export const TaskSchema = z
     sourceUrl: z.string().nullable(),
     /** With owner `node`: the node or crew it is with. */
     nodeAssignee: z.object({ name: z.string() }).loose().nullable().optional(),
+    /** `keep` when it is pinned to Today (`auto` or `hidden` otherwise). */
+    todayFocus: z.string().optional(),
     updatedAt: z.string(),
   })
   .loose();

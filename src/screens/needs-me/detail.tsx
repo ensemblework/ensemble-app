@@ -18,6 +18,7 @@ import { GlassSurface } from '@/components/glass-surface';
 import { Icon } from '@/components/icon';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
 import { colors, radius, space } from '@/theme';
+import { goBackOr } from '@/utils/go-back';
 import { relativeTime } from '@/utils/relative-time';
 
 import { AgentMark, ApprovalButtons, CommandWell, ErrorText, ReplyBox, metaLine } from './cards';
@@ -57,14 +58,14 @@ export function NeedsMeDetailScreen() {
       // Stay "sending" while the screen leaves, so it never flashes "Already answered".
       if (!ok) setSending(false);
       // Only if the person is still here: they may have gone back or opened the thread meanwhile.
-      else if (navigation.isFocused()) router.back();
+      else if (navigation.isFocused()) goBackOr('/needs-me');
     });
   }
 
   const header = (
     <Stack.Screen
       options={{
-        headerLeft: () => <GlassButton icon="back" label="Back" onPress={() => router.back()} />,
+        headerLeft: () => <GlassButton icon="back" label="Back" onPress={() => goBackOr('/needs-me')} />,
         headerTitle: () => (view ? <NeedsYouCapsule position={position} /> : null),
         headerTitleAlign: 'center',
       }}
@@ -85,7 +86,7 @@ export function NeedsMeDetailScreen() {
               <LoadingSkeleton height={200} radius={radius.xl} />
             </View>
           ) : (
-            <EmptyState title="Already answered" body="This request was answered or has closed. Nothing else is needed here." actionLabel="Back to Needs me" onAction={() => router.back()} />
+            <EmptyState title="Already answered" body="This request was answered or has closed. Nothing else is needed here." actionLabel="Back to Needs me" onAction={() => goBackOr('/needs-me')} />
           )}
         </View>
       </>

@@ -14,6 +14,13 @@ import { colors } from '@/theme';
 
 void SplashScreen.preventAutoHideAsync();
 
+/**
+ * A screen opened by a link or as the first screen (`/settings`, `/needs-me`,
+ * a file) gets `index` under it, so back and close land on Today: `index`
+ * redirects there once it is shown again.
+ */
+export const unstable_settings = { anchor: 'index' };
+
 const theme = {
   ...DarkTheme,
   colors: { ...DarkTheme.colors, background: colors.bg, card: colors.bg, text: colors.tx, border: colors.line, primary: colors.accent },

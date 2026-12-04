@@ -1,5 +1,5 @@
 import type { TodayTask } from './today';
-import { addDays, briefClock, calendarDay, clockLabel, dueDay, proposedBy, reminderWhen, todayView, todayZone, weekView } from './today-view';
+import { addDays, briefClock, calendarDay, clockLabel, dueDay, pinCandidates, proposedBy, reminderWhen, todayView, todayZone, weekView } from './today-view';
 
 const now = new Date('2026-12-04T18:00:00.000Z');
 
@@ -16,6 +16,29 @@ function task(partial: Partial<TodayTask> & Pick<TodayTask, 'id' | 'title'>): To
     ...partial,
   };
 }
+
+test('Pin to Today offers open board work that is not pinned yet, soonest due first', () => {
+  const candidates = pinCandidates(
+    {
+      timezone: 'UTC',
+      tasks: [
+        task({ id: 'plain', title: 'No due date' }),
+        task({ id: 'pinned', title: 'Already pinned', todayFocus: 'keep' }),
+        task({ id: 'friday', title: 'Due Friday', due: '2026-12-11' }),
+        task({ id: 'working', title: 'In progress', status: 'in_progress' }),
+        task({ id: 'monday', title: 'Due Monday', due: '2026-12-07T09:00:00.000Z', status: 'blocked' }),
+        task({ id: 'proposal', title: 'A proposal', status: 'proposed' }),
+        task({ id: 'done', title: 'Done', status: 'done' }),
+        task({ id: 'internal', title: 'Node run', sourceRef: 'node:n1' }),
+        task({ id: 'time', title: 'Time block', taskType: 'time' }),
+        task({ id: 'hidden', title: 'Hidden from Today', todayFocus: 'hidden' }),
+      ],
+    },
+    now,
+    'UTC',
+  );
+  expect(candidates.map((item) => item.id)).toEqual(['monday', 'friday', 'working', 'plain', 'hidden']);
+});
 
 test('calendar day follows the zone', () => {
   expect(calendarDay(new Date('2026-12-05T02:00:00.000Z'), 'America/Los_Angeles')).toBe('2026-12-04');

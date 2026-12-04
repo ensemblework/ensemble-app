@@ -164,7 +164,7 @@ export function useThreads() {
   return useQuery({
     queryKey: threadKeys.list(),
     queryFn: ({ signal }) =>
-      config.useMocks ? Promise.resolve(mockAgents.threads) : apiFetch('/api/agent/threads', { schema: ThreadListSchema, signal }).then((r) => r.threads),
+      config.useMocks ? Promise.resolve(mockAgents.threadsNow()) : apiFetch('/api/agent/threads', { schema: ThreadListSchema, signal }).then((r) => r.threads),
   });
 }
 
@@ -395,8 +395,10 @@ export function useAnswerAsk(threadId: string) {
     },
     onSettled: (_result, error, { id }) => {
       if (config.useMocks) {
-        // Mock mode: answered here, it leaves Needs me and Agents' Needs you too, as the server's list would.
+        // Mock mode: answered here, it leaves Needs me and Agents' Needs you too, as the server's list would
+        // (and the counts, which read the same mock store); the thread works on.
         if (!error) client.setQueryData<Decision[]>(decisionKeys.pending(), (prev) => prev?.filter((row) => row.id !== id));
+        void client.invalidateQueries({ queryKey: threadKeys.all });
         return;
       }
       void client.invalidateQueries({ queryKey: threadKeys.detail(threadId) });

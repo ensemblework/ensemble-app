@@ -11,6 +11,8 @@ import type { Task, TaskRun } from '@/api/hub/pages-task';
 import type { IconName } from '@/components/icon';
 import type { PageDocument, PageNode } from '@/dom/page-editor/page-doc';
 
+import { mockTodayHome, mockTodayStore } from './today';
+
 const ENSEMBLE = { id: 'ensemble', title: 'Ensemble board' };
 const at = (day: number, hour = 9) => new Date(Date.UTC(2026, 11, day, hour)).toISOString();
 
@@ -244,21 +246,23 @@ export function mockTaskPageFor(taskId: string): TaskPage {
   return { taskId, revision: 1, content: shortDoc(task.title), notes: '', updatedAt: at(2) };
 }
 
-/** `GET /api/tasks/:id` for any task in the mocks. */
+/** `GET /api/tasks/:id` for any task in the mocks: the board's, the page tree's, or Today's (pinned and Focus). */
 export function mockTaskFor(id: string): Task {
   const card = mockEnsembleTasks.find((task) => task.id === id);
   const listed = mockPageDirectory.find((page) => page.id === id);
+  const today = mockTodayHome.tasks.find((task) => task.id === id);
   const base: Task = {
     id,
-    title: card?.title ?? listed?.title ?? 'Untitled',
-    status: card?.status ?? 'todo',
-    owner: card?.owner ?? 'me',
-    priority: card?.priority ?? 'p1',
-    due: card?.due ?? null,
+    title: card?.title ?? listed?.title ?? today?.title ?? 'Untitled',
+    status: card?.status ?? today?.status ?? 'todo',
+    owner: card?.owner ?? today?.owner ?? 'me',
+    priority: card?.priority ?? today?.priority ?? 'p1',
+    due: card?.due ?? today?.due ?? null,
     labels: card?.labels ?? [],
     sourceKind: 'manual',
     sourceUrl: null,
     nodeAssignee: card?.nodeAssignee ?? null,
+    todayFocus: mockTodayStore.focusOf(id) ?? 'auto',
     updatedAt: card?.updatedAt ?? at(2),
   };
   if (id !== 't-board-columns') return base;
