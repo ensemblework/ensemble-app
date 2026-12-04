@@ -1,0 +1,62 @@
+import { Pressable, View } from 'react-native';
+
+import { AppText } from '@/components/app-text';
+import { GlassSurface } from '@/components/glass-surface';
+import { NodeFace } from '@/components/node-face';
+import { colors, radius, size } from '@/theme';
+
+type Face = { shape?: string; color?: string; eyes?: string };
+
+type Props = {
+  title: string;
+  /** Handle under the name. Present on the Node chat header. */
+  subtitle?: string;
+  face?: Face;
+  /** Working (blue), idle (green) or needs you (amber). */
+  status?: 'working' | 'idle' | 'needs-you';
+  onPress?: () => void;
+};
+
+const STATUS = { working: colors.blue, idle: colors.green, 'needs-you': colors.amber } as const;
+/** The dot's meaning in words, so status is not told by colour alone. */
+const STATUS_LABEL = { working: 'working', idle: 'idle', 'needs-you': 'needs you' } as const;
+
+/**
+ * Floating header capsule. With a subtitle it is the Node chat header (48 pt).
+ * Without one it is the thread header (44 pt) plus a status dot.
+ */
+export function HeaderCapsule({ title, subtitle, face, status = 'working', onPress }: Props) {
+  const tall = Boolean(subtitle);
+  return (
+    <GlassSurface
+      fill="glass"
+      style={{
+        alignSelf: 'flex-start',
+        maxWidth: tall ? 250 : 230,
+        height: tall ? size.headerCapsule : size.headerCapsuleShort,
+        borderRadius: tall ? size.headerCapsule / 2 : radius.xl,
+        paddingLeft: tall ? 8 : 7,
+        paddingRight: tall ? 18 : 16,
+      }}>
+      <Pressable
+        accessibilityRole={onPress ? 'button' : 'header'}
+        accessibilityLabel={subtitle ? `${title}, ${subtitle}` : `${title}, ${STATUS_LABEL[status]}`}
+        disabled={!onPress}
+        onPress={onPress}
+        style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <NodeFace appearance={face ?? { shape: 'orb', color: colors.blue, eyes: 'dot' }} size={tall ? 34 : 30} animated={false} />
+        <View style={{ flexShrink: 1, gap: 1 }}>
+          <AppText variant="capsuleTitle" numberOfLines={1} style={{ fontWeight: tall ? '700' : '600' }}>
+            {title}
+          </AppText>
+          {subtitle ? (
+            <AppText variant="time" numberOfLines={1}>
+              {subtitle}
+            </AppText>
+          ) : null}
+        </View>
+        {subtitle ? null : <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: STATUS[status] }} />}
+      </Pressable>
+    </GlassSurface>
+  );
+}

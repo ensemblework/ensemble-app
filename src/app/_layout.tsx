@@ -52,6 +52,7 @@ export default function RootLayout() {
                 <Stack.Screen name="account" options={{ presentation: 'formSheet', sheetAllowedDetents: [0.55], sheetGrabberVisible: true }} />
                 <Stack.Screen name="new-thread" options={{ presentation: 'formSheet', sheetAllowedDetents: [0.9], sheetGrabberVisible: true }} />
                 <Stack.Screen name="file/[id]" options={{ presentation: 'formSheet', sheetAllowedDetents: [0.92], sheetGrabberVisible: true }} />
+                <Stack.Screen name="dev" />
               </Stack.Protected>
               <Stack.Protected guard={!signedIn}>
                 <Stack.Screen name="sign-in" />

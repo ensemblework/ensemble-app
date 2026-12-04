@@ -55,3 +55,6 @@ credentials.json
 
 # design re-render venv
 design/source/.venv/
+
+# agent session worktrees
+.claude/worktrees/

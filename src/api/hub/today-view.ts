@@ -1,3 +1,5 @@
+import type { IconName } from '@/components/icon';
+
 import type { MorningBrief, TodayHome, TodayTask } from './today';
 
 /**
@@ -11,7 +13,8 @@ import type { MorningBrief, TodayHome, TodayTask } from './today';
 
 export type TodayView = {
   glance: { open: number; dueToday: number; overdue: number; agents: number };
-  pinned: { id: string; title: string }[];
+  /** `icon` is a line icon; the API sends none, so real pinned tiles show the title only. */
+  pinned: { id: string; title: string; icon?: IconName }[];
   brief: { time?: string; text: string };
   focus: { id: string; title: string; meta: string }[];
 };

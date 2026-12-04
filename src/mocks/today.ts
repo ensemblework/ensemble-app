@@ -13,13 +13,13 @@ export const mockShell: Shell = {
   user: { id: 'u1', email: 'akash@example.com', name: 'Akash' },
 };
 
-/** Design copy for Today while `EXPO_PUBLIC_USE_MOCKS=1`. No icon emoji. */
+/** Design copy for Today while `EXPO_PUBLIC_USE_MOCKS=1`. Pinned tiles use line icons, never emoji. */
 export const mockToday = {
   glance: { open: 12, dueToday: 4, overdue: 1, agents: 2 },
   pinned: [
-    { id: 'p1', title: 'Q1 goals' },
-    { id: 'p2', title: 'iPhone app research' },
-    { id: 'p3', title: 'Peek tap feedback' },
+    { id: 'p1', icon: 'target', title: 'Q1 goals' },
+    { id: 'p2', icon: 'device', title: 'iPhone app research' },
+    { id: 'p3', icon: 'puzzle', title: 'Peek tap feedback' },
   ],
   brief: {
     time: '08:00',

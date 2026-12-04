@@ -30,14 +30,14 @@ Get the skeleton onto real devices, before building more.
 
 ## M2 · Design system
 
-Build every shared component the screens need, once, before the screens.
+Build every shared component the screens need, once, before the screens. The components, the Markdown and code views, the Skia node faces (including legacy looks) and the Node tab PNG are in the repo. The gallery is `src/app/dev/gallery.tsx` (hidden in a release build).
 
 - Components in [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md#components): header capsule, list row, segmented control, chat bubbles (node, own, agent), tool-call row, steps summary, Allow card, file chip, link chip, date pill, glance card, board card, property row, empty state, error state, loading skeleton.
 - **Markdown renderer** (`marked` lexer → components) and **code view** (`prism-react-renderer`).
-- **Node faces**: port `node-face.js` from ensemble-node to Skia (all shapes, colours, eyes, states) and export a PNG for the Node tab icon.
+- **Node faces**: port `node-face.js` from ensemble-node to Skia (all shapes, colours, eyes, states, and the legacy fallbacks) and export a PNG for the Node tab icon.
 - A development-only **gallery** route (`src/app/dev/gallery.tsx`, hidden in production) showing every component.
 
-**Done when:** every component in the list renders in the gallery on the iPhone and matches the mockups side by side.
+**Done when:** every component in the list renders in the gallery on the iPhone and matches the mockups side by side. Image stack, diff view, context menu and member cluster stay unbuilt.
 
 ## M3 · Real data
 

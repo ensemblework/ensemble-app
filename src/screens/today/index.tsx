@@ -1,4 +1,5 @@
 import { Link, Stack } from 'expo-router';
+import { useMemo } from 'react';
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 
 import { config } from '@/api/config';
@@ -8,19 +9,23 @@ import { todayView, type TodayView } from '@/api/hub/today-view';
 import { AppText } from '@/components/app-text';
 import { Avatar } from '@/components/avatar';
 import { Chip } from '@/components/chip';
+import { ErrorState } from '@/components/error-state';
+import { GlanceCard } from '@/components/glance-card';
 import { GlassButton } from '@/components/glass-button';
 import { Icon } from '@/components/icon';
+import { LoadingSkeleton } from '@/components/loading-skeleton';
 import { SectionHeader } from '@/components/section-header';
 import { mockToday } from '@/mocks/today';
-import { colors, radius, space } from '@/theme';
+import { colors, radius, size, space } from '@/theme';
 
 /**
  * Today: the morning glance. Built from design/01-today/01-today.png
  * (and 02-today-full-scroll.png for the sections below the fold).
  *
  * Greeting, glance, pinned, brief and focus read `GET /api/today/home` and
- * `GET /api/brief/today`. Mock mode still draws `mockToday`. Pinned cards are
- * titles only: the app does not render emoji icons.
+ * `GET /api/brief/today`; the banner reads `GET /api/shell`. Mock mode draws
+ * `mockToday`. Pinned tiles use a line icon when there is one (the mock has
+ * them; the API sends none) and never an emoji.
  * Not built yet: Triage, Reminders, Agents at work, Your week.
  */
 export function TodayScreen() {
@@ -28,9 +33,10 @@ export function TodayScreen() {
   const home = useTodayHome();
   const brief = useMorningBrief();
   const waiting = shell.data?.needsMe ?? 0;
-  const view = config.useMocks ? mockToday : home.data ? todayView(home.data, brief.data ?? null) : null;
-  const loading = !view && (home.isPending || brief.isPending);
-  const failed = !view && (home.isError || brief.isError);
+  const initial = shell.data?.user.name.trim().charAt(0).toUpperCase() || 'A';
+  const view = useMemo(() => (config.useMocks ? mockToday : home.data ? todayView(home.data, brief.data ?? null) : null), [home.data, brief.data]);
+  const loading = !view && home.isPending;
+  const failed = !view && home.isError;
 
   function reload() {
     void home.refetch();
@@ -45,7 +51,7 @@ export function TodayScreen() {
           headerLeft: () => (
             <Link href="/account" asChild>
               <Pressable accessibilityLabel="Account">
-                <Avatar kind="person" initial="A" size={40} />
+                <Avatar kind="person" initial={initial} size={40} />
               </Pressable>
             </Link>
           ),
@@ -64,30 +70,21 @@ export function TodayScreen() {
           </AppText>
         </View>
 
-        {loading ? (
-          <AppText variant="callout" style={{ color: colors.mu, paddingHorizontal: space.screen, paddingTop: space.xl }}>
-            Loading Today
-          </AppText>
-        ) : null}
+        {loading ? <TodayLoading /> : null}
 
         {failed ? (
-          <View style={{ paddingHorizontal: space.screen, paddingTop: space.xl, gap: space.sm }}>
-            <AppText variant="callout" style={{ color: colors.mu }}>
-              Could not load Today.
-            </AppText>
-            <Pressable accessibilityRole="button" onPress={reload}>
-              <AppText variant="headline">Try again</AppText>
-            </Pressable>
+          <View style={{ paddingTop: space.xxl }}>
+            <ErrorState title="Couldn't load Today" onRetry={reload} />
           </View>
         ) : null}
 
-        {view ? <TodayBody view={view} waiting={waiting} /> : null}
+        {view ? <TodayBody view={view} waiting={waiting} briefLoading={!config.useMocks && brief.isPending} /> : null}
       </ScrollView>
     </>
   );
 }
 
-function TodayBody({ view, waiting }: { view: TodayView; waiting: number }) {
+function TodayBody({ view, waiting, briefLoading }: { view: TodayView; waiting: number; briefLoading: boolean }) {
   return (
     <>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm, paddingHorizontal: space.screen, paddingTop: space.xl }}>
@@ -112,7 +109,7 @@ function TodayBody({ view, waiting }: { view: TodayView; waiting: number }) {
               borderCurve: 'continuous',
               backgroundColor: colors.s1,
               borderWidth: 1,
-              borderColor: 'rgba(245,165,36,0.25)',
+              borderColor: colors.amberLine,
             }}>
             <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: colors.amber }} />
             <View style={{ flex: 1 }}>
@@ -130,11 +127,7 @@ function TodayBody({ view, waiting }: { view: TodayView; waiting: number }) {
       {view.pinned.length > 0 ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.md, paddingHorizontal: space.screen, paddingTop: space.md }}>
           {view.pinned.map((item) => (
-            <View key={item.id} style={{ width: 130, height: 84, padding: space.md, justifyContent: 'flex-end', borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: colors.s1 }}>
-              <AppText variant="headline" numberOfLines={2} style={{ fontSize: 15 }}>
-                {item.title}
-              </AppText>
-            </View>
+            <GlanceCard key={item.id} icon={item.icon} title={item.title} />
           ))}
         </ScrollView>
       ) : (
@@ -144,10 +137,17 @@ function TodayBody({ view, waiting }: { view: TodayView; waiting: number }) {
       )}
 
       <SectionHeader title="Morning brief" action={view.brief.time} />
-      <View style={{ marginHorizontal: space.screen, marginTop: space.md, padding: space.lg, borderRadius: radius.xl, borderCurve: 'continuous', backgroundColor: colors.s1 }}>
-        <AppText variant="callout" selectable style={{ lineHeight: 22, color: view.brief.text ? colors.tx : colors.mu }}>
-          {view.brief.text ? view.brief.text : 'No brief yet.'}
-        </AppText>
+      <View style={{ marginHorizontal: space.screen, marginTop: space.md, padding: space.lg, gap: space.sm, borderRadius: radius.xl, borderCurve: 'continuous', backgroundColor: colors.s1 }}>
+        {briefLoading ? (
+          <>
+            <LoadingSkeleton height={14} />
+            <LoadingSkeleton height={14} width="70%" />
+          </>
+        ) : (
+          <AppText variant="callout" selectable style={{ lineHeight: 22, color: view.brief.text ? colors.tx : colors.mu }}>
+            {view.brief.text ? view.brief.text : 'No brief yet.'}
+          </AppText>
+        )}
       </View>
 
       <SectionHeader title="Focus now" action={view.focus.length > 0 ? `Next ${view.focus.length}` : undefined} />
@@ -169,6 +169,25 @@ function TodayBody({ view, waiting }: { view: TodayView; waiting: number }) {
         )}
       </View>
     </>
+  );
+}
+
+/** The glance chips and the pinned tiles, as shapes, while Today loads. */
+function TodayLoading() {
+  return (
+    <View accessibilityLabel="Loading Today" style={{ paddingHorizontal: space.screen, paddingTop: space.xl, gap: space.xl }}>
+      <View style={{ flexDirection: 'row', gap: space.sm }}>
+        {[86, 104, 92].map((width) => (
+          <LoadingSkeleton key={width} height={36} width={width} radius={radius.capsule} />
+        ))}
+      </View>
+      <View style={{ flexDirection: 'row', gap: space.md }}>
+        {[0, 1].map((tile) => (
+          <LoadingSkeleton key={tile} height={size.glanceHeight} width={size.glanceWidth} radius={radius.pin} />
+        ))}
+      </View>
+      <LoadingSkeleton height={96} radius={radius.xl} />
+    </View>
   );
 }
 

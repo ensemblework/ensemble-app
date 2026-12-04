@@ -8,9 +8,9 @@ import { colors } from '@/theme';
  * Native tabs: iOS 26 draws the floating liquid-glass bar from the designs;
  * Android draws a Material bottom bar. Each tab nests its own Stack.
  *
- * TODO(node-tab-icon): the Node tab uses the Node character face, not a
- * symbol. Export a PNG of the face and pass it with
- * `<NativeTabs.Trigger.Icon src={…} renderingMode="original" />`.
+ * The Node tab uses the coral spark face, exported to
+ * `assets/images/node-tab.png`. The amber attention dot stays a badge,
+ * not part of the icon.
  */
 export default function TabsLayout() {
   const { data: shell } = useShell();
@@ -31,7 +31,7 @@ export default function TabsLayout() {
 
       <NativeTabs.Trigger name="node">
         <NativeTabs.Trigger.Label>Node</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon sf="face.smiling" md="sentiment_satisfied" />
+        <NativeTabs.Trigger.Icon src={require('../../../assets/images/node-tab.png')} renderingMode="original" />
       </NativeTabs.Trigger>
 
       <NativeTabs.Trigger name="pages">

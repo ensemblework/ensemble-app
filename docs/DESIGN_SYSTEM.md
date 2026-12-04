@@ -6,7 +6,7 @@ The approved mockups in [`design/`](../design/README.md) are the source of truth
 
 - Each screen is a PNG at 3× (393 × 852 pt). Open the PNG to see it.
 - For exact numbers, open the matching HTML in `design/source/html/` in a browser: 1 CSS px = 1 pt in the app. `v3-*.html` are the Hub screens (Today, Agents, Needs me, Pages, More, Settings); `v5-*.html` are Node and Crew. `design/README.md` maps each PNG to its HTML and lists what is mock or inferred.
-- Screens in the v3 set still show an older Node tab icon. Use the live Node tab from Today, Agents home and Node everywhere.
+- Every screen with a tab bar uses the live Node tab from the Node screens: the coral face and the amber dot.
 
 ## Tokens
 
@@ -41,6 +41,11 @@ Type scale (`type` in `src/theme/typography.ts`, used through `<AppText variant=
 | `meta` | 13, muted | Timestamps, counts |
 | `section` | 12.5 / 600, uppercase, spaced | PINNED, NEEDS YOU |
 | `mono` | 13.5 monospace | Commands, paths, diffs, code |
+| `rowTitle` / `rowPreview` | 16.5 / 700, and 14 | List titles and the line under them |
+| `nodeBubble` / `ownBubble` | 15.5 and 16 | Node bubbles, and your peach bubble |
+| `code` | 12.5 monospace | The view-only code block |
+| `markdownTitle` / `markdownHeading` | 27 / 19 | Headings in rendered Markdown |
+| `emptyTitle` | 26 / 700 | Empty and error titles |
 
 ## Style by area
 
@@ -48,7 +53,7 @@ Type scale (`type` in `src/theme/typography.ts`, used through `<AppText variant=
 | --- | --- | --- |
 | Node and Crew | Grok Bot iPhone app | Floating glass round buttons, floating header capsule (avatar + name + @handle), rounded bubbles (peach for you), file chips, capsule composer with + / mic / orange send, floating search capsule |
 | Agents | Cursor (list, Changes diff, review actions) and Orca (grouped lists, new-thread sheet, glance cards) | Minimal rows with agent monogram + status dot, Chat / Changes segmented control, Allow card |
-| Pages & Boards | Notion iOS app | Page tree with emoji, property rows, one board column per swipe |
+| Pages & Boards | Notion iOS app | Page tree with monochrome line icons, property rows, one board column per swipe |
 | Today, More, Settings | Ensemble web, laid out for a phone | Glance chips, amber banner, grouped lists |
 
 ## Components
@@ -67,10 +72,31 @@ Built (in `src/components/`):
 | `SectionHeader` | `section-header.tsx` | Uppercase label + right link |
 | `Composer` | `composer.tsx` | Capsule composer: + / text / mic / send or stop |
 | `LinkList` | `link-list.tsx` | Grouped navigation rows |
-| `NodeFace` | `node-face.tsx` | **Placeholder** orb; port the real faces (PLAN.md, M2) |
+| `NodeFace` | `node-face.tsx` | Skia port of the web face. Nine picker shapes (including gumdrop), eight named colours plus any `#RRGGBB`, eyes dot / happy / sleepy, and the legacy fallbacks (`puff`, `capsule`, `line`, `wide`, `star`, `soft`). States: idle, thinking, working, error, sleeping. |
+| `HeaderCapsule` | `header-capsule.tsx` | Thread capsule (name + status dot) and Node chat capsule (name + handle) |
+| `ListRow` | `list-row.tsx` | Avatar, title, subtitle, trailing time, badge or action. `badgeTone="accent"` for Node unread counts |
+| `SegmentedControl` | `segmented-control.tsx` | Glass (36 pt) and solid (44 pt), matched to the mockup rather than the system control |
+| `OwnBubble`, `NodeBubble`, `AgentBubble` | `chat-bubble.tsx` | Peach own bubble, node bubble, agent thread bubbles |
+| `ToolCallRow`, `UsedTools` | `tool-call-row.tsx` | One tool line with the paperclip glyph, and "Used N tools" |
+| `StepsSummary` | `steps-summary.tsx` | List glyph, step count, detail, disclosure chevron, and the step still running |
+| `AllowCard` | `allow-card.tsx` | Command, working directory, Don't allow / Allow |
+| `FileChip` | `file-chip.tsx` | File and PDF chips. Opens through the system share sheet, not in the app |
+| `LinkChip` | `link-chip.tsx` | Inline link |
+| `DatePill` | `date-pill.tsx` | Day marker between messages |
+| `GlanceCard` | `glance-card.tsx` | Pinned tile with a line icon |
+| `BoardCard` | `board-card.tsx` | One card, exactly one tag. Footer is an avatar, a status line and a date, or a plain caption |
+| `PropertyRow` | `property-row.tsx` | Page property: icon, label, value or one tag |
+| `Tag` | `tag.tsx` | The single tag used by board cards and properties. Purple, blue or green; never amber |
+| `EmptyState` | `empty-state.tsx` | Clear state, with a line icon |
+| `ErrorState` | `error-state.tsx` | Couldn't load, with Try again |
+| `LoadingSkeleton`, `LoadingRows` | `loading-skeleton.tsx` | Pulsing blocks |
+| `MarkdownView` | `markdown-view.tsx` | `marked` lexer to components: headings, paragraphs, lists (ordered, nested, tasks), quotes, tables, code. Unknown blocks show their source. View only |
+| `CodeView` | `code-view.tsx` | `prism-react-renderer`. View only. Shell and diff have no grammar and show as plain mono. A whole file needs a virtualised list of lines |
 | `ScreenPlaceholder` | `screen-placeholder.tsx` | Stand-in for unbuilt screens |
 
-To build (M2 in [PLAN.md](PLAN.md)): header capsule · list row (avatar, title, subtitle, trailing time / badge / action button) · segmented control (`@expo/ui`) · node bubble, own bubble, agent bubble · date pill · tool-call row and "Used N tools" group · steps summary · Allow card · file chip and image stack · link chip · Markdown renderer · code view · diff view · glance card (Pinned) · property row · board card (one tag) · context menu (`@expo/ui`) · empty, error and loading states · member cluster (crew avatars).
+The development gallery (`src/app/dev/gallery.tsx`, hidden in a release build) shows each of these.
+
+Later, not in this set: image stack, diff view, context menu, member cluster. A diff stays view only when it is built. The segmented control is custom: `@expo/ui`'s system control does not match the glass sizes in the mockups.
 
 Put a component in `src/components/` only when two screens use it. A piece used by one screen lives next to that screen in `src/screens/<area>/`.
 
@@ -85,7 +111,7 @@ Put a component in `src/components/` only when two screens use it. A piece used 
 7. In **Changes**, Accept, Reject and Commit & push are review actions, not editing.
 8. **Metrics** shows each connected agent's limits, usage, reset times and one or two small charts, not the full web Metrics page.
 9. **Files** is in v1, under More.
-10. **No emoji in the app's own UI.** Do not render an emoji icon, including one the API sends (a page icon, a pinned card). This overrides emoji drawn on the mockups. Emoji inside a person's Node chat messages, and reactions, stay.
+10. **No emoji in the app's own UI.** Page icons, pinned tiles, list rows, headings and empty states use a monochrome line icon from `Icon`, or no icon, as the mockups now show. That includes emoji icons the API sends (a page icon, a pinned card). Emoji typed in a Node chat message, and message reactions, still render: that is the person's content, not the app's chrome.
 
 Colour rules: orange is only for send and stop; amber is only for "Needs you".
 
