@@ -31,7 +31,6 @@ export function NodeInstructionsScreen() {
   const draft = useNodeDraft((state) => state.draft);
   const update = useNodeDraft((state) => state.update);
   const setRefused = useNodeDraft((state) => state.setRefused);
-  const clear = useNodeDraft((state) => state.clear);
   const create = useCreateNode();
   const [error, setError] = useState<string | null>(null);
 
@@ -64,7 +63,8 @@ export function NodeInstructionsScreen() {
       },
       {
         onSuccess: ({ roomId }) => {
-          clear();
+          // Create closes and the new node's chat opens. The draft is dropped
+          // when Create opens next, so this screen never redraws without it.
           router.navigate({ pathname: '/node/[roomId]', params: { roomId } });
         },
         onError: (failure) => {

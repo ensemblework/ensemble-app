@@ -45,7 +45,8 @@ export function ActionMenu({ children, label, groups }: ActionMenuProps) {
         {children}
       </Pressable>
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <Pressable accessibilityLabel="Close menu" onPress={() => setOpen(false)} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', padding: space.screen }}>
+        <View style={{ flex: 1, justifyContent: 'center', padding: space.screen }}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Close menu" onPress={() => setOpen(false)} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: colors.bg, opacity: 0.55 }} />
           <View style={{ alignSelf: 'flex-end', width: 240, maxHeight: '80%', borderRadius: radius.xl, backgroundColor: colors.s3, overflow: 'hidden' }}>
             <ScrollView bounces={false}>
               {groups.map((group, groupIndex) => (
@@ -87,7 +88,7 @@ export function ActionMenu({ children, label, groups }: ActionMenuProps) {
               ))}
             </ScrollView>
           </View>
-        </Pressable>
+        </View>
       </Modal>
     </>
   );
