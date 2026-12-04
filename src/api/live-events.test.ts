@@ -3,7 +3,7 @@ import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import { decisionKeys } from './hub/decisions';
 import { shellKeys } from './hub/shell';
 import { todayKeys } from './hub/today';
-import { applyLiveEvent, HUB_EVENTS, NODE_EVENTS, queriesForEvent } from './live-events';
+import { applyLiveEvent, AREA_EVENTS, HUB_EVENTS, mergeEventMaps, NODE_EVENTS, queriesForEvent } from './live-events';
 import { nodeKeys } from './node/bootstrap';
 import { mergeNodeFrame } from './node/frames';
 
@@ -79,4 +79,24 @@ test('node.frame deltas append and tool rows update the in-progress message', ()
   expect(mergeNodeFrame(cache, { ...frame('delta', { text: '!' }), threadRootId: 'm1' })).toBe(cache);
   expect(mergeNodeFrame(cache, { ...frame('delta', { text: '!' }), threadRootId: null })).not.toBe(cache);
   expect(mergeNodeFrame(undefined, frame('delta', { text: 'x' }))).toBeUndefined();
+});
+
+test('area maps merge: an event several areas list refreshes each query once', () => {
+  const a = ['a'] as const;
+  const b = ['b'] as const;
+  const merged = mergeEventMaps([{ x: [a] }, { x: [b, a], y: [] }]);
+  expect(merged.x).toEqual([a, b]);
+  expect(merged.y).toEqual([]);
+  expect(queriesForEvent('toString')).toEqual([]);
+  expect(queriesForEvent('board')).toEqual([todayKeys.all]);
+  expect(queriesForEvent('device')).toEqual([]);
+});
+
+test('each area keeps hub events and Node events in their own map', () => {
+  expect(AREA_EVENTS).toHaveLength(6);
+  for (const area of AREA_EVENTS) {
+    for (const name of Object.keys(area.hub)) expect(name.startsWith('node.')).toBe(false);
+    for (const name of Object.keys(area.node)) expect(name.startsWith('node.')).toBe(true);
+    expect('node.frame' in area.node).toBe(false);
+  }
 });

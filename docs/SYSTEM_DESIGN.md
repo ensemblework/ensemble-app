@@ -64,7 +64,7 @@ flowchart TB
   S --> H["src/api/hub · src/api/node — query hooks + fetchers"]
   H --> CL["src/api/client.ts — apiFetch (bearer key, errors, zod)"]
   H --> M["src/mocks — design fixtures (mock mode)"]
-  LE["src/api/live-events.ts — SSE → invalidate queries"] --> QC["src/api/query-client.ts"]
+  LE["src/api/live-events.ts + events/* — SSE → invalidate queries"] --> QC["src/api/query-client.ts"]
   H --> QC
   CL --> A["src/auth/auth-store.ts — key in SecureStore"]
 ```
@@ -177,7 +177,7 @@ The web apps keep fresh with **server-sent events**, and so does the phone (`src
 
 Rules, as `src/api/live-events.ts` and `src/api/stream-reconnect.ts` do them:
 
-- Each event **invalidates** the queries in `HUB_EVENTS` / `NODE_EVENTS`. A known event with no screen yet (pages, devices, agent runs) is in the map and refreshes nothing. `ping` is ignored.
+- Each event **invalidates** the queries in `HUB_EVENTS` / `NODE_EVENTS`. Each area lists its own events in `src/api/events/<area>.ts` (`today-needs-me`, `agents`, `node-chats`, `node-create`, `pages`, `more-settings`); `live-events.ts` merges them, so an event several areas list refreshes each area's queries once. A known event with no screen yet (pages, devices, agent runs) is in a map and refreshes nothing. `ping` is ignored.
 - Streaming frames (`node.frame`: `delta{text}`, `tool{call}`, `pending`, `status`, `refs`) are merged into the in-progress message (`turn:<turnId>`) on `nodeKeys.messages(roomId)` when that query is already in the cache. They do not invalidate. Frames with a `threadRootId` are left for a thread view. Before the chat screen ships, drafts move to their own query key so a message refetch cannot drop them (note in `src/api/node/frames.ts`).
 - Streams reconnect with backoff (2 s, then 4 s, capping at 30 s). The first open does not refetch. Every later open does, because events missed while disconnected are not replayed.
 - Streams run while the app is signed in and not in the background (iOS `inactive` moments such as Control Centre or Face ID keep them open). On return from the background the app refetches active queries and opens the streams again. iOS does not keep connections open in the background. On native, TanStack's focus manager follows `AppState`, so polling pauses in the background too.

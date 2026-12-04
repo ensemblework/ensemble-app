@@ -8,50 +8,44 @@ import { useAuth } from '@/auth/auth-store';
 
 import { apiFetch } from './client';
 import { config } from './config';
-import { decisionKeys } from './hub/decisions';
-import { shellKeys } from './hub/shell';
-import { todayKeys } from './hub/today';
+import { agentsEvents } from './events/agents';
+import { moreSettingsEvents } from './events/more-settings';
+import { nodeChatsEvents } from './events/node-chats';
+import { nodeCreateEvents } from './events/node-create';
+import { pagesEvents } from './events/pages';
+import { todayNeedsMeEvents } from './events/today-needs-me';
+import type { AreaEvents, EventMap } from './events/types';
 import { nodeKeys } from './node/bootstrap';
 import { frameRoomId, mergeNodeFrame } from './node/frames';
 import type { StreamEvent } from './stream-reconnect';
 
 /**
- * Which queries an event refreshes. Names are the hub and Node streams in
- * docs/SYSTEM_DESIGN.md section 6, plus events the hub actually publishes for
- * the same data (`approval`, `assistant.acted`, `undo.changed`).
- *
- * `agent` is listed and refreshes nothing yet: runs emit it often, and the
- * thread screen is not built. Add that screen's keys here, not `shell`.
- * `node.frame` is absent on purpose: it merges into the message cache.
+ * Which queries an event refreshes. Each area lists its own events in
+ * `src/api/events/<area>.ts` (docs/WORK_SPLIT.md); this file merges them.
+ * Names are the hub and Node streams in docs/SYSTEM_DESIGN.md section 6, plus
+ * events the hub publishes for the same data (`approval`, `assistant.acted`,
+ * `undo.changed`). A known event with no screen yet maps to no queries.
+ * `node.frame` is in no map on purpose: it merges into the message cache.
  */
-export const HUB_EVENTS: Record<string, readonly QueryKey[]> = {
-  decision: [decisionKeys.all, shellKeys.all],
-  permission: [decisionKeys.all, shellKeys.all],
-  question: [decisionKeys.all, shellKeys.all],
-  approval: [decisionKeys.all, shellKeys.all],
-  task: [todayKeys.all, shellKeys.all],
-  page: [],
-  board: [todayKeys.all],
-  labels: [todayKeys.all],
-  routine: [todayKeys.brief],
-  notification: [],
-  'settings.changed': [shellKeys.all],
-  device: [],
-  agent: [],
-  'assistant.acted': [todayKeys.all, shellKeys.all],
-  'undo.changed': [todayKeys.all, shellKeys.all],
-  'reminder.due': [shellKeys.all],
-};
+export const AREA_EVENTS: readonly AreaEvents[] = [todayNeedsMeEvents, agentsEvents, nodeChatsEvents, nodeCreateEvents, pagesEvents, moreSettingsEvents];
 
-export const NODE_EVENTS: Record<string, readonly QueryKey[]> = {
-  'node.message': [nodeKeys.all],
-  'node.message.updated': [nodeKeys.all],
-  'node.room': [nodeKeys.bootstrap()],
-  'node.status': [nodeKeys.bootstrap()],
-  'node.needs': [shellKeys.all, decisionKeys.all],
-  'node.files': [nodeKeys.all],
-  'node.cards': [nodeKeys.all],
-};
+/** Merge area maps: an event listed by several areas refreshes every area's queries, once each. */
+export function mergeEventMaps(maps: readonly EventMap[]): Record<string, readonly QueryKey[]> {
+  const merged: Record<string, QueryKey[]> = Object.create(null) as Record<string, QueryKey[]>;
+  for (const map of maps) {
+    for (const [event, keys] of Object.entries(map)) {
+      const list = (merged[event] ??= []);
+      for (const key of keys) {
+        const id = JSON.stringify(key);
+        if (!list.some((existing) => JSON.stringify(existing) === id)) list.push(key);
+      }
+    }
+  }
+  return merged;
+}
+
+export const HUB_EVENTS = mergeEventMaps(AREA_EVENTS.map((area) => area.hub));
+export const NODE_EVENTS = mergeEventMaps(AREA_EVENTS.map((area) => area.node));
 
 export function queriesForEvent(event: string): readonly QueryKey[] {
   return HUB_EVENTS[event] ?? NODE_EVENTS[event] ?? [];

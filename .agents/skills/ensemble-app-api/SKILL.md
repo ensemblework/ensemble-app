@@ -58,7 +58,7 @@ Add a fixture to `src/mocks/<area>.ts` with values from the mockup, typed with t
 
 ## 4. Live refresh
 
-If a server-sent event changes this data, add it to the map in `src/api/live-events.ts` (`HUB_EVENTS` for `/api/events`, `NODE_EVENTS` for `/api/node/events`). Event names: SYSTEM_DESIGN.md section 6. Streaming Node replies (`node.frame`) patch the in-progress message in the cache instead of invalidating.
+If a server-sent event changes this data, add it to your area's map in `src/api/events/<area>.ts` (`hub` for `/api/events`, `node` for `/api/node/events`); `src/api/live-events.ts` merges the areas into `HUB_EVENTS` and `NODE_EVENTS`. Event names: SYSTEM_DESIGN.md section 6. Streaming Node replies (`node.frame`) patch the in-progress message in the cache instead of invalidating.
 
 ## 5. Test
 

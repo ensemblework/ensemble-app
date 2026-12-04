@@ -48,7 +48,8 @@ ensemble-app/
 │   │   ├── client.ts         #   apiFetch: bearer key, errors, zod validation
 │   │   ├── sse.ts            #   Server-sent events over expo/fetch
 │   │   ├── stream-reconnect.ts # Reconnect backoff and refetch-after-reconnect
-│   │   ├── live-events.ts    #   Event name → which queries to refresh
+│   │   ├── live-events.ts    #   Merges the area event maps; opens the streams; node.frame
+│   │   ├── events/           #   Event name → queries to refresh, one file per area (WORK_SPLIT.md)
 │   │   ├── query-client.ts   #   TanStack Query defaults
 │   │   ├── hub/              #   Ensemble endpoints: one file per area (decisions.ts is the pattern; today.ts is home + brief)
 │   │   └── node/             #   Ensemble Node endpoints (/api/node/*)
@@ -79,7 +80,7 @@ ensemble-app/
 | A colour, radius, size or font | `src/theme/tokens.ts` / `typography.ts` |
 | A new icon | Add it to the map in `src/components/icon.tsx` (SF Symbol + Material name) |
 | A call to the API | `src/api/hub/<area>.ts` or `src/api/node/<area>.ts`: schema, fetcher, keys, hook (see the `ensemble-app-api` skill) |
-| A live event that should refresh a screen | The map in `src/api/live-events.ts` |
+| A live event that should refresh a screen | Your area's map in `src/api/events/<area>.ts` |
 | Data to build a screen before the API is wired | `src/mocks/<area>.ts` |
 | A pure function | `src/utils/<name>.ts` with `<name>.test.ts` beside it |
 | Native config (permissions, plugins) | `app.json`, never `ios/` or `android/` |
