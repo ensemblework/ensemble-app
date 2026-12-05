@@ -330,13 +330,23 @@ function Link({ link, id }: { link: Tokens.Link; id: string }) {
   if (custom !== undefined) return <>{custom}</>;
   const record = recordOf(link.href, link.text, hosts);
   if (record) return <RecordText record={record} lookup={!streaming} />;
+  const words = link.tokens?.length ? renderInline(link.tokens, id) : link.text;
+  // A path on the agent's computer (`[apps/ide-shell/](apps/ide-shell/)`) opens nothing here: just its words.
+  if (!opensHere(link.href)) return <>{words}</>;
   // A short link in a Node chat keeps its chip; anything longer is underlined text, so it wraps.
   if (variant === 'chat' && link.text.length <= 24 && !/\s{2,}|\n/.test(link.text)) return <LinkChip label={link.text} onPress={() => open(link.href)} />;
+  // Code in a link keeps its chip, without a line under it.
+  const codeOnly = Boolean(link.tokens?.length) && link.tokens!.every((token) => token.type === 'codespan' || (token.type === 'text' && !(token as Tokens.Text).text.trim()));
   return (
-    <AppText accessibilityRole="link" onPress={() => open(link.href)} style={{ textDecorationLine: 'underline', textDecorationColor: colors.mu }}>
-      {link.tokens?.length ? renderInline(link.tokens, id) : link.text}
+    <AppText accessibilityRole="link" onPress={() => open(link.href)} style={codeOnly ? null : { textDecorationLine: 'underline', textDecorationColor: colors.mu }}>
+      {words}
     </AppText>
   );
+}
+
+/** Links the phone can open: the web, mail, a phone number. */
+function opensHere(href: string): boolean {
+  return /^(https?:|mailto:|tel:)/i.test(href.trim());
 }
 
 function InlineCode({ text }: { text: string }) {

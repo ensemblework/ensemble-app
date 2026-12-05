@@ -70,6 +70,9 @@ const ICONS = {
   table: { sf: 'tablecells', md: 'table-chart' }, // Markdown table header
   tools: { sf: 'wrench.and.screwdriver', md: 'build' }, // thread: "Used 6 tools" row
   thought: { sf: 'clock.arrow.circlepath', md: 'history' }, // thread: "Thought for 4s" row
+  pencil: { sf: 'pencil', md: 'edit' }, // trace: an edited file; thread menu: Rename
+  info: { sf: 'info.circle', md: 'info-outline' }, // trace: a line from the agent's program ("Remote index: …")
+  restore: { sf: 'arrow.uturn.backward', md: 'restore' }, // Agents Bin: Restore a deleted thread
 
   // node-chats
   chevronUp: { sf: 'chevron.up', md: 'expand-less' }, // "Used 16 tools" when expanded

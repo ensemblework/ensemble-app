@@ -14,11 +14,11 @@ import {
   pullRequestUrl,
   rowStatus,
   rowSubtitle,
+  runSegments,
+  runTrace,
   separateGluedMessages,
-  toolKind,
   turnArtifacts,
-  turnSteps,
-  workedLine,
+  workedMs,
 } from './thread-model';
 
 const place = { deviceId: 'dev', deviceName: 'Home', folder: '~/code/ensemble' };
@@ -78,13 +78,14 @@ describe('row words', () => {
   });
 });
 
-describe('turnSteps', () => {
+describe('runSegments', () => {
   const run = {
     steps: [
       { id: 's1', index: 0, title: 'Thinking', status: 'done', reasoning: 'Plan it.', startedAt: '2026-12-04T09:00:00.000Z', endedAt: '2026-12-04T09:00:04.200Z' },
+      { id: 's2', index: 1, title: 'Message', status: 'done', output: 'Info: Remote index: queued x for indexingI’ll read the docs first.' },
       {
-        id: 's2',
-        index: 1,
+        id: 's3',
+        index: 2,
         title: 'Tools',
         status: 'running',
         toolCalls: [
@@ -94,38 +95,34 @@ describe('turnSteps', () => {
           { name: 'Read', args: '{"file_path":"docs/16_CODE_TAB.md"}' },
         ],
       },
-      { id: 's3', index: 2, title: 'Message', status: 'running', output: 'Ensemble is' },
     ],
   };
 
-  it('summarises thinking, finished calls and the call still running', () => {
-    const steps = turnSteps(run, true);
-    expect(steps.thought).toEqual({ seconds: 4, text: 'Plan it.' });
-    expect(steps.count).toBe(3);
-    expect(steps.detail).toBe('Read 2 files · Searched 1 · Ran 1 command');
-    expect(steps.current).toBe('Reading docs/16_CODE_TAB.md');
-    expect(steps.reply).toBe('Ensemble is');
-    expect(steps.lines.map((line) => [line.text, line.ok])).toEqual([
-      ['Read a.md', true],
-      ['Searched Needs me', true],
-      ['Ran pnpm test', false],
-      ['Reading docs/16_CODE_TAB.md', null],
-    ]);
+  it('puts each run of thinking and tools between the messages, with the program’s lines as notes', () => {
+    const segments = runSegments(run, true);
+    expect(segments.map((segment) => segment.type)).toEqual(['trace', 'text', 'trace']);
+    expect(segments[0]).toMatchObject({ type: 'trace', steps: [{ type: 'thought', text: 'Plan it.', ms: 4200 }, { type: 'note', text: 'Remote index: queued x for indexing' }] });
+    expect(segments[1]).toMatchObject({ type: 'text', text: 'I’ll read the docs first.' });
+    const tools = segments[2]!.type === 'trace' ? segments[2]!.steps : [];
+    expect(tools.map((step) => (step.type === 'tool' ? step.state : step.type))).toEqual(['ok', 'ok', 'failed', 'running']);
   });
 
   it('has nothing running once the turn ended', () => {
-    const steps = turnSteps(run, false);
-    expect(steps.current).toBeNull();
-    expect(steps.count).toBe(4);
-    expect(turnSteps(null, false)).toMatchObject({ thought: null, count: 0, detail: '', reply: '' });
+    const segments = runSegments(run, false);
+    const tools = segments[2]!.type === 'trace' ? segments[2]!.steps : [];
+    expect(tools.some((step) => step.type === 'tool' && step.state === 'running')).toBe(false);
+    expect(runSegments(null, false)).toEqual([]);
   });
 
-  it('knows tool kinds across agents', () => {
-    expect(toolKind('commandExecution')).toBe('command');
-    expect(toolKind('str_replace_editor')).toBe('edit');
-    expect(toolKind('mcp__fs__read_file')).toBe('read');
-    expect(toolKind('WebSearch')).toBe('web');
-    expect(toolKind('Glob')).toBe('search');
+  it('drops a result that repeats the last message', () => {
+    const done = { steps: [{ id: 'm', index: 0, title: 'Message', status: 'done', output: 'All **done**.' }, { id: 'r', index: 1, title: 'Result', status: 'done', output: 'All done.' }] };
+    expect(runSegments(done, false).filter((segment) => segment.type === 'text')).toHaveLength(1);
+  });
+
+  it('lists what was said on the way in the trace, but not what the answer says', () => {
+    const steps = runTrace(run, 'Something else entirely.');
+    expect(steps.some((step) => step.type === 'thought' && step.text === 'I’ll read the docs first.')).toBe(true);
+    expect(runTrace(run, 'I’ll read the docs first. Then more.').some((step) => step.type === 'thought' && step.text === 'I’ll read the docs first.')).toBe(false);
   });
 });
 
@@ -185,12 +182,20 @@ describe('chatItems', () => {
   const ask = { id: 'q', source: 'codex', event: 'permission', toolName: 'Shell', title: 'Run `ls`', cwd: '~', canAnswer: true };
 
   it('lays out turns, changes, the live turn and asks', () => {
-    const run = { steps: [{ id: 's', index: 0, title: 'Message', status: 'running', output: 'Taking it' }] };
+    const run = { steps: [{ id: 't', index: 0, title: 'Tools', status: 'done', toolCalls: [{ name: 'Read', args: '{"path":"a.ts"}', ok: true }] }, { id: 's', index: 1, title: 'Message', status: 'running', output: 'Taking it' }] };
     const items = chatItems({ turns: [finished, live], asks: [ask, { ...ask, id: 'other', canAnswer: false }] }, run, [{ path: 'a.ts', status: 'modified', added: 3, removed: 1, stored: true }, { path: 'notes/N.md', status: 'added', added: 4, removed: 0, stored: true }]);
-    expect(items.map((item) => item.type)).toEqual(['me', 'reply', 'artifacts', 'changes', 'ci', 'me', 'reply', 'ask']);
-    expect(items[3]).toMatchObject({ count: 1, added: 3, removed: 1, prUrl: null });
+    expect(items.map((item) => item.type)).toEqual(['me', 'reply', 'artifacts', 'changes', 'ci', 'me', 'trace', 'reply', 'ask']);
+    expect(items[3]).toMatchObject({ added: 3, removed: 1, prUrl: null });
     expect(items[5]).toMatchObject({ text: 'Now screenshot it' });
-    expect(items[6]).toMatchObject({ text: 'Taking it', streaming: true });
+    expect(items[6]).toMatchObject({ label: { text: 'Read a file', running: false } });
+    expect(items[7]).toMatchObject({ text: 'Taking it', streaming: true, last: false });
+  });
+
+  it('shows what is running while the agent is in its tools', () => {
+    const run = { steps: [{ id: 't', index: 0, title: 'Tools', status: 'running', toolCalls: [{ name: 'Read', args: '{"path":"docs/b.md"}' }] }] };
+    const items = chatItems({ turns: [live], asks: [] }, run, undefined);
+    expect(items.map((item) => item.type)).toEqual(['me', 'trace']);
+    expect(items[1]).toMatchObject({ label: { text: 'Reading b.md', running: true } });
   });
 
   it('says how a turn ended when it did not finish', () => {
@@ -250,6 +255,9 @@ describe('separateGluedMessages', () => {
     expect(separateGluedMessages('Is it ready?Next I run it.')).toBe('Is it ready?\n\nNext I run it.');
     expect(separateGluedMessages('It said “done.”Then it stopped.')).toBe('It said “done.”\n\nThen it stopped.');
     expect(separateGluedMessages('That is **fixed**.Now the tests.')).toBe('That is **fixed**.\n\nNow the tests.');
+    expect(separateGluedMessages('Before summarising.**Trellis is an IDE.** It builds.')).toBe('Before summarising.\n\n**Trellis is an IDE.** It builds.');
+    expect(separateGluedMessages('It is **all done.**Next I check it.')).toBe('It is **all done.**\n\nNext I check it.');
+    expect(separateGluedMessages('queued it for indexingI’ll read the docs.')).toBe('queued it for indexing\n\nI’ll read the docs.');
     expect(separateGluedMessages('- last item.Now I check it')).toBe('- last item.\n\nNow I check it');
   });
 
@@ -275,28 +283,23 @@ describe('separateGluedMessages', () => {
   });
 });
 
-describe('worked line', () => {
+describe('a finished turn', () => {
   it('says how long a turn took', () => {
     expect(durationWords(400)).toBe('1s');
     expect(durationWords(42_000)).toBe('42s');
     expect(durationWords(185_000)).toBe('3m 5s');
     expect(durationWords(180_000)).toBe('3m');
     expect(durationWords(3_840_000)).toBe('1h 4m');
+    expect(workedMs({ startedAt: '2026-12-04T09:00:00.000Z', finishedAt: '2026-12-04T09:03:05.000Z' })).toBe(185_000);
+    expect(workedMs({ startedAt: null, finishedAt: null })).toBeNull();
   });
 
-  it('joins the time and the tool calls', () => {
-    expect(workedLine({ startedAt: '2026-12-04T09:00:00.000Z', finishedAt: '2026-12-04T09:03:05.000Z', toolCalls: 12 })).toBe('Worked for 3m 5s · 12 tool calls');
-    expect(workedLine({ startedAt: '2026-12-04T09:00:00.000Z', finishedAt: '2026-12-04T09:00:09.000Z', toolCalls: 1 })).toBe('Worked for 9s · 1 tool call');
-    expect(workedLine({ startedAt: null, finishedAt: null, toolCalls: 3 })).toBe('Worked · 3 tool calls');
-    expect(workedLine({ startedAt: null, finishedAt: null, toolCalls: 0 })).toBeNull();
-  });
-
-  it('comes before a finished reply, which is split where messages were glued', () => {
+  it('shows one "Worked for" row, then the answer without the program’s lines and with glued messages apart', () => {
     const turn = {
       id: 'j9',
       status: 'succeeded',
       instructions: 'Explain the repo',
-      summary: 'I will read it.Here is the map.',
+      summary: 'Info: Remote index: queued ensemblework/trellis for indexingI’ll read the project docs before summarising.**Trellis is an IDE.** It builds as one app.',
       progress: null,
       error: null,
       provider: 'copilot-cli',
@@ -305,14 +308,14 @@ describe('worked line', () => {
       deviceId: 'dev',
       files: [],
       results: [],
-      toolCalls: 4,
+      toolCalls: 34,
       createdAt: '2026-12-04T09:00:00.000Z',
       startedAt: '2026-12-04T09:00:00.000Z',
-      finishedAt: '2026-12-04T09:01:00.000Z',
+      finishedAt: '2026-12-04T09:02:38.000Z',
     };
     const items = chatItems({ turns: [turn], asks: [] }, null, undefined);
-    expect(items.map((item) => item.type)).toEqual(['me', 'worked', 'reply']);
-    expect(items[1]).toMatchObject({ text: 'Worked for 1m · 4 tool calls', runId: 'r9' });
-    expect(items[2]).toMatchObject({ text: 'I will read it.\n\nHere is the map.', streaming: false });
+    expect(items.map((item) => item.type)).toEqual(['me', 'trace', 'reply']);
+    expect(items[1]).toMatchObject({ label: { text: 'Worked for 2m 38s' }, runId: 'r9', steps: null, notes: ['Remote index: queued ensemblework/trellis for indexing'], hint: '34 tool calls' });
+    expect(items[2]).toMatchObject({ text: 'I’ll read the project docs before summarising.\n\n**Trellis is an IDE.** It builds as one app.', streaming: false, last: true });
   });
 });

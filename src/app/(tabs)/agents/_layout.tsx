@@ -1,7 +1,6 @@
 import { Stack } from 'expo-router';
 
 import { tabStackOptions } from '@/components/tab-stack-options';
-import { colors } from '@/theme';
 
 /**
  * The tab's root stays under any screen another area opens in this tab (as
@@ -11,20 +10,18 @@ import { colors } from '@/theme';
 export const unstable_settings = { anchor: 'index' };
 
 /**
- * Agents home, a thread, and Changes review, which opens over the thread as a
- * modal with a solid header (Close on the left, View PR on the right, set by
- * the screen). Header visibility is set here, never from the screen
- * (docs/SYSTEM_DESIGN.md §3): toggling it inside a modal remounts the screen.
+ * Agents home and a thread. Header visibility is set here, never from the
+ * screen (docs/SYSTEM_DESIGN.md §3).
+ *
+ * A thread goes back only from the screen's edge (`fullScreenGestureEnabled:
+ * false`): on iOS 26 a swipe anywhere goes back by default, which took the
+ * sideways swipe of a table, a code block or an image strip.
  */
 export default function AgentsStack() {
   return (
     <Stack screenOptions={tabStackOptions}>
       <Stack.Screen name="index" />
-      <Stack.Screen name="[threadId]" />
-      <Stack.Screen
-        name="changes/[threadId]"
-        options={{ presentation: 'modal', headerShown: true, headerTransparent: false, headerStyle: { backgroundColor: colors.bg }, headerTitle: 'Changes', headerTitleAlign: 'center' }}
-      />
+      <Stack.Screen name="[threadId]" options={{ fullScreenGestureEnabled: false }} />
     </Stack>
   );
 }

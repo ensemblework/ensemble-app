@@ -1,16 +1,17 @@
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import * as ImagePicker from 'expo-image-picker';
-import { Stack, router, useFocusEffect, useIsFocused, useLocalSearchParams } from 'expo-router';
+import { Stack, useFocusEffect, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import * as WebBrowser from 'expo-web-browser';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, AppState, Pressable, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
-import { KeyboardAvoidingView, useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
+import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import Animated, { interpolate, useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ApiError } from '@/api/client';
-import { isLive, useAnswerAsk, useAttachImages, useSendMessage, useStopTurn, useThread, useTurnFiles, useTurnRun, watchThread } from '@/api/hub/threads';
+import { isLive, useAnswerAsk, useAttachImages, useSendMessage, useStopTurn, useThread, useTurnFiles, useTurnRun, watchThread, type ChangedFile } from '@/api/hub/threads';
+import { useDeleteThread, useRenameThread } from '@/api/hub/threads-actions';
 import { AppText } from '@/components/app-text';
 import { Composer } from '@/components/composer';
 import { ErrorState } from '@/components/error-state';
@@ -18,25 +19,34 @@ import { GlassButton } from '@/components/glass-button';
 import { GlassSurface } from '@/components/glass-surface';
 import { HeaderCapsule } from '@/components/header-capsule';
 import { Icon } from '@/components/icon';
+import { KeyboardRoom } from '@/components/keyboard-room';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
+import { TraceRow } from '@/components/trace-row';
 import { usePhoneSettings } from '@/stores/phone-settings';
 import { colors, radius, size, space } from '@/theme';
+import { goBackOr } from '@/utils/go-back';
+import { haptics } from '@/utils/haptics';
 
 import { AgentMark, engineLabel } from './agent-mark';
 import { PickerSheet } from './picker-sheet';
 import { usePinnedThreads } from './pinned-threads';
-import { TerminalView } from './terminal';
-import { chatItems, pullRequestUrl, reviewTurn, type ChatItem } from './thread-model';
-import { AgentReply, ArtifactsRow, AskCard, ChangesCard, CiLine, MyMessage, NoteLine, StepsCard, ThoughtRow, WorkedRow, type AskAnswer } from './thread-parts';
+import { RenameSheet } from './rename-sheet';
+import { useSeenThreads } from './seen-threads';
+import { AgentReply, ArtifactsRow, AskCard, ChangesRow, CiLine, MyMessage, NoteLine, type AskAnswer } from './thread-parts';
+import { changesTurn, chatItems, pullRequestUrl, type ChatItem } from './thread-model';
+import { AgentTraceSheet, ChangesSheet, TerminalSheet } from './thread-sheets';
+
+type TraceItem = Extract<ChatItem, { type: 'trace' }>;
 
 /**
- * An agent thread (design/02-agents/02-thread-live.png, 03-thread-artifacts.png):
- * header capsule, Chat / Changes (and Terminal when Settings turns it on),
- * your messages, the agent's thinking and steps, its reply as it arrives, the
- * Allow card, the files it left, the Changes card and the checks line. The
- * composer steers a working agent, and Stop stops it.
- *
- * Changes opens Changes review over the thread. Agent output is view only.
+ * An agent thread, as the Claude and ChatGPT iPhone apps lay a chat out:
+ * everything is in the chat. Your messages; while the agent works, a short
+ * row for each run of its thinking and tool calls (tap for the steps) and
+ * its words as they arrive; once it finished, "Worked for 2m 38s" and its
+ * answer; the Allow card; what it changed (view only) with View PR, the
+ * files it left and the checks. The composer steers a working agent, and
+ * Stop stops it. The ••• menu renames, pins, opens the pull request, stops,
+ * shows the terminal (when Settings turns it on) and deletes the thread.
  */
 export function ThreadScreen() {
   const { threadId } = useLocalSearchParams<{ threadId: string }>();
@@ -51,22 +61,24 @@ export function ThreadScreen() {
   const last = serverTurns.at(-1);
   const live = isLive(last?.status);
   const run = useTurnRun(live ? last?.runId : null, live && focused);
-  const changesTurn = reviewTurn(serverTurns);
-  const files = useTurnFiles(changesTurn && !isLive(changesTurn.status) ? changesTurn.id : null);
+  const withFiles = changesTurn(serverTurns);
+  const files = useTurnFiles(withFiles && !isLive(withFiles.status) ? withFiles.id : null);
   const showTerminal = usePhoneSettings((s) => s.showTerminalInThreads);
   const pinned = usePinnedThreads((s) => s.ids.includes(threadId));
   const togglePin = usePinnedThreads((s) => s.toggle);
+  const markSeen = useSeenThreads((s) => s.see);
   const send = useSendMessage(threadId);
   const stop = useStopTurn(threadId);
   const answer = useAnswerAsk(threadId);
   const attach = useAttachImages(threadId);
-  const [chosenTab, setTab] = useState<'chat' | 'terminal'>('chat');
-  // Turning the setting off in Settings takes the terminal away at once.
-  const tab = showTerminal ? chosenTab : 'chat';
-  // Once opened, the terminal stays mounted (hidden) so a running command and its history survive a look at Chat.
-  const [terminalOpened, setTerminalOpened] = useState(false);
+  const rename = useRenameThread();
+  const remove = useDeleteThread();
   const [draft, setDraft] = useState('');
   const [menu, setMenu] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const [terminal, setTerminal] = useState(false);
+  const [trace, setTrace] = useState<TraceItem | null>(null);
+  const [changes, setChanges] = useState<ChangedFile[] | null>(null);
   const [attached, setAttached] = useState(0);
   const listRef = useRef<FlashListRef<ChatItem>>(null);
   const [showJump, setShowJump] = useState(false);
@@ -76,21 +88,25 @@ export function ThreadScreen() {
 
   useWatchThread(threadId);
 
+  // Read: the latest turn has been seen here (Agents home's Unread filter).
+  const lastId = last?.id;
+  useEffect(() => {
+    if (focused && lastId && !live) markSeen(threadId, lastId);
+  }, [focused, lastId, live, markSeen, threadId]);
+
   const items = useMemo(() => (detail ? chatItems(detail, run.data, files.data) : []), [detail, run.data, files.data]);
   const engine = last?.provider ?? turns.at(-1)?.provider ?? null;
   const agent = engineLabel(engine);
   const asking = (detail?.asks ?? []).some((ask) => ask.canAnswer);
-  const prUrl = changesTurn ? pullRequestUrl(changesTurn) : null;
+  const lastWithPr = [...serverTurns].reverse().find((turn) => pullRequestUrl(turn));
+  const prUrl = lastWithPr ? pullRequestUrl(lastWithPr) : null;
+  const title = detail?.thread.title ?? 'Thread';
 
   // A long reply leaves the end out of sight: ↓ appears once it is a screen away, as in the Claude app.
   function onScroll(event: NativeSyntheticEvent<NativeScrollEvent>) {
     const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
     const show = contentSize.height - layoutMeasurement.height - contentOffset.y > JUMP_AFTER;
     if (show !== showJump) setShowJump(show);
-  }
-
-  function openChanges() {
-    router.push({ pathname: '/agents/changes/[threadId]', params: { threadId } });
   }
 
   function sendMessage(text: string) {
@@ -103,6 +119,7 @@ export function ThreadScreen() {
         onError: (error) => {
           // The message comes back to the composer, to send again.
           setDraft((current) => current || text);
+          haptics.error();
           Alert.alert("Couldn't send", error instanceof Error ? error.message : 'Try again.');
         },
       },
@@ -114,16 +131,21 @@ export function ThreadScreen() {
     stop.mutate(last.id, { onError: (error) => Alert.alert("Couldn't stop", error instanceof Error ? error.message : 'Try again.') });
   }
 
-  function answerAsk(id: string, input: AskAnswer) {
-    answer.mutate(
-      { id, ...input },
+  function deleteThread() {
+    Alert.alert('Delete this thread?', 'It goes to the Bin, where you can restore it for 7 days.', [
+      { text: 'Cancel', style: 'cancel' },
       {
-        onError: (error) => {
-          if (error instanceof ApiError && error.status === 409) return;
-          Alert.alert("Couldn't answer", error instanceof Error ? error.message : 'Try again.');
+        text: 'Delete',
+        style: 'destructive',
+        onPress: () => {
+          remove.mutate(threadId, {
+            onSuccess: () => haptics.success(),
+            onError: (error) => Alert.alert("Couldn't delete it", error instanceof Error ? error.message : 'Try again.'),
+          });
+          goBackOr('/agents');
         },
       },
-    );
+    ]);
   }
 
   async function attachImages() {
@@ -138,142 +160,144 @@ export function ThreadScreen() {
     });
   }
 
-  const tabs = showTerminal ? ['Chat', 'Changes', 'Terminal'] : ['Chat', 'Changes'];
-  const tabsTop = headerHeight + space.xs;
-  const listTop = tabsTop + size.segmentGlass + space.lg;
-  const terminalTurn = last ?? turns.at(-1);
+  const listTop = headerHeight + space.sm;
+  const terminalTurn = last ?? null;
 
   const menuOptions = [
+    { key: 'rename', label: 'Rename' },
     { key: 'pin', label: pinned ? 'Unpin from Agents' : 'Pin to Agents' },
     ...(prUrl ? [{ key: 'pr', label: 'View pull request' }] : []),
-    ...(changesTurn ? [{ key: 'changes', label: 'Review changes' }] : []),
     ...(live && last ? [{ key: 'stop', label: 'Stop the agent' }] : []),
+    ...(showTerminal && terminalTurn ? [{ key: 'terminal', label: 'Terminal' }] : []),
+    // The web refuses to delete a thread while its agent works.
+    ...(live ? [] : [{ key: 'delete', label: 'Delete thread' }]),
   ];
+
+  function onAnswer(id: string, input: AskAnswer) {
+    haptics.tap();
+    answer.mutate(
+      { id, ...input },
+      {
+        onError: (error) => {
+          if (error instanceof ApiError && error.status === 409) return;
+          haptics.error();
+          Alert.alert("Couldn't answer", error instanceof Error ? error.message : 'Try again.');
+        },
+      },
+    );
+  }
 
   return (
     <>
       <Stack.Screen
         options={{
           headerTitleAlign: 'center',
-          headerTitle: () =>
-            detail ? (
-              <HeaderCapsule title={detail.thread.title} leading={<AgentMark engine={engine} size={30} />} status={asking ? 'needs-you' : live ? 'working' : 'idle'} />
-            ) : null,
+          headerTitle: () => (detail ? <HeaderCapsule title={title} leading={<AgentMark engine={engine} size={30} />} status={asking ? 'needs-you' : live ? 'working' : 'idle'} /> : null),
           headerRight: () => <GlassButton icon="more" label="Thread actions" onPress={() => setMenu(true)} />,
         }}
       />
-      <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: colors.bg }}>
-        {showTerminal && terminalOpened && terminalTurn && !terminalTurn.id.startsWith('local-') ? (
-          <View style={{ flex: 1, paddingTop: listTop, display: tab === 'terminal' ? 'flex' : 'none' }}>
-            <TerminalView
-              turn={terminalTurn}
-              folder={detail?.thread.place.folder ?? terminalTurn.folder ?? null}
-              deviceId={detail?.thread.place.deviceId ?? terminalTurn.deviceId}
-              live={live}
-              visible={tab === 'terminal' && focused}
-              bottomInset={insets.bottom}
-            />
+      <KeyboardRoom style={{ backgroundColor: colors.bg }}>
+        {thread.isPending ? <ThreadLoading top={listTop} /> : null}
+        {thread.isError && !detail ? (
+          <View style={{ flex: 1, justifyContent: 'center' }}>
+            <ErrorState title="Couldn't load this thread" body={thread.error instanceof Error ? thread.error.message : undefined} onRetry={() => void thread.refetch()} />
           </View>
         ) : null}
-        {tab === 'chat' ? (
-          <>
-            {thread.isPending ? <ThreadLoading top={listTop} /> : null}
-            {thread.isError && !detail ? (
-              <View style={{ flex: 1, justifyContent: 'center' }}>
-                <ErrorState title="Couldn't load this thread" body={thread.error instanceof Error ? thread.error.message : undefined} onRetry={() => void thread.refetch()} />
-              </View>
+        {detail ? (
+          <View style={{ flex: 1 }}>
+            <FlashList
+              ref={listRef}
+              data={items}
+              keyExtractor={(item) => item.key}
+              getItemType={(item) => item.type}
+              maintainVisibleContentPosition={{ startRenderingFromBottom: true, autoscrollToBottomThreshold: 0.2 }}
+              // Tall replies settle their height after the first layout: land on the newest message once they have.
+              onLoad={() => setTimeout(() => listRef.current?.scrollToEnd({ animated: false }), 60)}
+              onScroll={onScroll}
+              scrollEventThrottle={64}
+              keyboardDismissMode="interactive"
+              contentContainerStyle={{ paddingTop: listTop, paddingHorizontal: space.screen, paddingBottom: space.lg }}
+              ItemSeparatorComponent={RowGap}
+              ListEmptyComponent={
+                <AppText variant="callout" style={{ color: colors.mu, textAlign: 'center', paddingTop: space.xxl }}>
+                  {`No messages yet. Ask ${agent} below.`}
+                </AppText>
+              }
+              renderItem={({ item }) => <ChatRow item={item} agent={agent} onOpenTrace={setTrace} onOpenChanges={setChanges} onAnswer={onAnswer} />}
+            />
+            {showJump ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Jump to the end"
+                hitSlop={4}
+                onPress={() => {
+                  haptics.tap();
+                  listRef.current?.scrollToEnd({ animated: true });
+                }}
+                style={{ position: 'absolute', bottom: space.xs, alignSelf: 'center', width: size.iconButton, height: size.iconButton, alignItems: 'center', justifyContent: 'center' }}>
+                <GlassSurface fill="glass" interactive style={{ width: 38, height: 38, borderRadius: radius.capsule, alignItems: 'center', justifyContent: 'center' }}>
+                  <Icon name="scrollDown" size={18} />
+                </GlassSurface>
+              </Pressable>
             ) : null}
-            {detail ? (
-              <View style={{ flex: 1 }}>
-                <FlashList
-                  ref={listRef}
-                  data={items}
-                  keyExtractor={(item) => item.key}
-                  getItemType={(item) => item.type}
-                  maintainVisibleContentPosition={{ startRenderingFromBottom: true, autoscrollToBottomThreshold: 0.2 }}
-                  // Tall replies settle their height after the first layout: land on the newest message once they have.
-                  onLoad={() => setTimeout(() => listRef.current?.scrollToEnd({ animated: false }), 60)}
-                  onScroll={onScroll}
-                  scrollEventThrottle={64}
-                  keyboardDismissMode="interactive"
-                  contentContainerStyle={{ paddingTop: listTop, paddingHorizontal: space.screen, paddingBottom: space.lg }}
-                  ItemSeparatorComponent={RowGap}
-                  ListEmptyComponent={
-                    <AppText variant="callout" style={{ color: colors.mu, textAlign: 'center', paddingTop: space.xxl }}>
-                      {`No messages yet. Ask ${agent} below.`}
-                    </AppText>
-                  }
-                  renderItem={({ item }) => (
-                    <ChatRow item={item} agent={agent} onOpenChanges={openChanges} onAnswer={(input) => item.type === 'ask' && answerAsk(item.view.ask.id, input)} />
-                  )}
-                />
-                {showJump ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Jump to the end"
-                    hitSlop={4}
-                    onPress={() => listRef.current?.scrollToEnd({ animated: true })}
-                    style={{ position: 'absolute', bottom: space.xs, alignSelf: 'center', width: size.iconButton, height: size.iconButton, alignItems: 'center', justifyContent: 'center' }}>
-                    <GlassSurface fill="glass" interactive style={{ width: 38, height: 38, borderRadius: radius.capsule, alignItems: 'center', justifyContent: 'center' }}>
-                      <Icon name="scrollDown" size={18} />
-                    </GlassSurface>
-                  </Pressable>
-                ) : null}
-              </View>
-            ) : null}
-            {detail ? (
-              <Animated.View style={[{ paddingHorizontal: 14, paddingTop: space.xs, gap: space.xs }, composerPad]}>
-                {attached ? (
-                  <AppText variant="caption" style={{ paddingHorizontal: space.sm }}>{`${attached} ${attached === 1 ? 'image goes' : 'images go'} with your next message.`}</AppText>
-                ) : null}
-                <Composer
-                  placeholder={live ? `Steer ${agent}…` : `Ask ${agent}`}
-                  value={draft}
-                  onChangeText={setDraft}
-                  onSend={sendMessage}
-                  running={live}
-                  sendWhileRunning
-                  onStop={stopTurn}
-                  onAttach={() => void attachImages()}
-                  idleIcon="send"
-                />
-              </Animated.View>
-            ) : null}
-          </>
+          </View>
         ) : null}
-      </KeyboardAvoidingView>
-
-      <View pointerEvents="box-none" style={{ position: 'absolute', top: tabsTop, left: 0, right: 0, alignItems: 'center' }}>
-        <ThreadTabs
-          values={tabs}
-          selected={tab === 'terminal' ? 2 : 0}
-          changes={changesTurn ? changesTurn.files.length : null}
-          onChange={(index) => {
-            if (index === 1) {
-              openChanges();
-              return;
-            }
-            if (index === 2) setTerminalOpened(true);
-            setTab(index === 2 ? 'terminal' : 'chat');
-          }}
-        />
-      </View>
+        {detail ? (
+          <Animated.View style={[{ paddingHorizontal: 14, paddingTop: space.xs, gap: space.xs }, composerPad]}>
+            {attached ? (
+              <AppText variant="caption" style={{ paddingHorizontal: space.sm }}>{`${attached} ${attached === 1 ? 'image goes' : 'images go'} with your next message.`}</AppText>
+            ) : null}
+            <Composer
+              placeholder={live ? `Steer ${agent}…` : `Ask ${agent}`}
+              value={draft}
+              onChangeText={setDraft}
+              onSend={sendMessage}
+              running={live}
+              sendWhileRunning
+              onStop={stopTurn}
+              onAttach={() => void attachImages()}
+              idleIcon="send"
+            />
+          </Animated.View>
+        ) : null}
+      </KeyboardRoom>
 
       <PickerSheet
         visible={menu}
-        title={detail?.thread.title ?? 'Thread'}
+        title={title}
         options={menuOptions}
         onPick={(key) => {
-          if (key === 'pin') togglePin(threadId);
+          if (key === 'rename') setTimeout(() => setRenaming(true), MODAL_SWAP_MS);
+          if (key === 'pin') {
+            haptics.select();
+            togglePin(threadId);
+          }
           if (key === 'pr' && prUrl) void WebBrowser.openBrowserAsync(prUrl);
-          if (key === 'changes') openChanges();
           if (key === 'stop') stopTurn();
+          if (key === 'terminal') setTimeout(() => setTerminal(true), MODAL_SWAP_MS);
+          if (key === 'delete') deleteThread();
         }}
         onClose={() => setMenu(false)}
       />
+      <RenameSheet visible={renaming} title={title} onSave={(next) => rename.mutate({ id: threadId, title: next }, { onError: (error) => Alert.alert("Couldn't rename it", error instanceof Error ? error.message : 'Try again.') })} onClose={() => setRenaming(false)} />
+      <AgentTraceSheet item={trace} onClose={() => setTrace(null)} />
+      <ChangesSheet files={changes} onClose={() => setChanges(null)} />
+      {showTerminal ? (
+        <TerminalSheet
+          visible={terminal}
+          turn={terminalTurn}
+          folder={detail?.thread.place.folder ?? terminalTurn?.folder ?? null}
+          deviceId={detail?.thread.place.deviceId ?? terminalTurn?.deviceId ?? null}
+          live={live}
+          onClose={() => setTerminal(false)}
+        />
+      ) : null}
     </>
   );
 }
+
+/** One sheet closes before the next opens (iOS presents one at a time). */
+const MODAL_SWAP_MS = 350;
 
 /** How far from the end (pt) before the ↓ button shows. */
 const JUMP_AFTER = 600;
@@ -316,75 +340,43 @@ function useWatchThread(threadId: string) {
 }
 
 /**
- * One chat row. Rows with their own state (open or not, an image's size) are
- * keyed by their item: FlashList reuses rows, and a reused row must not keep
- * the state of the item it showed before.
+ * One chat row. Rows with their own state (an image's size) are keyed by
+ * their item: FlashList reuses rows, and a reused row must not keep the
+ * state of the item it showed before.
  */
-function ChatRow({ item, agent, onOpenChanges, onAnswer }: { item: ChatItem; agent: string; onOpenChanges: () => void; onAnswer: (input: AskAnswer) => void }) {
+function ChatRow({
+  item,
+  agent,
+  onOpenTrace,
+  onOpenChanges,
+  onAnswer,
+}: {
+  item: ChatItem;
+  agent: string;
+  onOpenTrace: (item: TraceItem) => void;
+  onOpenChanges: (files: ChangedFile[]) => void;
+  onAnswer: (id: string, input: AskAnswer) => void;
+}) {
   switch (item.type) {
     case 'me':
       return <MyMessage text={item.text} pending={item.pending} />;
-    case 'thought':
-      return <ThoughtRow key={item.key} seconds={item.seconds} text={item.text} />;
-    case 'steps':
-      return <StepsCard key={item.key} steps={item.steps} />;
-    case 'worked':
-      return <WorkedRow key={item.key} text={item.text} runId={item.runId} />;
+    case 'trace': {
+      const opens = Boolean(item.steps?.length || item.runId || item.notes.length);
+      return <TraceRow label={item.label} hint={item.hint ?? undefined} onPress={opens ? () => onOpenTrace(item) : undefined} />;
+    }
     case 'reply':
-      return <AgentReply key={item.key} text={item.text} streaming={item.streaming} />;
+      return <AgentReply key={item.key} text={item.text} streaming={item.streaming} last={item.last} />;
     case 'note':
       return <NoteLine text={item.text} tone={item.tone} />;
     case 'artifacts':
       return <ArtifactsRow chips={item.chips} images={item.images} engine={item.engine} jobId={item.jobId} />;
     case 'changes':
-      return <ChangesCard count={item.count} added={item.added} removed={item.removed} prUrl={item.prUrl} onOpen={onOpenChanges} />;
+      return <ChangesRow files={item.files} added={item.added} removed={item.removed} prUrl={item.prUrl} onOpen={() => onOpenChanges(item.files)} />;
     case 'ci':
       return <CiLine text={item.text} />;
     case 'ask':
-      return <AskCard view={item.view} agent={agent} onAnswer={onAnswer} />;
+      return <AskCard view={item.view} agent={agent} onAnswer={(input) => onAnswer(item.view.ask.id, input)} />;
   }
-}
-
-/**
- * Chat / Changes / Terminal, as the glass control under the header capsule.
- * Each segment is as wide as its label, as in the mockup. Changes says how
- * many files changed and is dimmed (and does nothing) until a turn changes
- * one. Terminal carries the "Adv" mark: it shows only when Settings turns it on.
- */
-function ThreadTabs({ values, selected, changes, onChange }: { values: readonly string[]; selected: number; changes: number | null; onChange: (index: number) => void }) {
-  return (
-    <View accessibilityRole="tablist" style={{ flexDirection: 'row', height: size.segmentGlass, padding: 3, borderRadius: radius.lg, backgroundColor: colors.segment, borderWidth: 1, borderColor: colors.glassLine }}>
-      {values.map((value, index) => {
-        const on = index === selected;
-        const isChanges = value === 'Changes';
-        const off = isChanges && !changes;
-        return (
-          <Pressable
-            key={value}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: on, disabled: off }}
-            accessibilityLabel={isChanges ? (changes ? `Changes, ${changes} ${changes === 1 ? 'file' : 'files'}. Opens Changes review` : 'Changes, none yet') : value}
-            disabled={off}
-            onPress={() => onChange(index)}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, borderRadius: (size.segmentGlass - 6) / 2, backgroundColor: on ? colors.segmentOn : 'transparent' }}>
-            <AppText variant="buttonSmall" style={{ fontWeight: '500', color: on ? colors.tx : off ? colors.mu2 : colors.mu }}>
-              {value}
-            </AppText>
-            {isChanges && changes ? (
-              <AppText variant="buttonSmall" style={{ fontWeight: '500', color: colors.mu2, fontVariant: ['tabular-nums'] }}>
-                {changes}
-              </AppText>
-            ) : null}
-            {value === 'Terminal' ? (
-              <AppText variant="fileMark" style={{ color: colors.mu, letterSpacing: 0.6 }}>
-                ADV
-              </AppText>
-            ) : null}
-          </Pressable>
-        );
-      })}
-    </View>
-  );
 }
 
 function ThreadLoading({ top }: { top: number }) {
@@ -393,7 +385,7 @@ function ThreadLoading({ top }: { top: number }) {
       <View style={{ alignSelf: 'flex-end', width: '55%' }}>
         <LoadingSkeleton height={48} radius={radius.xl} />
       </View>
-      <LoadingSkeleton height={46} radius={radius.xl} />
+      <LoadingSkeleton height={34} width="50%" radius={radius.sm} />
       <LoadingSkeleton height={120} radius={radius.xl} />
     </View>
   );

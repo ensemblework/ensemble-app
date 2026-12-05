@@ -13,8 +13,7 @@ import type { AreaEvents } from './types';
  * - `task` (`{id, action}`) creates, deletes or restores a thread.
  * - `decision` answers or expires an ask a thread shows in place.
  * - `device` comes with each computer heartbeat as well as pairing changes:
- *   only the computers and their folder lists read again. An open diff in
- *   Changes review is not read through the computer again for it.
+ *   only the computers and their folder lists read again.
  * - `agent` (`{paused}`) changes nothing these screens show.
  */
 export const agentsEvents: AreaEvents = {

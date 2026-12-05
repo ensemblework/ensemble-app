@@ -122,6 +122,19 @@ describe('tableColumnWidths', () => {
     expect(widths.reduce((sum, width) => sum + width, 0)).toBe(350);
   });
 
+  it('fits a table of short words and long prose to the screen, wrapping the prose', () => {
+    const header = ['Folder', 'Responsibility'];
+    const rows = [
+      ['apps/ide-shell/', 'Application entry point: manages windows, native services, preload/ (the typed bridge) and renderer/ (the React workbench).'],
+      ['apps/agent-server/', 'Lesson labs, curated packs, the model runtime and safety checks.'],
+    ];
+    const widths = tableColumnWidths(header, rows, { fill: 351 });
+    expect(widths.reduce((sum, width) => sum + width, 0)).toBe(351);
+    // The folder column holds its longest path on one line; the prose column takes the rest.
+    expect(widths[0]).toBeGreaterThanOrEqual(Math.round('apps/agent-server/'.length * 7.6));
+    expect(widths[1]).toBeGreaterThan(widths[0]!);
+  });
+
   it('never shrinks a wide table: it scrolls instead', () => {
     const long = 'x'.repeat(60);
     const widths = tableColumnWidths(['a', 'b', 'c'], [[long, long, long]], { fill: 350 });

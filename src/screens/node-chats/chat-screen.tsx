@@ -1,22 +1,18 @@
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import * as Clipboard from 'expo-clipboard';
-import * as Haptics from 'expo-haptics';
 import { router, Stack, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useHeaderHeight, useIsFocused } from 'expo-router/react-navigation';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from 'react';
 import { ActivityIndicator, Alert, FlatList, Linking, Pressable, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent, type TextInput } from 'react-native';
-import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { nodeCardsQuery, nodeCardUrl } from '@/api/hub/decisions-node';
 import { DEFAULT_REACTIONS, faceOf, useNodeBootstrap, type NodeRoom } from '@/api/node/bootstrap';
 import { newClientId } from '@/api/node/messages-cache';
 import { fileRecordFrom } from '@/api/node/messages-files';
-import { isDeleted, messagePreview, reactionsOf, turnOf, type ChatMessage, type MessageFile, type ReplyTo } from '@/api/node/messages-schema';
+import { messagePreview, messageTools, reactionsOf, turnOf, type ChatMessage, type MessageFile, type MessageTool, type ReplyTo } from '@/api/node/messages-schema';
 import {
-  fetchTurnTrace,
   retryInput,
-  traceSummary,
   useDeleteMessage,
   useMarkRead,
   usePin,
@@ -33,18 +29,21 @@ import { ErrorState } from '@/components/error-state';
 import { GlassSurface } from '@/components/glass-surface';
 import { HeaderCapsule } from '@/components/header-capsule';
 import { Icon } from '@/components/icon';
+import { KeyboardRoom } from '@/components/keyboard-room';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
 import { MemberCluster } from '@/components/member-cluster';
 import { colors, radius, size, space } from '@/theme';
+import { haptics } from '@/utils/haptics';
 
 import { useActionSheet } from './action-sheet';
 import { AttachmentRow, useAttachments } from './attachments';
 import { crewSubtitle } from './chat-list';
 import { FOLLOW_WITHIN, indexOfMessage, newestFirst, showsJump } from './chat-scroll';
 import { ChatFace } from './face';
-import { ChatContext, ReplyChip, RowContext, TimelineRow, type ChatContextValue } from './message-items';
+import { ChatContext, ReplyChip, TimelineRow, type ChatContextValue } from './message-items';
 import type { MenuAction } from './message-menu-types';
 import { buildTimeline, draftItems, type NodeInfo, type TimelineItem } from './timeline';
+import { NodeTraceSheet, toolSteps, toolsLabel, type NodeTrace } from './trace';
 
 /** What a new direct chat or crew offers to say first (the web's suggestions). */
 const SUGGESTIONS = {
@@ -127,6 +126,7 @@ export function ChatScreen({ roomId }: { roomId: string }) {
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const [text, setText] = useState('');
   const [replyTo, setReplyTo] = useState<(ReplyTo & { who: string }) | null>(null);
+  const [trace, setTrace] = useState<NodeTrace | null>(null);
 
   // Read up to the newest message whenever one arrives while the chat is open.
   const newest = useMemo(() => [...(list ?? [])].reverse().find((row) => !row.local)?.seq ?? 0, [list]);
@@ -163,9 +163,17 @@ export function ChatScreen({ roomId }: { roomId: string }) {
   const { open: openRecord } = useOpenFile();
   const openFile = useCallback((file: MessageFile) => openRecord(fileRecordFrom(file)), [openRecord]);
 
+  /** A reply's tools in the trace sheet; the turn's line at its foot when the node is yours. */
+  const openTrace = useCallback(
+    (message: ChatMessage | null, tools: readonly MessageTool[], live: boolean) => {
+      const own = message?.authorNodeId ? myNodes.has(message.authorNodeId) : false;
+      setTrace({ title: toolsLabel(tools, live).text, steps: toolSteps(tools, live), turnId: message && own ? turnOf(message) : null });
+    },
+    [myNodes],
+  );
+
   const menuFor = useCallback(
     (message: ChatMessage) => {
-      const deleted = isDeleted(message);
       const mine = message.authorKind === 'human' && message.authorAccountId === meId;
       const pinned = room?.pinned.includes(message.id) ?? false;
       const turnId = turnOf(message);
@@ -188,7 +196,7 @@ export function ChatScreen({ roomId }: { roomId: string }) {
           icon: 'copy',
           onPress: () => {
             void Clipboard.setStringAsync(message.body);
-            if (process.env.EXPO_OS !== 'web') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+            haptics.success();
           },
         });
       }
@@ -201,22 +209,20 @@ export function ChatScreen({ roomId }: { roomId: string }) {
           onPress: () =>
             setPin(
               { messageId: message.id, pinned: !pinned },
-              { onError: (error) => Alert.alert("Couldn't pin that", error instanceof Error ? error.message : 'Try again.') },
+              {
+                onSuccess: () => haptics.success(),
+                onError: (error) => Alert.alert("Couldn't pin that", error instanceof Error ? error.message : 'Try again.'),
+              },
             ),
         });
       }
-      // A turn's trace is for the owner of the node that wrote it.
+      // A turn's trace is for the owner of the node that wrote it: the trace sheet, after the menu has gone.
       if (message.authorKind === 'node' && message.authorNodeId && myNodes.has(message.authorNodeId) && turnId) {
         actions.push({
           key: 'trace',
           label: 'Trace',
           icon: 'trace',
-          onPress: () => {
-            fetchTurnTrace(turnId).then(
-              (view) => Alert.alert('Trace', traceSummary(view)),
-              (error: unknown) => Alert.alert("Couldn't load the trace", error instanceof Error ? error.message : 'Try again.'),
-            );
-          },
+          onPress: () => setTimeout(() => openTrace(message, messageTools(message), false), MODAL_SWAP_MS),
         });
       }
       if (mine && message.kind === 'text') {
@@ -228,14 +234,22 @@ export function ChatScreen({ roomId }: { roomId: string }) {
           onPress: () =>
             Alert.alert('Delete this message?', 'Its text and files go for everyone here. A line says it was deleted.', [
               { text: 'Cancel', style: 'cancel' },
-              { text: 'Delete', style: 'destructive', onPress: () => deleteMessage(message, { onError: (error) => Alert.alert("Couldn't delete it", error instanceof Error ? error.message : 'Try again.') }) },
+              {
+                text: 'Delete',
+                style: 'destructive',
+                onPress: () =>
+                  deleteMessage(message, {
+                    onSuccess: () => haptics.success(),
+                    onError: (error) => Alert.alert("Couldn't delete it", error instanceof Error ? error.message : 'Try again.'),
+                  }),
+              },
             ]),
         });
       }
       const reacted = new Set(reactionsOf(message).flatMap((row) => (row.accounts.includes(meId) ? [row.emoji] : [])));
-      return { actions, reactions: reactionSet.map((emoji) => ({ emoji, mine: reacted.has(emoji) })), disabled: Boolean(message.local) || deleted };
+      return { actions, reactions: reactionSet.map((emoji) => ({ emoji, mine: reacted.has(emoji) })) };
     },
-    [deleteMessage, meId, myNodes, nodes, reactionSet, room?.pinned, setPin],
+    [deleteMessage, meId, myNodes, nodes, openTrace, reactionSet, room?.pinned, setPin],
   );
 
   const context: ChatContextValue = useMemo(
@@ -243,7 +257,11 @@ export function ChatScreen({ roomId }: { roomId: string }) {
       meId,
       nodesByHandle,
       menuFor,
-      onReact: (message, emoji) => reactTo({ message, emoji, meId }, { onError: (error) => Alert.alert("Couldn't react", error instanceof Error ? error.message : 'Try again.') }),
+      onReact: (message, emoji) => {
+        haptics.select();
+        reactTo({ message, emoji, meId }, { onError: (error) => Alert.alert("Couldn't react", error instanceof Error ? error.message : 'Try again.') });
+      },
+      onOpenTrace: openTrace,
       onOpenFile: (_message, file) => openFile(file),
       onOpenImages: (_message, files) => {
         if (files.length === 1) openFile(files[0]!);
@@ -256,7 +274,7 @@ export function ChatScreen({ roomId }: { roomId: string }) {
       onLink: (href) => void Linking.openURL(href).catch(() => undefined),
       onOpenApproval: (message) => void openApproval(client, message),
     }),
-    [client, meId, menuFor, nodesByHandle, openFile, reactTo, sendMessage, showSheet],
+    [client, meId, menuFor, nodesByHandle, openFile, openTrace, reactTo, sendMessage, showSheet],
   );
 
   function openProfile() {
@@ -291,7 +309,8 @@ export function ChatScreen({ roomId }: { roomId: string }) {
       <View style={{ flex: 1, backgroundColor: colors.bg }}>
         {/* No ••• here: the capsule opens the profile, which holds what the chat's menu did (pinned messages too). */}
         <Stack.Screen options={{ headerTitle: () => header, headerTitleAlign: 'center' }} />
-        <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={space.sm - bottom} style={{ flex: 1 }}>
+        {/* Under the keyboard the composer's own bottom inset is covered: the keyboard's height less that, plus a small gap. */}
+        <KeyboardRoom offset={space.sm - bottom}>
           <View style={{ flex: 1 }}>
             {failed ? (
               <View style={{ flex: 1, justifyContent: 'center' }}>
@@ -350,8 +369,9 @@ export function ChatScreen({ roomId }: { roomId: string }) {
               }}
             />
           </View>
-        </KeyboardAvoidingView>
+        </KeyboardRoom>
         {sheet.element}
+        <NodeTraceSheet trace={trace} onClose={() => setTrace(null)} />
       </View>
     </ChatContext.Provider>
   );
@@ -462,38 +482,7 @@ function ChatList({
     [listRef],
   );
 
-  // Where the list is: its offset (inverted, the distance from the newest message) and its frame on screen.
-  const offset = useRef(0);
-  const viewport = useRef<ComponentRef<typeof View>>(null);
-  const frame = useRef({ top: 0, bottom: 0 });
-  const measureViewport = useCallback(() => {
-    viewport.current?.measureInWindow((_x, y, _width, height) => {
-      frame.current = { top: y, bottom: y + height };
-    });
-  }, []);
-
-  /**
-   * A row opened or closed in place ("Used N tools"). In an inverted list a
-   * row grows upwards, which would push what was tapped up, maybe off the
-   * screen. Put its top back where it was, or as low as still shows all of
-   * it, and never under the header.
-   */
-  const keepInView = useCallback(
-    (wasTop: number, nowTop: number, height: number) => {
-      const { top: viewTop, bottom: viewBottom } = frame.current;
-      if (viewBottom <= viewTop) return;
-      const wanted = Math.max(viewTop + top, Math.min(wasTop, viewBottom - height));
-      const move = wanted - nowTop;
-      if (Math.abs(move) < 1) return;
-      // Inverted: a larger offset moves the rows down.
-      listRef.current?.scrollToOffset({ offset: Math.max(0, offset.current + move), animated: false });
-    },
-    [listRef, top],
-  );
-  const rowContext = useMemo(() => ({ keepInView }), [keepInView]);
-
   const onScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    offset.current = event.nativeEvent.contentOffset.y;
     // Inverted: the offset is the distance from the newest message.
     const show = showsJump(event.nativeEvent.contentOffset.y);
     if (show === jumpShown.current) return;
@@ -504,8 +493,7 @@ function ChatList({
   if (!items.length) return <>{empty}</>;
 
   return (
-    <RowContext.Provider value={rowContext}>
-      <View ref={viewport} onLayout={measureViewport} style={{ flex: 1 }}>
+    <View style={{ flex: 1 }}>
       <FlatList
         ref={listRef}
         inverted
@@ -519,9 +507,11 @@ function ChatList({
         onEndReachedThreshold={0.5}
         onScroll={onScroll}
         scrollEventThrottle={64}
-        initialNumToRender={12}
-        maxToRenderPerBatch={8}
-        windowSize={11}
+        // Rows with Markdown are not cheap: render a few at a time, a little ahead of the screen.
+        initialNumToRender={10}
+        maxToRenderPerBatch={4}
+        updateCellsBatchingPeriod={60}
+        windowSize={9}
         removeClippedSubviews={false}
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
@@ -543,10 +533,12 @@ function ChatList({
           </GlassSurface>
         </Pressable>
       ) : null}
-      </View>
-    </RowContext.Provider>
+    </View>
   );
 }
+
+/** One sheet closes before the next opens (iOS presents one at a time). */
+const MODAL_SWAP_MS = 350;
 
 /** How long a chat waits before scrolling to a message it was opened at: a push or pop transition. */
 const FOCUS_AFTER_MS = 350;
