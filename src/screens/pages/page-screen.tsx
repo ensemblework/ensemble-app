@@ -70,10 +70,12 @@ export function PageScreen({ target, focusTitle = false }: { target: PageTarget;
   const taskPage = useTaskPage(target.id, isTask && !deleted);
   const record = isTask ? taskPage : page;
 
-  const missing = record.error instanceof ApiError && record.error.status === 404;
+  // An error counts once nothing is loading: a page back from Trash refetches over its old 404.
+  const settled = !record.isFetching;
+  const missing = settled && record.error instanceof ApiError && record.error.status === 404;
 
   if (deleted) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
-  if (missing || (record.isError && !record.data)) {
+  if (missing || (settled && record.isError && !record.data)) {
     return (
       <>
         <Stack.Screen options={{ headerRight: () => null }} />

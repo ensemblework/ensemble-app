@@ -2,14 +2,14 @@ import { useQueryClient } from '@tanstack/react-query';
 import * as Clipboard from 'expo-clipboard';
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Alert } from 'react-native';
 
 import { useBoards } from '@/api/hub/boards';
-import { pageWebUrl, usePageDirectory, type PageTarget } from '@/api/hub/pages';
+import { pageKeys, pageWebUrl, usePageDirectory, type PageTarget } from '@/api/hub/pages';
 import { useDuplicatePage, useMoveToBoard, type BoardPlace } from '@/api/hub/pages-actions';
 import { undoDelete, useDeletePageOrTask } from '@/api/hub/pages-delete';
-import type { Task } from '@/api/hub/pages-task';
+import { taskKeys, type Task } from '@/api/hub/pages-task';
 import { ENSEMBLE_BOARD_ID } from '@/api/hub/pages-tree';
 import { usePinToday } from '@/api/hub/today';
 import { haptics } from '@/utils/haptics';
@@ -42,6 +42,7 @@ export function PageMenu({ target, task, visible, onClose, waitForSaved, onDelet
   const pin = usePinToday();
   const duplicate = useDuplicatePage();
   const remove = useDeletePageOrTask();
+  const deleting = useRef(false);
   const move = useMoveToBoard(target);
   // Mounted from the first Move to board on, so the menu can fade out and the boards stay loaded.
   const [moveSheet, setMoveSheet] = useState<'open' | 'closed' | null>(null);
@@ -83,6 +84,40 @@ export function PageMenu({ target, task, visible, onClose, waitForSaved, onDelet
     });
   }
 
+  /** To Trash, after the last edits have saved (Undo brings the page back as it was). */
+  async function deleteIt() {
+    if (deleting.current) return;
+    deleting.current = true;
+    // A save that can't finish now (offline, a conflict) doesn't stop the delete.
+    await waitForSaved();
+    try {
+      // `mutateAsync`: the snackbar shows even if the screen has gone before the answer.
+      const { undoEntryId } = await remove.mutateAsync(target);
+      haptics.success();
+      // Shown by the screen this one goes back to (the Pages screens draw the snackbar).
+      showPagesSnackbar('Moved to Trash.', undoEntryId ? { label: 'Undo', run: () => void undo(undoEntryId) } : undefined);
+      onDeleted();
+    } catch (error) {
+      deleting.current = false;
+      haptics.error();
+      Alert.alert(`Couldn't delete the ${noun}`, (error as Error).message || 'Try again.');
+    }
+  }
+
+  async function undo(entryId: string) {
+    try {
+      await undoDelete(entryId);
+      // The page answered 404 while it was in Trash: forget that, so opening it again loads it.
+      void client.resetQueries({ queryKey: pageKeys.page(target) });
+      if (isTask) void client.resetQueries({ queryKey: taskKeys.detail(target.id) });
+      void client.invalidateQueries();
+      haptics.success();
+    } catch (error) {
+      haptics.error();
+      Alert.alert("Couldn't undo it", (error as Error).message || 'Restore it from Trash on the web.');
+    }
+  }
+
   function confirmDelete() {
     Alert.alert(
       isTask ? 'Delete this task?' : 'Delete this page?',
@@ -92,31 +127,7 @@ export function PageMenu({ target, task, visible, onClose, waitForSaved, onDelet
         {
           text: 'Delete',
           style: 'destructive',
-          onPress: () =>
-            remove.mutate(target, {
-              onSuccess: ({ undoEntryId }) => {
-                haptics.success();
-                // Shown by the screen this one goes back to (the Pages screens draw the snackbar).
-                showPagesSnackbar(
-                  'Moved to Trash.',
-                  undoEntryId
-                    ? {
-                        label: 'Undo',
-                        run: () =>
-                          void undoDelete(undoEntryId).then(
-                            () => client.invalidateQueries(),
-                            (error: Error) => Alert.alert("Couldn't undo it", error.message || 'Restore it from Trash on the web.'),
-                          ),
-                      }
-                    : undefined,
-                );
-                onDeleted();
-              },
-              onError: (error) => {
-                haptics.error();
-                Alert.alert(`Couldn't delete the ${noun}`, error.message || 'Try again.');
-              },
-            }),
+          onPress: () => void deleteIt(),
         },
       ],
     );

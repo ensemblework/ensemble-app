@@ -103,6 +103,8 @@ export const EditorHost = memo(function EditorHost({ handleRef, minHeight = 0, c
 
   const retry = useCallback(() => {
     haptics.tap();
+    // Expo's wrapper sets its command handle only on an empty ref: the new web view needs its own.
+    inner.current = null;
     setSlow(false);
     setReady(false);
     setLoadedKey(null);
