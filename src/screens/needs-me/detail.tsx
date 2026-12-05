@@ -84,7 +84,7 @@ export function NeedsMeDetailScreen() {
               <LoadingSkeleton height={200} radius={radius.xl} />
             </View>
           ) : (
-            <EmptyState title="Already answered" body="This request was answered or has closed. Nothing else is needed here." actionLabel="Back to Needs me" onAction={() => goBackOr('/needs-me')} />
+            <EmptyState title="Already answered" body="This request was answered or has closed. Nothing else is needed here." actionLabel="Back to Needs me" onAction={() => router.dismissTo('/needs-me')} />
           )}
         </View>
       </>

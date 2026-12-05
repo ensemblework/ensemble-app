@@ -32,8 +32,8 @@ const theme = {
  * How each one opens follows the navigation rules in docs/SYSTEM_DESIGN.md §3:
  * drill-ins push from the side with the native back button (Settings and its
  * pages, Needs me and a request, Pair a computer); quick sheets come up from
- * the bottom with a grabber and a Close or Cancel (account, Sign out, a file);
- * multi-step create is a modal with its own Close (Create, New thread).
+ * the bottom with a grabber and a Close or Cancel (account, Sign out, New
+ * thread, a file); multi-step create is a modal with its own Close (Create).
  */
 export default function RootLayout() {
   const status = useAuth((s) => s.status);
@@ -71,7 +71,7 @@ export default function RootLayout() {
                 {/* Quick sheets: grabber, as tall as their content, and a Close or Cancel button. */}
                 <Stack.Screen name="account" options={sheetOptions} />
                 <Stack.Screen name="sign-out" options={sheetOptions} />
-                {/* Create: a multi-step modal with its own Close. */}
+                {/* Create: a multi-step modal with its own Close. New thread: a tall sheet with its own Close. */}
                 <Stack.Screen name="create" options={{ presentation: 'modal' }} />
                 <Stack.Screen name="new-thread" options={{ presentation: 'formSheet', sheetAllowedDetents: [0.9], sheetGrabberVisible: true }} />
                 {/* The view-only file sheet draws its own Close and Share. */}

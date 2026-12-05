@@ -45,9 +45,21 @@ export type AvatarParts = { character: number; palette: AvatarPalette; scenery: 
 const LEGACY_COLORS: Record<string, string> = { sky: 'blue', mint: 'teal', peach: 'apricot', rose: 'lilac', slate: 'blue' };
 const LEGACY_ROLES: Record<string, string> = { engineer: 'sky', lawyer: 'slate', teacher: 'peach', student: 'sky', manager: 'mint', vibe: 'rose' };
 
+const has = (record: Record<string, string>, key: string) => Object.prototype.hasOwnProperty.call(record, key);
+
+/** Parsed once per id, so the same id gives the same object (a memoised drawing stays put). */
+const PARSED = new Map<string, AvatarParts | null>();
+
 /** The avatar an id names, or null for no picture (then initials). */
 export function parseAvatar(id: string | null | undefined): AvatarParts | null {
   if (!id) return null;
+  if (PARSED.has(id)) return PARSED.get(id)!;
+  const parts = parse(id);
+  PARSED.set(id, parts);
+  return parts;
+}
+
+function parse(id: string): AvatarParts | null {
   const parts = id.split('.');
   if (parts[0] === 'dots') {
     const [, raw, palette, scenery] = parts;
@@ -57,22 +69,50 @@ export function parseAvatar(id: string | null | undefined): AvatarParts | null {
     return { character: Number(raw), palette: found, scenery: scenery as Scenery };
   }
   const [role, gender, raw, background] = parts;
-  if (parts.length < 3 || parts.length > 4 || !role || !Object.hasOwn(LEGACY_ROLES, role)) return null;
+  if (parts.length < 3 || parts.length > 4 || !role || !has(LEGACY_ROLES, role)) return null;
   if (!['f', 'm', 'n'].includes(gender ?? '') || !/^\d+$/.test(raw ?? '')) return null;
   const number = Number(raw);
   if (!Number.isInteger(number) || number < 1 || number > 10) return null;
-  if (background !== undefined && !Object.hasOwn(LEGACY_COLORS, background)) return null;
+  if (background !== undefined && !has(LEGACY_COLORS, background)) return null;
   const palette = PALETTES.find((row) => row.id === LEGACY_COLORS[background ?? LEGACY_ROLES[role]!]);
   return palette ? { character: number, palette, scenery: 'hills' } : null;
 }
 
-/** Each word's letters and digits: "Mary-Jane O'Neil" reads as MaryJane, ONeil. */
+/** Unicode classes where the engine has them; otherwise a close enough test (any cased letter, digit or non-Latin script). */
+function unicodeClass(source: string): RegExp | null {
+  try {
+    return new RegExp(source, 'u');
+  } catch {
+    return null;
+  }
+}
+const LETTER = unicodeClass('^\\p{L}$');
+const LETTER_OR_DIGIT = unicodeClass('^[\\p{L}\\p{N}]$');
+
+function isLetter(char: string): boolean {
+  if (LETTER) return LETTER.test(char);
+  return char.toLowerCase() !== char.toUpperCase() || char.codePointAt(0)! > 0x2e7f;
+}
+
+function isLetterOrDigit(char: string): boolean {
+  if (LETTER_OR_DIGIT) return LETTER_OR_DIGIT.test(char);
+  return /^[0-9]$/.test(char) || isLetter(char);
+}
+
+function nfc(text: string): string {
+  try {
+    return text.normalize('NFC');
+  } catch {
+    return text;
+  }
+}
+
+/** Each word's letters and digits: "Mary-Jane O'Neil" reads as MaryJane, ONeil. Code points, so an accent is never split. */
 function nameWords(text: string): string[][] {
-  return text
-    .normalize('NFC')
+  return nfc(text)
     .trim()
     .split(/\s+/)
-    .map((word) => Array.from(word.replace(/[^\p{L}\p{N}]/gu, '')))
+    .map((word) => Array.from(word).filter(isLetterOrDigit))
     .filter((chars) => chars.length > 0);
 }
 
@@ -86,7 +126,7 @@ export function personInitials(name?: string | null, email?: string | null): str
   if (words.length >= 2) return `${words[0]![0]}${words[words.length - 1]![0]}`.toUpperCase();
   if (words.length === 1) return words[0]!.slice(0, 2).join('').toUpperCase();
   const local = ((email ?? '').split('@')[0] ?? '').split('+')[0]!.replace(/[._-]+/g, ' ');
-  const parts = nameWords(local).filter((chars) => chars.some((char) => /\p{L}/u.test(char)));
+  const parts = nameWords(local).filter((chars) => chars.some(isLetter));
   if (parts.length >= 2) return `${parts[0]![0]}${parts[parts.length - 1]![0]}`.toUpperCase();
   return (parts[0] ?? []).slice(0, 2).join('').toUpperCase();
 }

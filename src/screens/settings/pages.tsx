@@ -18,11 +18,16 @@ import { RowGroup, SettingRow, SettingSwitch } from './rows';
  * writes `/api/settings`, the same settings as the web app.
  */
 
-/** Save a change; say so if it fails (the row has already moved back). */
+/**
+ * Save a change; say so if it fails (the row has already moved back). The
+ * alert hangs on the save's own promise, so it shows even after a quick Back
+ * or a second tap.
+ */
 function useSave() {
   const update = useUpdateSettings();
-  return (patch: SettingsPatch, what: string) =>
-    update.mutate(patch, { onError: (error) => Alert.alert(`Couldn't change ${what}`, error instanceof ApiError ? error.message : 'Check the connection and try again.') });
+  return (patch: SettingsPatch, what: string) => {
+    update.mutateAsync(patch).catch((error: unknown) => Alert.alert(`Couldn't change ${what}`, error instanceof ApiError ? error.message : 'Check the connection and try again.'));
+  };
 }
 
 /** A settings page: the large title, then its rows once the settings have loaded. */
@@ -68,7 +73,14 @@ export function AppearanceSettingsScreen() {
           <SectionLabel title="Ensemble on the web" />
           <RowGroup plain>
             {THEMES.map((theme) => (
-              <SettingRow key={theme} label={THEME_LABEL[theme]} selected={settings.appearance.theme === theme} onPress={() => save({ appearance: { theme } }, 'the appearance')} />
+              <SettingRow
+                key={theme}
+                label={THEME_LABEL[theme]}
+                selected={settings.appearance.theme === theme}
+                onPress={() => {
+                  if (settings.appearance.theme !== theme) save({ appearance: { theme } }, 'the appearance');
+                }}
+              />
             ))}
           </RowGroup>
           <Note>The phone app is always dark. This sets the Ensemble web app.</Note>
@@ -113,8 +125,16 @@ export function AgentSettingsScreen() {
         <>
           <SectionLabel title="Before a run" />
           <RowGroup plain>
-            <SettingRow label="Ask before run" selected={!settings.orchestration.runWithoutAsking} onPress={() => save({ orchestration: { runWithoutAsking: false } }, 'agents')} />
-            <SettingRow label="Run without asking" selected={settings.orchestration.runWithoutAsking} onPress={() => save({ orchestration: { runWithoutAsking: true } }, 'agents')} />
+            {[false, true].map((runWithoutAsking) => (
+              <SettingRow
+                key={String(runWithoutAsking)}
+                label={runWithoutAsking ? 'Run without asking' : 'Ask before run'}
+                selected={settings.orchestration.runWithoutAsking === runWithoutAsking}
+                onPress={() => {
+                  if (settings.orchestration.runWithoutAsking !== runWithoutAsking) save({ orchestration: { runWithoutAsking } }, 'agents');
+                }}
+              />
+            ))}
           </RowGroup>
           <Note>Whether agents ask you before they start a run.</Note>
         </>

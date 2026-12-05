@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { View } from 'react-native';
+import { ScrollView, useWindowDimensions, View } from 'react-native';
 
 import { ApiError } from '@/api/client';
 import { useDevices, type Device } from '@/api/hub/devices';
@@ -38,6 +38,9 @@ export function SignOutSheet() {
   const pasted = useAuth((s) => s.kind === 'pasted');
   const cannotList = devices.error instanceof ApiError && (devices.error.status === 401 || devices.error.status === 403);
   const bottom = useSheetBottomPadding();
+  const { height } = useWindowDimensions();
+  // About four computers; more scroll inside the list.
+  const listMax = Math.min(4 * 68 + 4, height * 0.32);
 
   async function signOut() {
     setBusy(true);
@@ -76,19 +79,22 @@ export function SignOutSheet() {
         </AppText>
       ) : (
         <>
-          <RowGroup>
-            {devices.data.map((device: Device) => (
-              <SettingRow
-                key={device.id}
-                icon="computer"
-                label={device.name}
-                subtitle={`${platformName(device.platform)} · Unpair on the web`}
-                external
-                accessibilityHint="Opens Connected computers on the web"
-                onPress={() => openWeb(WEB.computers)}
-              />
-            ))}
-          </RowGroup>
+          {/* The sheet is as tall as its content: a long list scrolls, so Sign out and Cancel stay in reach. */}
+          <ScrollView style={{ maxHeight: listMax, flexGrow: 0 }} bounces={false} showsVerticalScrollIndicator>
+            <RowGroup>
+              {devices.data.map((device: Device) => (
+                <SettingRow
+                  key={device.id}
+                  icon="computer"
+                  label={device.name}
+                  subtitle={`${platformName(device.platform)} · Unpair on the web`}
+                  external
+                  accessibilityHint="Opens Connected computers on the web"
+                  onPress={() => openWeb(WEB.computers)}
+                />
+              ))}
+            </RowGroup>
+          </ScrollView>
           <AppText variant="note" style={{ color: colors.mu, marginTop: 14 }}>Opens Connected computers on the web.</AppText>
         </>
       )}
