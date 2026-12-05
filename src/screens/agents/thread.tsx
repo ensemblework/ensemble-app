@@ -277,7 +277,7 @@ export function ThreadScreen() {
           if (key === 'pr' && prUrl) void WebBrowser.openBrowserAsync(prUrl);
           if (key === 'stop') stopTurn();
           if (key === 'terminal') setTimeout(() => setTerminal(true), MODAL_SWAP_MS);
-          if (key === 'delete') deleteThread();
+          if (key === 'delete') setTimeout(deleteThread, MODAL_SWAP_MS);
         }}
         onClose={() => setMenu(false)}
       />

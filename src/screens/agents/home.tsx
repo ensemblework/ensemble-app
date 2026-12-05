@@ -237,7 +237,7 @@ export function AgentsHomeScreen() {
     }
     if (key === 'move') setTimeout(() => setMoving(thread), MODAL_SWAP_MS);
     if (key === 'stop' && thread.last) stop.mutate(thread.last.id, { onError: (error) => Alert.alert("Couldn't stop", error instanceof Error ? error.message : 'Try again.') });
-    if (key === 'delete') deleteThread(thread);
+    if (key === 'delete') setTimeout(() => deleteThread(thread), MODAL_SWAP_MS);
   }
 
   function pull() {
@@ -429,7 +429,7 @@ export function AgentsHomeScreen() {
           if (!thread) return;
           if (key === 'restore') restoreThread(thread.id);
           if (key === 'purge') {
-            Alert.alert('Delete it for good?', 'The thread and its turns go, and this cannot be undone.', [
+            setTimeout(() => Alert.alert('Delete it for good?', 'The thread and its turns go, and this cannot be undone.', [
               { text: 'Cancel', style: 'cancel' },
               {
                 text: 'Delete for good',
@@ -440,7 +440,7 @@ export function AgentsHomeScreen() {
                     onError: (error) => Alert.alert("Couldn't delete it", error instanceof Error ? error.message : 'Try again.'),
                   }),
               },
-            ]);
+            ]), MODAL_SWAP_MS);
           }
         }}
         onClose={() => setBinFor(null)}
