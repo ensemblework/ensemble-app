@@ -5,6 +5,7 @@ import {
   askCommand,
   askedText,
   askView,
+  binWords,
   chatItems,
   checksLine,
   durationWords,
@@ -53,16 +54,46 @@ describe('homeGroups', () => {
       ['Peek tap feedback', 'Wants to run a command', 'Allow'],
       ['Question', 'Which branch?', 'Reply'],
     ]);
-    expect(groups.pinned.map((row) => row.id)).toEqual(['a']);
-    // b and c wait on the person; e is a role's thread under a.
-    expect(groups.active.map((row) => row.id)).toEqual(['d']);
+    expect(groups.pinned.map((row) => [row.thread.id, row.children.map((child) => child.id)])).toEqual([['a', ['e']]]);
+    // b and c wait on the person; e is the thread a's agent started.
+    expect(groups.groups.flatMap((group) => group.nodes.map((row) => row.thread.id))).toEqual(['d']);
   });
 
   it('filters every group by the search text', () => {
     const groups = homeGroups(threads, [decision({ id: 'd1', title: 'Test reply working wants to run a command', event: 'permission' })], ['a'], 'peek');
     expect(groups.needsYou).toEqual([]);
     expect(groups.pinned).toEqual([]);
-    expect(groups.active.map((row) => row.id)).toEqual(['c']);
+    expect(groups.groups.flatMap((group) => group.nodes.map((row) => row.thread.id))).toEqual(['c']);
+  });
+
+  it('groups by project, then folder, then no folder, the latest work first', () => {
+    const list = [
+      { ...thread('p1', 'In a project', 'succeeded', '2026-12-04T08:00:00.000Z'), project: { id: 'p', name: 'Phone app' } },
+      { ...thread('f1', 'Trellis one', 'succeeded', '2026-12-04T09:00:00.000Z'), place: { ...place, folder: '~/code/trellis' } },
+      thread('f2', 'Ensemble one', 'succeeded', '2026-12-04T07:00:00.000Z'),
+      thread('f3', 'Ensemble two', 'succeeded', '2026-12-04T09:30:00.000Z'),
+      { ...thread('n1', 'Nowhere', 'succeeded', '2026-12-04T10:00:00.000Z'), place: { ...place, folder: null } },
+    ];
+    const groups = homeGroups(list, [], []).groups;
+    expect(groups.map((group) => [group.title, group.nodes.map((row) => row.thread.id)])).toEqual([
+      ['Phone app', ['p1']],
+      ['ensemble', ['f3', 'f2']],
+      ['trellis', ['f1']],
+      ['No folder', ['n1']],
+    ]);
+  });
+
+  it('keeps working or unread threads', () => {
+    expect(homeGroups(threads, [], [], '', { filter: 'working' }).groups.flatMap((group) => group.nodes.map((row) => row.thread.id))).toEqual(['a', 'b']);
+    expect(homeGroups(threads, [], [], '', { filter: 'unread', unread: (row) => row.id === 'c' }).groups.flatMap((group) => group.nodes.map((row) => row.thread.id))).toEqual(['c']);
+  });
+});
+
+describe('binWords', () => {
+  it('says when it was deleted and when it goes', () => {
+    const now = Date.parse('2026-12-05T12:00:00.000Z');
+    expect(binWords({ deletedAt: '2026-12-03T12:00:00.000Z', purgeAt: '2026-12-10T12:00:00.000Z' }, now)).toBe('Deleted 2 days ago · goes for good in 5 days');
+    expect(binWords({ deletedAt: '2026-12-05T11:00:00.000Z', purgeAt: null }, now)).toBe('Deleted today');
   });
 });
 
@@ -73,6 +104,7 @@ describe('row words', () => {
     expect(rowStatus('succeeded')).toBe('done');
     expect(rowStatus('failed')).toBeUndefined();
     expect(rowSubtitle(thread('x', 'X', 'cancelled', ''))).toBe('ensemble · Stopped');
+    expect(rowSubtitle(thread('x', 'X', 'succeeded', ''), false)).toBe('Done');
     expect(folderName(null)).toBe('Workspace');
     expect(folderName('/home/me/code/app/')).toBe('app');
   });
@@ -239,7 +271,7 @@ describe('needs you rows with origin', () => {
       ['Test reply working', 'Wants to run a command', 'codex', 'thread-1'],
       ['Agent’s own cloud', 'Which branch should I target?', 'codex', null],
     ]);
-    expect(groups.active).toEqual([]);
+    expect(groups.groups).toEqual([]);
   });
 });
 

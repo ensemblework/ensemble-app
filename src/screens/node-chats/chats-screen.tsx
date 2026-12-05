@@ -9,12 +9,12 @@ import { AccountButton } from '@/components/account-button';
 import { Badge } from '@/components/badge';
 import { ErrorState } from '@/components/error-state';
 import { GlassButton } from '@/components/glass-button';
-import { GlassSurface } from '@/components/glass-surface';
 import { Icon } from '@/components/icon';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
 import { MemberCluster } from '@/components/member-cluster';
 import { useAboveTabBar } from '@/components/tab-bar-inset';
 import { colors, radius, size, space } from '@/theme';
+import { haptics } from '@/utils/haptics';
 
 import { chatRows, unreadConversations, type ChatFilter, type ChatRowModel } from './chat-list';
 import { ChatFace } from './face';
@@ -22,8 +22,9 @@ import { ChatFace } from './face';
 /**
  * Chats, the Node tab's root (design/04-node/01-chats.png): direct chats and
  * crews, newest first. A row opens its chat; + opens Create (there is no
- * new-chat page); the avatar opens the account sheet; the floating capsule
- * opens Search. Reads `GET /api/node/bootstrap` and `GET /api/node/activity`.
+ * new-chat page); the avatar opens the account sheet; the search button in
+ * the top bar opens Search. Reads `GET /api/node/bootstrap` and
+ * `GET /api/node/activity`.
  */
 export function ChatsScreen() {
   const boot = useNodeBootstrap();
@@ -33,8 +34,13 @@ export function ChatsScreen() {
   const waitingMap = useMemo(() => waiting.data ?? new Map<string, number>(), [waiting.data]);
   const rows = useMemo(() => chatRows(boot.data, waitingMap, filter), [boot.data, waitingMap, filter]);
   const unread = boot.data ? unreadConversations(boot.data.rooms) : 0;
-  // The search capsule floats just above the tab bar, as the Agents composer does.
+  // The list's end stays clear of the floating tab bar.
   const floatBottom = useAboveTabBar();
+
+  function pickFilter(next: ChatFilter) {
+    if (next !== filter) haptics.select();
+    setFilter(next);
+  }
 
   function pull() {
     setPulling(true);
@@ -46,7 +52,12 @@ export function ChatsScreen() {
       <Stack.Screen
         options={{
           headerLeft: () => <AccountButton size={size.iconButton} />,
-          headerRight: () => <GlassButton icon="add" label="Create a node or crew" onPress={() => router.push('/create')} />,
+          headerRight: () => (
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <GlassButton icon="search" label="Search chats" onPress={() => router.push('/node/search')} />
+              <GlassButton icon="add" label="Create a node or crew" onPress={() => router.push('/create')} />
+            </View>
+          ),
         }}
       />
       <FlashList
@@ -54,7 +65,7 @@ export function ChatsScreen() {
         keyExtractor={(row) => row.id}
         renderItem={({ item }) => <ChatRow row={item} />}
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{ paddingHorizontal: 14, paddingBottom: floatBottom + 80 }}
+        contentContainerStyle={{ paddingHorizontal: 14, paddingBottom: floatBottom + space.xl }}
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={pull} tintColor={colors.tx2} />}
         ListHeaderComponent={
           <View style={{ paddingHorizontal: 6, paddingBottom: space.sm, gap: 14 }}>
@@ -62,9 +73,9 @@ export function ChatsScreen() {
               Chats
             </AppText>
             <View accessibilityRole="tablist" style={{ flexDirection: 'row', gap: space.sm }}>
-              <FilterPill label="All" selected={filter === 'all'} onPress={() => setFilter('all')} />
-              <FilterPill label="Unread" count={unread} selected={filter === 'unread'} onPress={() => setFilter('unread')} />
-              <FilterPill label="Groups" selected={filter === 'groups'} onPress={() => setFilter('groups')} />
+              <FilterPill label="All" selected={filter === 'all'} onPress={() => pickFilter('all')} />
+              <FilterPill label="Unread" count={unread} selected={filter === 'unread'} onPress={() => pickFilter('unread')} />
+              <FilterPill label="Groups" selected={filter === 'groups'} onPress={() => pickFilter('groups')} />
             </View>
           </View>
         }
@@ -80,18 +91,6 @@ export function ChatsScreen() {
           )
         }
       />
-      <Pressable
-        accessibilityRole="search"
-        accessibilityLabel="Search chats"
-        onPress={() => router.push('/node/search')}
-        style={{ position: 'absolute', left: 14, right: 14, bottom: floatBottom }}>
-        <GlassSurface fill="glass" interactive style={{ height: 52, borderRadius: radius.capsule, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 18 }}>
-          <Icon name="search" size={19} color={colors.mu} />
-          <AppText variant="body" style={{ color: colors.mu }}>
-            Search chats
-          </AppText>
-        </GlassSurface>
-      </Pressable>
     </View>
   );
 }

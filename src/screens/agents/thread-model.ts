@@ -52,9 +52,13 @@ export function folderName(folder: string | null | undefined): string {
   return parts[parts.length - 1] || folder;
 }
 
-/** The line under a thread's title on Agents home: where it works and how it stands. */
-export function rowSubtitle(thread: ThreadSummary): string {
-  return `${folderName(thread.place.folder)} · ${statusWords(thread.last?.status)}`;
+/**
+ * The line under a thread's title on Agents home: how it stands, and where it
+ * works when its group does not say (Pinned).
+ */
+export function rowSubtitle(thread: ThreadSummary, withPlace = true): string {
+  const where = thread.project?.name ?? folderName(thread.place.folder);
+  return withPlace ? `${where} · ${statusWords(thread.last?.status)}` : statusWords(thread.last?.status);
 }
 
 // ---------- Agents home ----------
@@ -137,26 +141,99 @@ function needsYouItem(decision: Decision, threads: readonly ThreadSummary[]): Ne
   };
 }
 
-export type HomeGroups = { needsYou: NeedsYouItem[]; pinned: ThreadSummary[]; active: ThreadSummary[] };
+/** A thread and the threads its agent started under it (a team's members, `parentId`), oldest first. */
+export type ThreadNode = { thread: ThreadSummary; children: ThreadSummary[] };
+
+/** A group of Agents home, as the web's Code tab groups threads: a project, a folder, or no folder. */
+export type ThreadGroup = { key: string; kind: 'project' | 'folder' | 'none'; title: string; detail: string | null; nodes: ThreadNode[] };
+
+export type HomeFilter = 'all' | 'working' | 'unread';
+
+export type HomeGroups = { needsYou: NeedsYouItem[]; pinned: ThreadNode[]; groups: ThreadGroup[] };
+
+/** How many threads a group shows before "Show N more" (as the web). */
+export const GROUP_PREVIEW = 8;
+
+const newest = (a: { updatedAt: string }, b: { updatedAt: string }) => b.updatedAt.localeCompare(a.updatedAt);
 
 /**
- * Needs you (decisions the person can answer), Pinned (in the order pinned)
- * and Active (the rest, newest first). A thread shown under Needs you is not
- * repeated under Active. `query` filters every group by title.
+ * Agents home's groups, in the web Code tab's order: Needs you (decisions
+ * the person can answer), Pinned (in the order pinned), then each project,
+ * each folder (by its repository's name) and "No folder", the group with the
+ * latest work first and its threads newest first. A thread its agent started
+ * sits under the one that started it. A thread under Needs you is not repeated.
+ * `query` keeps threads whose title (or a sub-thread's) has it; `filter` keeps
+ * working threads, or unread ones (`unread` says which).
  */
-export function homeGroups(threads: readonly ThreadSummary[], decisions: readonly Decision[], pinnedIds: readonly string[], query = ''): HomeGroups {
+export function homeGroups(
+  threads: readonly ThreadSummary[],
+  decisions: readonly Decision[],
+  pinnedIds: readonly string[],
+  query = '',
+  options: { filter?: HomeFilter; unread?: (thread: ThreadSummary) => boolean } = {},
+): HomeGroups {
   const q = query.trim().toLowerCase();
   const matches = (title: string) => !q || title.toLowerCase().includes(q);
-  const roots = threads.filter((thread) => !thread.parentId);
-  const needsYou = decisions.filter((decision) => decision.canAnswer).map((decision) => needsYouItem(decision, roots)).filter((item) => matches(item.title) || matches(item.subtitle));
+  const ids = new Set(threads.map((thread) => thread.id));
+  // A thread whose parent is not in the list (deleted, another computer) stands on its own.
+  const roots = threads.filter((thread) => !thread.parentId || !ids.has(thread.parentId));
+  const childrenOf = new Map<string, ThreadSummary[]>();
+  for (const thread of threads) {
+    if (!thread.parentId || !ids.has(thread.parentId)) continue;
+    childrenOf.set(thread.parentId, [...(childrenOf.get(thread.parentId) ?? []), thread]);
+  }
+  const node = (thread: ThreadSummary): ThreadNode => ({ thread, children: (childrenOf.get(thread.id) ?? []).slice().sort((a, b) => a.updatedAt.localeCompare(b.updatedAt)) });
+  const filter = options.filter ?? 'all';
+  const keep = (item: ThreadNode) => {
+    const all = [item.thread, ...item.children];
+    if (q && !all.some((thread) => matches(thread.title))) return false;
+    if (filter === 'working') return all.some((thread) => isLive(thread.last?.status));
+    if (filter === 'unread') return Boolean(options.unread?.(item.thread));
+    return true;
+  };
+
+  const needsYou =
+    filter === 'all'
+      ? decisions.filter((decision) => decision.canAnswer).map((decision) => needsYouItem(decision, roots)).filter((item) => matches(item.title) || matches(item.subtitle))
+      : [];
   const waiting = new Set(needsYou.map((item) => item.thread?.id).filter(Boolean));
   const byId = new Map(roots.map((thread) => [thread.id, thread]));
-  const pinned = pinnedIds.map((id) => byId.get(id)).filter((thread): thread is ThreadSummary => Boolean(thread) && matches(thread!.title));
+  const pinned = pinnedIds.flatMap((id) => (byId.has(id) ? [node(byId.get(id)!)] : [])).filter(keep);
   const pinnedSet = new Set(pinnedIds);
-  const active = roots
-    .filter((thread) => !pinnedSet.has(thread.id) && !waiting.has(thread.id) && matches(thread.title))
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  return { needsYou, pinned, active };
+
+  const groups = new Map<string, ThreadGroup>();
+  for (const thread of roots) {
+    if (pinnedSet.has(thread.id) || waiting.has(thread.id)) continue;
+    const item = node(thread);
+    if (!keep(item)) continue;
+    const { project, place } = thread;
+    const key = project ? `project:${project.id}` : place.folder ? `folder:${place.deviceId ?? ''}:${place.folder}` : 'none';
+    const group = groups.get(key) ?? {
+      key,
+      kind: project ? 'project' : place.folder ? 'folder' : 'none',
+      title: project ? project.name : place.folder ? folderName(place.folder) : 'No folder',
+      detail: project ? null : place.folder,
+      nodes: [],
+    };
+    group.nodes.push(item);
+    groups.set(key, group);
+  }
+  const latest = (group: ThreadGroup) => group.nodes.reduce((at, item) => (item.thread.updatedAt > at ? item.thread.updatedAt : at), '');
+  const order: Record<ThreadGroup['kind'], number> = { project: 0, folder: 1, none: 2 };
+  const sorted = [...groups.values()]
+    .map((group) => ({ ...group, nodes: group.nodes.sort((a, b) => newest(a.thread, b.thread)) }))
+    .sort((a, b) => order[a.kind] - order[b.kind] || latest(b).localeCompare(latest(a)));
+  return { needsYou, pinned, groups: sorted };
+}
+
+/** "Deleted 2 days ago · goes for good in 5 days", for a thread in the Bin. */
+export function binWords(thread: Pick<ThreadSummary, 'deletedAt' | 'purgeAt'>, now = Date.now()): string {
+  const days = (iso: string | null | undefined) => (iso ? Math.round((Date.parse(iso) - now) / 86_400_000) : null);
+  const ago = days(thread.deletedAt);
+  const left = days(thread.purgeAt);
+  const deleted = ago === null ? 'Deleted' : ago >= 0 ? 'Deleted today' : `Deleted ${plural(-ago, 'day', 'days')} ago`;
+  const goes = left === null ? null : left <= 0 ? 'goes for good today' : `goes for good in ${plural(left, 'day', 'days')}`;
+  return [deleted, goes].filter(Boolean).join(' · ');
 }
 
 // ---------- A turn's steps, as a trace ----------

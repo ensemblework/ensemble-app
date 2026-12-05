@@ -10,13 +10,14 @@ import { mockAgents } from '@/mocks/agents';
  * What the web's Code tab does to a thread, for the phone (ensemblework/ensemble
  * `apps/hub-web/components/code/agent-actions.tsx`): rename, file it under a
  * project, delete it to the Bin (kept 7 days, with Undo), restore it, or
- * delete it for good. Pins stay on the phone (`pinned-threads.ts`).
+ * delete it for good. Pins stay on the phone (`pinned-threads.ts`). Undo
+ * after a delete restores it from the Bin.
  *
  * Server: `routes/tasks.ts` (`PATCH /api/tasks/:id {title | projectId}`),
  * `routes/board.ts` (`DELETE /api/tasks/:id` → `{undoEntryId}`),
  * `routes/code-threads.ts` (`GET /api/agent/threads?bin=1`,
  * `POST /api/agent/threads/:id/restore`, `DELETE /api/agent/threads/:id`),
- * `routes/code-projects.ts` (`GET /api/agent/projects`) and `routes/undo.ts`.
+ * and `routes/code-projects.ts` (`GET /api/agent/projects`).
  */
 
 export const AgentProjectSchema = z.object({ id: z.string(), name: z.string(), folder: z.string().nullable().optional(), threads: z.number().optional() }).loose();
@@ -86,7 +87,7 @@ export function useMoveThread() {
   });
 }
 
-/** Delete to the Bin. Resolves with the Undo entry, when the server gives one. */
+/** Delete to the Bin (kept 7 days). Resolves with the server's Undo entry, when it gives one. */
 export function useDeleteThread() {
   const list = useListEdit();
   return useMutation({
@@ -129,9 +130,4 @@ export function usePurgeThread() {
     },
     onSettled: () => void client.invalidateQueries({ queryKey: threadKeys.bin() }),
   });
-}
-
-/** Undo a delete (`POST /api/undo`), as the web's Undo toast does. */
-export function undoDelete(entryId: string): Promise<unknown> {
-  return apiFetch('/api/undo', { method: 'POST', body: { entryId } });
 }
