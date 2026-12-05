@@ -116,7 +116,6 @@ const ICONS = {
   numberedList: { sf: 'list.number', md: 'format-list-numbered' }, // page editor: numbered list block
   quote: { sf: 'text.quote', md: 'format-quote' }, // page editor: quote block
   divider: { sf: 'minus', md: 'horizontal-rule' }, // page editor: divider block
-  table: { sf: 'tablecells', md: 'table-chart' }, // page editor: table block
   toggle: { sf: 'chevron.right.square', md: 'arrow-right' }, // page editor: collapsible block
   diagram: { sf: 'point.3.connected.trianglepath.dotted', md: 'account-tree' }, // page editor @ list: diagrams
 
