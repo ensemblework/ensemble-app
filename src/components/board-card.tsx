@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, View, type AccessibilityActionEvent, type AccessibilityActionInfo } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 
 import { AppText } from '@/components/app-text';
@@ -31,29 +31,36 @@ type Props = {
   /** Hold the card, for example to move it to another column. */
   onLongPress?: () => void;
   accessibilityHint?: string;
+  /** VoiceOver and TalkBack actions, for example "Move to Done" where the board drags cards. */
+  accessibilityActions?: readonly AccessibilityActionInfo[];
+  onAccessibilityAction?: (event: AccessibilityActionEvent) => void;
+  /** The copy that follows the finger while the card is dragged: a raised surface and edge. */
+  lifted?: boolean;
 };
 
 /** One card in a board column. */
-export function BoardCard({ title, tag, tagTone = 'purple', footer, avatar, status, statusLive = false, date, onPress, onLongPress, accessibilityHint }: Props) {
+export function BoardCard({ title, tag, tagTone = 'purple', footer, avatar, status, statusLive = false, date, onPress, onLongPress, accessibilityHint, accessibilityActions, onAccessibilityAction, lifted = false }: Props) {
   const structured = avatar !== undefined || status !== undefined || date !== undefined;
   return (
     <Pressable
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityHint={accessibilityHint}
+      accessibilityActions={accessibilityActions}
+      onAccessibilityAction={onAccessibilityAction}
       onPress={onPress}
       onLongPress={onLongPress}
       delayLongPress={350}
       disabled={!onPress && !onLongPress}
-      style={{
-        backgroundColor: colors.s1,
+      style={({ pressed }) => ({
+        backgroundColor: lifted || pressed ? colors.s2 : colors.s1,
         borderWidth: 1,
-        borderColor: colors.line,
+        borderColor: lifted ? colors.glassLine : colors.line,
         borderRadius: radius.lg,
         paddingHorizontal: 15,
         paddingVertical: 14,
         gap: 10,
         borderCurve: 'continuous',
-      }}>
+      })}>
       <AppText variant="nodeBubble" style={{ fontWeight: '600' }}>
         {title}
       </AppText>

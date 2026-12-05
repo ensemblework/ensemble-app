@@ -1,9 +1,11 @@
 import { Link, Stack, router } from 'expo-router';
-import { useMemo, useRef, useState } from 'react';
-import { FlatList, Pressable, RefreshControl, ScrollView, View, useWindowDimensions, type ListViewToken } from 'react-native';
+import { useHeaderHeight } from 'expo-router/react-navigation';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { Alert, Pressable, View, useWindowDimensions } from 'react-native';
 
 import { ENSEMBLE_BOARD_TITLE, ENSEMBLE_COLUMNS, useBoard, useBoards, useCreateCard, useMoveCard, type BoardCard as Card, type BoardColumnView } from '@/api/hub/boards';
 import { useLiveJobs, type LiveJob } from '@/api/hub/boards-jobs';
+import { ApiError } from '@/api/client';
 import { labelColor, useBoardLabels } from '@/api/hub/labels';
 import { ENSEMBLE_BOARD_ID } from '@/api/hub/pages-tree';
 import { useShell } from '@/api/hub/shell';
@@ -14,8 +16,11 @@ import { ErrorState } from '@/components/error-state';
 import { GlassButton } from '@/components/glass-button';
 import { Icon } from '@/components/icon';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
+import { useAboveTabBar } from '@/components/tab-bar-inset';
 import { colors, radius, space } from '@/theme';
 
+import { ColumnTabs } from './board-column-tabs';
+import { BoardPager, type BoardPagerHandle } from './board-pager';
 import { agentOf, shortDueLabel, tagTone } from './format';
 import { boardHref, pageHref } from './links';
 import { MenuSheet, type MenuItem } from './menu-sheet';
@@ -24,11 +29,19 @@ import { MenuSheet, type MenuItem } from './menu-sheet';
 const COLUMN = 325;
 const GAP = 12;
 const IN_PROGRESS = ENSEMBLE_COLUMNS.findIndex((column) => column.id === 'in_progress');
+/** What an empty Ensemble board column is for, as on the web board. */
+const ENSEMBLE_EMPTY: Record<string, string> = {
+  proposed: 'A place for ideas before you commit.',
+  todo: 'Ready when you are.',
+  in_progress: 'The next task you start will land here.',
+  done: 'Finished work lands here.',
+};
 
 /**
  * A board, one column per swipe (design/05-pages-and-boards/03-board.png): the Ensemble board
- * (tasks by status) or a custom board (pages in columns). Pills jump to a column; each card shows
- * exactly one tag. Tap a card to open its page; hold it to move it to another column.
+ * (tasks by status) or a custom board (pages in columns). The tabs follow the board and turn it;
+ * each card shows exactly one tag. Tap a card to open its page; hold it to drag it to another
+ * place or column (VoiceOver has Move actions instead).
  */
 export function BoardScreen({ boardId }: { boardId: string }) {
   const shell = useShell();
@@ -37,19 +50,23 @@ export function BoardScreen({ boardId }: { boardId: string }) {
   const board = useBoard(boardId);
   const boards = useBoards();
   const labels = useBoardLabels(boardId);
-  const move = useMoveCard(boardId);
+  const { move } = useMoveCard(boardId, {
+    onError: (error) => Alert.alert("Couldn't move the card", error instanceof ApiError ? error.message : 'Check the connection and try again.'),
+  });
   const jobs = useLiveJobs();
   const create = useCreateCard(boardId);
+  const headerHeight = useHeaderHeight();
+  const bottomInset = useAboveTabBar(0);
   const { width } = useWindowDimensions();
   const columnWidth = Math.min(COLUMN, width - space.screen * 2 - 20);
 
   // The Ensemble board opens on In progress, the work going on now (as in the mockup).
-  const [current, setCurrent] = useState(boardId === ENSEMBLE_BOARD_ID ? IN_PROGRESS : 0);
+  const [start] = useState(boardId === ENSEMBLE_BOARD_ID ? IN_PROGRESS : 0);
+  const [current, setCurrent] = useState(start);
   const [label, setLabel] = useState<string | null>(null);
   const [menu, setMenu] = useState<'boards' | 'filter' | null>(null);
-  const [moving, setMoving] = useState<Card | null>(null);
   const [pulling, setPulling] = useState(false);
-  const list = useRef<FlatList<BoardColumnView>>(null);
+  const pager = useRef<BoardPagerHandle>(null);
 
   const view = board.data;
   const columns = useMemo(
@@ -62,42 +79,78 @@ export function BoardScreen({ boardId }: { boardId: string }) {
     for (const column of view?.columns ?? []) for (const card of column.cards) if (card.label) names.add(card.label);
     return [...names].sort((a, b) => a.localeCompare(b));
   }, [view]);
+  const tabs = useMemo(() => columns.map((column) => ({ id: column.id, name: column.name, count: column.cards.length })), [columns]);
+  const page = Math.min(current, Math.max(0, columns.length - 1));
 
-  // FlatList refuses a new viewability callback after the first render: make it once.
-  const [viewability] = useState(() => [
-    {
-      viewabilityConfig: { itemVisiblePercentThreshold: 60 },
-      onViewableItemsChanged: ({ viewableItems }: { viewableItems: ListViewToken[] }) => {
-        const first = viewableItems.find((item) => item.isViewable);
-        if (first?.index != null) setCurrent(first.index);
-      },
-    },
-  ]);
-
-  function jump(index: number) {
+  function show(index: number) {
     setCurrent(index);
-    list.current?.scrollToOffset({ offset: index * (columnWidth + GAP), animated: true });
+    pager.current?.show(index);
   }
 
-  function pull() {
+  const refetchBoard = board.refetch;
+  const refetchLabels = labels.refetch;
+  const pull = useCallback(() => {
     setPulling(true);
-    void Promise.allSettled([board.refetch(), labels.refetch()]).finally(() => setPulling(false));
-  }
+    void Promise.allSettled([refetchBoard(), refetchLabels()]).finally(() => setPulling(false));
+  }, [refetchBoard, refetchLabels]);
 
   function newCard() {
-    const column = columns[current];
+    const column = columns[page];
     if (!column || create.isPending) return;
     create.mutate(column, { onSuccess: (card) => router.push(pageHref(card)) });
   }
+
+  const moveCard = useCallback(
+    (card: Card, to: BoardColumnView, index: number) => {
+      move({ card, to, index });
+    },
+    [move],
+  );
+
+  const me = useMemo(() => ({ name, initial }), [name, initial]);
+  const renderCard = useCallback(
+    (card: Card, column: BoardColumnView, lifted = false) => {
+      const at = columns.findIndex((each) => each.id === column.id);
+      const index = column.cards.findIndex((each) => each.id === card.id);
+      // VoiceOver can't drag: it gets the same moves as actions.
+      const actions = [
+        ...(index > 0 ? [{ name: 'up', label: 'Move up' }] : []),
+        ...(index >= 0 && index < column.cards.length - 1 ? [{ name: 'down', label: 'Move down' }] : []),
+        ...columns.flatMap((each, to) => (to === at ? [] : [{ name: `to:${to}`, label: `Move to ${each.name}` }])),
+      ];
+      return (
+        <CardView
+          card={card}
+          job={jobs.data?.get(card.id)}
+          me={me}
+          done={view?.id === ENSEMBLE_BOARD_ID && column.id === 'done'}
+          tone={card.label ? tagTone(labelColor(card.label, labels.data)) : undefined}
+          lifted={lifted}
+          actions={actions}
+          onAction={(action) => {
+            if (action === 'up') moveCard(card, column, index - 1);
+            else if (action === 'down') moveCard(card, column, index + 1);
+            else if (action.startsWith('to:')) {
+              const to = columns[Number(action.slice(3))];
+              if (to) moveCard(card, to, 0);
+            }
+          }}
+        />
+      );
+    },
+    [columns, jobs.data, me, view?.id, labels.data, moveCard],
+  );
+  const renderLifted = useCallback((card: Card, column: BoardColumnView) => renderCard(card, column, true), [renderCard]);
+  const emptyText = useCallback(
+    (column: BoardColumnView) => (label ? `Nothing labelled ${label} here.` : boardId === ENSEMBLE_BOARD_ID ? (ENSEMBLE_EMPTY[column.id] ?? `Nothing in ${column.name}.`) : `Nothing in ${column.name} yet.`),
+    [label, boardId],
+  );
 
   const boardItems: MenuItem[] = [
     { key: ENSEMBLE_BOARD_ID, label: ENSEMBLE_BOARD_TITLE, selected: boardId === ENSEMBLE_BOARD_ID },
     ...(boards.data ?? []).map((each) => ({ key: each.id, label: each.title, selected: each.id === boardId })),
   ];
   const filterItems: MenuItem[] = [{ key: '', label: 'All labels', selected: label === null }, ...labelNames.map((name) => ({ key: name, label: name, selected: label === name }))];
-  const moveItems: MenuItem[] = moving
-    ? columns.filter((column) => !column.cards.some((card) => card.id === moving.id)).map((column) => ({ key: column.id, label: `Move to ${column.name}` }))
-    : [];
 
   return (
     <>
@@ -118,16 +171,12 @@ export function BoardScreen({ boardId }: { boardId: string }) {
           ),
         }}
       />
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        style={{ backgroundColor: colors.bg }}
-        contentContainerStyle={{ paddingBottom: 140 }}
-        refreshControl={<RefreshControl refreshing={pulling} onRefresh={pull} tintColor={colors.tx2} />}>
+      <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: headerHeight }}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`${title}. Choose another board`}
           onPress={() => setMenu('boards')}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.screen, alignSelf: 'flex-start' }}>
+          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.sm, marginHorizontal: space.screen, alignSelf: 'flex-start', minHeight: 44, opacity: pressed ? 0.6 : 1 })}>
           <AppText variant="largeTitle" numberOfLines={1} style={{ flexShrink: 1 }}>
             {title}
           </AppText>
@@ -142,61 +191,33 @@ export function BoardScreen({ boardId }: { boardId: string }) {
           </View>
         ) : (
           <>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm, paddingHorizontal: space.screen, paddingTop: space.lg, paddingBottom: space.lg }}>
-              {columns.map((column, index) => (
-                <ColumnPill key={column.id} name={column.name} count={column.cards.length} selected={index === current} onPress={() => jump(index)} />
-              ))}
-            </ScrollView>
-            <FlatList
-              ref={list}
-              horizontal
-              data={columns}
-              keyExtractor={(column) => column.id}
-              showsHorizontalScrollIndicator={false}
-              decelerationRate="fast"
-              snapToInterval={columnWidth + GAP}
-              snapToAlignment="start"
-              disableIntervalMomentum
-              contentContainerStyle={{ paddingHorizontal: space.screen, gap: GAP }}
-              initialScrollIndex={Math.min(current, Math.max(0, columns.length - 1))}
-              getItemLayout={(_data, index) => ({ length: columnWidth + GAP, offset: (columnWidth + GAP) * index, index })}
-              viewabilityConfigCallbackPairs={viewability}
-              renderItem={({ item: column, index }) => (
-                <View style={{ width: columnWidth, gap: 10, opacity: index === current ? 1 : 0.45 }}>
-                  {column.cards.length ? (
-                    column.cards.map((card) => (
-                      <CardView key={card.id} card={card} job={jobs.data?.get(card.id)} me={{ name, initial }} done={view.id === ENSEMBLE_BOARD_ID && column.id === 'done'} tone={card.label ? tagTone(labelColor(card.label, labels.data)) : undefined} onLongPress={() => setMoving(card)} />
-                    ))
-                  ) : (
-                    <AppText variant="callout" style={{ color: colors.mu, paddingVertical: space.lg, paddingHorizontal: 2 }}>
-                      {label ? `Nothing labelled ${label} here.` : `Nothing in ${column.name}.`}
-                    </AppText>
-                  )}
-                </View>
-              )}
+            <ColumnTabs tabs={tabs} current={page} onSelect={show} />
+            <BoardPager
+              ref={pager}
+              columns={columns}
+              columnWidth={columnWidth}
+              gap={GAP}
+              initial={start}
+              onCurrent={setCurrent}
+              bottomInset={bottomInset}
+              refreshing={pulling}
+              onRefresh={pull}
+              renderCard={renderCard}
+              renderLifted={renderLifted}
+              emptyText={emptyText}
+              onMove={moveCard}
             />
-            <Dots count={columns.length} current={current} />
           </>
         )}
-      </ScrollView>
+      </View>
 
       <MenuSheet visible={menu === 'boards'} title="Boards" items={boardItems} onClose={() => setMenu(null)} onSelect={(key) => key !== boardId && router.replace(boardHref(key))} />
       <MenuSheet visible={menu === 'filter'} title="Show cards labelled" items={filterItems} onClose={() => setMenu(null)} onSelect={(key) => setLabel(key || null)} />
-      <MenuSheet
-        visible={moving !== null}
-        title={moving?.title}
-        items={moveItems}
-        onClose={() => setMoving(null)}
-        onSelect={(key) => {
-          const to = view?.columns.find((column) => column.id === key);
-          if (moving && to) move.mutate({ card: moving, to });
-        }}
-      />
     </>
   );
 }
 
-function CardView({ card, job, me, done, tone, onLongPress }: { card: Card; job?: LiveJob; me: { name: string; initial: string }; done: boolean; tone?: ReturnType<typeof tagTone>; onLongPress: () => void }) {
+function CardView({ card, job, me, done, tone, lifted, actions, onAction }: { card: Card; job?: LiveJob; me: { name: string; initial: string }; done: boolean; tone?: ReturnType<typeof tagTone>; lifted: boolean; actions: { name: string; label: string }[]; onAction: (name: string) => void }) {
   const due = card.due ? shortDueLabel(card.due) : undefined;
   const footer = cardFooter(card, me, job);
   return (
@@ -209,9 +230,11 @@ function CardView({ card, job, me, done, tone, onLongPress }: { card: Card; job?
       status={done ? undefined : footer?.status}
       statusLive={!done && footer?.live}
       date={done ? undefined : due}
-      accessibilityHint="Opens the page. Hold to move it to another column."
-      onPress={() => router.push(pageHref({ kind: card.kind, id: card.id }))}
-      onLongPress={onLongPress}
+      lifted={lifted}
+      accessibilityHint="Opens the page. Hold and drag to move it."
+      accessibilityActions={actions}
+      onAccessibilityAction={(event) => onAction(event.nativeEvent.actionName)}
+      onPress={lifted ? undefined : () => router.push(pageHref({ kind: card.kind, id: card.id }))}
     />
   );
 }
@@ -232,45 +255,6 @@ function cardFooter(card: Card, me: { name: string; initial: string }, job?: Liv
   if (card.owner === 'agent') return { status: 'With an agent' };
   if (card.owner === 'node') return { status: card.assignee ?? 'With a node' };
   return null;
-}
-
-function ColumnPill({ name, count, selected, onPress }: { name: string; count: number; selected: boolean; onPress: () => void }) {
-  return (
-    <Pressable
-      accessibilityRole="tab"
-      accessibilityState={{ selected }}
-      accessibilityLabel={`${name}, ${count}`}
-      onPress={onPress}
-      style={{
-        height: 32,
-        paddingHorizontal: 13,
-        borderRadius: radius.md,
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 6,
-        backgroundColor: selected ? colors.buttonLight : colors.s1,
-        borderWidth: 1,
-        borderColor: selected ? colors.buttonLight : colors.line,
-      }}>
-      <AppText variant="chipTitle" style={{ fontWeight: '500', color: selected ? colors.buttonLightText : colors.tx2 }}>
-        {name}
-      </AppText>
-      <AppText variant="chipTitle" style={{ fontWeight: '500', color: selected ? colors.buttonLightText : colors.mu2, opacity: selected ? 0.55 : 1 }}>
-        {count}
-      </AppText>
-    </Pressable>
-  );
-}
-
-function Dots({ count, current }: { count: number; current: number }) {
-  if (count < 2) return null;
-  return (
-    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ flexDirection: 'row', justifyContent: 'center', gap: 6, paddingTop: space.xl }}>
-      {Array.from({ length: count }, (_, index) => (
-        <View key={index} style={{ width: index === current ? 18 : 6, height: 6, borderRadius: 3, backgroundColor: index === current ? colors.tx : colors.s3 }} />
-      ))}
-    </View>
-  );
 }
 
 function BoardLoading({ width }: { width: number }) {
