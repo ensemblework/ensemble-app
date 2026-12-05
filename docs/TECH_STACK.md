@@ -21,7 +21,7 @@ Versions are pinned in `package.json`. Always add packages with `npx expo instal
 | Native controls | **`@expo/ui`** (SwiftUI / Jetpack Compose): switches, segmented controls, menus, context menus, bottom sheets | yes (SDK 56+) | Real native controls with no custom build |
 | Glass | **`expo-glass-effect`** (iOS 26), `expo-blur` fallback | yes | The floating glass buttons and capsules in the designs |
 | Icons | **`expo-symbols`** (SF Symbols) on iOS, Material Icons on Android, behind one `Icon` component | yes | The mockup icons are SF-style line icons; Android needs its own set |
-| Lists | **`@shopify/flash-list` v2** | yes | Fast chat and long lists; bottom-anchored chats |
+| Lists | **`@shopify/flash-list` v2**; React Native's `FlatList` for the Node chat | yes | Fast long lists. The Node chat is an inverted `FlatList`: its rows are laid out in normal flow, so a reply that grows while streaming can never draw over the rows next to it, and iOS keeps what you read still (`maintainVisibleContentPosition`) |
 | Keyboard | **`react-native-keyboard-controller`** | yes | Composer that tracks the keyboard exactly |
 | Motion | **Reanimated 4** + Gesture Handler | yes | Swipes (board columns), springs, long-press |
 | Server state | **TanStack Query v5** | yes | Same model as both web apps: queries + invalidation from live events |

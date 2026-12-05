@@ -233,11 +233,12 @@ export function useDeleteMessage(roomId: string) {
 const PinsSchema = z.object({ messages: z.array(NodeMessageSchema) }).loose();
 const PinnedRoomSchema = z.object({ room: z.object({ id: z.string(), pinned: z.array(z.string()) }).loose() }).loose();
 
-/** The room's pinned messages, newest pin first. */
-export function usePins(roomId: string) {
+/** The room's pinned messages, newest pin first. `enabled: false` waits (a profile asks only when the room has pins). */
+export function usePins(roomId: string, { enabled = true }: { enabled?: boolean } = {}) {
   const client = useQueryClient();
   return useQuery({
     queryKey: nodeKeys.pins(roomId),
+    enabled,
     queryFn: ({ signal }) => {
       if (config.useMocks) {
         const pinned = client.getQueryData<Bootstrap>(nodeKeys.bootstrap())?.rooms.find((room) => room.id === roomId)?.pinned ?? [];

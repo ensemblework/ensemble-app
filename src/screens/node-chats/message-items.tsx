@@ -92,6 +92,8 @@ function OwnMessage({ message, showTime }: { message: ChatMessage; showTime: boo
             style={{
               alignSelf: 'flex-end',
               maxWidth: '84%',
+              flexShrink: 1,
+              overflow: 'hidden',
               backgroundColor: colors.bubbleOwn,
               borderRadius: radius.xl,
               borderBottomRightRadius: radius.bubbleTail,
@@ -174,22 +176,31 @@ function useRenderLink(): RenderLink {
   };
 }
 
+/** A mention chip sits inside a line of text, where it cannot wrap: a long handle is cut short instead. */
+const MENTION_MAX = 200;
+
 function MentionChip({ handle, face }: { handle: string; face?: NodeInfo['face'] }) {
   return (
     <View
       accessibilityLabel={`@${handle}`}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', backgroundColor: colors.inlineChip, borderRadius: radius.link, paddingLeft: 3, paddingRight: 8, paddingVertical: 1, transform: [{ translateY: 3 }] }}>
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', maxWidth: MENTION_MAX, backgroundColor: colors.inlineChip, borderRadius: radius.link, paddingLeft: 3, paddingRight: 8, paddingVertical: 1, transform: [{ translateY: 3 }] }}>
       <ChatFace appearance={face} size={16} />
-      <AppText variant="chipTitle">{handle}</AppText>
+      <AppText variant="chipTitle" numberOfLines={1} style={{ flexShrink: 1 }}>
+        {handle}
+      </AppText>
     </View>
   );
 }
 
 function NodeHeader({ name, time }: { name: string; time: string }) {
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6, marginTop: 16, marginBottom: 6, marginLeft: 4 }}>
-      <AppText variant="nodeName">{name}</AppText>
-      <AppText variant="time">{time}</AppText>
+    <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6, marginTop: 16, marginBottom: 6, marginLeft: 4, marginRight: space.xl }}>
+      <AppText variant="nodeName" numberOfLines={1} style={{ flexShrink: 1 }}>
+        {name}
+      </AppText>
+      <AppText variant="time" style={{ flexShrink: 0 }}>
+        {time}
+      </AppText>
     </View>
   );
 }
@@ -209,7 +220,7 @@ function NodeMessage({ message, node, showHeader, tail, tools, cards }: { messag
         <DeletedLine />
       ) : (
         <MessageMenu {...menu} onReact={(emoji) => chat.onReact(message, emoji)} preview={{ text: messagePreview(message), mine: false }} align="left">
-          <View style={{ backgroundColor: colors.bubbleNode, borderRadius: radius.xl, borderBottomLeftRadius: radius.bubbleTail, borderCurve: 'continuous', paddingHorizontal: 16, paddingVertical: 14, gap: 10 }}>
+          <View style={[nodeBubble, { gap: 10 }]}>
             {cards.map((card) => (
               <ApprovalCard key={card.message.id} card={card} node={node} />
             ))}
@@ -224,6 +235,22 @@ function NodeMessage({ message, node, showHeader, tail, tools, cards }: { messag
     </View>
   );
 }
+
+/**
+ * A node's bubble fills its row and clips to it, so nothing it holds can run
+ * past the screen's edge (text wraps inside; a code block scrolls inside).
+ */
+const nodeBubble = {
+  alignSelf: 'stretch',
+  minWidth: 0,
+  overflow: 'hidden',
+  backgroundColor: colors.bubbleNode,
+  borderRadius: radius.xl,
+  borderBottomLeftRadius: radius.bubbleTail,
+  borderCurve: 'continuous',
+  paddingHorizontal: 16,
+  paddingVertical: 14,
+} as const;
 
 function TailFace({ face }: { face?: NodeInfo['face'] }) {
   return (
@@ -463,7 +490,7 @@ function DraftMessage({ draft, node }: { draft: NodeLiveMessage; node: NodeInfo 
     <View>
       <NodeHeader name={node?.name ?? 'Node'} time={writing ? 'writing…' : 'now'} />
       {draft.text ? (
-        <View style={{ backgroundColor: colors.bubbleNode, borderRadius: radius.xl, borderBottomLeftRadius: radius.bubbleTail, borderCurve: 'continuous', paddingHorizontal: 16, paddingVertical: 14 }}>
+        <View style={nodeBubble}>
           <MarkdownView source={`${withMentions(draft.text, chat.nodesByHandle)}${writing ? ' ▍' : ''}`} variant="chat" gap={10} onLink={chat.onLink} renderLink={renderLink} />
         </View>
       ) : (

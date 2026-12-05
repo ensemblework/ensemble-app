@@ -12,7 +12,8 @@ import { mockNodeStore } from './nodes-mock';
  * Nodes for Create and the profiles: the parts of `GET /api/node/bootstrap`
  * they read (nodes, crews with members, templates, models, limits), the full
  * model list, routines, and making, changing and deleting a node.
- * Server: `apps/hub-api/src/node/routes.ts` (bootstrap, `/api/node/nodes`,
+ * Server: `apps/hub-api/src/node/routes.ts` (bootstrap, `/api/node/nodes`
+ * including a node's thinking level, `effort`,
  * `/api/node/models`) and `routine-routes.ts` (`/api/node/routines`).
  *
  * The bootstrap query itself belongs to Node chats (`useNodeBootstrap`); this
@@ -35,9 +36,20 @@ export const NodeSchema = z
     model: z.string().nullish(),
     status: z.string().nullish(),
     templateId: z.string().nullish(),
+    /** Thinking level: low, medium or high (the server's default is low). Read as a string so an older value does not fail the bootstrap. */
+    effort: z.string().nullish(),
   })
   .loose();
 export type NodeInfo = z.infer<typeof NodeSchema>;
+
+/** The thinking levels a node takes (`PATCH /api/node/nodes/:id` `effort`). */
+export const THINKING_LEVELS = ['low', 'medium', 'high'] as const;
+export type ThinkingLevel = (typeof THINKING_LEVELS)[number];
+
+/** A node's thinking level; none, or one the app does not know, reads as the server's default (low). */
+export function thinkingOf(node: Pick<NodeInfo, 'effort'>): ThinkingLevel {
+  return (THINKING_LEVELS as readonly string[]).includes(node.effort ?? '') ? (node.effort as ThinkingLevel) : 'low';
+}
 
 const NodeMemberSchema = z
   .object({ id: z.string(), kind: z.literal('node'), handle: z.string(), lead: z.boolean().optional(), node: NodeSchema })
@@ -207,7 +219,7 @@ export type NewNodeInput = {
   model?: string | null;
 };
 
-export type NodeChanges = Partial<Pick<NewNodeInput, 'name' | 'slug' | 'role' | 'charter' | 'avatar'>> & { provider?: string | null; model?: string | null };
+export type NodeChanges = Partial<Pick<NewNodeInput, 'name' | 'slug' | 'role' | 'charter' | 'avatar'>> & { provider?: string | null; model?: string | null; effort?: ThinkingLevel };
 
 const CreatedNodeSchema = z.object({ node: NodeSchema, room: z.object({ id: z.string() }).loose() }).loose();
 const UpdatedNodeSchema = z.object({ node: NodeSchema }).loose();

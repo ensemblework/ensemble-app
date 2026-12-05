@@ -1,3 +1,4 @@
+import { BlurView } from 'expo-blur';
 import * as Haptics from 'expo-haptics';
 import { useState } from 'react';
 import { Modal, Pressable, View } from 'react-native';
@@ -9,10 +10,13 @@ import { colors, radius, space } from '@/theme';
 import type { MessageMenuProps } from './message-menu-types';
 
 /**
- * Long-press menu on Android and in the web preview, drawn from
- * design/04-node/06 and 07: the eight reactions in a bar, the message, and
- * the actions under it. The iPhone uses the native context menu
- * (`message-menu.ios.tsx`).
+ * Long-press menu, drawn from design/04-node/06 and 07: the eight reactions
+ * in a bar, the message, and the actions under it, over the blurred chat.
+ *
+ * The same on every platform. The iPhone once used SwiftUI's context menu
+ * from `@expo/ui`, but that wraps every bubble in a SwiftUI host whose height
+ * reaches React Native a few frames late, so rows in a scrolling chat were
+ * placed by stale heights and drew over each other.
  */
 export function MessageMenu({ children, actions, reactions, onReact, preview, disabled, align }: MessageMenuProps) {
   const [open, setOpen] = useState(false);
@@ -40,7 +44,13 @@ export function MessageMenu({ children, actions, reactions, onReact, preview, di
       </Pressable>
       <Modal visible={open} transparent animationType="fade" onRequestClose={close} statusBarTranslucent>
         <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: space.lg, gap: 12 }}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close menu" onPress={close} style={{ position: 'absolute', inset: 0, backgroundColor: colors.scrim }} />
+          {process.env.EXPO_OS === 'ios' ? <BlurView tint="systemUltraThinMaterialDark" intensity={60} style={{ position: 'absolute', inset: 0 }} /> : null}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Close menu"
+            onPress={close}
+            style={{ position: 'absolute', inset: 0, backgroundColor: process.env.EXPO_OS === 'ios' ? colors.menuScrim : colors.scrim }}
+          />
           <View accessibilityRole="toolbar" style={{ alignSelf: side, flexDirection: 'row', gap: 4, paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.capsule, backgroundColor: colors.menuBg }}>
             {reactions.map((reaction) => (
               <Pressable

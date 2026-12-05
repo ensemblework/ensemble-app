@@ -134,6 +134,15 @@ function FilterPill({ label, count, selected, onPress }: { label: string; count?
   );
 }
 
+/**
+ * A row's face, a little larger than the mockup's 52 pt box (the owner asked
+ * for slightly bigger faces in the list; inside a chat they stay as drawn).
+ */
+const ROW_FACE = 56;
+/** A crew's cluster, grown by about the same share (54/36 in the mockup). */
+const ROW_CLUSTER = 58;
+const ROW_CLUSTER_FACE = 39;
+
 function ChatRow({ row }: { row: ChatRowModel }) {
   const needs = row.waiting > 0;
   const label = [row.title, row.unread ? `${row.unread} unread` : null, needs ? 'needs you' : null, row.empty ? null : row.preview, row.time || null].filter(Boolean).join(', ');
@@ -142,9 +151,9 @@ function ChatRow({ row }: { row: ChatRowModel }) {
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={() => router.push({ pathname: '/node/[roomId]', params: { roomId: row.id } })}
-      style={({ pressed }) => ({ minHeight: 72, paddingVertical: 6, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 2, opacity: pressed ? 0.7 : 1 })}>
+      style={({ pressed }) => ({ minHeight: 74, paddingVertical: 6, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 2, opacity: pressed ? 0.7 : 1 })}>
       <View>
-        {row.kind === 'crew' ? <MemberCluster members={row.members} size={54} faceSize={36} label={`${row.title} crew`} /> : <ChatFace appearance={row.face} size={52} />}
+        {row.kind === 'crew' ? <MemberCluster members={row.members} size={ROW_CLUSTER} faceSize={ROW_CLUSTER_FACE} label={`${row.title} crew`} /> : <ChatFace appearance={row.face} size={ROW_FACE} />}
         {needs ? (
           <View style={{ position: 'absolute', right: -4, top: -4, width: 19, height: 19, borderRadius: radius.capsule, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}>
             <Badge dot tone="amber" />
@@ -162,7 +171,7 @@ function ChatRow({ row }: { row: ChatRowModel }) {
           </AppText>
         </View>
       </View>
-      <View style={{ alignSelf: 'flex-start', marginTop: 13 }}>
+      <View style={{ alignSelf: 'flex-start', marginTop: 14 }}>
         {needs ? (
           <AppText variant="caption" style={{ color: colors.amber, fontWeight: '600' }}>
             Needs you
@@ -203,7 +212,7 @@ function ChatsLoading() {
     <View accessibilityLabel="Loading chats" style={{ gap: 18, paddingTop: 10, paddingHorizontal: 2 }}>
       {[0, 1, 2, 3, 4].map((row) => (
         <View key={row} style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-          <LoadingSkeleton height={52} width={52} radius={26} />
+          <LoadingSkeleton height={ROW_FACE} width={ROW_FACE} radius={ROW_FACE / 2} />
           <View style={{ flex: 1, gap: 8 }}>
             <LoadingSkeleton height={15} width="45%" />
             <LoadingSkeleton height={12} width="80%" />

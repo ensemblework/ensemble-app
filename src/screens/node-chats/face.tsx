@@ -13,7 +13,7 @@ const BODY_FILL = 0.88 / 0.56;
 
 type Props = {
   appearance: { shape?: string; color?: string; eyes?: string } | undefined;
-  /** The mockup's box: 52 in the chats list, 34 in the header, 36 beside tools, 96 on an empty chat, 16 in a mention. */
+  /** The mockup's box: 56 in the chats list (the mockup's 52, a little larger), 34 in the header, 36 beside tools, 96 on an empty chat, 16 in a mention. */
   size: number;
   state?: string;
   animated?: boolean;

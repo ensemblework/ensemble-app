@@ -85,6 +85,7 @@ const ICONS = {
   crown: { sf: 'crown', md: 'workspace-premium' }, // "Lead" badge on a crew member; member menu: Make lead
   removePerson: { sf: 'person.badge.minus', md: 'person-remove' }, // member menu: Remove
   checkbox: { sf: 'square', md: 'check-box-outline-blank' }, // Create crew "Your nodes" multi-select; also an open to-do on a page (pages)
+  thinking: { sf: 'brain', md: 'psychology' }, // node profile Thinking row (low, medium, high)
 
   // pages
   checkboxChecked: { sf: 'checkmark.square', md: 'check-box' }, // a done to-do on a page

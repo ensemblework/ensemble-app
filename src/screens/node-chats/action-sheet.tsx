@@ -58,14 +58,14 @@ function Sheet({ request, onClose }: { request: SheetRequest | null; onClose: ()
           ) : null}
           {request?.options.map((option, index) => (
             <Pressable
-              key={option.label}
+              key={`${index}-${option.label}`}
               accessibilityRole="button"
               onPress={() => {
                 onClose();
                 option.onPress();
               }}
-              style={({ pressed }) => ({ height: 54, alignItems: 'center', justifyContent: 'center', borderTopWidth: index ? 1 : 0, borderTopColor: colors.line, backgroundColor: pressed ? colors.s3 : 'transparent' })}>
-              <AppText variant="body" style={{ color: option.destructive ? colors.red : colors.blue }}>
+              style={({ pressed }) => ({ height: 54, paddingHorizontal: space.lg, alignItems: 'center', justifyContent: 'center', borderTopWidth: index ? 1 : 0, borderTopColor: colors.line, backgroundColor: pressed ? colors.s3 : 'transparent' })}>
+              <AppText variant="body" numberOfLines={1} style={{ color: option.destructive ? colors.red : colors.blue }}>
                 {option.label}
               </AppText>
             </Pressable>
