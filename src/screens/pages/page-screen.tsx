@@ -1,36 +1,36 @@
 import { Stack, router } from 'expo-router';
 import { useHeaderHeight, usePreventRemove } from 'expo-router/react-navigation';
 import * as WebBrowser from 'expo-web-browser';
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Alert, Keyboard, Pressable, ScrollView, Share, TextInput, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 import { KeyboardStickyView, useKeyboardState } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useItemLabels } from '@/api/hub/labels';
-import { fetchPageImage, mentionWebUrl, pageVersionOf, pageWebUrl, useCreatePage, usePage, usePageDirectory, useRenamePage, useTaskPage, type PageTarget } from '@/api/hub/pages';
+import { fetchPageImage, mentionWebUrl, pageVersionOf, pageWebUrl, useCreatePage, useListedPage, usePage, usePrefetchPage, useRenamePage, useTaskPage, type PageTarget } from '@/api/hub/pages';
 import { usePageDraft } from '@/api/hub/pages-draft';
 import { useMentionEntities } from '@/api/hub/pages-mentions';
 import { useTask, useTaskRuns } from '@/api/hub/pages-task';
-import { ENSEMBLE_BOARD_ID } from '@/api/hub/pages-tree';
-import { usePinToday } from '@/api/hub/today';
 import { ApiError } from '@/api/client';
+import { AgentGlyph } from '@/components/agent-logo';
 import { AppText } from '@/components/app-text';
-import { EmptyState } from '@/components/empty-state';
 import { ErrorState } from '@/components/error-state';
 import { GlassButton } from '@/components/glass-button';
-import { Icon, type IconName } from '@/components/icon';
+import { GlassSurface } from '@/components/glass-surface';
+import { Icon } from '@/components/icon';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
+import { MarkdownView } from '@/components/markdown-view';
 import type { PageEditorHandle, PageEditorState, PageMentionTarget, PageSuggestion } from '@/dom/page-editor/commands';
 import { colors, radius, space, type } from '@/theme';
+import { goBackOr } from '@/utils/go-back';
+import { haptics } from '@/utils/haptics';
 
 import { KeyboardToolbar, StylePanel, type ToolbarPanel } from './editor-toolbar';
-import { useFavourites } from './favourites';
 import { pageIcon } from './format';
-import { HandOffSheet } from './hand-off-sheet';
-import { boardHref, pageHref } from './links';
-import { MenuSheet, type MenuItem } from './menu-sheet';
+import { pageHref } from './links';
+import { PageMenu } from './page-menu';
 import { PageSheet } from './page-sheet';
-import { EditorHost } from './page-editor-host';
+import { EditorHost, EditorSkeleton } from './page-editor-host';
 import { PageProperties } from './page-properties';
 import { insertRows, mentionRows, slashRows, type SuggestionRow } from './page-suggestions';
 import { SuggestionList } from './suggestion-list';
@@ -41,114 +41,55 @@ const LEAVE_WAIT_MS = 6000;
 const EDITOR_INSET = { horizontal: SIDE, bottom: 96 };
 /** A page's title, at most (`PATCH /api/pages/:id`). */
 const TITLE_MAX = 200;
-/** The floating bar's height while the keyboard is down. */
+/** The floating buttons' size while the keyboard is down. */
 const FLOAT_BAR = 48;
+/** A page made with nothing in it is called this (`createStandalonePage` on the server). */
+const NEW_PAGE_TITLE = 'Untitled';
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /**
  * A page, or a task's page (design/05-pages-and-boards/02-page-doc.png): native title and
  * properties (each one changes from a native menu or sheet), the TipTap editor below
- * (src/dom/page-editor, mounted by `EditorHost`), and at the bottom + (blocks), Aa (text style)
- * and, for tasks, "Hand off to an agent". While typing, an editing toolbar sits on the keyboard,
- * with the `@` and `/` lists above it. Edits save as they come with the revision they were made
+ * (src/dom/page-editor, mounted by `EditorHost`). The header is back, Share and ••• (`PageMenu`).
+ * At the bottom right: insert a block and, on a task, assign it to an agent (the Ensemble mark,
+ * opens /assign). While typing, an editing toolbar sits on the keyboard, with text styles and
+ * the `@` and `/` lists above it. Edits save as they come with the revision they were made
  * from; when someone else saved first, the draft stays and the person chooses to reload or keep theirs.
+ *
+ * Opening is quick on purpose: the title (from the page list, if it is loaded) shows at once,
+ * the properties and the text as skeletons until they arrive, and the editor's web view starts
+ * under a skeleton. `focusTitle`: a page just made, so the title is ready to type.
  */
-export function PageScreen({ target }: { target: PageTarget }) {
+export function PageScreen({ target, focusTitle = false }: { target: PageTarget; focusTitle?: boolean }) {
   const isTask = target.kind === 'task';
-  const page = usePage(target.id, !isTask);
-  const taskPage = useTaskPage(target.id, isTask);
+  // Moved to Trash from its menu: nothing more to load or save while the screen goes.
+  const [deleted, setDeleted] = useState(false);
+  const page = usePage(target.id, !isTask && !deleted);
+  const taskPage = useTaskPage(target.id, isTask && !deleted);
   const record = isTask ? taskPage : page;
-  const task = useTask(target.id, isTask);
 
   const missing = record.error instanceof ApiError && record.error.status === 404;
 
-  return (
-    <>
-      <PageHeader target={target} title={isTask ? task.data?.title : page.data?.title} />
-      {record.isPending ? (
-        <PageLoading />
-      ) : missing ? (
+  if (deleted) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
+  if (missing || (record.isError && !record.data)) {
+    return (
+      <>
+        <Stack.Screen options={{ headerRight: () => null }} />
         <View style={{ flex: 1, justifyContent: 'center', backgroundColor: colors.bg }}>
-          <EmptyState title="This page is gone" body={(record.error as ApiError).message || 'It was deleted, or it is in Trash.'} actionLabel="Back" onAction={() => router.back()} />
+          {missing ? (
+            <PageGone message={(record.error as ApiError).message} />
+          ) : (
+            <ErrorState title="Couldn't load this page" onRetry={() => void record.refetch()} />
+          )}
         </View>
-      ) : record.isError ? (
-        <View style={{ flex: 1, justifyContent: 'center', backgroundColor: colors.bg }}>
-          <ErrorState title="Couldn't load this page" onRetry={() => void record.refetch()} />
-        </View>
-      ) : (
-        <PageBody target={target} />
-      )}
-    </>
-  );
+      </>
+    );
+  }
+  return <PageBody target={target} focusTitle={focusTitle} onDeleted={() => setDeleted(true)} />;
 }
 
-/** Back, the breadcrumb (the board or parent page), Share and •••. */
-function PageHeader({ target, title }: { target: PageTarget; title?: string }) {
-  const page = usePage(target.id, target.kind === 'page');
-  const task = useTask(target.id, target.kind === 'task');
-  const directory = usePageDirectory();
-  const favourites = useFavourites();
-  const pin = usePinToday();
-  const [menu, setMenu] = useState(false);
-  const favourite = favourites.ids.includes(target.id);
-  // A task can be pinned to Today, as on the web's task page; a page of its own cannot.
-  const pinnedToday = task.data?.todayFocus === 'keep';
-
-  const crumb = useMemo((): { label: string; icon: IconName; href: ReturnType<typeof boardHref> } | null => {
-    const parent = page.data?.ancestors?.at(-1);
-    if (parent) return { label: parent.title || 'Untitled', icon: 'document', href: pageHref(parent.taskId ? { kind: 'task', id: parent.taskId } : { kind: 'page', id: parent.id }) };
-    const listed = directory.data?.find((each) => each.id === target.id);
-    if (listed?.board) return { label: listed.board.title, icon: 'board', href: boardHref(listed.board.id) };
-    if (target.kind === 'task') return { label: 'Ensemble board', icon: 'board', href: boardHref(ENSEMBLE_BOARD_ID) };
-    return null;
-  }, [page.data, directory.data, target]);
-
-  const items: MenuItem[] = [
-    { key: 'favourite', label: favourite ? 'Remove from favourites' : 'Add to favourites', icon: 'star' },
-    ...(target.kind === 'task' && task.data ? [{ key: 'today', label: pinnedToday ? 'Unpin from Today' : 'Pin to Today', icon: 'pin' as const }] : []),
-    { key: 'web', label: 'Open on the web', icon: 'openExternal' },
-  ];
-
-  return (
-    <>
-      <Stack.Screen
-        options={{
-          headerTitle: () =>
-            crumb ? (
-              <Pressable accessibilityRole="link" accessibilityLabel={`Open ${crumb.label}`} onPress={() => router.push(crumb.href)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: 200 }}>
-                <Icon name={crumb.icon} size={15} color={colors.mu} />
-                <AppText variant="meta" numberOfLines={1} style={{ color: colors.mu, flexShrink: 1 }}>
-                  {crumb.label}
-                </AppText>
-                <AppText variant="meta" style={{ color: colors.mu2 }}>
-                  /
-                </AppText>
-              </Pressable>
-            ) : null,
-          headerRight: () => (
-            <View style={{ flexDirection: 'row', gap: 10 }}>
-              <GlassButton icon="share" label="Share" onPress={() => void Share.share({ message: `${title ?? 'Page'}: ${pageWebUrl(target)}`, url: pageWebUrl(target) })} />
-              <GlassButton icon="more" label="More" onPress={() => setMenu(true)} />
-            </View>
-          ),
-        }}
-      />
-      <MenuSheet
-        visible={menu}
-        items={items}
-        onClose={() => setMenu(false)}
-        onSelect={(key) => {
-          if (key === 'favourite') favourites.toggle(target.id);
-          if (key === 'today') pin.mutate({ id: target.id, pinned: !pinnedToday }, { onError: (error) => Alert.alert(pinnedToday ? "Couldn't unpin it" : "Couldn't pin it", error.message || 'Try again.') });
-          if (key === 'web') void WebBrowser.openBrowserAsync(pageWebUrl(target));
-        }}
-      />
-    </>
-  );
-}
-
-function PageBody({ target }: { target: PageTarget }) {
+function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focusTitle: boolean; onDeleted: () => void }) {
   const isTask = target.kind === 'task';
   const insets = useSafeAreaInsets();
   const page = usePage(target.id, !isTask);
@@ -156,8 +97,11 @@ function PageBody({ target }: { target: PageTarget }) {
   const task = useTask(target.id, isTask);
   const runs = useTaskRuns(target.id, isTask);
   const labels = useItemLabels(target);
+  const listed = useListedPage(target);
   const rename = useRenamePage(target);
   const createPage = useCreatePage();
+  const prefetch = usePrefetchPage();
+  const [menu, setMenu] = useState(false);
 
   const editor = useRef<PageEditorHandle | null>(null);
   const [ui, setUi] = useState<PageEditorState | null>(null);
@@ -167,13 +111,32 @@ function PageBody({ target }: { target: PageTarget }) {
   const version = useMemo(() => (data ? pageVersionOf(data) : null), [data]);
   const { state, edit, reload, overwrite, retry, remounted } = usePageDraft(target, version, { hold: typing });
 
-  const savedTitle = (isTask ? task.data?.title : page.data?.title) ?? '';
-  // The title being typed; the saved one shows otherwise.
+  // The title from the page list shows until the page (or the task) itself arrives.
+  const loadedTitle = isTask ? task.data?.title : page.data?.title;
+  const savedTitle = loadedTitle ?? listed?.title ?? '';
+  const titleKnown = loadedTitle !== undefined || listed !== undefined;
+  // The title being typed; the saved one shows otherwise. A new page's "Untitled" shows as the
+  // placeholder, so naming it is typing, not deleting a word first.
   const [typedTitle, setTypedTitle] = useState<string | null>(null);
-  const title = typedTitle ?? savedTitle;
+  const title = typedTitle ?? (savedTitle === NEW_PAGE_TITLE ? '' : savedTitle);
   const titleDirty = typedTitle !== null && typedTitle.trim() !== '' && typedTitle.trim() !== savedTitle;
-  const icon = data ? pageIcon(data) : null;
+  const icon = data ? pageIcon(data) : listed ? pageIcon(listed) : null;
   const editable = !version?.fromNotes;
+  const emptyPage = Boolean(version && !version.fromNotes && isEmptyDoc(version.content));
+
+  // A page just made, or one still untitled and empty: the title is ready to type.
+  const titleInput = useRef<ComponentRef<typeof TextInput>>(null);
+  const titleFocused = useRef(false);
+  const wantsTitle = focusTitle || (emptyPage && (savedTitle === NEW_PAGE_TITLE || savedTitle === ''));
+  useEffect(() => {
+    if (!wantsTitle || !titleKnown || titleFocused.current) return;
+    // After the push animation, as Notes does for a new note.
+    const timer = setTimeout(() => {
+      titleFocused.current = true;
+      titleInput.current?.focus();
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [wantsTitle, titleKnown]);
 
   /** A command for the editor. Before its web view is ready, nothing happens. */
   const command = useCallback(<K extends keyof PageEditorHandle>(name: K, ...args: Parameters<PageEditorHandle[K]>) => {
@@ -191,7 +154,6 @@ function PageBody({ target }: { target: PageTarget }) {
   const [suggestion, setSuggestion] = useState<PageSuggestion | null>(null);
   // A list closed by hand stays closed until a new `@` or `/` is typed.
   const [closedAt, setClosedAt] = useState<number | null>(null);
-  const [handOffOpen, setHandOffOpen] = useState(false);
 
   // Putting the keyboard away closes the open panel.
   const [wasEditing, setWasEditing] = useState(editing);
@@ -232,6 +194,9 @@ function PageBody({ target }: { target: PageTarget }) {
     metrics.current.insetTop = headerHeight;
     if (!metrics.current.scrolled) metrics.current.scrollY = -headerHeight;
   }, [headerHeight]);
+  // The screen's height and where the text starts: a short page's editor fills the rest.
+  const [viewport, setViewport] = useState(0);
+  const [editorTop, setEditorTop] = useState(0);
 
   const keepCaretVisible = useCallback(() => {
     const m = metrics.current;
@@ -291,15 +256,22 @@ function PageBody({ target }: { target: PageTarget }) {
     [remounted],
   );
 
-  const openPage = useCallback((pageId: string) => router.push(pageHref({ kind: 'page', id: pageId })), []);
+  const openRecord = useCallback(
+    (next: PageTarget) => {
+      haptics.tap();
+      prefetch(next);
+      router.push(pageHref(next));
+    },
+    [prefetch],
+  );
+  const openPage = useCallback((pageId: string) => openRecord({ kind: 'page', id: pageId }), [openRecord]);
   const openMention = useCallback((mention: PageMentionTarget) => {
-    if (mention.kind === 'page') return router.push(pageHref({ kind: 'page', id: mention.id }));
-    if (mention.kind === 'task') return router.push(pageHref({ kind: 'task', id: mention.id }));
+    if (mention.kind === 'page' || mention.kind === 'task') return openRecord({ kind: mention.kind, id: mention.id });
     if (mention.kind === 'file') return router.push({ pathname: '/file/[id]', params: { id: mention.id } });
     // A person, project, meeting…: the phone has no screen for it, the web does.
     const url = mentionWebUrl(mention);
     if (url) void WebBrowser.openBrowserAsync(url);
-  }, []);
+  }, [openRecord]);
   const onSuggest = useCallback((next: PageSuggestion | null) => setSuggestion(next), []);
 
   /** `/` Page and + Page: a page inside this one, linked where the caret is, then opened. */
@@ -323,6 +295,11 @@ function PageBody({ target }: { target: PageTarget }) {
     command('applySuggestion', row.choice);
   }
 
+  /**
+   * Insert, from the toolbar or (keyboard down) the sheet: the keyboard cannot be raised from
+   * native (iOS shows it only for a tap inside the web view). A block goes after the caret's
+   * block, or at the end of a page not yet touched; a tap on it then starts writing.
+   */
   function pickInsert(row: SuggestionRow) {
     setPanel(null);
     if (!row.choice) return;
@@ -330,16 +307,11 @@ function PageBody({ target }: { target: PageTarget }) {
     if (row.choice.type === 'block') command('insertBlock', row.choice.block);
   }
 
-  /**
-   * + and Aa while the keyboard is down open as sheets: the keyboard cannot be raised from native
-   * (iOS shows it only for a tap inside the web view). A block goes after the caret's block, or at
-   * the end of a page not yet touched; a tap on it then starts writing.
-   */
-  function openPanel(next: Exclude<ToolbarPanel, null>) {
-    setPanel(next);
-  }
+  // Moved to Trash: nothing more is saved (the title field blurs as the screen goes).
+  const gone = useRef(false);
 
   function saveTitle() {
+    if (gone.current) return;
     const next = title.trim();
     if (!next || next === savedTitle) return setTypedTitle(null);
     rename.mutate(next, {
@@ -361,7 +333,8 @@ function PageBody({ target }: { target: PageTarget }) {
     ]);
   }
 
-  usePreventRemove((busy || unsaved || titleDirty) && !exit, ({ repeat }) => {
+  const [deleted, setDeleted] = useState(false);
+  const disablePrevention = usePreventRemove((busy || unsaved || titleDirty) && !exit && !deleted, ({ repeat }) => {
     if (titleDirty) saveTitle();
     command('flush');
     if (unsaved) askToLeave(repeat, "Your edits aren't saved", 'Stay to save them, or leave and lose them.');
@@ -380,15 +353,13 @@ function PageBody({ target }: { target: PageTarget }) {
     return () => clearTimeout(timer);
   }, [exit, busy, unsaved]);
 
-  // Hand off once the last edit is saved, so the agent reads the page as it is now.
+  // A copy (Duplicate) reads the saved page: save the last edits first.
   const busyNow = useRef(busy);
   const pendingNow = useRef(Boolean(ui?.pending));
+  const unsavedNow = useRef(unsaved);
   useEffect(() => {
     busyNow.current = busy;
     pendingNow.current = Boolean(ui?.pending);
-  });
-  const unsavedNow = useRef(unsaved);
-  useEffect(() => {
     unsavedNow.current = unsaved;
   });
   /** Saves the last edits first; says why not when they cannot be saved now. */
@@ -399,13 +370,39 @@ function PageBody({ target }: { target: PageTarget }) {
     // The flushed edit comes back over the bridge before it shows as saving.
     if (waiting) await sleep(300);
     while (busyNow.current && !unsavedNow.current && Date.now() - start < LEAVE_WAIT_MS) await sleep(150);
-    if (unsavedNow.current) return "Your last edits aren't saved. Save them first, so the agent reads the page as it is.";
+    if (unsavedNow.current) return "Your last edits aren't saved. Save them first, then try again.";
     if (busyNow.current) return 'Still saving the page. Try again in a moment.';
     return null;
   }, [command]);
 
+  /** Moved to Trash: leave at once, whatever was still being typed. */
+  function leaveDeleted() {
+    gone.current = true;
+    Keyboard.dismiss();
+    setDeleted(true);
+    disablePrevention();
+    goBackOr('/pages');
+    onDeleted();
+  }
+
+  /** The Ensemble mark: assign this task to an agent (run profiles, or a setup of its own). */
+  function assign() {
+    command('flush');
+    router.push({ pathname: '/assign', params: { taskId: target.id } });
+  }
+
+  // A save that needs the person (failed, or someone else saved first): a light warning.
+  const needsYou = state.status === 'failed' || state.status === 'conflict';
+  useEffect(() => {
+    if (needsYou) haptics.warning();
+  }, [needsYou]);
+
   // Room under the text: for the bar while the keyboard is down, for the keyboard and its toolbar while typing.
-  const bottomSpace = editing ? keyboardHeight + overlayHeight + space.xl : FLOAT_BAR + insets.bottom + space.lg;
+  const restingBottom = FLOAT_BAR + insets.bottom + space.lg;
+  const bottomSpace = editing ? keyboardHeight + overlayHeight + space.xl : restingBottom;
+  // A short page's editor reaches the bottom of the screen: a tap anywhere below the text writes.
+  // (On iOS the scroll view's insets add the header and the home indicator.)
+  const fill = Math.max(0, Math.floor(viewport - editorTop - restingBottom - (process.env.EXPO_OS === 'ios' ? headerHeight + insets.bottom : 0)));
   // Once that room is there, the caret's line can scroll up above the keyboard and the list on it.
   useEffect(() => {
     if (editing) keepCaretVisible();
@@ -413,6 +410,16 @@ function PageBody({ target }: { target: PageTarget }) {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      <Stack.Screen
+        options={{
+          headerRight: () => (
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <GlassButton icon="share" label="Share" onPress={() => void Share.share({ message: `${savedTitle || 'Page'}: ${pageWebUrl(target)}`, url: pageWebUrl(target) })} />
+              <GlassButton icon="more" label="More" onPress={() => setMenu(true)} />
+            </View>
+          ),
+        }}
+      />
       <ScrollView
         ref={scroll}
         contentInsetAdjustmentBehavior="automatic"
@@ -425,27 +432,39 @@ function PageBody({ target }: { target: PageTarget }) {
         }}
         onLayout={(event) => {
           metrics.current.viewport = event.nativeEvent.layout.height;
+          setViewport(event.nativeEvent.layout.height);
         }}
         style={{ backgroundColor: colors.bg }}>
         <View style={{ paddingHorizontal: SIDE, paddingTop: space.sm }}>
           {icon ? <Icon name={icon} size={40} color={colors.tx2} /> : null}
-          <TextInput
-            value={title}
-            onChangeText={setTypedTitle}
-            onBlur={saveTitle}
-            onSubmitEditing={() => Keyboard.dismiss()}
-            editable={!(isTask ? task.isPending : false)}
-            multiline
-            scrollEnabled={false}
-            submitBehavior="blurAndSubmit"
-            returnKeyType="done"
-            maxLength={TITLE_MAX}
-            placeholder="Untitled"
-            placeholderTextColor={colors.mu2}
-            accessibilityLabel="Title"
-            style={[type.pageTitle, { marginTop: icon ? space.md : 0, marginBottom: 14, padding: 0 }]}
-          />
-          <PageProperties target={target} task={task.data} runs={runs.data} pageLabels={page.data?.labels} labels={labels} />
+          {titleKnown ? (
+            <TextInput
+              ref={titleInput}
+              value={title}
+              onChangeText={setTypedTitle}
+              onBlur={saveTitle}
+              onSubmitEditing={() => Keyboard.dismiss()}
+              editable={!(isTask ? task.isPending : page.isPending)}
+              multiline
+              scrollEnabled={false}
+              submitBehavior="blurAndSubmit"
+              returnKeyType="done"
+              maxLength={TITLE_MAX}
+              placeholder={NEW_PAGE_TITLE}
+              placeholderTextColor={colors.mu2}
+              accessibilityLabel="Title"
+              style={[type.pageTitle, { marginTop: icon ? space.md : 0, marginBottom: 14, padding: 0 }]}
+            />
+          ) : (
+            <View style={{ marginTop: icon ? space.md : 0, marginBottom: 14, height: type.pageTitle.lineHeight, justifyContent: 'center' }}>
+              <LoadingSkeleton height={26} width="70%" />
+            </View>
+          )}
+          {(isTask ? task.data : page.data) ? (
+            <PageProperties target={target} task={task.data} runs={runs.data} pageLabels={page.data?.labels} labels={labels} />
+          ) : (
+            <PropertiesSkeleton rows={isTask ? 4 : 1} />
+          )}
           <View style={{ height: 1, backgroundColor: colors.line, marginTop: space.md, marginBottom: space.lg }} />
           {version?.fromNotes ? (
             <AppText variant="caption" style={{ marginBottom: space.md }}>
@@ -456,15 +475,22 @@ function PageBody({ target }: { target: PageTarget }) {
         <View
           onLayout={(event) => {
             metrics.current.editorTop = event.nativeEvent.layout.y;
+            setEditorTop(event.nativeEvent.layout.y);
           }}>
-          {state.ready ? (
+          {version?.fromNotes ? (
+            <View style={{ paddingHorizontal: SIDE }}>
+              <MarkdownView source={taskPage.data?.notes ?? ''} />
+            </View>
+          ) : state.ready ? (
             <EditorHost
               handleRef={editor}
               content={state.loaded}
               contentKey={`${target.kind}:${target.id}:${state.loads}`}
               editable={editable}
-              placeholder="Type / for blocks, @ to mention…"
+              placeholder="Type / for blocks, @ to mention"
+              emptyPlaceholder="Start writing, or type / for blocks"
               inset={EDITOR_INSET}
+              minHeight={fill}
               onChange={edit}
               onStateChange={onEditorState}
               onReady={onReady}
@@ -473,7 +499,9 @@ function PageBody({ target }: { target: PageTarget }) {
               onOpenMention={openMention}
               loadImage={fetchPageImage}
             />
-          ) : null}
+          ) : (
+            <EditorSkeleton />
+          )}
         </View>
         {/* Room to scroll the last line above the bar, or the keyboard and its toolbar. */}
         <View style={{ height: bottomSpace }} />
@@ -507,71 +535,70 @@ function PageBody({ target }: { target: PageTarget }) {
           </View>
         </KeyboardStickyView>
       ) : keyboardVisible ? null : (
-        <View style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 10 }}>
+        <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 10 }}>
           <SaveBanner status={state.status} error={state.error} onRetry={retry} onReload={() => void reload()} onKeep={() => void overwrite()} />
-          <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: space.sm + 2, paddingHorizontal: space.screen }}>
-            {editable ? (
-              <>
-                <BarButton icon="add" label="Add a block" onPress={() => openPanel('insert')} />
-                <BarButton icon="textFormat" label="Text style" onPress={() => openPanel('style')} />
-              </>
-            ) : null}
+          <View pointerEvents="box-none" style={{ flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: space.sm + 2, paddingHorizontal: space.screen }}>
             {isTask ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityHint="Choose the computer and agent, then hand this task off"
-                onPress={() => setHandOffOpen(true)}
-                style={({ pressed }) => ({
-                  height: FLOAT_BAR,
-                  flexShrink: 1,
-                  paddingHorizontal: 22,
-                  borderRadius: radius.capsule,
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: space.sm,
-                  backgroundColor: colors.buttonLight,
-                  opacity: pressed ? 0.8 : 1,
-                })}>
-                <Icon name="terminal" size={17} color={colors.buttonLightText} />
-                <AppText variant="callout" numberOfLines={1} style={{ color: colors.buttonLightText, fontWeight: '600' }}>
-                  Hand off to an agent
-                </AppText>
-              </Pressable>
+              <FloatingButton label="Assign to an agent" hint="Choose a run profile or an agent for this task" onPress={assign}>
+                <AgentGlyph engine="ensemble" size={24} />
+              </FloatingButton>
+            ) : null}
+            {editable && state.ready ? (
+              <FloatingButton label="Insert a block" onPress={() => setPanel('insert')}>
+                <Icon name="insertBlock" size={20} />
+              </FloatingButton>
             ) : null}
           </View>
         </View>
       )}
 
-      <PageSheet visible={!editing && panel === 'insert'} title="Add a block" subtitle="It goes after the line you were on. Tap it to write." onClose={() => setPanel(null)} closeButton>
+      <PageSheet visible={!editing && panel === 'insert'} title="Insert a block" subtitle="It goes after the line you were on. Tap it to write." onClose={() => setPanel(null)} closeButton>
         <SuggestionList title="Blocks" rows={insertRows()} onPick={pickInsert} onClose={() => setPanel(null)} bare />
       </PageSheet>
-      <PageSheet visible={!editing && panel === 'style'} title="Text style" subtitle="For the line you were on." onClose={() => setPanel(null)} closeButton>
-        <StylePanel ui={ui} onMark={(mark) => command('toggleMark', mark)} onBlock={(block) => command('setBlock', block)} />
-      </PageSheet>
 
-      {isTask ? <HandOffSheet visible={handOffOpen} taskId={target.id} onClose={() => setHandOffOpen(false)} beforeSend={waitForSaved} /> : null}
+      <PageMenu target={target} task={task.data} visible={menu} onClose={() => setMenu(false)} waitForSaved={waitForSaved} onDeleted={leaveDeleted} />
     </View>
   );
 }
 
-function BarButton({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
+/** A page with nothing in it: no blocks, or empty paragraphs only. */
+function isEmptyDoc(doc: { content?: readonly { type: string; content?: readonly unknown[] }[] } | null): boolean {
+  return !doc?.content?.length || doc.content.every((block) => block.type === 'paragraph' && !block.content?.length);
+}
+
+/** A round glass button at the bottom right while the keyboard is down. */
+function FloatingButton({ label, hint, onPress, children }: { label: string; hint?: string; onPress: () => void; children: ReactNode }) {
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      style={({ pressed }) => ({
-        width: FLOAT_BAR,
-        height: FLOAT_BAR,
-        borderRadius: FLOAT_BAR / 2,
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: pressed ? colors.s3 : colors.s2,
-        borderWidth: 1,
-        borderColor: colors.glassLine,
-      })}>
-      <Icon name={icon} size={19} />
-    </Pressable>
+    <GlassSurface interactive fill="glass" style={{ width: FLOAT_BAR, height: FLOAT_BAR, borderRadius: FLOAT_BAR / 2 }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityHint={hint}
+        hitSlop={4}
+        onPress={() => {
+          haptics.tap();
+          onPress();
+        }}
+        style={({ pressed }) => ({ flex: 1, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}>
+        {children}
+      </Pressable>
+    </GlassSurface>
+  );
+}
+
+/** Property rows to come: a label and a value each. */
+function PropertiesSkeleton({ rows }: { rows: number }) {
+  return (
+    <View style={{ gap: 0 }}>
+      {Array.from({ length: rows }, (_, row) => (
+        <View key={row} style={{ minHeight: 38, flexDirection: 'row', alignItems: 'center', gap: 9 }}>
+          <View style={{ width: 120 }}>
+            <LoadingSkeleton height={14} width={78} />
+          </View>
+          <LoadingSkeleton height={14} width={row % 2 ? '38%' : '30%'} />
+        </View>
+      ))}
+    </View>
   );
 }
 
@@ -621,18 +648,27 @@ function BannerButton({ label, onPress, primary = false }: { label: string; onPr
   );
 }
 
-function PageLoading() {
+/** The page was deleted (or is in Trash): a plain note and Back, not the green "all clear" mark. */
+function PageGone({ message }: { message?: string }) {
   return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: colors.bg }} contentContainerStyle={{ paddingHorizontal: SIDE, gap: space.md, paddingTop: space.sm }}>
-      <LoadingSkeleton height={30} width="80%" />
-      <View style={{ height: space.sm }} />
-      {[0, 1, 2, 3].map((row) => (
-        <LoadingSkeleton key={row} height={18} width="60%" />
-      ))}
-      <View style={{ height: space.lg }} />
-      <LoadingSkeleton height={16} />
-      <LoadingSkeleton height={16} width="90%" />
-      <LoadingSkeleton height={16} width="70%" />
-    </ScrollView>
+    <View style={{ alignItems: 'center', paddingHorizontal: 40, gap: 10 }}>
+      <View style={{ width: 96, height: 96, borderRadius: 48, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.s1, alignItems: 'center', justifyContent: 'center', marginBottom: space.lg }}>
+        <Icon name="document" size={40} color={colors.mu} />
+      </View>
+      <AppText variant="emptyTitle" style={{ textAlign: 'center' }}>
+        This page is gone
+      </AppText>
+      <AppText variant="nodeBubble" style={{ color: colors.mu, textAlign: 'center' }}>
+        {message || 'It was deleted, or it is in Trash.'}
+      </AppText>
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => goBackOr('/pages')}
+        style={({ pressed }) => ({ marginTop: space.md, height: 44, paddingHorizontal: 18, borderRadius: radius.capsule, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? colors.s3 : colors.s2 })}>
+        <AppText variant="callout" style={{ fontWeight: '600', color: colors.tx }}>
+          Back
+        </AppText>
+      </Pressable>
+    </View>
   );
 }

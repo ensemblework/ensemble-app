@@ -451,9 +451,14 @@ const ExtraAttributes = Extension.create({
   ],
 });
 
-export function pageExtensions(options: { placeholder?: string; handlers?: Handlers } = {}) {
+/**
+ * `placeholder`: the hint on the empty line the caret is on. `emptyPlaceholder`: the hint on
+ * the first line of a page with nothing in it yet (an invitation to write).
+ */
+export function pageExtensions(options: { placeholder?: string; emptyPlaceholder?: string; handlers?: Handlers } = {}) {
   const handlers: Handlers = options.handlers ?? (() => ({}));
   const placeholder = options.placeholder ?? 'Write something';
+  const emptyPlaceholder = options.emptyPlaceholder ?? placeholder;
   return [
     StarterKit.configure({
       heading: { levels: [1, 2, 3], HTMLAttributes: { dir: 'auto' } },
@@ -461,7 +466,7 @@ export function pageExtensions(options: { placeholder?: string; handlers?: Handl
       dropcursor: false,
     }),
     Placeholder.configure({
-      placeholder: ({ node }) => (!node.isTextblock ? '' : node.type.name === 'heading' ? 'Heading' : placeholder),
+      placeholder: ({ editor, node }) => (!node.isTextblock ? '' : node.type.name === 'heading' ? 'Heading' : editor.isEmpty ? emptyPlaceholder : placeholder),
     }),
     Link.configure({ openOnClick: false, autolink: true }),
     Table,

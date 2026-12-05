@@ -20,8 +20,12 @@ import { activeSuggestion } from './suggestions';
 const CHANGE_PAUSE_MS = 600;
 
 export type PageEditorProps = {
-  /** The page as Ensemble stores it (`content` of `GET /api/pages/:id`); null for a new page. */
-  content: PageDocument | null;
+  /**
+   * The page as Ensemble stores it (`content` of `GET /api/pages/:id`); null for a new page.
+   * Read only when `contentKey` changes: the native side sends it with a new key and leaves it
+   * out of later updates (each update re-sends every prop into the web view).
+   */
+  content?: PageDocument | null;
   /**
    * Change it to replace the text with `content`: another page, or the newer version after a
    * save conflict. Keep it the same after your own saves, or the caret jumps. Other prop updates
@@ -29,7 +33,10 @@ export type PageEditorProps = {
    */
   contentKey: string;
   editable?: boolean;
+  /** The hint on an empty line. */
   placeholder?: string;
+  /** The hint on the first line of a page with nothing in it yet. */
+  emptyPlaceholder?: string;
   /** Space around the text: the side margins, and at the bottom an area where a tap writes at the end. */
   inset?: { top?: number; bottom?: number; horizontal?: number };
   /** The whole page, ready to save, after a pause in typing, on blur, and on `flush()`. */
@@ -92,7 +99,7 @@ const themeVars = {
  * screen around it draws the title, properties and toolbar.
  */
 export default function PageEditor(props: PageEditorProps) {
-  const { content, contentKey, editable = true, placeholder, inset = {}, ref, dom: _dom, ...callbacks } = props;
+  const { content = null, contentKey, editable = true, placeholder, emptyPlaceholder, inset = {}, ref, dom: _dom, ...callbacks } = props;
   // The latest callbacks, for the handlers the editor registered when it was made.
   const latest = useRef(callbacks);
   useLayoutEffect(() => {
@@ -112,7 +119,7 @@ export default function PageEditor(props: PageEditorProps) {
         void latest.current.onSuggest?.(suggestion);
       },
     };
-    return pageExtensions({ placeholder, handlers: () => handlers });
+    return pageExtensions({ placeholder, emptyPlaceholder, handlers: () => handlers });
     // The placeholder is fixed per page; a new one would rebuild the editor.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -127,6 +134,7 @@ export default function PageEditor(props: PageEditorProps) {
 
   const current = useRef<Editor | null>(null);
   const root = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
   const originals = useRef<Originals>(new Map());
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const touched = useRef(false);
@@ -239,19 +247,24 @@ export default function PageEditor(props: PageEditorProps) {
     [],
   );
 
+  // The height of the text and the insets around it. The root itself can be taller (it fills
+  // the web view, so a tap anywhere below the text writes): measuring it would never let the
+  // native box shrink again.
+  const insetTop = inset.top ?? 0;
+  const insetBottom = inset.bottom ?? 0;
   useEffect(() => {
-    const element = root.current;
+    const element = body.current;
     if (!element || typeof ResizeObserver === 'undefined') return;
     let last = -1;
     const observer = new ResizeObserver(() => {
-      const height = Math.ceil(element.getBoundingClientRect().height);
+      const height = Math.ceil(element.getBoundingClientRect().height) + insetTop + insetBottom;
       if (height === last) return;
       last = height;
       void latest.current.onHeight?.(height);
     });
     observer.observe(element);
     return () => observer.disconnect();
-  }, []);
+  }, [insetTop, insetBottom]);
 
   // In the web view the page itself is the editor's: true black behind it, no overscroll glow.
   useEffect(() => {
@@ -267,14 +280,17 @@ export default function PageEditor(props: PageEditorProps) {
     ...themeVars,
     width: '100%',
     flexShrink: 0,
-    paddingTop: inset.top ?? 0,
-    paddingBottom: inset.bottom ?? 0,
+    // In the web view: as tall as the web view (the native box), so all of it takes a tap.
+    ...(IS_DOM ? { minHeight: '100vh' } : null),
+    paddingTop: insetTop,
+    paddingBottom: insetBottom,
     paddingLeft: inset.horizontal ?? 22,
     paddingRight: inset.horizontal ?? 22,
   } as CSSProperties;
 
-  // A tap below the text (the bottom inset) writes at the end. It has to be a tap inside the web
-  // view: iOS raises the keyboard only for focus that comes from a tap there, never from native.
+  // A tap below the text (the bottom inset, and on a short page the rest of the screen) writes at
+  // the end. It has to be a tap inside the web view: iOS raises the keyboard only for focus that
+  // comes from a tap there, never from native.
   const writeAtEnd = (event: MouseEvent<HTMLDivElement>) => {
     const editor = current.current;
     if (!editor || editor.isDestroyed || !editor.isEditable) return;
@@ -284,7 +300,9 @@ export default function PageEditor(props: PageEditorProps) {
 
   return (
     <div ref={root} className="ens-page-editor" style={style} onClick={writeAtEnd}>
-      <EditorContent editor={editor} />
+      <div ref={body}>
+        <EditorContent editor={editor} />
+      </div>
     </div>
   );
 }

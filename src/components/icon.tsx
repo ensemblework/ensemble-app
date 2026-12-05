@@ -118,6 +118,8 @@ const ICONS = {
   divider: { sf: 'minus', md: 'horizontal-rule' }, // page editor: divider block
   toggle: { sf: 'chevron.right.square', md: 'arrow-right' }, // page editor: collapsible block
   diagram: { sf: 'point.3.connected.trianglepath.dotted', md: 'account-tree' }, // page editor @ list: diagrams
+  insertBlock: { sf: 'text.badge.plus', md: 'post-add' }, // page: insert a block (bottom right, keyboard toolbar)
+  duplicate: { sf: 'plus.square.on.square', md: 'library-add' }, // page menu: Duplicate
 
   // more-settings
   run: { sf: 'play', md: 'play-arrow' }, // More: Runs row; routine detail Run now
