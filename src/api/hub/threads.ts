@@ -86,6 +86,8 @@ export const TurnSchema = z
     results: z.array(z.unknown()).default([]),
     completion: CompletionSchema.nullable().optional(),
     steer: z.boolean().optional(),
+    /** Tool calls the turn made (`card().toolCalls`). */
+    toolCalls: z.number().nullable().optional(),
     createdAt: z.string(),
     startedAt: z.string().nullable(),
     finishedAt: z.string().nullable(),

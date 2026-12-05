@@ -1,10 +1,10 @@
-import { FlashList } from '@shopify/flash-list';
+import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import * as ImagePicker from 'expo-image-picker';
 import { Stack, router, useFocusEffect, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import * as WebBrowser from 'expo-web-browser';
-import { useCallback, useMemo, useState } from 'react';
-import { Alert, AppState, Pressable, View } from 'react-native';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { Alert, AppState, Pressable, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { KeyboardAvoidingView, useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import Animated, { interpolate, useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -15,7 +15,9 @@ import { AppText } from '@/components/app-text';
 import { Composer } from '@/components/composer';
 import { ErrorState } from '@/components/error-state';
 import { GlassButton } from '@/components/glass-button';
+import { GlassSurface } from '@/components/glass-surface';
 import { HeaderCapsule } from '@/components/header-capsule';
+import { Icon } from '@/components/icon';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
 import { usePhoneSettings } from '@/stores/phone-settings';
 import { colors, radius, size, space } from '@/theme';
@@ -25,7 +27,7 @@ import { PickerSheet } from './picker-sheet';
 import { usePinnedThreads } from './pinned-threads';
 import { TerminalView } from './terminal';
 import { chatItems, pullRequestUrl, reviewTurn, type ChatItem } from './thread-model';
-import { ArtifactsRow, AskCard, ChangesCard, CiLine, MyMessage, NoteLine, ReplyBubble, StepsCard, ThoughtRow, type AskAnswer } from './thread-parts';
+import { AgentReply, ArtifactsRow, AskCard, ChangesCard, CiLine, MyMessage, NoteLine, StepsCard, ThoughtRow, WorkedRow, type AskAnswer } from './thread-parts';
 
 /**
  * An agent thread (design/02-agents/02-thread-live.png, 03-thread-artifacts.png):
@@ -66,6 +68,8 @@ export function ThreadScreen() {
   const [draft, setDraft] = useState('');
   const [menu, setMenu] = useState(false);
   const [attached, setAttached] = useState(0);
+  const listRef = useRef<FlashListRef<ChatItem>>(null);
+  const [showJump, setShowJump] = useState(false);
   const keyboard = useReanimatedKeyboardAnimation();
   // Under the keyboard the home-indicator inset is covered already: the composer drops it as the keyboard opens.
   const composerPad = useAnimatedStyle(() => ({ paddingBottom: interpolate(keyboard.progress.value, [0, 1], [insets.bottom + space.xs, space.xs]) }));
@@ -77,6 +81,13 @@ export function ThreadScreen() {
   const agent = engineLabel(engine);
   const asking = (detail?.asks ?? []).some((ask) => ask.canAnswer);
   const prUrl = changesTurn ? pullRequestUrl(changesTurn) : null;
+
+  // A long reply leaves the end out of sight: ↓ appears once it is a screen away, as in the Claude app.
+  function onScroll(event: NativeSyntheticEvent<NativeScrollEvent>) {
+    const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+    const show = contentSize.height - layoutMeasurement.height - contentOffset.y > JUMP_AFTER;
+    if (show !== showJump) setShowJump(show);
+  }
 
   function openChanges() {
     router.push({ pathname: '/agents/changes/[threadId]', params: { threadId } });
@@ -173,22 +184,42 @@ export function ThreadScreen() {
               </View>
             ) : null}
             {detail ? (
-              <FlashList
-                data={items}
-                keyExtractor={(item) => item.key}
-                getItemType={(item) => item.type}
-                maintainVisibleContentPosition={{ startRenderingFromBottom: true, autoscrollToBottomThreshold: 0.2 }}
-                contentContainerStyle={{ paddingTop: listTop, paddingHorizontal: space.screen, paddingBottom: space.lg }}
-                ItemSeparatorComponent={RowGap}
-                ListEmptyComponent={
-                  <AppText variant="callout" style={{ color: colors.mu, textAlign: 'center', paddingTop: space.xxl }}>
-                    {`No messages yet. Ask ${agent} below.`}
-                  </AppText>
-                }
-                renderItem={({ item }) => (
-                  <ChatRow item={item} agent={agent} onOpenChanges={openChanges} onAnswer={(input) => item.type === 'ask' && answerAsk(item.view.ask.id, input)} />
-                )}
-              />
+              <View style={{ flex: 1 }}>
+                <FlashList
+                  ref={listRef}
+                  data={items}
+                  keyExtractor={(item) => item.key}
+                  getItemType={(item) => item.type}
+                  maintainVisibleContentPosition={{ startRenderingFromBottom: true, autoscrollToBottomThreshold: 0.2 }}
+                  // Tall replies settle their height after the first layout: land on the newest message once they have.
+                  onLoad={() => setTimeout(() => listRef.current?.scrollToEnd({ animated: false }), 60)}
+                  onScroll={onScroll}
+                  scrollEventThrottle={64}
+                  keyboardDismissMode="interactive"
+                  contentContainerStyle={{ paddingTop: listTop, paddingHorizontal: space.screen, paddingBottom: space.lg }}
+                  ItemSeparatorComponent={RowGap}
+                  ListEmptyComponent={
+                    <AppText variant="callout" style={{ color: colors.mu, textAlign: 'center', paddingTop: space.xxl }}>
+                      {`No messages yet. Ask ${agent} below.`}
+                    </AppText>
+                  }
+                  renderItem={({ item }) => (
+                    <ChatRow item={item} agent={agent} onOpenChanges={openChanges} onAnswer={(input) => item.type === 'ask' && answerAsk(item.view.ask.id, input)} />
+                  )}
+                />
+                {showJump ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Jump to the end"
+                    hitSlop={4}
+                    onPress={() => listRef.current?.scrollToEnd({ animated: true })}
+                    style={{ position: 'absolute', bottom: space.xs, alignSelf: 'center', width: size.iconButton, height: size.iconButton, alignItems: 'center', justifyContent: 'center' }}>
+                    <GlassSurface fill="glass" interactive style={{ width: 38, height: 38, borderRadius: radius.capsule, alignItems: 'center', justifyContent: 'center' }}>
+                      <Icon name="scrollDown" size={18} />
+                    </GlassSurface>
+                  </Pressable>
+                ) : null}
+              </View>
             ) : null}
             {detail ? (
               <Animated.View style={[{ paddingHorizontal: 14, paddingTop: space.xs, gap: space.xs }, composerPad]}>
@@ -204,7 +235,7 @@ export function ThreadScreen() {
                   sendWhileRunning
                   onStop={stopTurn}
                   onAttach={() => void attachImages()}
-                  showMic={!live}
+                  idleIcon="send"
                 />
               </Animated.View>
             ) : null}
@@ -216,6 +247,7 @@ export function ThreadScreen() {
         <ThreadTabs
           values={tabs}
           selected={tab === 'terminal' ? 2 : 0}
+          changes={changesTurn ? changesTurn.files.length : null}
           onChange={(index) => {
             if (index === 1) {
               openChanges();
@@ -242,6 +274,9 @@ export function ThreadScreen() {
     </>
   );
 }
+
+/** How far from the end (pt) before the ↓ button shows. */
+const JUMP_AFTER = 600;
 
 /** The gap between chat rows (a stable component, so rows do not remount on each poll). */
 function RowGap() {
@@ -280,16 +315,23 @@ function useWatchThread(threadId: string) {
   );
 }
 
+/**
+ * One chat row. Rows with their own state (open or not, an image's size) are
+ * keyed by their item: FlashList reuses rows, and a reused row must not keep
+ * the state of the item it showed before.
+ */
 function ChatRow({ item, agent, onOpenChanges, onAnswer }: { item: ChatItem; agent: string; onOpenChanges: () => void; onAnswer: (input: AskAnswer) => void }) {
   switch (item.type) {
     case 'me':
       return <MyMessage text={item.text} pending={item.pending} />;
     case 'thought':
-      return <ThoughtRow seconds={item.seconds} text={item.text} />;
+      return <ThoughtRow key={item.key} seconds={item.seconds} text={item.text} />;
     case 'steps':
-      return <StepsCard steps={item.steps} />;
+      return <StepsCard key={item.key} steps={item.steps} />;
+    case 'worked':
+      return <WorkedRow key={item.key} text={item.text} runId={item.runId} />;
     case 'reply':
-      return <ReplyBubble text={item.text} streaming={item.streaming} />;
+      return <AgentReply key={item.key} text={item.text} streaming={item.streaming} />;
     case 'note':
       return <NoteLine text={item.text} tone={item.tone} />;
     case 'artifacts':
@@ -305,25 +347,34 @@ function ChatRow({ item, agent, onOpenChanges, onAnswer }: { item: ChatItem; age
 
 /**
  * Chat / Changes / Terminal, as the glass control under the header capsule.
- * Each segment is as wide as its label, as in the mockup. Terminal carries
- * the "Adv" mark: it shows only when Settings turns it on.
+ * Each segment is as wide as its label, as in the mockup. Changes says how
+ * many files changed and is dimmed (and does nothing) until a turn changes
+ * one. Terminal carries the "Adv" mark: it shows only when Settings turns it on.
  */
-function ThreadTabs({ values, selected, onChange }: { values: readonly string[]; selected: number; onChange: (index: number) => void }) {
+function ThreadTabs({ values, selected, changes, onChange }: { values: readonly string[]; selected: number; changes: number | null; onChange: (index: number) => void }) {
   return (
     <View accessibilityRole="tablist" style={{ flexDirection: 'row', height: size.segmentGlass, padding: 3, borderRadius: radius.lg, backgroundColor: colors.segment, borderWidth: 1, borderColor: colors.glassLine }}>
       {values.map((value, index) => {
         const on = index === selected;
+        const isChanges = value === 'Changes';
+        const off = isChanges && !changes;
         return (
           <Pressable
             key={value}
             accessibilityRole="tab"
-            accessibilityState={{ selected: on }}
-            accessibilityLabel={value === 'Changes' ? 'Changes, opens Changes review' : value}
+            accessibilityState={{ selected: on, disabled: off }}
+            accessibilityLabel={isChanges ? (changes ? `Changes, ${changes} ${changes === 1 ? 'file' : 'files'}. Opens Changes review` : 'Changes, none yet') : value}
+            disabled={off}
             onPress={() => onChange(index)}
             style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, borderRadius: (size.segmentGlass - 6) / 2, backgroundColor: on ? colors.segmentOn : 'transparent' }}>
-            <AppText variant="buttonSmall" style={{ fontWeight: '500', color: on ? colors.tx : colors.mu }}>
+            <AppText variant="buttonSmall" style={{ fontWeight: '500', color: on ? colors.tx : off ? colors.mu2 : colors.mu }}>
               {value}
             </AppText>
+            {isChanges && changes ? (
+              <AppText variant="buttonSmall" style={{ fontWeight: '500', color: colors.mu2, fontVariant: ['tabular-nums'] }}>
+                {changes}
+              </AppText>
+            ) : null}
             {value === 'Terminal' ? (
               <AppText variant="fileMark" style={{ color: colors.mu, letterSpacing: 0.6 }}>
                 ADV

@@ -73,7 +73,8 @@ export default function RootLayout() {
                 <Stack.Screen name="sign-out" options={sheetOptions} />
                 {/* Create: a multi-step modal with its own Close. New thread: a tall sheet with its own Close. */}
                 <Stack.Screen name="create" options={{ presentation: 'modal' }} />
-                <Stack.Screen name="new-thread" options={{ presentation: 'formSheet', sheetAllowedDetents: [0.9], sheetGrabberVisible: true }} />
+                {/* A page sheet, not a form sheet: New thread drew empty in a form sheet on the iPhone (react-native-screens resizes a form sheet's first scroll view to the sheet's frame). */}
+                <Stack.Screen name="new-thread" options={{ presentation: 'modal', contentStyle: { backgroundColor: colors.sheet } }} />
                 {/* The view-only file sheet draws its own Close and Share. */}
                 <Stack.Screen name="file/[id]" options={{ presentation: 'formSheet', sheetAllowedDetents: [0.92], sheetGrabberVisible: true, contentStyle: { backgroundColor: colors.sheet } }} />
                 <Stack.Screen name="dev" />
