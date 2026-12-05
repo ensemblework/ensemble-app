@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useMemo } from 'react';
 import { z } from 'zod';
 
 import { mockBoards, mockCustomBoard, mockEnsembleTasks } from '@/mocks/pages';
@@ -75,6 +76,8 @@ export type BoardCard = {
   kind: 'page' | 'task';
   title: string;
   label: string | null;
+  /** A task's status (the Ensemble board's In progress column holds three). Null on a page. */
+  status: string | null;
   owner: string | null;
   /** The node or crew a task is with (owner `node`). */
   assignee: string | null;
@@ -110,6 +113,7 @@ export function ensembleBoardView(tasks: readonly BoardTask[]): BoardView {
           kind: 'task',
           title: task.title || 'Untitled',
           label: task.labels[0] ?? null,
+          status: task.status,
           owner: task.owner,
           assignee: task.nodeAssignee?.name ?? null,
           due: task.due,
@@ -134,6 +138,7 @@ export function customBoardView(board: Board, pages: readonly BoardPage[]): Boar
           kind: page.kind,
           title: page.title || 'Untitled',
           label: page.labels?.[0] ?? null,
+          status: null,
           owner: null,
           assignee: null,
           due: null,
@@ -192,33 +197,54 @@ export function moveNeighbours(column: BoardColumnView, cardId: string, index?: 
   return { beforeId: others[at - 1]?.id ?? null, afterId: others[at]?.id ?? null };
 }
 
+/**
+ * The status a task has after a move to an Ensemble board column: it keeps its own when the
+ * column already holds it (a waiting or blocked task reordered in In progress stays so), else it
+ * takes the column's (as the web board does).
+ */
+export function ensembleStatusFor(columnId: string, status: string | null): string {
+  const column = ENSEMBLE_COLUMNS.find((each) => each.id === columnId);
+  if (!column) return columnId;
+  return status && (column.statuses as readonly string[]).includes(status) ? status : column.id;
+}
+
+/**
+ * `to` is the column as the person sees it (a label filter may hide cards); `index` is the card's
+ * place among the other cards shown there.
+ */
 export type MoveCardInput = { card: BoardCard; to: BoardColumnView; index?: number };
 
-/** The board with a card moved, as the server will order it: for mock mode, which has no server. */
+/**
+ * The whole board with a card moved between the neighbours it was dropped between (cards hidden
+ * by a filter keep their places), as the server will order it.
+ */
 export function movedBoard(view: BoardView, { card, to, index }: MoveCardInput): BoardView {
+  const { beforeId, afterId } = moveNeighbours(to, card.id, index);
   const columns = view.columns.map((column) => ({ ...column, cards: column.cards.filter((each) => each.id !== card.id) }));
   const target = columns.find((column) => column.id === to.id);
   if (!target) return view;
-  const at = Math.max(0, Math.min(index ?? target.cards.length, target.cards.length));
-  target.cards.splice(at, 0, card);
+  const after = beforeId ? target.cards.findIndex((each) => each.id === beforeId) : -1;
+  const before = afterId ? target.cards.findIndex((each) => each.id === afterId) : -1;
+  const at = after >= 0 ? after + 1 : before >= 0 ? before : target.cards.length;
+  const status = view.id === ENSEMBLE_BOARD_ID ? ensembleStatusFor(to.id, card.status) : card.status;
+  target.cards.splice(at, 0, { ...card, status });
   return { ...view, columns };
 }
 
 /**
  * Moves a card to another column (or another place in its own). On the Ensemble board the
- * column is the task's status; on a custom board it is the page's column.
+ * column is the task's status; on a custom board it is the page's column. The board shows the
+ * move at once and goes back if the server refuses it (`onError` says why).
  */
 export function useMoveCard(boardId: string) {
   const client = useQueryClient();
-  return useMutation({
-    mutationFn: async ({ card, to, index }: MoveCardInput) => {
-      if (config.useMocks) {
-        client.setQueryData<BoardView>(boardKeys.detail(boardId), (view) => (view ? movedBoard(view, { card, to, index }) : view));
-        return;
-      }
+  const key = useMemo(() => boardKeys.detail(boardId), [boardId]);
+  const mutation = useMutation({
+    mutationFn: async ({ card, to, index }: MoveCardInput & { previous?: BoardView }) => {
+      if (config.useMocks) return;
       const neighbours = moveNeighbours(to, card.id, index);
       if (boardId === ENSEMBLE_BOARD_ID) {
-        await apiFetch(`/api/tasks/${encodeURIComponent(card.id)}/move`, { method: 'POST', body: { status: to.id, ...neighbours } });
+        await apiFetch(`/api/tasks/${encodeURIComponent(card.id)}/move`, { method: 'POST', body: { status: ensembleStatusFor(to.id, card.status), ...neighbours } });
       } else {
         await apiFetch(`/api/pages/${card.kind}/${encodeURIComponent(card.id)}/board`, {
           method: 'PUT',
@@ -226,13 +252,30 @@ export function useMoveCard(boardId: string) {
         });
       }
     },
+    onError: (_error, { previous }) => {
+      if (previous) client.setQueryData(key, previous);
+    },
     onSettled: () => {
       if (config.useMocks) return;
-      void client.invalidateQueries({ queryKey: boardKeys.detail(boardId) });
+      void client.invalidateQueries({ queryKey: key });
       void client.invalidateQueries({ queryKey: pageKeys.directories() });
       void client.invalidateQueries({ queryKey: taskKeys.all });
     },
   });
+  const { mutate } = mutation;
+
+  // The board changes in the same render as the drop: the card never jumps back while the
+  // server answers.
+  const move = useCallback(
+    (input: MoveCardInput, onError?: (error: Error) => void) => {
+      void client.cancelQueries({ queryKey: key });
+      const previous = client.getQueryData<BoardView>(key);
+      if (previous) client.setQueryData(key, movedBoard(previous, input));
+      mutate({ ...input, previous }, { onError: (error) => onError?.(error) });
+    },
+    [client, mutate, key],
+  );
+  return { move, isPending: mutation.isPending };
 }
 
 const CreatedTaskSchema = z.object({ task: z.object({ id: z.string() }).loose() });

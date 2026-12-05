@@ -18,10 +18,10 @@ import { colors, radius, space, type } from '@/theme';
 import { useFavourites } from './favourites';
 import { pageIcon } from './format';
 import { boardHref, pageHref } from './links';
+import { useTreeOpen } from './tree-open';
 
 const ROW = 44;
 const INDENT = 22;
-const ENSEMBLE_GROUP = `board:${ENSEMBLE_BOARD_ID}`;
 
 /**
  * Pages & Boards: the page tree with favourites, or the list of boards
@@ -110,7 +110,9 @@ function PagesTab({ query, header }: { query: string; header: ReactNode }) {
   // The server also matches the pages' text, from two letters on.
   const found = usePageDirectory(words, words.length >= 2);
   const favouriteIds = useFavourites((state) => state.ids);
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set([ENSEMBLE_GROUP]));
+  // Boards start closed; what the person opens stays open while the app runs.
+  const expanded = useTreeOpen((state) => state.open);
+  const toggle = useTreeOpen((state) => state.toggle);
   const [pulling, setPulling] = useState(false);
 
   const pages = directory.data;
@@ -126,15 +128,6 @@ function PagesTab({ query, header }: { query: string; header: ReactNode }) {
     const seen = new Set(byTitle.map((page) => page.id));
     return [...byTitle, ...(found.data ?? []).filter((page) => !seen.has(page.id))];
   }, [words, pages, found.data]);
-
-  function toggle(key: string) {
-    setExpanded((open) => {
-      const next = new Set(open);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  }
 
   function pull() {
     setPulling(true);
@@ -232,15 +225,18 @@ type Twisty = 'open' | 'closed' | 'none';
 function TreeRow({ icon, title, subtitle, count, depth, twisty, onToggle, onPress }: { icon: IconName; title: string; subtitle?: string; count?: number; depth: number; twisty: Twisty; onToggle?: () => void; onPress: () => void }) {
   return (
     <View style={{ minHeight: ROW, flexDirection: 'row', alignItems: 'center', paddingLeft: 4 + depth * INDENT }}>
-      {/* The twisty and the row are separate buttons: one shows the pages inside, the other opens it. */}
+      {/* The twisty and the row are separate buttons: one shows the pages inside, the other opens it.
+          The twisty is a full row high and 32 pt wide (44 pt with its slop), its chevron where the mockup draws it. */}
       <Pressable
         accessibilityRole={twisty === 'none' ? undefined : 'button'}
         accessibilityLabel={twisty === 'none' ? undefined : twisty === 'open' ? `Hide pages in ${title}` : `Show pages in ${title}`}
+        accessibilityState={twisty === 'none' ? undefined : { expanded: twisty === 'open' }}
         accessibilityElementsHidden={twisty === 'none'}
+        importantForAccessibility={twisty === 'none' ? 'no-hide-descendants' : 'auto'}
         disabled={twisty === 'none'}
         onPress={onToggle}
-        hitSlop={{ top: 12, bottom: 12, left: 12, right: 4 }}
-        style={{ width: 16, marginRight: 9, alignItems: 'center' }}>
+        hitSlop={{ left: 8, right: 4 }}
+        style={({ pressed }) => ({ width: 32, height: ROW, marginLeft: -8, marginRight: 1, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm, backgroundColor: pressed ? colors.s1 : 'transparent' })}>
         {twisty === 'none' ? null : <Icon name={twisty === 'open' ? 'chevronDown' : 'chevronRight'} size={13} color={colors.mu2} />}
       </Pressable>
       <Pressable
