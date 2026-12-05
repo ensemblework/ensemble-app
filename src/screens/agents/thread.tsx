@@ -95,6 +95,8 @@ export function ThreadScreen() {
   }, [focused, lastId, live, markSeen, threadId]);
 
   const items = useMemo(() => (detail ? chatItems(detail, run.data, files.data) : []), [detail, run.data, files.data]);
+  // An open sheet follows its row while the turn works (new steps, the running one finishing).
+  const liveTrace = trace ? ((items.find((item) => item.key === trace.key && item.type === 'trace') as TraceItem | undefined) ?? trace) : null;
   const engine = last?.provider ?? turns.at(-1)?.provider ?? null;
   const agent = engineLabel(engine);
   const asking = (detail?.asks ?? []).some((ask) => ask.canAnswer);
@@ -280,7 +282,7 @@ export function ThreadScreen() {
         onClose={() => setMenu(false)}
       />
       <RenameSheet visible={renaming} title={title} onSave={(next) => rename.mutate({ id: threadId, title: next }, { onError: (error) => Alert.alert("Couldn't rename it", error instanceof Error ? error.message : 'Try again.') })} onClose={() => setRenaming(false)} />
-      <AgentTraceSheet item={trace} onClose={() => setTrace(null)} />
+      <AgentTraceSheet item={liveTrace} onClose={() => setTrace(null)} />
       <ChangesSheet files={changes} onClose={() => setChanges(null)} />
       {showTerminal ? (
         <TerminalSheet

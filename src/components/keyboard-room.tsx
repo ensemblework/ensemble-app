@@ -1,13 +1,13 @@
-import type { ReactNode } from 'react';
-import type { StyleProp, ViewStyle } from 'react-native';
+import { useRef, type ComponentRef, type ReactNode } from 'react';
+import { useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
-import Animated, { useAnimatedStyle } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 
 type Props = {
   children: ReactNode;
   /**
-   * Added to the keyboard's height while it is open (negative to take some
-   * back, as when the composer's own bottom padding is already under it).
+   * Added to the padding while the keyboard is open (negative to take some
+   * back, as when the composer's own bottom inset is already under it).
    */
   offset?: number;
   style?: StyleProp<ViewStyle>;
@@ -15,13 +15,31 @@ type Props = {
 
 /**
  * A full-screen chat's body (the list and the composer) kept above the
- * keyboard: its bottom padding follows the keyboard frame by frame. For a
- * screen whose bottom is the screen's bottom (a thread or a chat, with no
- * tab bar), this is what `KeyboardAvoidingView behavior="padding"` does,
- * without its Reanimated dependency warning on the phone.
+ * keyboard: its bottom padding is how far the keyboard covers it, frame by
+ * frame. This is `react-native-keyboard-controller`'s `KeyboardAvoidingView`
+ * with `behavior="padding"` (the same sum: the view's bottom in the window
+ * less the keyboard's top), without the Reanimated dependency warning that
+ * view logs on the phone.
  */
 export function KeyboardRoom({ children, offset = 0, style }: Props) {
   const { height, progress } = useReanimatedKeyboardAnimation();
-  const pad = useAnimatedStyle(() => ({ paddingBottom: Math.max(0, Math.abs(height.value) + offset * progress.value) }));
-  return <Animated.View style={[{ flex: 1 }, style, pad]}>{children}</Animated.View>;
+  const { height: windowHeight } = useWindowDimensions();
+  const box = useRef<ComponentRef<typeof View>>(null);
+  // The view's bottom edge in the window; the window's bottom until it is measured.
+  const bottom = useSharedValue(-1);
+  const pad = useAnimatedStyle(() => {
+    const keyboardTop = windowHeight - Math.abs(height.value);
+    const covered = Math.max(0, (bottom.value < 0 ? windowHeight : bottom.value) - keyboardTop);
+    return { paddingBottom: Math.max(0, covered + offset * progress.value) };
+  });
+  return (
+    // Measured outside the padding, so the padding never moves what is measured.
+    <View
+      ref={box}
+      collapsable={false}
+      style={[{ flex: 1 }, style]}
+      onLayout={() => box.current?.measureInWindow((_x, y, _width, frameHeight) => bottom.set(y + frameHeight))}>
+      <Animated.View style={[{ flex: 1 }, pad]}>{children}</Animated.View>
+    </View>
+  );
 }
