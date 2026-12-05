@@ -1,4 +1,4 @@
-import { router, Stack, type Href } from 'expo-router';
+import { router, type Href } from 'expo-router';
 import { useMemo } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 
@@ -8,9 +8,9 @@ import { useRoutines } from '@/api/hub/routines';
 import { useRuns } from '@/api/hub/runs';
 import { clockTime, routineRow, runRow, runsSummary } from '@/api/hub/runs-view';
 import { AppText } from '@/components/app-text';
-import { AccountButton } from '@/components/account-button';
 import { Icon, type IconName } from '@/components/icon';
 import { colors, radius, space } from '@/theme';
+import { haptics } from '@/utils/haptics';
 
 import { Card, ScreenTitle, SectionLabel } from './ui';
 
@@ -48,11 +48,6 @@ export function MoreScreen() {
 
   return (
     <>
-      <Stack.Screen
-        options={{
-          headerLeft: () => <AccountButton />,
-        }}
-      />
       <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: colors.bg }} contentContainerStyle={{ paddingBottom: 120 }}>
         <ScreenTitle title="More" />
         <View style={{ paddingHorizontal: space.screen, paddingTop: space.xl }}>
@@ -78,7 +73,10 @@ function MoreRow({ href, icon, title, subtitle, divider }: { href: Href; icon: I
     <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${title}, ${subtitle}`}
-        onPress={() => router.push(href)}
+        onPress={() => {
+          haptics.tap();
+          router.push(href);
+        }}
         style={({ pressed }) => ({
           flexDirection: 'row',
           alignItems: 'center',

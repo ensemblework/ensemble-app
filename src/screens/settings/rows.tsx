@@ -5,6 +5,7 @@ import { AppText } from '@/components/app-text';
 import { Icon, type IconName } from '@/components/icon';
 import { Card } from '@/screens/more/ui';
 import { colors, space } from '@/theme';
+import { haptics } from '@/utils/haptics';
 
 /**
  * Grouped rows from the Settings, account sheet and sign-out mockups
@@ -37,6 +38,8 @@ export function RowGroup({ children, plain }: GroupProps) {
 
 type RowProps = {
   icon?: IconName;
+  /** Drawn instead of the icon, 20 to 24 pt wide (an agent's logo). */
+  leading?: ReactNode;
   label: string;
   /** A second line under the label (the sign-out computer row). */
   subtitle?: string;
@@ -53,12 +56,12 @@ type RowProps = {
   selected?: boolean;
 };
 
-export function SettingRow({ icon, label, subtitle, value, onPress, tone, trailing, busy, accessibilityHint, external, selected }: RowProps) {
+export function SettingRow({ icon, leading, label, subtitle, value, onPress, tone, trailing, busy, accessibilityHint, external, selected }: RowProps) {
   const choice = selected !== undefined;
   const color = tone === 'danger' ? colors.red : colors.tx;
   const body = (
     <>
-      {icon ? <Icon name={icon} size={20} color={tone === 'danger' ? colors.red : colors.tx2} /> : null}
+      {leading ?? (icon ? <Icon name={icon} size={20} color={tone === 'danger' ? colors.red : colors.tx2} /> : null)}
       <View style={{ flex: 1, gap: 3 }}>
         <AppText variant="settingLabel" style={{ color, fontWeight: subtitle ? '600' : '400' }} numberOfLines={1}>
           {label}
@@ -102,7 +105,11 @@ export function SettingRow({ icon, label, subtitle, value, onPress, tone, traili
       accessibilityLabel={[label, subtitle, value].filter(Boolean).join(', ')}
       accessibilityHint={accessibilityHint}
       accessibilityState={choice ? { selected } : undefined}
-      onPress={onPress}
+      onPress={() => {
+        if (choice) haptics.select();
+        else haptics.tap();
+        onPress();
+      }}
       style={({ pressed }) => [style, { backgroundColor: pressed ? colors.s2 : 'transparent' }]}>
       {body}
     </Pressable>

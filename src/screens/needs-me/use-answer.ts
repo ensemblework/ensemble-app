@@ -1,5 +1,6 @@
 import { isClosedElsewhere, useDecide, type DecideInput } from '@/api/hub/decisions';
 import type { DecisionView } from '@/api/hub/decisions-view';
+import { haptics } from '@/utils/haptics';
 
 import { useDrafts } from './drafts';
 
@@ -25,16 +26,19 @@ export function useAnswer() {
     decide
       .mutateAsync({ id: view.id, ...input, confirmed: input.decision === 'allow' && view.confirm ? true : undefined })
       .then(() => {
+        haptics.success();
         clear(view.id);
         done?.(true);
       })
       .catch((error: unknown) => {
         if (isClosedElsewhere(error)) {
+          haptics.warning();
           clear(view.id);
           setNotice((error as Error).message || 'That was already answered somewhere else.');
           done?.(true);
           return;
         }
+        haptics.error();
         setError(view.id, (error as Error).message || "Couldn't send that. Try again.");
         done?.(false);
       });

@@ -7,11 +7,14 @@ import { useRoutines } from '@/api/hub/routines';
 import { useRuns } from '@/api/hub/runs';
 import { clockTime, groupByDay, matchesFilter, routineRow, runRow, type RunFilter, type RunRow } from '@/api/hub/runs-view';
 import { AppText } from '@/components/app-text';
+import { Avatar } from '@/components/avatar';
 import { EmptyState } from '@/components/empty-state';
 import { ErrorState } from '@/components/error-state';
 import { GlassButton } from '@/components/glass-button';
 import { LoadingRows } from '@/components/loading-skeleton';
+import { usePullRefresh } from '@/components/pull-refresh';
 import { colors, space } from '@/theme';
+import { haptics } from '@/utils/haptics';
 
 import { RUN_STATE_LABEL, RunStatusMark } from './run-status';
 import { FilterPills, ScreenTitle, SearchField, SectionLabel, StateBlock } from './ui';
@@ -37,7 +40,6 @@ export function RunsScreen() {
   const [filter, setFilter] = useState<RunFilter>('all');
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
-  const [pulling, setPulling] = useState(false);
 
   const items = useMemo<Item[]>(() => {
     if (!runs.data) return [];
@@ -55,10 +57,7 @@ export function RunsScreen() {
     ]);
   }, [runs.data, routines.data, filter, query]);
 
-  function pull() {
-    setPulling(true);
-    void Promise.allSettled([runs.refetch(), routines.refetch()]).finally(() => setPulling(false));
-  }
+  const pull = usePullRefresh(() => Promise.allSettled([runs.refetch(), routines.refetch()]));
 
   const header = (
     <View style={{ gap: space.lg, paddingBottom: space.xs }}>
@@ -96,7 +95,7 @@ export function RunsScreen() {
         style={{ backgroundColor: colors.bg }}
         contentContainerStyle={{ paddingBottom: 60 }}
         keyboardDismissMode="on-drag"
-        refreshControl={<RefreshControl refreshing={pulling} onRefresh={pull} tintColor={colors.tx2} />}
+        refreshControl={<RefreshControl {...pull} />}
         ListHeaderComponent={header}
         ListEmptyComponent={<RunsState loading={runs.isPending} failed={runs.isError} filtered={filter !== 'all' || query.length > 0} onRetry={() => void runs.refetch()} />}
         ListFooterComponent={runs.isFetchingNextPage ? <View style={{ padding: space.screen }}><LoadingRows /></View> : null}
@@ -149,7 +148,10 @@ function RunRowView({ row }: { row: RunRow }) {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${row.title}, ${RUN_STATE_LABEL[row.state]}, ${row.subtitle}, ${time}`}
-      onPress={() => router.push(row.href)}
+      onPress={() => {
+        haptics.tap();
+        router.push(row.href);
+      }}
       style={({ pressed }) => ({
         flexDirection: 'row',
         alignItems: 'center',
@@ -159,9 +161,7 @@ function RunRowView({ row }: { row: RunRow }) {
         paddingHorizontal: space.screen + 2,
         backgroundColor: pressed ? colors.s1 : 'transparent',
       })}>
-      <View style={{ width: 22, alignItems: 'center' }}>
-        <RunStatusMark state={row.state} />
-      </View>
+      <Avatar kind="agent" agent={row.agent} size={34} />
       <View style={{ flex: 1, gap: 2 }}>
         <AppText variant="listLabel" style={{ color: colors.tx }} numberOfLines={1}>
           {row.title}
@@ -170,7 +170,10 @@ function RunRowView({ row }: { row: RunRow }) {
           {row.subtitle}
         </AppText>
       </View>
-      <AppText variant="caption" style={{ color: colors.mu2, fontVariant: ['tabular-nums'] }}>{time}</AppText>
+      <View style={{ alignItems: 'flex-end', gap: 5 }}>
+        <AppText variant="caption" style={{ color: colors.mu2, fontVariant: ['tabular-nums'] }}>{time}</AppText>
+        <RunStatusMark state={row.state} size={16} />
+      </View>
     </Pressable>
   );
 }

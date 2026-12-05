@@ -2,6 +2,7 @@ import { Pressable } from 'react-native';
 
 import { AppText } from '@/components/app-text';
 import { Icon } from '@/components/icon';
+import { withHaptic } from '@/components/haptic-press';
 import { colors, radius } from '@/theme';
 
 type Props = {
@@ -16,7 +17,7 @@ export function LinkChip({ label, onPress }: Props) {
       accessibilityRole="link"
       accessibilityLabel={label}
       disabled={!onPress}
-      onPress={onPress}
+      onPress={withHaptic(onPress)}
       hitSlop={{ top: 12, bottom: 12, left: 4, right: 4 }}
       style={{
         flexShrink: 1,

@@ -1,10 +1,10 @@
-import * as Haptics from 'expo-haptics';
 import type { ReactNode } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, TextInput, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { AppText } from '@/components/app-text';
 import { Icon, type IconName } from '@/components/icon';
 import { colors, radius, space, type } from '@/theme';
+import { haptics } from '@/utils/haptics';
 
 /**
  * Small pieces the More, Settings, account and sign-in screens share, drawn
@@ -75,7 +75,7 @@ export function PillButton({ label, onPress, icon, tone = 'dark', size = 'md', b
       disabled={off}
       hitSlop={size === 'sm' ? 6 : 0}
       onPress={() => {
-        if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
+        haptics.tap();
         onPress?.();
       }}
       style={({ pressed }) => [
@@ -106,7 +106,13 @@ export function PillButton({ label, onPress, icon, tone = 'dark', size = 'md', b
 /** A quiet text button under the main one ("Paste a key instead"; `.linkish`). */
 export function TextButton({ label, onPress }: { label: string; onPress: () => void }) {
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={{ height: 44, marginTop: space.xs, alignItems: 'center', justifyContent: 'center' }}>
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => {
+        haptics.tap();
+        onPress();
+      }}
+      style={{ height: 44, marginTop: space.xs, alignItems: 'center', justifyContent: 'center' }}>
       <AppText variant="capsuleTitle" style={{ color: colors.tx2 }}>{label}</AppText>
     </Pressable>
   );
@@ -124,7 +130,11 @@ export function FilterPills<T extends string>({ options, value, onChange }: { op
             accessibilityRole="tab"
             accessibilityState={{ selected: on }}
             hitSlop={6}
-            onPress={() => onChange(option.value)}
+            onPress={() => {
+              if (on) return;
+              haptics.select();
+              onChange(option.value);
+            }}
             style={{
               height: 32,
               paddingHorizontal: 13,

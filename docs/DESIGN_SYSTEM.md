@@ -69,8 +69,8 @@ Built (in `src/components/`):
 | `Icon` | `icon.tsx` | SF Symbol on iOS, Material icon on Android. The map holds every icon the mockups draw, grouped by area; add a missing one at the end of your area's group |
 | `GlassSurface` | `glass-surface.tsx` | Liquid glass on iOS 26, blur on older iOS, translucent fill on Android |
 | `GlassButton` | `glass-button.tsx` | 44 pt round glass icon button with haptics |
-| `Avatar` | `avatar.tsx` | A person: their Ensemble picture (`avatar` id, drawn by `PersonaAvatar`, `persona-avatar.tsx`), else their initials on orange ("AS", Ensemble's rule in `src/utils/person-avatar.ts`); or an agent monogram. Optional status dot |
-| `AccountButton` | `account-button.tsx` | The signed-in person's avatar at the top left of each tab's root screen (`useMe()`); opens the account sheet |
+| `Avatar` | `avatar.tsx` | A person: their Ensemble picture (`avatar` id, drawn by `PersonaAvatar`, `persona-avatar.tsx`), else their initials on orange ("AS", Ensemble's rule in `src/utils/person-avatar.ts`); or an agent (`kind="agent"`), which draws the agent's real logo through `AgentLogo` (never letters; `routine` is a clock). Optional status dot |
+| `AccountButton` | `account-button.tsx` | The signed-in person's avatar at the top left of each tab's own screen (`useMe()`); opens the account sheet. The tab stacks put it there (`tabStackScreenOptions`); a deeper screen has the native back button instead |
 | `AgentLogo`, `AgentGlyph` | `agent-logo.tsx` | A coding agent's real logo (Claude, OpenAI for Codex, Cursor, Copilot, Gemini, Grok, OpenCode, Qwen, Kimi, Mistral, Google for Antigravity, Ensemble), white on a dark disc as the web masks them, with the status dot; letters for an agent with no mark. The marks are copied from the web app (`agent-logo-marks.ts`, generated). Use it instead of `Avatar`'s agent monograms |
 | `CopyButton`, `useCopy` | `copy-button.tsx` | Copy with a light tap and "Copied" for a moment (code blocks, tables, a reply) |
 | `Badge` | `badge.tsx` | Amber count / dot (Needs you) or orange (unread) |
@@ -101,6 +101,13 @@ Built (in `src/components/`):
 | `MemberCluster` | `member-cluster.tsx` | A crew's avatar: up to four member faces in the corners of a square (58/39 in Chats, 40/24 in the crew chat header, 120/68 on the crew profile) |
 | `ImageStack` | `image-stack.tsx` | Photos in a chat or thread: up to three cards fanned out, the count and a caption beside them. A card without a picture draws a placeholder. Tapping hands the pictures to the system, never an in-app viewer |
 | `ScreenPlaceholder` | `screen-placeholder.tsx` | Stand-in for unbuilt screens |
+| `withHaptic` | `haptic-press.ts` | Wraps a press handler with a subtle haptic (`tap`, or `select` for a choice); undefined stays undefined |
+| `usePullRefresh` | `pull-refresh.ts` | Pull to refresh: the spinner only for the pull, a soft tick when the data is in. `refreshControl={<RefreshControl {...pull} />}` |
+| Stack options | `tab-stack-options.ts` | `stackDefaults` (empty title, so no screen ever shows a route name such as "[pageId]"), `tabStackScreenOptions` (every tab's Stack: the avatar on the tab's own screen, the native back button deeper), `pushOptions`, `sheetOptions` |
+
+### Haptics
+
+Subtle haptics come from `haptics` in `src/utils/haptics.ts`, and the shared pieces already fire them, so a screen that uses them gets them for free: `GlassButton`, `ListRow` (row and action), `LinkList`, `Chip`, `SegmentedControl` (only when the choice changes), `Composer` (+, send, stop), `GlanceCard`, `BoardCard`, `HeaderCapsule`, `FileChip`, `LinkChip`, `ImageStack`, `AllowCard`, `SectionHeader`'s link, `EmptyState` and `ErrorState` actions, `AccountButton`, the settings switch and rows, a tab press (`src/app/(tabs)/_layout.tsx`) and a finished pull to refresh (`usePullRefresh`). A screen adds `haptics.success()`, `warning()` or `error()` for the result of an action that matters (answered, applied, pinned; refused; failed), and never fires twice for one press.
 
 The development gallery (`src/app/dev/gallery.tsx`, hidden in a release build) shows each of these.
 

@@ -2,6 +2,7 @@ import { Pressable } from 'react-native';
 
 import { AppText } from '@/components/app-text';
 import { Icon, type IconName } from '@/components/icon';
+import { withHaptic } from '@/components/haptic-press';
 import { colors, radius, size } from '@/theme';
 
 type Props = {
@@ -18,7 +19,7 @@ export function GlanceCard({ icon, title, onPress }: Props) {
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityLabel={title}
       disabled={!onPress}
-      onPress={onPress}
+      onPress={withHaptic(onPress)}
       style={{
         width: size.glanceWidth,
         height: size.glanceHeight,

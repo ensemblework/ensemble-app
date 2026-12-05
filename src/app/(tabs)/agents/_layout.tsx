@@ -1,6 +1,6 @@
 import { Stack } from 'expo-router';
 
-import { tabStackOptions } from '@/components/tab-stack-options';
+import { tabStackScreenOptions } from '@/components/tab-stack-options';
 import { colors } from '@/theme';
 
 /**
@@ -18,7 +18,7 @@ export const unstable_settings = { anchor: 'index' };
  */
 export default function AgentsStack() {
   return (
-    <Stack screenOptions={tabStackOptions}>
+    <Stack screenOptions={tabStackScreenOptions}>
       <Stack.Screen name="index" />
       <Stack.Screen name="[threadId]" />
       <Stack.Screen

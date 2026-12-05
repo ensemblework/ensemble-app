@@ -2,6 +2,7 @@ import { Pressable, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
 import { Icon } from '@/components/icon';
+import { withHaptic } from '@/components/haptic-press';
 import { colors, radius } from '@/theme';
 
 type Props = {
@@ -38,7 +39,7 @@ export function EmptyState({ title, body, actionLabel, onAction }: Props) {
       {actionLabel ? (
         <Pressable
           accessibilityRole="button"
-          onPress={onAction}
+          onPress={withHaptic(onAction)}
           style={{
             marginTop: 12,
             height: 44,

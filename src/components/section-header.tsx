@@ -2,6 +2,7 @@ import { Pressable, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
 import { Icon } from '@/components/icon';
+import { withHaptic } from '@/components/haptic-press';
 import { colors, space } from '@/theme';
 
 type Props = {
@@ -24,7 +25,7 @@ export function SectionHeader({ title, action, onActionPress, chevron, tone = 'd
       </AppText>
       {action ? (
         <Pressable
-          onPress={onActionPress}
+          onPress={withHaptic(onActionPress)}
           disabled={!onActionPress}
           hitSlop={8}
           accessibilityRole={onActionPress ? 'button' : undefined}

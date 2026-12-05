@@ -45,6 +45,12 @@ describe('runs', () => {
     expect(runRow(run({ engineName: null, outcome: 'success', endedAt: '2026-12-04T21:12:18' }), now).subtitle).toBe('Ensemble agent · 18s · HomeServer');
   });
 
+  it("shows the logo of the agent that ran it, Ensemble's own when unnamed", () => {
+    expect(runRow(run({ engineName: 'Claude Code' }), now).agent).toBe('claude-code');
+    expect(runRow(run({ engineName: 'Gemini CLI' }), now).agent).toBe('gemini');
+    expect(runRow(run({ engineName: null }), now).agent).toBe('ensemble');
+  });
+
   it("adds a routine's latest run as a row, and none before its first run", () => {
     expect(routineRow(routine({}))).toBeNull();
     const row = routineRow(routine({ lastRunAt: '2026-12-04T08:00:00', lastStatus: 'ok' }));

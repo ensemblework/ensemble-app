@@ -1,9 +1,9 @@
-import * as Haptics from 'expo-haptics';
 import { Pressable } from 'react-native';
 
 import { GlassSurface } from '@/components/glass-surface';
 import { Icon, type IconName } from '@/components/icon';
 import { size } from '@/theme';
+import { haptics } from '@/utils/haptics';
 
 type Props = {
   icon: IconName;
@@ -21,7 +21,7 @@ export function GlassButton({ icon, onPress, label }: Props) {
         accessibilityLabel={label}
         hitSlop={6}
         onPress={() => {
-          if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
+          haptics.tap();
           onPress?.();
         }}
         style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>

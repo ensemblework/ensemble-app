@@ -1,6 +1,6 @@
 import { Stack } from 'expo-router';
 
-import { tabStackOptions } from '@/components/tab-stack-options';
+import { tabStackScreenOptions } from '@/components/tab-stack-options';
 
 /**
  * The tab's root stays under any screen another area opens in this tab (as
@@ -10,5 +10,5 @@ import { tabStackOptions } from '@/components/tab-stack-options';
 export const unstable_settings = { anchor: 'index' };
 
 export default function MoreStack() {
-  return <Stack screenOptions={tabStackOptions} />;
+  return <Stack screenOptions={tabStackScreenOptions} />;
 }

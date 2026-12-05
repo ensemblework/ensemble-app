@@ -15,6 +15,7 @@ import { Icon } from '@/components/icon';
 import { CodeCard } from '@/screens/account/code-card';
 import { PillButton, TextButton } from '@/screens/more/ui';
 import { colors, radius, space, type } from '@/theme';
+import { haptics } from '@/utils/haptics';
 import { personInitials } from '@/utils/person-avatar';
 
 /**
@@ -36,6 +37,9 @@ export function SignInScreen() {
   useEffect(() => {
     const said = { approved: 'Signed in', denied: 'Not approved. This sign-in was declined.', expired: 'Code expired.', failed: "Couldn't sign in." } as const;
     if (step.kind in said) AccessibilityInfo.announceForAccessibility(said[step.kind as keyof typeof said]);
+    if (step.kind === 'approved') haptics.success();
+    else if (step.kind === 'denied' || step.kind === 'expired') haptics.warning();
+    else if (step.kind === 'failed') haptics.error();
   }, [step.kind]);
 
   useEffect(() => {
@@ -127,7 +131,10 @@ function DeviceFlow({ step, onStart, onPaste, onCancel }: { step: SignInStep; on
             accessibilityRole="link"
             accessibilityLabel="Open Ensemble on the web"
             accessibilityHint="Opens the approval page in the browser"
-            onPress={() => void WebBrowser.openBrowserAsync(url).catch(() => undefined)}
+            onPress={() => {
+              haptics.tap();
+              void WebBrowser.openBrowserAsync(url).catch(() => undefined);
+            }}
             style={({ pressed }) => ({
               marginTop: space.md,
               minHeight: 52,
@@ -141,9 +148,10 @@ function DeviceFlow({ step, onStart, onPaste, onCancel }: { step: SignInStep; on
               gap: space.md,
               paddingHorizontal: space.lg,
             })}>
-            <Icon name="openExternal" size={18} color={colors.tx2} />
+            <Icon name="globe" size={18} color={colors.tx2} />
             <AppText variant="listTitle" style={{ flex: 1, color: colors.tx }}>Open Ensemble on the web</AppText>
-            <Icon name="chevronRight" size={15} color={colors.tx2} />
+            {/* It opens the web, so the open-outside mark, not a chevron (docs/SYSTEM_DESIGN.md §3). */}
+            <Icon name="openExternal" size={15} color={colors.tx2} />
           </Pressable>
           <AppText variant="meta" style={{ color: colors.mu, marginTop: space.sm, marginHorizontal: 4 }}>{shortUrl(step.code.verificationUri)}</AppText>
           <View accessible accessibilityLiveRegion="polite" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, marginTop: 26 }}>
@@ -218,6 +226,7 @@ function PasteKey({ onUseCode }: { onUseCode: () => void }) {
     const problem = await signInWithKey(key);
     // On success this screen goes away; on failure the pasted key stays in the field.
     if (problem) {
+      haptics.error();
       setError(problem);
       setBusy(false);
     }

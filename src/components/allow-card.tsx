@@ -2,6 +2,7 @@ import { Pressable, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
 import { Icon } from '@/components/icon';
+import { withHaptic } from '@/components/haptic-press';
 import { colors, radius } from '@/theme';
 
 type Props = {
@@ -45,7 +46,7 @@ export function AllowCard({ title, command, cwd, onAllow, onDeny, onAllowSession
       <View style={{ flexDirection: 'row', gap: 8 }}>
         <Pressable
           accessibilityRole="button"
-          onPress={onDeny}
+          onPress={withHaptic(onDeny)}
           style={{ flex: 1, height: 44, borderRadius: radius.xl, backgroundColor: colors.s2, alignItems: 'center', justifyContent: 'center' }}>
           <AppText variant="callout" style={{ fontWeight: '600' }}>
             {"Don't allow"}
@@ -53,7 +54,7 @@ export function AllowCard({ title, command, cwd, onAllow, onDeny, onAllowSession
         </Pressable>
         <Pressable
           accessibilityRole="button"
-          onPress={onAllow}
+          onPress={withHaptic(onAllow)}
           style={{ flex: 1, height: 44, borderRadius: radius.xl, backgroundColor: colors.buttonLight, alignItems: 'center', justifyContent: 'center' }}>
           <AppText variant="callout" style={{ fontWeight: '600', color: colors.buttonLightText }}>
             Allow
@@ -61,7 +62,7 @@ export function AllowCard({ title, command, cwd, onAllow, onDeny, onAllowSession
         </Pressable>
       </View>
       {onAllowSession ? (
-        <Pressable accessibilityRole="button" onPress={onAllowSession} hitSlop={10} style={{ alignItems: 'center', paddingVertical: 4 }}>
+        <Pressable accessibilityRole="button" onPress={withHaptic(onAllowSession)} hitSlop={10} style={{ alignItems: 'center', paddingVertical: 4 }}>
           <AppText variant="meta">Allow for this session</AppText>
         </Pressable>
       ) : null}

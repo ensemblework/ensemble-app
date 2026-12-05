@@ -10,7 +10,7 @@ import { useLiveEvents } from '@/api/live-events';
 import { queryClient } from '@/api/query-client';
 import { useAuth } from '@/auth/auth-store';
 import { useForgetDataOnSignOut } from '@/auth/sign-out';
-import { pushOptions, sheetOptions } from '@/components/tab-stack-options';
+import { pushOptions, sheetOptions, stackDefaults } from '@/components/tab-stack-options';
 import { colors } from '@/theme';
 
 void SplashScreen.preventAutoHideAsync();
@@ -56,7 +56,7 @@ export default function RootLayout() {
           <ThemeProvider value={theme}>
             <StatusBar style="light" />
             <LiveEvents />
-            <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
+            <Stack screenOptions={{ ...stackDefaults, headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
               <Stack.Protected guard={signedIn}>
                 <Stack.Screen name="index" />
                 <Stack.Screen name="(tabs)" />

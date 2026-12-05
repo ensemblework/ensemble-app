@@ -4,6 +4,7 @@ import { Pressable, View } from 'react-native';
 import { AppText } from '@/components/app-text';
 import { Icon, type IconName } from '@/components/icon';
 import { colors, radius, space } from '@/theme';
+import { haptics } from '@/utils/haptics';
 
 export type ListLinkItem = {
   title: string;
@@ -20,6 +21,7 @@ export function LinkList({ items }: { items: ListLinkItem[] }) {
         <Link key={item.title} href={item.href} asChild>
           <Pressable
             accessibilityRole="button"
+            onPress={haptics.tap}
             style={({ pressed }) => ({
               flexDirection: 'row',
               alignItems: 'center',

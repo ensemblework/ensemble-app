@@ -27,51 +27,93 @@ export function barFill(percent: number): number {
   return p > 0 && p < 2 ? 2 : p;
 }
 
-/** "5-hour", "Weekly", "Monthly", or the server's label without " limit". */
-export function windowLabel(window: Pick<UsageWindow, 'kind' | 'label'>): string {
-  switch (window.kind) {
-    case 'session':
-      return /5.?h/i.test(window.label) ? '5-hour' : window.label.replace(/ limit$/i, '');
-    case 'daily':
-      return 'Daily';
-    case 'weekly':
-      return 'Weekly';
-    case 'monthly':
-      return 'Monthly';
-    default:
-      return window.label.replace(/ limit$/i, '');
-  }
+/**
+ * A window's name as the server words it, as the web's Metrics shows it, less
+ * a trailing "limit": "5-hour", "Weekly Opus", "Monthly · Cursor models",
+ * "Monthly premium requests". Two windows of one plan never share a name.
+ */
+export function windowName(window: Pick<UsageWindow, 'kind' | 'label'>): string {
+  const label = window.label.replace(/\s+limit$/i, '').trim();
+  if (label) return label;
+  return KIND_NAME[window.kind] ?? 'Limit';
 }
 
-/** "resets 1h 05m" within a day, "resets Sun" within a week, then "resets 1 Jan". */
-export function resetLabel(resetsAt: string | undefined, now: Date = new Date()): string {
+const KIND_NAME: Record<string, string> = { session: 'Session', daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly' };
+
+/** "42%", "<1%" for a sliver, "0%" (the web's `percentText`). */
+export function percentText(percent: number): string {
+  if (percent > 0 && percent < 1) return '<1%';
+  return `${clampPercent(percent)}%`;
+}
+
+/**
+ * When a window starts over: "Resets in 2h 48m" within a day, "Resets Fri
+ * 16:30" within a week, then "Resets 1 Jan". Empty when the server does not say.
+ */
+export function resetText(resetsAt: string | null | undefined, now: Date = new Date()): string {
   if (!resetsAt) return '';
   const at = new Date(resetsAt);
   const ms = at.getTime() - now.getTime();
   if (Number.isNaN(ms)) return '';
-  if (ms <= 60_000) return 'resets now';
-  const minutes = Math.round(ms / 60_000);
-  if (minutes < 60) return `resets ${minutes}m`;
-  if (minutes < 24 * 60) return `resets ${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`;
-  if (ms < 7 * 24 * 3_600_000) return `resets ${at.toLocaleDateString('en-GB', { weekday: 'short' })}`;
-  return `resets ${at.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`;
+  if (ms <= 60_000) return 'Resets now';
+  const minutes = Math.floor(ms / 60_000);
+  if (minutes < 60) return `Resets in ${minutes}m`;
+  if (minutes < 24 * 60) {
+    const rest = minutes % 60;
+    return `Resets in ${Math.floor(minutes / 60)}h${rest ? ` ${rest}m` : ''}`;
+  }
+  if (ms < 6 * 24 * 3_600_000) {
+    const day = at.toLocaleDateString('en-GB', { weekday: 'short' });
+    const time = at.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    return `Resets ${day} ${time}`;
+  }
+  return `Resets ${at.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`;
 }
 
-/** Plans with two or more windows get their own card; the rest share one card of short rows. */
-export function splitPlans(plans: PlanUsage[]): { cards: PlanUsage[]; rows: PlanUsage[] } {
-  return { cards: plans.filter((plan) => plan.windows.length >= 2), rows: plans.filter((plan) => plan.windows.length < 2) };
+/** The reset every window of a plan shares (a billing cycle), shown once under them; null otherwise. */
+export function sharedReset(windows: readonly Pick<UsageWindow, 'resetsAt'>[]): string | null {
+  if (windows.length < 2) return null;
+  const first = windows[0].resetsAt;
+  return first && windows.every((window) => window.resetsAt === first) ? first : null;
 }
 
-/** The agent's monogram, as drawn in the mockups. */
-export function agentMonogram(agent: string, label: string): string {
-  const known: Record<string, string> = { claude: 'CC', 'claude-code': 'CC', codex: 'Cx', cursor: 'Cu', copilot: 'Co', gemini: 'Ge' };
-  return known[agent.toLowerCase()] ?? (label.replace(/[^A-Za-z0-9]/g, '').slice(0, 2) || '?');
+function compact(value: number): string {
+  if (value >= 1_000_000) return `${Math.round(value / 100_000) / 10}M`;
+  if (value >= 1_000) return `${Math.round(value / 100) / 10}K`;
+  return String(Math.round(value * 10) / 10);
 }
 
-/** "ChatGPT Pro plan"; null when the plan is unknown. */
-export function planLine(plan: string | null): string | null {
-  if (!plan) return null;
-  return /plan$/i.test(plan.trim()) ? plan.trim() : `${plan.trim()} plan`;
+/** "156 of 300 premium requests", "538K used": the counts a vendor reports with the window. */
+export function countText(window: { used?: number | null; limit?: number | null; unit?: string | null }): string | null {
+  if (typeof window.used !== 'number') return null;
+  const unit = window.unit ? ` ${window.unit}` : '';
+  return typeof window.limit === 'number' ? `${compact(window.used)} of ${compact(window.limit)}${unit}` : `${compact(window.used)}${unit} used`;
+}
+
+/** "Max", "Pro plus", "API key" from what the agent reports ("max", "pro_plus"), as the web's `planName`. */
+export function planName(plan: string): string {
+  const words = plan.replace(/[_-]+/g, ' ').trim();
+  if (/^api ?key$/i.test(words)) return 'API key';
+  return words ? words[0].toUpperCase() + words.slice(1) : plan;
+}
+
+/** "ChatGPT Pro plan", "Max plan", "API key"; null when the plan is unknown. */
+export function planLine(plan: string | null | undefined): string | null {
+  if (!plan?.trim()) return null;
+  const name = planName(plan.trim());
+  return /plan$/i.test(name) || name === 'API key' ? name : `${name} plan`;
+}
+
+// Usage notes are free text. These readings from the server (subscriptions/detect.ts) mean the sign-in has no plan limits.
+const NO_LIMIT_NOTES = new Set([
+  'Codex runs on an API key or its own model provider here: no plan limits.',
+  'Claude reports no plan limits for this sign-in (an API key or a cloud provider has none).',
+]);
+
+/** What a plan with no windows says instead: no limits for this sign-in, or why nothing is reported. */
+export function planNote(plan: Pick<PlanUsage, 'note' | 'windows'>): string {
+  if (NO_LIMIT_NOTES.has(plan.note ?? '')) return 'No plan limits for this sign-in.';
+  return plan.note?.trim() || 'No usage reported yet.';
 }
 
 export type CreditBar = { day: string; letter: string; credits: number; height: number; today: boolean };

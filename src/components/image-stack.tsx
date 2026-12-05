@@ -2,6 +2,7 @@ import { Image, type ImageSource } from 'expo-image';
 import { Pressable, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
+import { withHaptic } from '@/components/haptic-press';
 import { colors, radius } from '@/theme';
 
 export type StackImage = {
@@ -47,7 +48,7 @@ export function ImageStack({ images, label, caption, onPress }: Props) {
       accessibilityLabel={caption ? `${count}, ${caption}` : count}
       accessibilityHint={onPress ? 'Opens the share menu' : undefined}
       disabled={!onPress}
-      onPress={onPress}
+      onPress={withHaptic(onPress)}
       style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
       <View style={{ width: 200 - shift, height: 170, marginLeft: 12 }}>
         {shown.map((image, index) => {

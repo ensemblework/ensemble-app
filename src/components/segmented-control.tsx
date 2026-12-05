@@ -2,6 +2,7 @@ import { Pressable, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
 import { colors, radius, size } from '@/theme';
+import { haptics } from '@/utils/haptics';
 
 type Props = {
   values: readonly string[];
@@ -36,7 +37,11 @@ export function SegmentedControl({ values, selectedIndex, onChange, variant = 'g
             accessibilityRole="tab"
             accessibilityState={{ selected }}
             accessibilityLabel={value}
-            onPress={() => onChange?.(index)}
+            onPress={() => {
+              if (index === selectedIndex) return;
+              haptics.select();
+              onChange?.(index);
+            }}
             style={{
               flex: 1,
               borderRadius: glass ? (size.segmentGlass - 6) / 2 : radius.sm,
