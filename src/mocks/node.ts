@@ -130,6 +130,76 @@ const steamMessages: NodeMessage[] = [
   fromNode(NODES.steam, ROOM.steam, '2026-12-01T09:14:00', 'I checked: only the Hades store tab is open and nothing is in the cart yet. The sale price is ₹549. Shall I add it to the cart?', { turnId: 'turn-s1', tools: [tool('s1', 'Open tab', 'store.steampowered.com/app/1145360'), tool('s2', 'Read page', 'Hades: ₹549, sale ends 6 Dec')] }),
 ];
 
+/**
+ * An earlier, long Flight-booking conversation (long replies with headings,
+ * lists, links and tools), to check that a long chat scrolls without rows
+ * moving or overlapping, and that nothing runs past the screen's edge.
+ */
+const flightEarlier: NodeMessage[] = [
+  fromMe(ROOM.flight, '2026-11-29T13:02:00', 'Check flight prices for Bengaluru to Delhi on 4 December on every site with offers for my Axis My Zone card. Do not pay for anything.'),
+  fromNode(
+    NODES.flight,
+    ROOM.flight,
+    '2026-11-29T13:04:00',
+    [
+      'Here is how I will check it. A few things to know first:',
+      '',
+      '- I will not pay. I stop at the payment page and read only the final amount the site shows.',
+      '- Card offers (Axis Bank / Visa) often show only after I choose the card type, or after I type the first 6 digits (BIN) of the card. I won’t enter full card details.',
+      '- UPI offers usually show as a coupon you apply. I can apply it and read the price.',
+      '- Some sites may show a human check or block my automated browser. Then I’ll show you that check on a card, or skip that site and tell you.',
+      '- Dummy passenger details are fine for the price check, but some sites may want a real name, phone or email before the payment page. I’d use your name and email only if you say so.',
+      '',
+      '**Order I’d check:** Cleartrip, MakeMyTrip, Goibibo, ixigo, then Flipkart and Amazon, plus the Air India and IndiGo sites for comparison. I’ll report a table of final price per site, the offer used, and screenshots.',
+      '',
+      'Should I start without logins? Tell me if you’d like me to use your name and email at traveller details, and which flight to price: Air India 4 Dec 1:00 PM, or 3 Dec 6:00 AM.',
+    ].join('\n'),
+    { turnId: 'turn-f0' },
+  ),
+  message(ROOM.flight, '2026-11-29T13:29:00', { id: 'msg-flight-go', body: 'sure, please go ahead I can give you only first 6 digits of my card (right now not full)' }),
+  fromNode(
+    NODES.flight,
+    ROOM.flight,
+    '2026-11-29T13:30:00',
+    [
+      'I checked Cleartrip fully. I couldn’t read MakeMyTrip, and ixigo failed. I didn’t get as far as a payment page on any site, and I paid for nothing.',
+      '',
+      '#### Cleartrip, 4 Dec, Air India 1:00 PM → 3:55 PM (AI-2486)',
+      '',
+      '- Its list page shows about ₹10,338 for the Air India flight, about ₹310 more than Google Flights’ ₹10,028.',
+      '- Cleartrip’s cheapest nonstop that day is Akasa at ₹9,870, but it leaves at 9:40 PM.',
+      '- Cleartrip’s listed card offers are for Flipkart Axis (CTFKAXIS) and HSBC; neither is your card.',
+      '- The Flipkart Axis offer won’t apply to your card. The page: https://www.cleartrip.com/offers/india/flipkart-axis-bank-credit-card-flight-offer-terms-and-conditions',
+      '',
+      '#### Other sites',
+      '',
+      '- **MakeMyTrip:** it refused my browser, so I got no prices. `ERR_HTTP2_PROTOCOL_ERROR` on https://www.makemytrip.com/flight/search?itinerary=BLR-DEL-04/12/2026&tripType=O&paxType=A-1_C-0_I-0',
+      '- **ixigo:** the results page errored. I haven’t retried it.',
+      '- **Goibibo, Flipkart, Amazon:** not checked yet. Flipkart and Amazon list the same airlines through their travel partners.',
+      '',
+      '| Site | Fare | Offer |',
+      '| --- | --- | --- |',
+      '| Google Flights | ₹10,028 | none |',
+      '| Cleartrip | ₹10,338 | not for your card |',
+      '',
+      '**Where this leaves you:** the Google Flights fare of ₹10,028 for the Air India 1:00 PM flight is still the best price I’ve seen. Cleartrip looks about ₹300 higher for it, with no discount for your card.',
+      '',
+      'Your Axis My Zone card is the one to try at checkout. Give me its first 6 digits and I’ll test them on Goibibo, ixigo and the Air India site, if you want me to keep going.',
+    ].join('\n'),
+    {
+      turnId: 'turn-f00',
+      tools: [
+        tool('fb1', 'browser_open', 'cleartrip.com'),
+        tool('fb2', 'browser_open', 'makemytrip.com', 'failed'),
+        tool('fb3', 'Read page', 'Cleartrip results, 4 Dec'),
+        tool('fb4', 'Screenshot', 'cleartrip-ai2486.png'),
+      ],
+    },
+  ),
+  fromMe(ROOM.flight, '2026-11-29T13:31:00', 'ok wait, try https://www.airindia.com/in/en/book/flight-search.html?from=BLR&to=DEL&date=2026-12-04&adults=1&class=economy&promo=AXISMYZONE first'),
+  fromNode(NODES.flight, ROOM.flight, '2026-11-29T13:36:00', 'The Air India site shows ₹10,112 for AI-2486 with no card offer before the payment page. I stopped there, as you asked.', { turnId: 'turn-f01', tools: [tool('fb5', 'browser_open', 'airindia.com'), tool('fb6', 'Read page', 'AI-2486 · ₹10,112')] }),
+];
+
 const flightMessages: NodeMessage[] = [
   fromMe(ROOM.flight, '2026-11-30T17:40:00', 'Find the cheapest nonstop from Bengaluru to Delhi on 12 December, one way.'),
   fromNode(NODES.flight, ROOM.flight, '2026-11-30T17:52:00', 'Cheapest Air India or IndiGo nonstops, one way, are below. Which should I hold?\n\n- IndiGo 6E 2131 · 06:10 · ₹5,412\n- Air India AI 804 · 08:40 · ₹5,890', { turnId: 'turn-f1' }),
@@ -182,7 +252,7 @@ const crewMessages: NodeMessage[] = [
 const MESSAGES: Record<string, NodeMessage[]> = {
   [ROOM.researcher]: researcherMessages,
   [ROOM.steam]: steamMessages,
-  [ROOM.flight]: flightMessages,
+  [ROOM.flight]: [...flightEarlier, ...flightMessages],
   [ROOM.amazon]: amazonMessages,
   [ROOM.crew]: crewMessages,
 };
@@ -221,7 +291,7 @@ export const mockBootstrap: Bootstrap = {
   nodes: Object.values(NODES).map((node) => ({ ...node, status: 'active' })),
   rooms: [
     dm(ROOM.steam, NODES.steam),
-    dm(ROOM.flight, NODES.flight),
+    { ...dm(ROOM.flight, NODES.flight), pinned: ['msg-flight-go'] },
     dm(ROOM.researcher, NODES.researcher, 2),
     {
       id: ROOM.crew,

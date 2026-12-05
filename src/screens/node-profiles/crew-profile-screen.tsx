@@ -7,6 +7,7 @@ import { colors, space } from '@/theme';
 import { ActionMenu, type MenuItem } from '@/screens/node-create/action-menu';
 
 import { useCrewActions } from './crew-actions';
+import { PinnedRow } from './pinned-row';
 import { crewNodes, crewRoutinesOn, crewSubtitle } from './crew-view';
 import { MoreButtonFace, ProfileError, ProfileGone, ProfileHeader, ProfileLoading, ProfileRow, RowGroup, useHeaderInset } from './profile-ui';
 
@@ -19,8 +20,9 @@ export function findCrew(directory: NodeDirectory | undefined, roomId: string) {
  * Crew profile (design/04-node/16-crew-profile.png): the member cluster,
  * name, "5 nodes · TechLead leads", Edit, then Routines (how many of the
  * crew's routines are on; a count only, as the app has no Node routines
- * screen) and Members. The mockup's Library row is left out: Node has no
- * library on the server. ••• exports or deletes the crew.
+ * screen) and Members, then the chat's pinned messages when there are any.
+ * The mockup's Library row is left out: Node has no library on the server.
+ * ••• exports or deletes the crew.
  */
 export function CrewProfileScreen({ roomId }: { roomId: string }) {
   const router = useRouter();
@@ -64,6 +66,7 @@ export function CrewProfileScreen({ roomId }: { roomId: string }) {
               <ProfileRow first icon="clock" label="Routines" value={routines.isError ? undefined : routines.data ? `${crewRoutinesOn(routines.data, room.id)} on` : undefined} busy={routines.isPending} />
               <ProfileRow icon="group" label="Members" value={String(nodes.length)} onPress={() => router.push({ pathname: '/node/crew/[roomId]/members', params: { roomId } })} />
             </RowGroup>
+            <PinnedRow roomId={room.id} />
           </View>
         ) : directory.isPending ? (
           <ProfileLoading cluster />

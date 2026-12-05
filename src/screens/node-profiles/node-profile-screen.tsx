@@ -1,7 +1,8 @@
 import { Stack, useRouter } from 'expo-router';
 import { ScrollView, View } from 'react-native';
 
-import { useDeleteNode, useNodeDirectory, useNodeRoutines, useUpdateNode } from '@/api/node/nodes';
+import { useNodeBootstrap } from '@/api/node/bootstrap';
+import { thinkingOf, useDeleteNode, useNodeDirectory, useNodeRoutines, useUpdateNode, type ThinkingLevel } from '@/api/node/nodes';
 import { colors, space } from '@/theme';
 import { ActionMenu } from '@/screens/node-create/action-menu';
 import { modelMenuGroups, useModelChoices } from '@/screens/node-create/model-field';
@@ -10,7 +11,16 @@ import { FaceSlot, FormError } from '@/screens/node-create/ui';
 
 import { confirmAction, showError } from './confirm';
 import { firstLine, nodeRoutineCount } from './crew-view';
+import { PinnedRow } from './pinned-row';
+import { directChatOf } from './pins';
 import { MoreButtonFace, ProfileError, ProfileGone, ProfileHeader, ProfileLoading, ProfileRow, RowGroup, useHeaderInset } from './profile-ui';
+
+/** The thinking levels as Ensemble Node's web settings name them. */
+const THINKING: { level: ThinkingLevel; label: string; value: string }[] = [
+  { level: 'low', label: 'Low · fast', value: 'Low' },
+  { level: 'medium', label: 'Medium', value: 'Medium' },
+  { level: 'high', label: 'High', value: 'High' },
+];
 
 /**
  * Node profile (design/04-node/14-node-profile.png): large face, name,
@@ -19,6 +29,9 @@ import { MoreButtonFace, ProfileError, ProfileGone, ProfileHeader, ProfileLoadin
  *   A count only: the app has no Node routines screen.
  * - Instructions: its charter's first line; opens Edit.
  * - Model: the model it uses; a menu to change it.
+ * - Thinking: low, medium or high (`effort`); a menu to change it. Low is
+ *   the server's default and answers fastest.
+ * - Pinned messages in its direct chat, when there are any.
  * The mockup's Library row is left out: Node has no library on the server.
  * ••• deletes the node.
  */
@@ -28,9 +41,16 @@ export function NodeProfileScreen({ nodeId }: { nodeId: string }) {
   const headerInset = useHeaderInset();
   const routines = useNodeRoutines();
   const models = useModelChoices();
+  // One mutation per row, so only the row being saved shows it is busy.
   const update = useUpdateNode();
+  const updateThinking = useUpdateNode();
   const remove = useDeleteNode();
   const node = directory.data?.nodes.find((row) => row.id === nodeId);
+  // Its direct chat, from the chats' bootstrap: the rooms the Chats list shows.
+  const chats = useNodeBootstrap();
+  const chatId = directChatOf(chats.data?.rooms, nodeId);
+  const thinking = node ? thinkingOf(node) : 'low';
+  const thinkingValue = THINKING.find((row) => row.level === thinking)!.value;
 
   const edit = (focus?: 'instructions') =>
     router.push({ pathname: '/node/node-profile/[nodeId]/edit', params: focus ? { nodeId, focus } : { nodeId } });
@@ -83,9 +103,29 @@ export function NodeProfileScreen({ nodeId }: { nodeId: string }) {
                   groups={modelMenuGroups(models, { provider: node.provider ?? null, model: node.model ?? null }, (pick) => update.mutate({ id: node.id, changes: pick }))}>
                   <ProfileRow icon="model" label="Model" value={modelValue(models, { provider: node.provider ?? null, model: node.model ?? null })} busy={update.isPending} chevron />
                 </ActionMenu>
+                <ActionMenu
+                  stretch
+                  label={`Thinking, ${thinkingValue}`}
+                  groups={[
+                    {
+                      key: 'thinking',
+                      title: 'Low answers fastest and is enough for most of what a node does.',
+                      items: THINKING.map((row) => ({
+                        key: row.level,
+                        label: row.label,
+                        checked: row.level === thinking,
+                        onPress: () => {
+                          if (row.level !== thinking) updateThinking.mutate({ id: node.id, changes: { effort: row.level } });
+                        },
+                      })),
+                    },
+                  ]}>
+                  <ProfileRow icon="thinking" label="Thinking" value={thinkingValue} busy={updateThinking.isPending} chevron />
+                </ActionMenu>
               </RowGroup>
-              <FormError text={update.error ? update.error.message : null} />
+              <FormError text={update.error ? update.error.message : updateThinking.error ? updateThinking.error.message : null} />
             </View>
+            <PinnedRow roomId={chatId} />
           </View>
         ) : directory.isPending ? (
           <ProfileLoading />

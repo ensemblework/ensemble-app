@@ -1,11 +1,10 @@
-import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
-import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useHeaderHeight } from 'expo-router/react-navigation';
+import { router, Stack, useLocalSearchParams, useNavigation } from 'expo-router';
+import { useHeaderHeight, useIsFocused } from 'expo-router/react-navigation';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from 'react';
-import { ActivityIndicator, Alert, Linking, Pressable, View, type NativeScrollEvent, type NativeSyntheticEvent, type TextInput } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Linking, Pressable, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent, type TextInput } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -21,7 +20,6 @@ import {
   useDeleteMessage,
   useMarkRead,
   usePin,
-  usePins,
   useReact,
   useRoomDrafts,
   useRoomMessages,
@@ -32,7 +30,6 @@ import { AppText } from '@/components/app-text';
 import { useOpenFile } from '@/screens/more/open-file';
 import { Composer } from '@/components/composer';
 import { ErrorState } from '@/components/error-state';
-import { GlassButton } from '@/components/glass-button';
 import { GlassSurface } from '@/components/glass-surface';
 import { HeaderCapsule } from '@/components/header-capsule';
 import { Icon } from '@/components/icon';
@@ -43,8 +40,9 @@ import { colors, radius, size, space } from '@/theme';
 import { useActionSheet } from './action-sheet';
 import { AttachmentRow, useAttachments } from './attachments';
 import { crewSubtitle } from './chat-list';
+import { FOLLOW_WITHIN, indexOfMessage, newestFirst, showsJump } from './chat-scroll';
 import { ChatFace } from './face';
-import { ChatContext, ReplyChip, TimelineRow, type ChatContextValue } from './message-items';
+import { ChatContext, ReplyChip, RowContext, TimelineRow, type ChatContextValue } from './message-items';
 import type { MenuAction } from './message-menu-types';
 import { buildTimeline, draftItems, type NodeInfo, type TimelineItem } from './timeline';
 
@@ -70,9 +68,6 @@ async function openApproval(client: QueryClient, message: ChatMessage) {
   if (url) void Linking.openURL(url).catch(() => undefined);
   else Alert.alert('Answer it in Ensemble Node', 'Open this chat in Ensemble Node on the web to allow it or not.');
 }
-
-/** How far from the newest message the jump-to-latest button shows. */
-const JUMP_AFTER = 320;
 
 function nodeInfos(members: NodeRoom['members'] | undefined): Map<string, NodeInfo> {
   const map = new Map<string, NodeInfo>();
@@ -105,7 +100,6 @@ export function ChatScreen({ roomId }: { roomId: string }) {
   const reactionSet = useMemo(() => (limits?.reactions?.length ? limits.reactions : [...DEFAULT_REACTIONS]), [limits]);
 
   const messages = useRoomMessages(roomId);
-  const pins = usePins(roomId);
   const send = useSendMessage(roomId);
   const markRead = useMarkRead(roomId);
   const react = useReact(roomId);
@@ -129,7 +123,7 @@ export function ChatScreen({ roomId }: { roomId: string }) {
   const client = useQueryClient();
   const headerHeight = useHeaderHeight();
   const bottom = Math.max(insets.bottom, space.md);
-  const listRef = useRef<FlashListRef<TimelineItem>>(null);
+  const listRef = useRef<FlatList<TimelineItem>>(null);
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const [text, setText] = useState('');
   const [replyTo, setReplyTo] = useState<(ReplyTo & { who: string }) | null>(null);
@@ -143,9 +137,12 @@ export function ChatScreen({ roomId }: { roomId: string }) {
     readUpTo(newest);
   }, [newest, readUpTo]);
 
-  // Opened from Search at a message: the list starts there instead of at the newest message.
-  // FlashList reads this on mount only, so later changes to the list do not move you.
-  const focusIndex = useMemo(() => (focus ? messageItems.findIndex((item) => 'message' in item && item.message.id === focus) : -1), [focus, messageItems]);
+  // Opened at a message (from Search, or a pin on the profile): the list scrolls there, then forgets it.
+  // Only once this screen is in front again: a pin picked on the profile comes back to this chat.
+  const inFront = useIsFocused();
+  // This screen's own params: by the time a scroll has run, another screen may be in front.
+  const navigation = useNavigation();
+  const clearFocus = useCallback(() => navigation.setParams({ focus: undefined } as never), [navigation]);
 
   const takeReady = attachments.takeReady;
   const readyCount = attachments.ready.length;
@@ -156,7 +153,8 @@ export function ChatScreen({ roomId }: { roomId: string }) {
       // The composer leaves controlled text to the screen. A failed send keeps its words in the list, with Retry.
       setText('');
       setReplyTo(null);
-      requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
+      // The list is inverted: offset 0 is the newest message.
+      listRef.current?.scrollToOffset({ offset: 0, animated: true });
     },
     [meId, readyCount, replyTo, sendMessage, takeReady, setReplyTo, setText],
   );
@@ -267,35 +265,6 @@ export function ChatScreen({ roomId }: { roomId: string }) {
     else if (dmNode) router.push({ pathname: '/node/node-profile/[nodeId]', params: { nodeId: dmNode.id } });
   }
 
-  function openMore() {
-    const pinned = pins.data ?? [];
-    showSheet({
-      title: room?.title ?? undefined,
-      options: [
-        { label: room?.kind === 'crew' ? 'Crew profile' : 'Node profile', onPress: openProfile },
-        ...(pinned.length
-          ? [
-              {
-                label: `Pinned messages (${pinned.length})`,
-                onPress: () =>
-                  showSheet({
-                    title: 'Pinned',
-                    options: pinned.slice(0, 8).map((row) => ({
-                      label: messagePreview(row).slice(0, 60) || 'Message',
-                      onPress: () => {
-                        const index = messageItems.findIndex((item) => 'message' in item && item.message.id === row.id);
-                        if (index >= 0) listRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0.3 });
-                        else Alert.alert('Pinned message', messagePreview(row));
-                      },
-                    })),
-                  }),
-              },
-            ]
-          : []),
-      ],
-    });
-  }
-
   const crew = room?.kind === 'crew';
   const header = room ? (
     <HeaderCapsule
@@ -320,7 +289,8 @@ export function ChatScreen({ roomId }: { roomId: string }) {
   return (
     <ChatContext.Provider value={context}>
       <View style={{ flex: 1, backgroundColor: colors.bg }}>
-        <Stack.Screen options={{ headerTitle: () => header, headerRight: () => <GlassButton icon="more" label="More" onPress={openMore} /> }} />
+        {/* No ••• here: the capsule opens the profile, which holds what the chat's menu did (pinned messages too). */}
+        <Stack.Screen options={{ headerTitle: () => header, headerTitleAlign: 'center' }} />
         <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={space.sm - bottom} style={{ flex: 1 }}>
           <View style={{ flex: 1 }}>
             {failed ? (
@@ -340,7 +310,9 @@ export function ChatScreen({ roomId }: { roomId: string }) {
                 nodes={nodes}
                 listRef={listRef}
                 top={headerHeight}
-                focusIndex={focusIndex}
+                focusId={inFront ? focus : undefined}
+                onFocused={clearFocus}
+                hasOlder={messages.data.hasOlder}
                 loadingOlder={messages.loadingOlder}
                 onLoadOlder={messages.loadOlder}
                 empty={<EmptyChat room={room} node={dmNode} role={dmRole} top={headerHeight} disabled={!verified} onPick={submit} />}
@@ -388,8 +360,14 @@ export function ChatScreen({ roomId }: { roomId: string }) {
 /**
  * The conversation: the laid-out messages, then the replies still being
  * written. It reads the drafts itself, so a streaming word re-renders only
- * this list's draft row, and keeps you on the newest words unless you
- * scrolled up.
+ * the draft's row.
+ *
+ * An inverted `FlatList`: the newest message is item 0 at the bottom. Its
+ * rows are laid out one after another (not placed at measured positions),
+ * so a row that grows pushes the rows before it up instead of drawing over
+ * them. A reply growing at the bottom keeps you on its newest words; when
+ * you have scrolled up, `maintainVisibleContentPosition` keeps what you read
+ * still while messages arrive or grow below it.
  */
 function ChatList({
   roomId,
@@ -397,7 +375,9 @@ function ChatList({
   nodes,
   listRef,
   top,
-  focusIndex,
+  focusId,
+  onFocused,
+  hasOlder,
   loadingOlder,
   onLoadOlder,
   empty,
@@ -405,74 +385,174 @@ function ChatList({
   roomId: string;
   messageItems: TimelineItem[];
   nodes: ReadonlyMap<string, NodeInfo>;
-  listRef: RefObject<FlashListRef<TimelineItem> | null>;
+  listRef: RefObject<FlatList<TimelineItem> | null>;
   top: number;
-  focusIndex: number;
+  /** A message to show (from Search or a pin); `onFocused` once it is shown or cannot be found. */
+  focusId: string | undefined;
+  onFocused: () => void;
+  hasOlder: boolean;
   loadingOlder: boolean;
   onLoadOlder: () => Promise<void>;
   empty: ReactNode;
 }) {
   const drafts = useRoomDrafts(roomId);
-  const items = useMemo(() => [...messageItems, ...draftItems(drafts, nodes)], [messageItems, drafts, nodes]);
+  const items = useMemo(() => newestFirst(messageItems, draftItems(drafts, nodes)), [messageItems, drafts, nodes]);
   const [showJump, setShowJump] = useState(false);
-  const nearBottom = useRef(true);
+  const jumpShown = useRef(false);
 
-  const streamed = drafts.reduce((total, draft) => total + draft.text.length + draft.tools.length, 0);
+  // Scroll to the message asked for. One not loaded yet is looked for a few pages back.
+  const focused = useRef<string | null>(null);
+  /** The message being scrolled to, so a retry finds it again if rows arrived meanwhile. */
+  const target = useRef<string | null>(null);
+  const indexRetries = useRef(0);
+  const pagesLooked = useRef(0);
+  // Not cancelled by a new streamed word: a reply being written changes `items` many times a second.
+  const focusTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const latest = useRef(items);
   useEffect(() => {
-    if (streamed && nearBottom.current) listRef.current?.scrollToEnd({ animated: false });
-  }, [streamed, listRef]);
+    latest.current = items;
+  }, [items]);
+  useEffect(() => () => clearTimeout(focusTimer.current), []);
+  useEffect(() => {
+    if (!focusId) {
+      // Left before the scroll ran: the param stays, so it runs when the chat is in front again.
+      clearTimeout(focusTimer.current);
+      focused.current = null;
+      pagesLooked.current = 0;
+      return;
+    }
+    if (focused.current === focusId || loadingOlder) return;
+    const index = indexOfMessage(items, focusId);
+    if (index >= 0) {
+      focused.current = focusId;
+      target.current = focusId;
+      indexRetries.current = 0;
+      // After the screen's own transition (back from the profile, or in from Search) has settled.
+      clearTimeout(focusTimer.current);
+      focusTimer.current = setTimeout(() => {
+        // Rows may have arrived meanwhile: look it up again.
+        const now = indexOfMessage(latest.current, focusId);
+        if (now >= 0) listRef.current?.scrollToIndex({ index: now, animated: true, viewPosition: 0.5 });
+        onFocused();
+      }, FOCUS_AFTER_MS);
+    } else if (hasOlder && pagesLooked.current < 5) {
+      pagesLooked.current += 1;
+      void onLoadOlder();
+    } else {
+      focused.current = focusId;
+      onFocused();
+      Alert.alert("Couldn't show that message", 'It is further back in this chat than the phone loads, or it is not shown on the phone.');
+    }
+  }, [focusId, items, hasOlder, loadingOlder, onLoadOlder, onFocused, listRef]);
+
+  // A row far from the window has not been measured: scroll near it, then to it.
+  const onScrollToIndexFailed = useCallback(
+    (info: { index: number; averageItemLength: number }) => {
+      if (indexRetries.current >= 3) {
+        indexRetries.current = 0;
+        return;
+      }
+      indexRetries.current += 1;
+      listRef.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: false });
+      setTimeout(() => {
+        const index = target.current ? indexOfMessage(latest.current, target.current) : info.index;
+        if (index >= 0) listRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0.5 });
+      }, 120);
+    },
+    [listRef],
+  );
+
+  // Where the list is: its offset (inverted, the distance from the newest message) and its frame on screen.
+  const offset = useRef(0);
+  const viewport = useRef<ComponentRef<typeof View>>(null);
+  const frame = useRef({ top: 0, bottom: 0 });
+  const measureViewport = useCallback(() => {
+    viewport.current?.measureInWindow((_x, y, _width, height) => {
+      frame.current = { top: y, bottom: y + height };
+    });
+  }, []);
+
+  /**
+   * A row opened or closed in place ("Used N tools"). In an inverted list a
+   * row grows upwards, which would push what was tapped up, maybe off the
+   * screen. Put its top back where it was, or as low as still shows all of
+   * it, and never under the header.
+   */
+  const keepInView = useCallback(
+    (wasTop: number, nowTop: number, height: number) => {
+      const { top: viewTop, bottom: viewBottom } = frame.current;
+      if (viewBottom <= viewTop) return;
+      const wanted = Math.max(viewTop + top, Math.min(wasTop, viewBottom - height));
+      const move = wanted - nowTop;
+      if (Math.abs(move) < 1) return;
+      // Inverted: a larger offset moves the rows down.
+      listRef.current?.scrollToOffset({ offset: Math.max(0, offset.current + move), animated: false });
+    },
+    [listRef, top],
+  );
+  const rowContext = useMemo(() => ({ keepInView }), [keepInView]);
+
+  const onScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    offset.current = event.nativeEvent.contentOffset.y;
+    // Inverted: the offset is the distance from the newest message.
+    const show = showsJump(event.nativeEvent.contentOffset.y);
+    if (show === jumpShown.current) return;
+    jumpShown.current = show;
+    setShowJump(show);
+  }, []);
 
   if (!items.length) return <>{empty}</>;
 
-  function onScroll(event: NativeSyntheticEvent<NativeScrollEvent>) {
-    const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
-    const fromBottom = contentSize.height - layoutMeasurement.height - contentOffset.y;
-    nearBottom.current = fromBottom < 120;
-    const show = fromBottom > JUMP_AFTER;
-    if (show !== showJump) setShowJump(show);
-  }
-
   return (
-    <>
-      <FlashList
+    <RowContext.Provider value={rowContext}>
+      <View ref={viewport} onLayout={measureViewport} style={{ flex: 1 }}>
+      <FlatList
         ref={listRef}
+        inverted
         data={items}
-        keyExtractor={(item) => item.key}
-        getItemType={(item) => item.type}
-        renderItem={({ item }) => <TimelineRow item={item} />}
-        maintainVisibleContentPosition={{ startRenderingFromBottom: true, autoscrollToBottomThreshold: 0.25 }}
-        initialScrollIndex={focusIndex >= 0 ? focusIndex : undefined}
-        initialScrollIndexParams={{ viewOffset: -(top + 12) }}
-        // Tall replies settle their height after the first layout: land on the newest message once they have.
-        onLoad={() => {
-          if (focusIndex >= 0) return;
-          setTimeout(() => listRef.current?.scrollToEnd({ animated: false }), 60);
-        }}
-        onStartReached={() => void onLoadOlder()}
-        onStartReachedThreshold={0.5}
+        keyExtractor={keyOf}
+        renderItem={renderRow}
+        // Keeps what you read still while rows arrive or grow below it, and follows the newest words near the bottom.
+        maintainVisibleContentPosition={process.env.EXPO_OS === 'web' ? undefined : { minIndexForVisible: 0, autoscrollToTopThreshold: FOLLOW_WITHIN }}
+        onScrollToIndexFailed={onScrollToIndexFailed}
+        onEndReached={() => void onLoadOlder()}
+        onEndReachedThreshold={0.5}
         onScroll={onScroll}
         scrollEventThrottle={64}
+        initialNumToRender={12}
+        maxToRenderPerBatch={8}
+        windowSize={11}
+        removeClippedSubviews={false}
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
         contentInsetAdjustmentBehavior="never"
-        contentContainerStyle={{ paddingTop: top + 6, paddingBottom: space.lg, paddingHorizontal: space.lg }}
-        ListHeaderComponent={loadingOlder ? <ActivityIndicator color={colors.mu} style={{ paddingVertical: space.md }} /> : null}
+        // Inverted: paddingTop is under the newest message, paddingBottom is the room for the header at the top.
+        contentContainerStyle={{ paddingTop: space.lg, paddingBottom: top + 6, paddingHorizontal: space.lg }}
+        // Inverted: the footer is drawn at the top, above the oldest message.
+        ListFooterComponent={loadingOlder ? <ActivityIndicator color={colors.mu} style={{ paddingVertical: space.md }} /> : undefined}
       />
       {showJump ? (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Jump to the latest message"
           hitSlop={4}
-          onPress={() => listRef.current?.scrollToEnd({ animated: true })}
+          onPress={() => listRef.current?.scrollToOffset({ offset: 0, animated: true })}
           style={{ position: 'absolute', bottom: 6, alignSelf: 'center', width: size.iconButton, height: size.iconButton, alignItems: 'center', justifyContent: 'center' }}>
           <GlassSurface fill="glass" interactive style={{ width: 38, height: 38, borderRadius: radius.capsule, alignItems: 'center', justifyContent: 'center' }}>
             <Icon name="scrollDown" size={18} />
           </GlassSurface>
         </Pressable>
       ) : null}
-    </>
+      </View>
+    </RowContext.Provider>
   );
 }
+
+/** How long a chat waits before scrolling to a message it was opened at: a push or pop transition. */
+const FOCUS_AFTER_MS = 350;
+
+const keyOf = (item: TimelineItem) => item.key;
+const renderRow = ({ item }: { item: TimelineItem }) => <TimelineRow item={item} />;
 
 /** The composer, with the orange Stop while a reply is being written here. It reads the drafts itself. */
 function ChatComposer({
@@ -521,8 +601,14 @@ function ChatComposer({
 function EmptyChat({ room, node, role, top, disabled, onPick }: { room: NodeRoom; node: NodeInfo | undefined; role: string | null; top: number; disabled: boolean; onPick: (text: string) => void }) {
   const crew = room.kind === 'crew';
   const suggestions = crew ? SUGGESTIONS.crew : SUGGESTIONS.dm;
+  // Scrolls when the keyboard leaves less room than the face and the suggestions need.
   return (
-    <View style={{ flex: 1, paddingTop: top + 64, alignItems: 'center', paddingHorizontal: space.xxl }}>
+    <ScrollView
+      style={{ flex: 1 }}
+      contentContainerStyle={{ flexGrow: 1, paddingTop: top + 64, paddingBottom: space.lg, alignItems: 'center', paddingHorizontal: space.xxl }}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="interactive"
+      contentInsetAdjustmentBehavior="never">
       {crew ? (
         <MemberCluster members={room.members.flatMap((member) => (member.kind === 'node' ? [{ id: member.node.id, appearance: faceOf(member.node.avatar), name: member.node.name }] : []))} size={96} faceSize={56} />
       ) : (
@@ -561,7 +647,7 @@ function EmptyChat({ room, node, role, top, disabled, onPick }: { room: NodeRoom
           </Pressable>
         ))}
       </View>
-    </View>
+    </ScrollView>
   );
 }
 

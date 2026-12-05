@@ -1,4 +1,4 @@
-import { createContext, memo, useContext, useState, type ReactNode } from 'react';
+import { createContext, memo, useContext, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { chatApprovalAnswers, useSettleApproval } from '@/api/node/approvals';
@@ -20,7 +20,7 @@ import { colors, radius, space } from '@/theme';
 import { ChatFace } from './face';
 import { MessageMenu } from './message-menu';
 import type { MenuAction } from './message-menu-types';
-import { clockTime, toolsSummary, type ApprovalCardItem, type NodeInfo, type TimelineItem } from './timeline';
+import { clockTime, hasLinks, toolsSummary, type ApprovalCardItem, type NodeInfo, type TimelineItem } from './timeline';
 
 /** What the message pieces need from the chat: who I am, the room's nodes, and the actions. */
 export type ChatContextValue = {
@@ -37,6 +37,13 @@ export type ChatContextValue = {
 };
 
 export const ChatContext = createContext<ChatContextValue | null>(null);
+
+/**
+ * What a row that opens in place needs from the list: after it opened or
+ * closed, its top before and now and its height (window coordinates), so
+ * the list can keep it in view.
+ */
+export const RowContext = createContext<{ keepInView: (wasTop: number, nowTop: number, height: number) => void } | null>(null);
 
 function useChat(): ChatContextValue {
   const value = useContext(ChatContext);
@@ -92,6 +99,8 @@ function OwnMessage({ message, showTime }: { message: ChatMessage; showTime: boo
             style={{
               alignSelf: 'flex-end',
               maxWidth: '84%',
+              flexShrink: 1,
+              overflow: 'hidden',
               backgroundColor: colors.bubbleOwn,
               borderRadius: radius.xl,
               borderBottomRightRadius: radius.bubbleTail,
@@ -174,22 +183,31 @@ function useRenderLink(): RenderLink {
   };
 }
 
+/** A mention chip sits inside a line of text, where it cannot wrap: a long handle is cut short instead. */
+const MENTION_MAX = 200;
+
 function MentionChip({ handle, face }: { handle: string; face?: NodeInfo['face'] }) {
   return (
     <View
       accessibilityLabel={`@${handle}`}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', backgroundColor: colors.inlineChip, borderRadius: radius.link, paddingLeft: 3, paddingRight: 8, paddingVertical: 1, transform: [{ translateY: 3 }] }}>
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', maxWidth: MENTION_MAX, backgroundColor: colors.inlineChip, borderRadius: radius.link, paddingLeft: 3, paddingRight: 8, paddingVertical: 1, transform: [{ translateY: 3 }] }}>
       <ChatFace appearance={face} size={16} />
-      <AppText variant="chipTitle">{handle}</AppText>
+      <AppText variant="chipTitle" numberOfLines={1} style={{ flexShrink: 1 }}>
+        {handle}
+      </AppText>
     </View>
   );
 }
 
 function NodeHeader({ name, time }: { name: string; time: string }) {
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6, marginTop: 16, marginBottom: 6, marginLeft: 4 }}>
-      <AppText variant="nodeName">{name}</AppText>
-      <AppText variant="time">{time}</AppText>
+    <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6, marginTop: 16, marginBottom: 6, marginLeft: 4, marginRight: space.xl }}>
+      <AppText variant="nodeName" numberOfLines={1} style={{ flexShrink: 1 }}>
+        {name}
+      </AppText>
+      <AppText variant="time" style={{ flexShrink: 0 }}>
+        {time}
+      </AppText>
     </View>
   );
 }
@@ -208,8 +226,13 @@ function NodeMessage({ message, node, showHeader, tail, tools, cards }: { messag
       {deleted ? (
         <DeletedLine />
       ) : (
-        <MessageMenu {...menu} onReact={(emoji) => chat.onReact(message, emoji)} preview={{ text: messagePreview(message), mine: false }} align="left">
-          <View style={{ backgroundColor: colors.bubbleNode, borderRadius: radius.xl, borderBottomLeftRadius: radius.bubbleTail, borderCurve: 'continuous', paddingHorizontal: 16, paddingVertical: 14, gap: 10 }}>
+        <MessageMenu
+          {...menu}
+          onReact={(emoji) => chat.onReact(message, emoji)}
+          preview={{ text: messagePreview(message), mine: false }}
+          align="left"
+          interactive={cards.length > 0 || files.length > 0 || hasLinks(message.body)}>
+          <View style={[nodeBubble, { gap: 10 }]}>
             {cards.map((card) => (
               <ApprovalCard key={card.message.id} card={card} node={node} />
             ))}
@@ -225,6 +248,22 @@ function NodeMessage({ message, node, showHeader, tail, tools, cards }: { messag
   );
 }
 
+/**
+ * A node's bubble fills its row and clips to it, so nothing it holds can run
+ * past the screen's edge.
+ */
+const nodeBubble = {
+  alignSelf: 'stretch',
+  minWidth: 0,
+  overflow: 'hidden',
+  backgroundColor: colors.bubbleNode,
+  borderRadius: radius.xl,
+  borderBottomLeftRadius: radius.bubbleTail,
+  borderCurve: 'continuous',
+  paddingHorizontal: 16,
+  paddingVertical: 14,
+} as const;
+
 function TailFace({ face }: { face?: NodeInfo['face'] }) {
   return (
     <View style={{ marginTop: 10, marginLeft: 4 }}>
@@ -233,17 +272,43 @@ function TailFace({ face }: { face?: NodeInfo['face'] }) {
   );
 }
 
-/** "Used 16 tools · Deep research, Search papers ⌄", and the tools one per line when open. */
+/**
+ * "Used 16 tools · Deep research, Search papers ⌄", and the tools one per
+ * line when open. Opening or closing asks the list to keep the row in view
+ * (in an inverted list a row grows upwards).
+ */
 function ToolsRow({ tools, face, live }: { tools: readonly MessageTool[]; face?: NodeInfo['face']; live?: boolean }) {
   const [open, setOpen] = useState(false);
+  const row = useContext(RowContext);
+  const box = useRef<ComponentRef<typeof View>>(null);
+  const wasTop = useRef<number | null>(null);
   const summary = toolsSummary(tools);
   const noun = summary.count === 1 ? 'tool' : 'tools';
+
+  function toggle() {
+    if (!row || !box.current) {
+      setOpen((value) => !value);
+      return;
+    }
+    box.current.measureInWindow((_x, y) => {
+      wasTop.current = y;
+      setOpen((value) => !value);
+    });
+  }
+
+  function onLayout() {
+    const before = wasTop.current;
+    if (before === null || !row) return;
+    wasTop.current = null;
+    box.current?.measureInWindow((_x, y, _width, height) => row.keepInView(before, y, height));
+  }
+
   const header = (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ expanded: open }}
       accessibilityLabel={`${live ? 'Using' : 'Used'} ${summary.count} ${noun}: ${summary.names}${summary.failed ? `, ${summary.failed} failed` : ''}`}
-      onPress={() => setOpen((value) => !value)}
+      onPress={toggle}
       hitSlop={{ top: 10, bottom: 10 }}
       style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
       <Icon name="paperclip" size={14} color={colors.mu} />
@@ -261,21 +326,22 @@ function ToolsRow({ tools, face, live }: { tools: readonly MessageTool[]; face?:
       <Icon name={open ? 'chevronUp' : 'chevronDown'} size={13} color={colors.mu} />
     </Pressable>
   );
-  if (!open) {
-    return (
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 12, marginLeft: 4, minHeight: 36 }}>
-        {face ? <ChatFace appearance={face} size={36} /> : null}
-        {header}
-      </View>
-    );
-  }
   return (
-    <View style={{ marginTop: 12, gap: 5 }}>
-      <View style={{ flexDirection: 'row', marginLeft: 4, marginBottom: 3 }}>{header}</View>
-      {tools.map((tool, index) => (
-        <ToolCallRow key={`${tool.id}-${index}`} title={tool.name} detail={tool.summary ? `· ${tool.summary}` : tool.state === 'failed' ? '· Failed' : undefined} />
-      ))}
-      {face ? <TailFace face={face} /> : null}
+    <View ref={box} onLayout={onLayout} style={{ marginTop: 12 }}>
+      {open ? (
+        <View style={{ gap: 5 }}>
+          <View style={{ flexDirection: 'row', marginLeft: 4, marginBottom: 3 }}>{header}</View>
+          {tools.map((tool, index) => (
+            <ToolCallRow key={`${tool.id}-${index}`} title={tool.name} detail={tool.summary ? `· ${tool.summary}` : tool.state === 'failed' ? '· Failed' : undefined} />
+          ))}
+          {face ? <TailFace face={face} /> : null}
+        </View>
+      ) : (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginLeft: 4, minHeight: 36 }}>
+          {face ? <ChatFace appearance={face} size={36} /> : null}
+          {header}
+        </View>
+      )}
     </View>
   );
 }
@@ -463,7 +529,7 @@ function DraftMessage({ draft, node }: { draft: NodeLiveMessage; node: NodeInfo 
     <View>
       <NodeHeader name={node?.name ?? 'Node'} time={writing ? 'writing…' : 'now'} />
       {draft.text ? (
-        <View style={{ backgroundColor: colors.bubbleNode, borderRadius: radius.xl, borderBottomLeftRadius: radius.bubbleTail, borderCurve: 'continuous', paddingHorizontal: 16, paddingVertical: 14 }}>
+        <View style={nodeBubble}>
           <MarkdownView source={`${withMentions(draft.text, chat.nodesByHandle)}${writing ? ' ▍' : ''}`} variant="chat" gap={10} onLink={chat.onLink} renderLink={renderLink} />
         </View>
       ) : (

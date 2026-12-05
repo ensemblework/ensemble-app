@@ -134,6 +134,8 @@ export const colors = {
   menuBg: 'rgba(40,40,44,0.96)',
   /** The dimmed chats behind Search and the message menu (`.blur`). */
   scrim: 'rgba(0,0,0,0.72)',
+  /** Node chats: the lighter dimming over the blurred chat behind the message menu on iPhone (design/04-node/06). */
+  menuScrim: 'rgba(0,0,0,0.35)',
   /** Floating search card over the chats (`.glasscard`). */
   searchCard: 'rgba(30,30,33,0.96)',
 } as const;

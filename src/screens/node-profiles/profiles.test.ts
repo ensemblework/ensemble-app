@@ -1,9 +1,10 @@
-import type { NodeInfo, NodeModels, NodeRoomInfo } from '@/api/node/nodes';
+import { THINKING_LEVELS, thinkingOf, type NodeInfo, type NodeModels, type NodeRoomInfo } from '@/api/node/nodes';
 import { mockNodeCreate } from '@/mocks/node-create';
 import { modelFieldLabel, modelGroups, modelValue, optionLabel, shortModelLabel } from '@/screens/node-create/models';
 
 import { crewNodes, crewRoutinesOn, crewSubtitle, firstLine, nodeRoutineCount, yourNodesIn } from './crew-view';
 import { formOf, nodeChanges } from './node-changes';
+import { directChatOf, pinLabel } from './pins';
 
 const crew = mockNodeCreate.directory.rooms.find((room) => room.id === 'r3')! as NodeRoomInfo;
 const researcher = mockNodeCreate.directory.nodes.find((node) => node.id === 'n1')! as NodeInfo;
@@ -68,5 +69,28 @@ describe('edit node', () => {
   test('picking the default model clears it', () => {
     const withModel = { ...researcher, provider: 'included', model: 'gpt-6-luna' };
     expect(nodeChanges(withModel, { ...formOf(withModel), model: { provider: null, model: null } })).toEqual({ model: null, provider: null });
+  });
+});
+
+describe('thinking level and pinned messages', () => {
+  test('a node without a known level reads as low, the server default', () => {
+    expect(thinkingOf({ effort: 'high' })).toBe('high');
+    expect(thinkingOf({ effort: 'medium' })).toBe('medium');
+    expect(thinkingOf({ effort: null })).toBe('low');
+    expect(thinkingOf({ effort: 'max' })).toBe('low');
+    expect(THINKING_LEVELS).toEqual(['low', 'medium', 'high']);
+  });
+
+  test('a pin reads as one short line', () => {
+    expect(pinLabel('  sure,\n please go ahead  ')).toBe('sure, please go ahead');
+    expect(pinLabel('')).toBe('Message');
+    expect(pinLabel('a'.repeat(80))).toHaveLength(60);
+    expect(pinLabel('a'.repeat(80)).endsWith('…')).toBe(true);
+  });
+
+  test("a node's direct chat is found from its rooms", () => {
+    const rooms = mockNodeCreate.directory.rooms as NodeRoomInfo[];
+    expect(directChatOf(rooms, 'n1')).toBe('r1');
+    expect(directChatOf(rooms, 'nope')).toBeUndefined();
   });
 });

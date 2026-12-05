@@ -93,13 +93,13 @@ Built (in `src/components/`):
 | `LoadingSkeleton`, `LoadingRows` | `loading-skeleton.tsx` | Pulsing blocks |
 | `MarkdownView` | `markdown-view.tsx` | `marked` lexer to components: headings, paragraphs, lists (ordered, nested, tasks), quotes, tables, code. Unknown blocks show their source. View only. `variant="chat"` sets text at the node bubble's size; `renderLink` draws a link another way (Node chats: @mention chips, underlined issue numbers) |
 | `CodeView` | `code-view.tsx` | `prism-react-renderer`. View only. Shell and diff have no grammar and show as plain mono. A whole file needs a virtualised list of lines |
-| `MemberCluster` | `member-cluster.tsx` | A crew's avatar: up to four member faces in the corners of a square (54/36 in Chats, 40/24 in the crew chat header, 120/68 on the crew profile) |
+| `MemberCluster` | `member-cluster.tsx` | A crew's avatar: up to four member faces in the corners of a square (58/39 in Chats, 40/24 in the crew chat header, 120/68 on the crew profile) |
 | `ImageStack` | `image-stack.tsx` | Photos in a chat or thread: up to three cards fanned out, the count and a caption beside them. A card without a picture draws a placeholder. Tapping hands the pictures to the system, never an in-app viewer |
 | `ScreenPlaceholder` | `screen-placeholder.tsx` | Stand-in for unbuilt screens |
 
 The development gallery (`src/app/dev/gallery.tsx`, hidden in a release build) shows each of these.
 
-The **diff view** is built for Changes review in `src/screens/agents/diff-view.tsx` (numbered lines, red and green bands, "N unmodified lines" folds, view only); it moves here when a second screen needs it. The **context menu** is `@expo/ui`'s menu used directly in each screen, not a wrapper here: Node chats uses SwiftUI's `ContextMenu` on the iPhone (`src/screens/node-chats/message-menu.ios.tsx`) and draws the mockup's menu on Android and the web preview. The segmented control is custom: `@expo/ui`'s system control does not match the glass sizes in the mockups.
+The **diff view** is built for Changes review in `src/screens/agents/diff-view.tsx` (numbered lines, red and green bands, "N unmodified lines" folds, view only); it moves here when a second screen needs it. The **context menu** is used directly in each screen, not a wrapper here. Node chats draws the mockup's message menu on every platform (`src/screens/node-chats/message-menu.tsx`, over a blur on the iPhone). A `Host` or `RNHostView` with `matchContents` gets its height from SwiftUI a few frames after layout, so never put one around a row of a virtualised list (FlashList, FlatList), whose rows are placed by their measured heights: use a drawn menu there. A fixed-size trigger (a 44 pt ••• button) or a row in a plain `ScrollView` is fine. The segmented control is custom: `@expo/ui`'s system control does not match the glass sizes in the mockups.
 
 Put a component in `src/components/` only when two screens use it. A piece used by one screen lives next to that screen in `src/screens/<area>/`.
 

@@ -1,3 +1,4 @@
+import { BlurView } from 'expo-blur';
 import * as Haptics from 'expo-haptics';
 import { useState } from 'react';
 import { Modal, Pressable, View } from 'react-native';
@@ -9,12 +10,15 @@ import { colors, radius, space } from '@/theme';
 import type { MessageMenuProps } from './message-menu-types';
 
 /**
- * Long-press menu on Android and in the web preview, drawn from
- * design/04-node/06 and 07: the eight reactions in a bar, the message, and
- * the actions under it. The iPhone uses the native context menu
- * (`message-menu.ios.tsx`).
+ * Long-press menu, drawn from design/04-node/06 and 07: the eight reactions
+ * in a bar, the message, and the actions under it, over the blurred chat.
+ *
+ * The same on every platform, and not `@expo/ui`'s context menu: that needs
+ * a SwiftUI host around each bubble, whose height reaches React Native a few
+ * frames after layout, so rows in the scrolling chat would be placed by
+ * stale heights and drawn over each other.
  */
-export function MessageMenu({ children, actions, reactions, onReact, preview, disabled, align }: MessageMenuProps) {
+export function MessageMenu({ children, actions, reactions, onReact, preview, disabled, align, interactive }: MessageMenuProps) {
   const [open, setOpen] = useState(false);
   if (disabled) return <>{children}</>;
   const close = () => setOpen(false);
@@ -28,6 +32,8 @@ export function MessageMenu({ children, actions, reactions, onReact, preview, di
       <Pressable
         // Full width, so a bubble's own max width is a share of the row, not of itself.
         style={{ alignSelf: 'stretch' }}
+        // A bubble with buttons in it is not one element, so each button can be reached.
+        accessible={!interactive}
         accessibilityHint="Long press for reactions, reply, copy and more"
         accessibilityActions={[{ name: 'longpress', label: 'Message actions' }]}
         onAccessibilityAction={() => setOpen(true)}
@@ -36,11 +42,29 @@ export function MessageMenu({ children, actions, reactions, onReact, preview, di
           if (process.env.EXPO_OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
           setOpen(true);
         }}>
+        {interactive ? (
+          // Under the bubble's own content (so a touch finds its buttons first), read before it.
+          <View
+            accessible
+            accessibilityRole="button"
+            accessibilityLabel="Message actions"
+            accessibilityHint="Reactions, reply, copy and more"
+            onAccessibilityTap={() => setOpen(true)}
+            pointerEvents="none"
+            style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}
+          />
+        ) : null}
         {children}
       </Pressable>
       <Modal visible={open} transparent animationType="fade" onRequestClose={close} statusBarTranslucent>
         <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: space.lg, gap: 12 }}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close menu" onPress={close} style={{ position: 'absolute', inset: 0, backgroundColor: colors.scrim }} />
+          {process.env.EXPO_OS === 'ios' ? <BlurView tint="systemUltraThinMaterialDark" intensity={60} style={{ position: 'absolute', inset: 0 }} /> : null}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Close menu"
+            onPress={close}
+            style={{ position: 'absolute', inset: 0, backgroundColor: process.env.EXPO_OS === 'ios' ? colors.menuScrim : colors.scrim }}
+          />
           <View accessibilityRole="toolbar" style={{ alignSelf: side, flexDirection: 'row', gap: 4, paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.capsule, backgroundColor: colors.menuBg }}>
             {reactions.map((reaction) => (
               <Pressable
