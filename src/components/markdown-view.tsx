@@ -1,145 +1,263 @@
+import * as WebBrowser from 'expo-web-browser';
 import { lexer, type Token, type Tokens } from 'marked';
-import { createContext, useContext, useMemo, type ReactNode } from 'react';
+import { createContext, Fragment, useContext, useMemo, type ReactNode } from 'react';
 import { View } from 'react-native';
 
+import { config } from '@/api/config';
 import { AppText } from '@/components/app-text';
 import { CodeView } from '@/components/code-view';
 import { Icon } from '@/components/icon';
 import { LinkChip } from '@/components/link-chip';
-import { colors, radius } from '@/theme';
+import { MarkdownImage } from '@/components/markdown-image';
+import { ensembleHosts, imageSource, onlyRecords, recordOf, recordsByBlock, splitHandles, type ModelToken } from '@/components/markdown-model';
+import { MarkdownTable, type TableCell } from '@/components/markdown-table';
+import { RecordCard, RecordText } from '@/components/record-card';
+import { colors, fonts, type, type TypeVariant } from '@/theme';
 
-/** Draws a link some other way (a mention, an issue number). Return undefined for the usual link chip. */
+/** Draws a link some other way (a mention, an issue number). Return undefined for the usual link. */
 export type RenderLink = (link: { href: string; label: string; key: string }) => ReactNode | undefined;
+
+type Variant = 'document' | 'chat' | 'reply';
 
 type Props = {
   /** Markdown the person wrote, or an agent wrote. Emoji in that text still render. */
   source: string;
+  /** Opens a link. Without it, web links open in the in-app browser. Ensemble records always open in the app. */
   onLink?: (href: string) => void;
   renderLink?: RenderLink;
-  /** Gap between blocks. Defaults to 12. */
+  /** Gap between blocks. Defaults to 12 (16 for `reply`). */
   gap?: number;
-  /** `chat` sets text and headings at the node bubble's size (15.5), as the Node chat mockups draw them. */
-  variant?: 'document' | 'chat';
+  /**
+   * `document` (the file viewer), `chat` (Node bubbles, at the node bubble's 15.5 pt) or `reply`
+   * (an agent's answer on the whole canvas, as the Claude and Codex iPhone apps).
+   */
+  variant?: Variant;
+  /** Cards for the Ensemble records the text links to (pages, tasks, files). On by default. */
+  recordCards?: boolean;
 };
 
-type OnLink = ((href: string) => void) | undefined;
+type Style = {
+  body: TypeVariant;
+  color: string;
+  headings: [TypeVariant, TypeVariant, TypeVariant];
+  /** Line height of body text, to centre list markers on the first line. */
+  line: number;
+  /** Inline code, a little smaller than the text around it. */
+  codeSize: number;
+};
 
-/** View-only Markdown. `marked` lexes it; this file turns tokens into components. */
-export function MarkdownView({ source, onLink, renderLink, gap = 12, variant = 'document' }: Props) {
+const STYLES: Record<Variant, Style> = {
+  document: { body: 'body', color: colors.tx2, headings: ['markdownTitle', 'markdownHeading', 'markdownHeading'], line: type.body.lineHeight, codeSize: inlineCodeSize(type.body.fontSize) },
+  chat: { body: 'nodeBubble', color: colors.tx, headings: ['nodeBubble', 'nodeBubble', 'nodeBubble'], line: type.nodeBubble.lineHeight, codeSize: inlineCodeSize(type.nodeBubble.fontSize) },
+  reply: { body: 'reply', color: colors.tx, headings: ['replyTitle', 'replyHeading', 'replySubheading'], line: type.reply.lineHeight, codeSize: inlineCodeSize(type.reply.fontSize) },
+};
+
+function inlineCodeSize(size: number) {
+  return Math.round(size * 0.88 * 2) / 2;
+}
+
+type Context = {
+  variant: Variant;
+  style: Style;
+  open: (href: string) => void;
+  renderLink?: RenderLink;
+  hosts: readonly string[];
+  /** Inside a quote: text is muted. */
+  muted: boolean;
+};
+
+const Ctx = createContext<Context | null>(null);
+
+function useMd(): Context {
+  const context = useContext(Ctx);
+  if (!context) throw new Error('Markdown parts render inside MarkdownView.');
+  return context;
+}
+
+function openWeb(href: string) {
+  if (/^https?:\/\//i.test(href)) void WebBrowser.openBrowserAsync(href);
+}
+
+const HOSTS = ensembleHosts(config.webUrl, config.apiUrl);
+
+/**
+ * View-only Markdown. `marked` lexes it; this file turns tokens into
+ * components: paragraphs, headings, lists (ordered, nested, tasks), quotes,
+ * rules, tables (sideways scroll, Copy, full screen), code (Copy), images
+ * (full screen) and Ensemble records as cards. Text always wraps inside the
+ * width it is given; only tables and code scroll sideways.
+ */
+export function MarkdownView({ source, onLink, renderLink, gap, variant = 'document', recordCards = true }: Props) {
   const tokens = useMemo(() => lexer(source), [source]);
+  const cards = useMemo(() => (recordCards ? recordsByBlock(tokens as unknown as ModelToken[], HOSTS) : []), [tokens, recordCards]);
+  const context = useMemo<Context>(() => ({ variant, style: STYLES[variant], open: onLink ?? openWeb, renderLink, hosts: HOSTS, muted: false }), [variant, onLink, renderLink]);
   return (
-    <Variant.Provider value={variant}>
-      <LinkRenderer.Provider value={renderLink}>
-        <View style={{ gap }}>{renderBlocks(tokens, onLink, 'md')}</View>
-      </LinkRenderer.Provider>
-    </Variant.Provider>
+    <Ctx.Provider value={context}>
+      <View style={{ gap: gap ?? (variant === 'reply' ? 16 : 12), alignSelf: 'stretch' }}>
+        {tokens.map((token, index) => (
+          <Fragment key={`md-${index}`}>
+            {renderBlock(token, `md-${index}`, 0, index === 0)}
+            {(cards[index] ?? []).map((record) => (
+              <RecordCard key={`${record.kind}:${record.id}`} record={record} />
+            ))}
+          </Fragment>
+        ))}
+      </View>
+    </Ctx.Provider>
   );
 }
 
-const LinkRenderer = createContext<RenderLink | undefined>(undefined);
-const Variant = createContext<'document' | 'chat'>('document');
-
-function Heading({ depth, children }: { depth: number; children: ReactNode }) {
-  const chat = useContext(Variant) === 'chat';
-  if (chat) {
-    return (
-      <AppText variant="nodeBubble" accessibilityRole="header" style={{ fontWeight: '700', marginTop: 2 }}>
-        {children}
-      </AppText>
-    );
-  }
-  return (
-    <AppText variant={depth === 1 ? 'markdownTitle' : 'markdownHeading'} accessibilityRole="header">
-      {children}
-    </AppText>
-  );
+function renderBlocks(tokens: Token[], keyPrefix: string, depth: number): ReactNode[] {
+  return tokens.map((token, index) => renderBlock(token, `${keyPrefix}-${index}`, depth, index === 0));
 }
 
-function Link({ href, label, id, onLink }: { href: string; label: string; id: string; onLink: OnLink }) {
-  const custom = useContext(LinkRenderer)?.({ href, label, key: id });
-  if (custom !== undefined) return <>{custom}</>;
-  return <LinkChip label={label} onPress={onLink ? () => onLink(href) : undefined} />;
-}
-
-function renderBlocks(tokens: Token[], onLink: OnLink, keyPrefix: string): ReactNode[] {
-  return tokens.map((token, index) => renderBlock(token, `${keyPrefix}-${index}`, onLink));
-}
-
-function renderBlock(token: Token, key: string, onLink: OnLink): ReactNode {
+function renderBlock(token: Token, key: string, depth: number, first: boolean): ReactNode {
   switch (token.type) {
     case 'space':
+    case 'def':
       return null;
     case 'heading': {
       const heading = token as Tokens.Heading;
-      return (
-        <Heading key={key} depth={heading.depth}>
-          {renderInline(heading.tokens, onLink, key)}
-        </Heading>
-      );
+      return <Heading key={key} depth={heading.depth} tokens={heading.tokens} id={key} first={first} />;
     }
     case 'paragraph':
-      return <Paragraph key={key} tokens={(token as Tokens.Paragraph).tokens} onLink={onLink} id={key} />;
+      return <Paragraph key={key} tokens={(token as Tokens.Paragraph).tokens} id={key} topLevel={depth === 0} />;
     case 'text': {
       // Loose text at block level (inside list items). It can hold inline tokens.
       const text = token as Tokens.Text;
-      return <Paragraph key={key} tokens={text.tokens ?? [token]} onLink={onLink} id={key} />;
+      return <Paragraph key={key} tokens={text.tokens ?? [token]} id={key} topLevel={depth === 0} />;
     }
     case 'list':
-      return <List key={key} list={token as Tokens.List} onLink={onLink} id={key} />;
+      return <List key={key} list={token as Tokens.List} id={key} depth={depth} />;
     case 'code': {
       const code = token as Tokens.Code;
-      return <CodeView key={key} code={code.text} language={code.lang || undefined} />;
+      return <CodeView key={key} code={code.text} language={code.lang?.split(/\s/)[0] || undefined} header lineNumbers={false} overflow="scroll" />;
     }
     case 'blockquote':
-      return (
-        <View key={key} style={{ borderLeftWidth: 2, borderLeftColor: colors.line, paddingLeft: 12, gap: 8 }}>
-          {renderBlocks((token as Tokens.Blockquote).tokens, onLink, key)}
-        </View>
-      );
+      return <Quote key={key} tokens={(token as Tokens.Blockquote).tokens} id={key} depth={depth} />;
     case 'table':
-      return <Table key={key} table={token as Tokens.Table} onLink={onLink} id={key} />;
+      return <Table key={key} table={token as Tokens.Table} id={key} />;
     case 'hr':
-      return <View key={key} style={{ height: 1, backgroundColor: colors.line }} />;
+      return <View key={key} accessibilityRole="none" style={{ height: 1, backgroundColor: colors.line, marginVertical: 4 }} />;
+    case 'html':
+      return <Html key={key} raw={token.raw} />;
     default:
-      // HTML blocks and anything else: show the source rather than drop it.
-      return token.raw.trim() ? (
-        <AppText key={key} variant="body" selectable style={{ color: colors.tx2 }}>
-          {token.raw.trim()}
-        </AppText>
-      ) : null;
+      return token.raw.trim() ? <Plain key={key} text={token.raw.trim()} /> : null;
   }
 }
 
-function Paragraph({ tokens, onLink, id }: { tokens: Token[] | undefined; onLink: OnLink; id: string }) {
-  const chat = useContext(Variant) === 'chat';
+function Plain({ text }: { text: string }) {
+  const { style, muted } = useMd();
   return (
-    // In a chat, Copy is in the message's long-press menu: selection would fight that press.
-    <AppText variant={chat ? 'nodeBubble' : 'body'} selectable={!chat} style={{ color: chat ? colors.tx : colors.tx2 }}>
-      {renderInline(tokens, onLink, id)}
+    <AppText variant={style.body} selectable style={{ color: muted ? colors.mu : style.color }}>
+      {text}
     </AppText>
   );
 }
 
-function List({ list, onLink, id }: { list: Tokens.List; onLink: OnLink; id: string }) {
-  const start = typeof list.start === 'number' ? list.start : 1;
+/** An HTML block: its images drawn, its words kept, its tags dropped. */
+function Html({ raw }: { raw: string }) {
+  const { hosts } = useMd();
+  const images = [...raw.matchAll(/<img\b[^>]*\bsrc=["']([^"']+)["'][^>]*>/gi)].map((match) => ({ src: match[1]!, alt: /\balt=["']([^"']*)["']/i.exec(match[0])?.[1] ?? '' }));
+  const text = raw
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .trim();
+  if (!images.length) return text ? <Plain text={text} /> : null;
   return (
-    <View style={{ gap: 8 }}>
+    <View style={{ gap: 10 }}>
+      {text ? <Plain text={text} /> : null}
+      {images.map((image, index) => (
+        <MarkdownImage key={index} source={imageSource(image.src, hosts)} alt={image.alt} />
+      ))}
+    </View>
+  );
+}
+
+function Heading({ depth, tokens, id, first }: { depth: number; tokens: Token[]; id: string; first: boolean }) {
+  const { style, variant } = useMd();
+  const level = Math.min(3, Math.max(1, depth)) - 1;
+  return (
+    <AppText
+      variant={style.headings[level]}
+      accessibilityRole="header"
+      style={[variant === 'chat' ? { fontWeight: '700', marginTop: 2 } : null, variant === 'reply' && !first ? { marginTop: 6 } : null]}>
+      {renderInline(tokens, id)}
+    </AppText>
+  );
+}
+
+/** A paragraph's words; the images in it below them, each as wide as the text. */
+function Paragraph({ tokens, id, topLevel }: { tokens: Token[] | undefined; id: string; topLevel: boolean }) {
+  const { style, variant, muted, hosts } = useMd();
+  const all = tokens ?? [];
+  const images = all.filter((token): token is Tokens.Image => token.type === 'image');
+  const words = images.length ? all.filter((token) => token.type !== 'image') : all;
+  const hasWords = words.some((token) => token.type !== 'br' && !(token.type === 'text' && !(token as Tokens.Text).text.trim()));
+  // An address (or handles) alone on a line: the card after this block shows it. In a list the item keeps its words.
+  const showWords = hasWords && !(topLevel && onlyRecords(words as unknown as ModelToken[], hosts));
+  const text = showWords ? (
+    // In a chat, Copy is in the message's long-press menu: selection would fight that press.
+    <AppText variant={style.body} selectable={variant !== 'chat'} style={{ color: muted ? colors.mu : style.color }}>
+      {renderInline(words, id)}
+    </AppText>
+  ) : null;
+  if (!images.length) return text;
+  return (
+    <View style={{ gap: 10 }}>
+      {text}
+      {images.map((image, index) => (
+        <MarkdownImage key={`${id}-img${index}`} source={imageSource(image.href, hosts)} alt={image.text} />
+      ))}
+    </View>
+  );
+}
+
+function Quote({ tokens, id, depth }: { tokens: Token[]; id: string; depth: number }) {
+  const context = useMd();
+  const quoted = useMemo(() => ({ ...context, muted: true }), [context]);
+  return (
+    <Ctx.Provider value={quoted}>
+      <View style={{ borderLeftWidth: 3, borderLeftColor: colors.s3, paddingLeft: 14, gap: 8 }}>{renderBlocks(tokens, id, depth)}</View>
+    </Ctx.Provider>
+  );
+}
+
+/**
+ * Bulleted, numbered and task lists. The marker sits in the item's left
+ * padding (not in a flex row), so an item's text wraps exactly as a
+ * paragraph does, whatever the width its bubble or screen gives.
+ */
+function List({ list, id, depth }: { list: Tokens.List; id: string; depth: number }) {
+  const { style, muted } = useMd();
+  const start = typeof list.start === 'number' ? list.start : 1;
+  const digits = String(start + list.items.length - 1).length;
+  const indent = list.ordered ? 14 + digits * 8 : 20;
+  const color = muted ? colors.mu : style.color;
+  return (
+    <View style={{ gap: list.loose ? 10 : 6 }}>
       {list.items.map((item, itemIndex) => {
         const key = `${id}-${itemIndex}`;
         return (
-          <View key={key} style={{ flexDirection: 'row', gap: 10 }}>
-            {item.task ? (
-              <View accessibilityLabel={item.checked ? 'Done' : 'Not done'} style={{ marginTop: 3 }}>
-                <Icon name={item.checked ? 'check' : 'circle'} size={16} color={colors.mu} />
-              </View>
-            ) : list.ordered ? (
-              <AppText variant="body" style={{ color: colors.mu, fontVariant: ['tabular-nums'] }}>
-                {`${start + itemIndex}.`}
-              </AppText>
-            ) : (
-              <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: colors.mu, marginTop: 9 }} />
-            )}
-            <View style={{ flex: 1, gap: 8 }}>{renderBlocks(item.tokens.filter((token) => token.type !== 'checkbox'), onLink, key)}</View>
+          <View key={key} style={{ paddingLeft: indent }}>
+            <View style={{ position: 'absolute', left: 0, top: 0, width: indent - 6, height: style.line, alignItems: list.ordered ? 'flex-end' : 'center', justifyContent: 'center' }}>
+              {item.task ? (
+                <View accessibilityLabel={item.checked ? 'Done' : 'Not done'}>
+                  <Icon name={item.checked ? 'checkboxChecked' : 'checkbox'} size={16} color={item.checked ? colors.tx2 : colors.mu} />
+                </View>
+              ) : list.ordered ? (
+                <AppText variant={style.body} style={{ color: colors.mu, fontVariant: ['tabular-nums'] }}>
+                  {`${start + itemIndex}.`}
+                </AppText>
+              ) : (
+                <Bullet depth={depth} color={color} />
+              )}
+            </View>
+            <View style={{ gap: 8 }}>{renderBlocks(item.tokens.filter((token) => token.type !== 'checkbox'), key, depth + 1)}</View>
           </View>
         );
       })}
@@ -147,65 +265,123 @@ function List({ list, onLink, id }: { list: Tokens.List; onLink: OnLink; id: str
   );
 }
 
-function Table({ table, onLink, id }: { table: Tokens.Table; onLink: OnLink; id: string }) {
-  const cell = (tokens: Token[], key: string, header: boolean) => (
-    <AppText key={key} variant="callout" style={{ flex: 1, color: header ? colors.tx : colors.tx2, fontWeight: header ? '600' : undefined }}>
-      {renderInline(tokens, onLink, key)}
+/** A filled dot, a ring for the next level in, then a small square. */
+function Bullet({ depth, color }: { depth: number; color: string }) {
+  const level = depth % 3;
+  if (level === 1) return <View style={{ width: 6, height: 6, borderRadius: 3, borderWidth: 1.2, borderColor: color }} />;
+  if (level === 2) return <View style={{ width: 5, height: 5, backgroundColor: color }} />;
+  return <View style={{ width: 5.5, height: 5.5, borderRadius: 3, backgroundColor: color }} />;
+}
+
+function Table({ table, id }: { table: Tokens.Table; id: string }) {
+  const context = useMd();
+  // Inline code in a cell is set a little smaller than the cell's text, as in a paragraph.
+  const inCells = useMemo(() => ({ ...context, style: { ...context.style, codeSize: inlineCodeSize(type.tableCell.fontSize) } }), [context]);
+  const cell = (row: Tokens.TableCell, key: string): TableCell => ({ text: plainText(row.tokens) || row.text, node: renderInline(row.tokens, key) });
+  return (
+    <Ctx.Provider value={inCells}>
+      <MarkdownTable
+        header={table.header.map((head, index) => cell(head, `${id}-h${index}`))}
+        rows={table.rows.map((row, rowIndex) => row.map((value, index) => cell(value, `${id}-r${rowIndex}-${index}`)))}
+        align={table.align}
+        source={table.raw}
+      />
+    </Ctx.Provider>
+  );
+}
+
+/**
+ * A cell's words without their Markdown, to size its column. Code is set in a
+ * wider (monospaced) face with padding, so it counts for a little more.
+ */
+function plainText(tokens: Token[] | undefined): string {
+  if (!tokens) return '';
+  return tokens
+    .map((token) => {
+      if (token.type === 'codespan') {
+        const code = (token as Tokens.Codespan).text;
+        return `${code}${'_'.repeat(Math.ceil(code.length * 0.2) + 2)}`;
+      }
+      if ('tokens' in token && Array.isArray(token.tokens) && token.tokens.length) return plainText(token.tokens as Token[]);
+      return 'text' in token && typeof token.text === 'string' ? token.text : '';
+    })
+    .join('');
+}
+
+function Link({ link, id }: { link: Tokens.Link; id: string }) {
+  const { renderLink, open, variant, hosts } = useMd();
+  const custom = renderLink?.({ href: link.href, label: link.text, key: id });
+  if (custom !== undefined) return <>{custom}</>;
+  const record = recordOf(link.href, link.text, hosts);
+  if (record) return <RecordText record={record} />;
+  // A short link in a Node chat keeps its chip; anything longer is underlined text, so it wraps.
+  if (variant === 'chat' && link.text.length <= 24 && !/\s{2,}|\n/.test(link.text)) return <LinkChip label={link.text} onPress={() => open(link.href)} />;
+  return (
+    <AppText accessibilityRole="link" onPress={() => open(link.href)} style={{ textDecorationLine: 'underline', textDecorationColor: colors.mu }}>
+      {link.tokens?.length ? renderInline(link.tokens, id) : link.text}
     </AppText>
   );
+}
+
+function InlineCode({ text }: { text: string }) {
+  const { style } = useMd();
+  // No-break spaces pad the chip without letting a line break inside the padding.
+  return <AppText style={{ fontFamily: fonts.mono, fontSize: style.codeSize, color: colors.tx, backgroundColor: colors.inlineChip }}>{`\u00A0${text}\u00A0`}</AppText>;
+}
+
+/** Text with its bare `ensemble://` handles drawn as the records they name. */
+function TextWithHandles({ text, id }: { text: string; id: string }) {
+  const { hosts } = useMd();
+  if (!text.includes('ensemble://')) return <>{text}</>;
   return (
-    <View style={{ borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, borderCurve: 'continuous', overflow: 'hidden' }}>
-      <View style={{ flexDirection: 'row', gap: 12, padding: 10, backgroundColor: colors.s1 }}>
-        {table.header.map((head, index) => cell(head.tokens, `${id}-h${index}`, true))}
-      </View>
-      {table.rows.map((row, rowIndex) => (
-        <View key={`${id}-r${rowIndex}`} style={{ flexDirection: 'row', gap: 12, padding: 10, borderTopWidth: 1, borderTopColor: colors.line }}>
-          {row.map((rowCell, index) => cell(rowCell.tokens, `${id}-r${rowIndex}-${index}`, false))}
-        </View>
-      ))}
-    </View>
+    <>
+      {splitHandles(text).map((part, index) => {
+        if (part.type === 'text') return part.text;
+        const record = recordOf(part.href, null, hosts);
+        return record ? <RecordText key={`${id}-h${index}`} record={record} /> : part.href;
+      })}
+    </>
   );
 }
 
 /** Inline tokens as nested text, so a sentence wraps as one run. */
-function renderInline(tokens: Token[] | undefined, onLink: OnLink, keyPrefix: string): ReactNode[] {
+function renderInline(tokens: Token[] | undefined, keyPrefix: string): ReactNode[] {
   if (!tokens) return [];
   return tokens.map((token, index) => {
     const key = `${keyPrefix}-${index}`;
     switch (token.type) {
-      case 'link': {
-        const link = token as Tokens.Link;
-        return <Link key={key} href={link.href} label={link.text} id={key} onLink={onLink} />;
-      }
+      case 'link':
+        return <Link key={key} link={token as Tokens.Link} id={key} />;
       case 'codespan':
-        return (
-          <AppText key={key} variant="mono" style={{ backgroundColor: colors.inlineChip, borderRadius: radius.xs }}>
-            {` ${(token as Tokens.Codespan).text} `}
-          </AppText>
-        );
+        return <InlineCode key={key} text={(token as Tokens.Codespan).text} />;
       case 'strong':
         return (
           <AppText key={key} style={{ fontWeight: '700', color: colors.tx }}>
-            {renderInline((token as Tokens.Strong).tokens, onLink, key)}
+            {renderInline((token as Tokens.Strong).tokens, key)}
           </AppText>
         );
       case 'em':
         return (
           <AppText key={key} style={{ fontStyle: 'italic' }}>
-            {renderInline((token as Tokens.Em).tokens, onLink, key)}
+            {renderInline((token as Tokens.Em).tokens, key)}
           </AppText>
         );
       case 'del':
         return (
           <AppText key={key} style={{ textDecorationLine: 'line-through' }}>
-            {renderInline((token as Tokens.Del).tokens, onLink, key)}
+            {renderInline((token as Tokens.Del).tokens, key)}
           </AppText>
         );
       case 'br':
         return '\n';
+      case 'image':
+        // An image inside a link or emphasis: its words stand in.
+        return (token as Tokens.Image).text;
+      case 'html':
+        return /^<br\s*\/?>$/i.test(token.raw.trim()) ? '\n' : token.raw.replace(/<[^>]+>/g, '');
       case 'text': {
         const text = token as Tokens.Text;
-        return text.tokens ? <AppText key={key}>{renderInline(text.tokens, onLink, key)}</AppText> : text.text;
+        return text.tokens ? <AppText key={key}>{renderInline(text.tokens, key)}</AppText> : <TextWithHandles key={key} text={text.text} id={key} />;
       }
       case 'escape':
         return (token as Tokens.Escape).text;
@@ -214,4 +390,3 @@ function renderInline(tokens: Token[] | undefined, onLink: OnLink, keyPrefix: st
     }
   });
 }
-

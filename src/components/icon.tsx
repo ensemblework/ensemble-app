@@ -66,6 +66,10 @@ const ICONS = {
   // agents
   pullRequest: { sf: 'arrow.triangle.pull', md: 'call-merge' }, // thread Changes card, View PR pill; also the page GitHub property (pages)
   chevronUpDown: { sf: 'chevron.up.chevron.down', md: 'unfold-more' }, // New thread repository and agent pickers; "N unmodified lines" in Changes
+  expand: { sf: 'arrow.up.left.and.arrow.down.right', md: 'open-in-full' }, // Markdown table and image: open full screen
+  table: { sf: 'tablecells', md: 'table-chart' }, // Markdown table header
+  tools: { sf: 'wrench.and.screwdriver', md: 'build' }, // thread: "Used 6 tools" row
+  thought: { sf: 'clock.arrow.circlepath', md: 'history' }, // thread: "Thought for 4s" row
 
   // node-chats
   chevronUp: { sf: 'chevron.up', md: 'expand-less' }, // "Used 16 tools" when expanded

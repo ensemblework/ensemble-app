@@ -23,6 +23,11 @@ import { PickerSheet } from './picker-sheet';
  * orange send (Start thread does the same). Starts on the computer picked on
  * Agents home. Images go up as files attached to the thread.
  *
+ * It opens as a page sheet (`presentation: 'modal'`): an iOS form sheet
+ * resizes the first scroll view inside it to the sheet's frame, which drew
+ * this screen empty on the iPhone. The scroll view and the Start thread bar
+ * stack in a plain column, so neither depends on the sheet's size.
+ *
  * Not built: the Advanced row (branch, worktree, cloud run).
  */
 
@@ -113,7 +118,15 @@ export function NewThreadScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.sheet }}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: space.screen, paddingTop: space.xxl, paddingBottom: 140 + insets.bottom, gap: 14 }}>
+      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ alignItems: 'center', paddingTop: space.xs }}>
+        <View style={{ width: 36, height: 5, borderRadius: radius.capsule, backgroundColor: colors.s3 }} />
+      </View>
+      <ScrollView
+        style={{ flex: 1 }}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+        automaticallyAdjustKeyboardInsets
+        contentContainerStyle={{ paddingHorizontal: space.screen, paddingTop: space.lg, paddingBottom: space.xxl, gap: 14 }}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: space.md }}>
           <View style={{ flex: 1, gap: 4 }}>
             <AppText variant="sheetTitle" accessibilityRole="header">
@@ -141,6 +154,7 @@ export function NewThreadScreen() {
               placeholder="What should the agent do?"
               placeholderTextColor={colors.mu}
               accessibilityLabel="Prompt"
+              autoFocus
               multiline
               maxLength={8000}
               style={[type.body, { minHeight: 44, maxHeight: 180, textAlignVertical: 'top' }]}
@@ -226,7 +240,7 @@ export function NewThreadScreen() {
         ) : null}
       </ScrollView>
 
-      <View style={{ position: 'absolute', left: 18, right: 18, bottom: insets.bottom + space.md }}>
+      <View style={{ paddingHorizontal: 18, paddingTop: space.sm, paddingBottom: Math.max(insets.bottom, space.lg) + space.xs, borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.sheet }}>
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ disabled: !canStart, busy: start.isPending }}

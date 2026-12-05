@@ -4,7 +4,7 @@ import { ScrollView, View } from 'react-native';
 
 import { AgentBubble, NodeBubble, OwnBubble } from '@/components/chat-bubble';
 import { AllowCard } from '@/components/allow-card';
-import { Avatar } from '@/components/avatar';
+import { AgentLogo } from '@/components/agent-logo';
 import { BoardCard } from '@/components/board-card';
 import { CodeView } from '@/components/code-view';
 import { Composer } from '@/components/composer';
@@ -33,6 +33,20 @@ const CODE = `export function greet(name: string) {
   return \`Hello, \${name}\`;
 }
 `;
+
+/** An agent's reply: a table that scrolls sideways, code with Copy, and an Ensemble page as a card. */
+const REPLY = `## How the pieces talk
+
+| Piece | Talks to | Over | Notes |
+| --- | --- | --- | --- |
+| \`ide-shell\` | \`agent-server\` | IPC and WebSocket | Starts the server at launch |
+| \`chat-panel\` | \`agent-server\` | WebSocket | Streams replies token by token |
+
+\`\`\`ts
+const server = await startAgentServer({ port: 0 });
+\`\`\`
+
+The notes are in [Trellis repository map](ensemble://page/pg-map-2026).`;
 
 const MARKDOWN = `# Research notes
 
@@ -149,14 +163,14 @@ export function GalleryScreen() {
           badgeTone="accent"
         />
         <ListRow
-          leading={<Avatar kind="agent" agent="codex" status="needs-you" />}
+          leading={<AgentLogo engine="codex" size={52} status="needs-you" />}
           title="Summarise repo"
           subtitle="Waiting on you"
           subtitleTone="amber"
           badge={1}
         />
         <ListRow
-          leading={<Avatar kind="agent" agent="cursor" status="working" />}
+          leading={<AgentLogo engine="cursor-agent" size={52} status="working" />}
           title="Fix the tab icon"
           subtitle="Editing node-face"
           actionLabel="Allow"
@@ -273,6 +287,23 @@ export function GalleryScreen() {
         <ImageStack images={[{ key: 'a' }, { key: 'b' }, { key: 'c' }, { key: 'd' }]} caption="Screenshots · Codex" onPress={() => undefined} />
         <ImageStack images={[{ key: 'a' }, { key: 'b' }]} caption="Photos" />
         <ImageStack images={[{ key: 'a' }]} label="1 image" caption="receipt.png" />
+      </Section>
+
+      <Section id="agent-logos" title="Agent logos">
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14 }}>
+          {['claude-code', 'codex', 'cursor-agent', 'copilot-cli', 'gemini-cli', 'grok-cli', 'opencode', 'qwen-code', 'kimi-code', 'mistral-vibe', 'antigravity', 'ensemble', 'new-agent'].map((engine) => (
+            <AgentLogo key={engine} engine={engine} size={44} accessibilityLabel={engine} />
+          ))}
+        </View>
+        <View style={{ flexDirection: 'row', gap: 14 }}>
+          <AgentLogo engine="claude-code" size={50} status="needs-you" />
+          <AgentLogo engine="codex" size={50} status="working" />
+          <AgentLogo engine={null} kind="routine" size={50} status="needs-you" />
+        </View>
+      </Section>
+
+      <Section id="markdown-reply" title="Markdown reply">
+        <MarkdownView source={REPLY} variant="reply" />
       </Section>
     </ScrollView>
   );

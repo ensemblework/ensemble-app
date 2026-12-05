@@ -360,12 +360,76 @@ export function askView(ask: Ask): AskView {
   return { kind: 'permission', ask, command: askCommand(ask) ?? ask.title, cwd: ask.cwd, confirm: rules.confirm, approveOn: rules.approveOn };
 }
 
+// ---------- A turn's reply ----------
+
+const LOWER = 'a-z\u00df-\u00ff';
+const UPPER = 'A-Z\u00c0-\u00de';
+/**
+ * A full stop (or ? or !) that runs straight into a capital: "…and tests.I have…".
+ * The word before it starts lower case and has two or more letters, so
+ * "e.g.The", "U.S.A" and "React.Component" are left alone.
+ */
+const GLUE = new RegExp(`(^|[^${LOWER}${UPPER}0-9])([${LOWER}0-9][${LOWER}${UPPER}0-9]+[)\\]"'\u2019\u201d*_]*[.!?\u2026]+[)\\]"'\u2019\u201d*_]*)(?=[${UPPER}](?:[${LOWER}'\u2019]|\\s|$))`, 'g');
+/** Inline code, link targets, autolinks and addresses: never split inside them. */
+const PROTECTED = /(`+[^`]*`+|\]\([^)]*\)|<[^>\s]+>|\bhttps?:\/\/\S+|\bensemble:\/\/\S+|\bwww\.\S+)/;
+
+/**
+ * Some agents send their reply as several messages (between tool calls), and
+ * their engine on the computer joins them end to end with no space:
+ * "…entry points and tests.I have the high-level map…". Each such join
+ * becomes a new paragraph. Code (fenced, indented or inline), links and table
+ * rows are left as they are.
+ */
+export function separateGluedMessages(text: string): string {
+  let fence: string | null = null;
+  return text
+    .split('\n')
+    .map((line) => {
+      const marker = /^\s*(`{3,}|~{3,})/.exec(line)?.[1] ?? null;
+      if (fence) {
+        if (marker && marker[0] === fence[0] && marker.length >= fence.length) fence = null;
+        return line;
+      }
+      if (marker) {
+        fence = marker;
+        return line;
+      }
+      if (/^\s*\|/.test(line) || /^( {4}|\t)/.test(line)) return line;
+      return line
+        .split(PROTECTED)
+        .map((part, index) => (index % 2 === 1 ? part : part.replace(GLUE, '$1$2\n\n')))
+        .join('');
+    })
+    .join('\n');
+}
+
+/** "12s", "3m 5s", "1h 4m": how long a turn worked. */
+export function durationWords(ms: number): string {
+  const seconds = Math.max(1, Math.round(ms / 1000));
+  if (seconds < 60) return `${seconds}s`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return seconds % 60 ? `${minutes}m ${seconds % 60}s` : `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  return minutes % 60 ? `${hours}h ${minutes % 60}m` : `${hours}h`;
+}
+
+/** "Worked for 3m 5s · 12 tool calls" over a finished turn's reply; null when there is nothing to say. */
+export function workedLine(turn: Pick<Turn, 'startedAt' | 'finishedAt' | 'toolCalls'>): string | null {
+  const from = turn.startedAt ? Date.parse(turn.startedAt) : NaN;
+  const to = turn.finishedAt ? Date.parse(turn.finishedAt) : NaN;
+  const took = Number.isFinite(from) && Number.isFinite(to) && to >= from ? `Worked for ${durationWords(to - from)}` : null;
+  const calls = turn.toolCalls ? plural(turn.toolCalls, 'tool call', 'tool calls') : null;
+  if (!took && !calls) return null;
+  return [took ?? 'Worked', calls].filter(Boolean).join(' · ');
+}
+
 // ---------- A thread as chat rows ----------
 
 export type ChatItem =
   | { type: 'me'; key: string; text: string; pending: boolean }
   | { type: 'thought'; key: string; seconds: number; text: string }
   | { type: 'steps'; key: string; steps: TurnSteps }
+  | { type: 'worked'; key: string; text: string; runId: string | null }
   | { type: 'reply'; key: string; text: string; streaming: boolean }
   | { type: 'note'; key: string; text: string; tone: 'muted' | 'error' }
   | { type: 'artifacts'; key: string; chips: Artifact[]; images: TurnFile[]; engine: string | null; jobId: string }
@@ -401,13 +465,16 @@ export function chatItems(detail: { turns: readonly Turn[]; asks: readonly Ask[]
     const live = isLive(turn.status);
     const latest = turn === last;
     items.push({ type: 'me', key: `${turn.id}:me`, text: askedText(turn.instructions), pending: turn.id.startsWith('local-') });
-    let reply = turn.summary?.trim() ?? '';
+    let reply = separateGluedMessages(turn.summary?.trim() ?? '');
+    // A finished turn: how long it worked and how many tools it used, opening its steps.
+    const worked = live ? null : workedLine(turn);
+    if (worked && (turn.runId || turn.toolCalls)) items.push({ type: 'worked', key: `${turn.id}:worked`, text: worked, runId: turn.runId ?? null });
     // Thinking and steps show while the turn works, as in the live mockup; a finished turn keeps its answer.
     if (latest && live && run) {
       const steps = turnSteps(run, live);
       if (steps.thought) items.push({ type: 'thought', key: `${turn.id}:thought`, seconds: steps.thought.seconds, text: steps.thought.text });
       if (steps.count || steps.current) items.push({ type: 'steps', key: `${turn.id}:steps`, steps });
-      if (!reply && steps.reply) reply = steps.reply.trim();
+      if (!reply && steps.reply) reply = separateGluedMessages(steps.reply.trim());
     }
     if (reply) items.push({ type: 'reply', key: `${turn.id}:reply`, text: reply, streaming: live });
     else if (live && !(latest && run && hasSteps(run))) items.push({ type: 'note', key: `${turn.id}:status`, text: turn.progress ?? statusWords(turn.status), tone: 'muted' });

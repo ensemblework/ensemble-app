@@ -46,6 +46,8 @@ Type scale (`type` in `src/theme/typography.ts`, used through `<AppText variant=
 | `nodeBubble` / `ownBubble` | 15.5 and 16 | Node bubbles, and your peach bubble |
 | `code` | 12.5 monospace | The view-only code block |
 | `markdownTitle` / `markdownHeading` | 27 / 19 | Headings in rendered Markdown |
+| `reply` / `replyTitle` / `replyHeading` | 16.5 / 21 / 18.5 | An agent's reply on the whole canvas, and its headings |
+| `tableCell` | 14.5 | A cell of a Markdown table |
 | `emptyTitle` | 26 / 700 | Empty and error titles |
 
 ## Style by area
@@ -53,7 +55,7 @@ Type scale (`type` in `src/theme/typography.ts`, used through `<AppText variant=
 | Area | Follows | Signature pieces |
 | --- | --- | --- |
 | Node and Crew | Grok Bot iPhone app | Floating glass round buttons, floating header capsule (avatar + name + @handle), rounded bubbles (peach for you), file chips, capsule composer with + / mic / orange send, floating search capsule |
-| Agents | Cursor (list, Changes diff, review actions) and Orca (grouped lists, new-thread sheet, glance cards) | Minimal rows with agent monogram + status dot, Chat / Changes segmented control, Allow card |
+| Agents | Cursor (list, Changes diff, review actions), Orca (grouped lists, new-thread sheet, glance cards), and the Claude and Codex iPhone apps (replies) | Minimal rows with the agent's logo + status dot, Chat / Changes segmented control, Allow card, replies on the whole canvas (no bubble) with "Thought for" / "Used N tools" rows |
 | Pages & Boards | Notion iOS app | Page tree with monochrome line icons, property rows, one board column per swipe |
 | Today, More, Settings | Ensemble web, laid out for a phone | Glance chips, amber banner, grouped lists |
 
@@ -68,6 +70,8 @@ Built (in `src/components/`):
 | `GlassSurface` | `glass-surface.tsx` | Liquid glass on iOS 26, blur on older iOS, translucent fill on Android |
 | `GlassButton` | `glass-button.tsx` | 44 pt round glass icon button with haptics |
 | `Avatar` | `avatar.tsx` | Person ("A") or agent monogram, with status dot |
+| `AgentLogo`, `AgentGlyph` | `agent-logo.tsx` | A coding agent's real logo (Claude, OpenAI for Codex, Cursor, Copilot, Gemini, Grok, OpenCode, Qwen, Kimi, Mistral, Google for Antigravity, Ensemble), white on a dark disc as the web masks them, with the status dot; letters for an agent with no mark. The marks are copied from the web app (`agent-logo-marks.ts`, generated). Use it instead of `Avatar`'s agent monograms |
+| `CopyButton`, `useCopy` | `copy-button.tsx` | Copy with a light tap and "Copied" for a moment (code blocks, tables, a reply) |
 | `Badge` | `badge.tsx` | Amber count / dot (Needs you) or orange (unread) |
 | `Chip` | `chip.tsx` | Glance chips and filter pills |
 | `SectionHeader` | `section-header.tsx` | Uppercase label + right link |
@@ -91,8 +95,8 @@ Built (in `src/components/`):
 | `EmptyState` | `empty-state.tsx` | Clear state, with a line icon |
 | `ErrorState` | `error-state.tsx` | Couldn't load, with Try again |
 | `LoadingSkeleton`, `LoadingRows` | `loading-skeleton.tsx` | Pulsing blocks |
-| `MarkdownView` | `markdown-view.tsx` | `marked` lexer to components: headings, paragraphs, lists (ordered, nested, tasks), quotes, tables, code. Unknown blocks show their source. View only. `variant="chat"` sets text at the node bubble's size; `renderLink` draws a link another way (Node chats: @mention chips, underlined issue numbers) |
-| `CodeView` | `code-view.tsx` | `prism-react-renderer`. View only. Shell and diff have no grammar and show as plain mono. A whole file needs a virtualised list of lines |
+| `MarkdownView` | `markdown-view.tsx` | `marked` lexer to components: headings, paragraphs, lists (ordered, nested, tasks; the marker sits in the item's padding so text wraps like a paragraph), quotes, rules, code (`CodeView` with its language and Copy, scrolls sideways), tables (`markdown-table.tsx`: columns sized to their text, sideways scroll, Copy, full screen), images (`markdown-image.tsx`: inline at their shape, full screen with pinch to zoom and Share; a path on the agent's computer says so), and Ensemble records (`record-card.tsx`: a page, task or file link shows its title, never its address, and a card after the block; pages and tasks open in Pages, files in the file viewer). Text, links and inline code always wrap. View only. `variant`: `document`, `chat` (the node bubble's size; short links keep the link chip) or `reply` (an agent's answer on the whole canvas). `renderLink` draws a link another way (Node chats: @mention chips, underlined issue numbers); `recordCards={false}` turns the cards off. Pure parts in `markdown-model.ts` |
+| `CodeView` | `code-view.tsx` | `prism-react-renderer`. View only. Shell and diff have no grammar and show as plain mono. Optional `header` (language and Copy), `lineNumbers={false}` and `overflow="scroll"` (lines stay whole and scroll sideways), as a code block in a reply. A whole file needs a virtualised list of lines |
 | `MemberCluster` | `member-cluster.tsx` | A crew's avatar: up to four member faces in the corners of a square (54/36 in Chats, 40/24 in the crew chat header, 120/68 on the crew profile) |
 | `ImageStack` | `image-stack.tsx` | Photos in a chat or thread: up to three cards fanned out, the count and a caption beside them. A card without a picture draws a placeholder. Tapping hands the pictures to the system, never an in-app viewer |
 | `ScreenPlaceholder` | `screen-placeholder.tsx` | Stand-in for unbuilt screens |
@@ -106,7 +110,7 @@ Put a component in `src/components/` only when two screens use it. A piece used 
 ## Product rules (from design/README.md, locked)
 
 1. **No editing of code files or agent artifacts** on the phone. Markdown, source, patches and agent output are view-only. **Pages and Boards may be edited.**
-2. **PDFs, Office files, images and other documents are never opened inside the app.** They use the native menu (Quick Look, Open in Files, Save to Files, Share), in Node chats and in Files alike. Only code and Markdown / text get the in-app view-only sheet.
+2. **PDFs, Office files, images and other documents are never opened inside the app.** They use the native menu (Quick Look, Open in Files, Save to Files, Share), in Node chats and in Files alike. Only code and Markdown / text get the in-app view-only sheet. An image written inside Markdown (an agent's reply, a page, a chat message) is part of that text: it shows inline and opens full screen to look at, where Share hands it to the system.
 3. **The terminal** in an Agents thread appears only when Settings → AI → "Show terminal in threads" is on (off by default).
 4. **Board cards show exactly one tag.**
 5. **Node has no generic new-chat / node-picker home.** Tap a row to chat; **+** opens Create.

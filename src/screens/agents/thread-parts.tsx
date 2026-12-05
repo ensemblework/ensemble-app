@@ -2,22 +2,22 @@ import * as WebBrowser from 'expo-web-browser';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { Alert, Pressable, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Alert, Pressable, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 
-import { turnFileText, type TurnFile } from '@/api/hub/threads';
+import { turnFileText, useTurnRun, type TurnFile } from '@/api/hub/threads';
 import { AllowCard } from '@/components/allow-card';
 import { AgentBubble } from '@/components/chat-bubble';
+import { CopyButton } from '@/components/copy-button';
 import { AppText } from '@/components/app-text';
 import { FileChip } from '@/components/file-chip';
-import { Icon } from '@/components/icon';
+import { Icon, type IconName } from '@/components/icon';
 import { MarkdownView } from '@/components/markdown-view';
-import { StepsSummary } from '@/components/steps-summary';
 import { colors, radius, space } from '@/theme';
 
 import { engineLabel } from './agent-mark';
-import { imagesCaption, type Artifact, type AskView, type TurnSteps } from './thread-model';
+import { imagesCaption, turnSteps, type Artifact, type AskView, type TurnSteps } from './thread-model';
 
 /** Your message, on the right in grey. A message still on its way is dimmed. */
 export function MyMessage({ text, pending }: { text: string; pending: boolean }) {
@@ -28,53 +28,107 @@ export function MyMessage({ text, pending }: { text: string; pending: boolean })
   );
 }
 
-/** "Thought 4s ›": opens what the agent thought. */
-export function ThoughtRow({ seconds, text }: { seconds: number; text: string }) {
-  const [open, setOpen] = useState(false);
+/** A Claude-style row over a reply: a line icon, muted words and a chevron that opens what is under it. */
+function StepRow({ icon, text, open, onPress, label, busy = false }: { icon: IconName; text: string; open: boolean; onPress?: () => void; label: string; busy?: boolean }) {
   return (
-    <View style={{ gap: space.sm, paddingLeft: 4 }}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        accessibilityLabel={`Thought for ${seconds} seconds. ${open ? 'Hide' : 'Show'} thinking`}
-        onPress={() => setOpen((value) => !value)}
-        disabled={!text}
-        hitSlop={8}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start' }}>
-        <AppText variant="meta">{`Thought ${seconds}s`}</AppText>
-        {text ? <Icon name={open ? 'chevronDown' : 'chevronRight'} size={11} color={colors.mu} /> : null}
-      </Pressable>
-      {open ? (
-        <AppText variant="callout" selectable style={{ color: colors.mu, borderLeftWidth: 2, borderLeftColor: colors.line, paddingLeft: space.md }}>
-          {text}
-        </AppText>
-      ) : null}
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ expanded: open, disabled: !onPress }}
+      accessibilityLabel={label}
+      disabled={!onPress}
+      onPress={onPress}
+      hitSlop={6}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 34, alignSelf: 'flex-start', maxWidth: '100%', opacity: pressed ? 0.6 : 1 })}>
+      {busy ? <ActivityIndicator size="small" color={colors.mu} style={{ width: 18 }} /> : <Icon name={icon} size={17} color={colors.mu} />}
+      <AppText variant="stepRow" numberOfLines={1} style={{ flexShrink: 1 }}>
+        {text}
+      </AppText>
+      {onPress ? <Icon name={open ? 'chevronDown' : 'chevronRight'} size={12} color={colors.mu} /> : null}
+    </Pressable>
+  );
+}
+
+/** What the agent thought, under its row: muted, with a hairline down the left. */
+function ThoughtText({ text }: { text: string }) {
+  return (
+    <AppText variant="callout" selectable style={{ color: colors.mu, borderLeftWidth: 2, borderLeftColor: colors.line, paddingLeft: space.md, marginLeft: 8 }}>
+      {text}
+    </AppText>
+  );
+}
+
+/** Each tool call as a line: done, failed or still running. */
+function StepLines({ lines }: { lines: TurnSteps['lines'] }) {
+  return (
+    <View style={{ gap: 2, paddingLeft: 8, borderLeftWidth: 2, borderLeftColor: colors.line, marginLeft: 8 }}>
+      {lines.map((line) => (
+        <View key={line.key} style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingLeft: 6, paddingVertical: 4 }}>
+          <Icon name={line.ok === false ? 'failed' : line.ok === null ? 'circle' : 'check'} size={12} color={line.ok === false ? colors.red : line.ok === null ? colors.blue : colors.mu2} />
+          <AppText variant="caption" numberOfLines={1} style={{ flex: 1, color: colors.tx2 }}>
+            {line.text}
+          </AppText>
+        </View>
+      ))}
     </View>
   );
 }
 
-/** "6 steps · Read 5 files · Searched 2", the step still running, and every step when opened. */
-export function StepsCard({ steps }: { steps: TurnSteps }) {
+/** "Thought for 4s ›": opens what the agent thought. */
+export function ThoughtRow({ seconds, text }: { seconds: number; text: string }) {
   const [open, setOpen] = useState(false);
   return (
     <View style={{ gap: space.xs }}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        accessibilityLabel={`${steps.count} steps. ${steps.detail}${steps.current ? `. Now: ${steps.current}` : ''}. ${open ? 'Hide' : 'Show'} steps`}
-        onPress={() => setOpen((value) => !value)}>
-        <StepsSummary count={steps.count} detail={steps.detail} current={steps.current ?? undefined} />
-      </Pressable>
-      {open ? (
-        <View style={{ backgroundColor: colors.stepsBg, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line, paddingVertical: space.xs, borderCurve: 'continuous' }}>
-          {steps.lines.map((line) => (
-            <View key={line.key} style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: 14, paddingVertical: 6 }}>
-              <Icon name={line.ok === false ? 'failed' : line.ok === null ? 'circle' : 'check'} size={13} color={line.ok === false ? colors.red : line.ok === null ? colors.blue : colors.mu} />
-              <AppText variant="caption" numberOfLines={1} style={{ flex: 1, color: colors.tx2 }}>
-                {line.text}
-              </AppText>
-            </View>
-          ))}
+      <StepRow
+        icon="thought"
+        text={`Thought for ${seconds}s`}
+        open={open}
+        onPress={text ? () => setOpen((value) => !value) : undefined}
+        label={`Thought for ${seconds} seconds.${text ? ` ${open ? 'Hide' : 'Show'} thinking` : ''}`}
+      />
+      {open ? <ThoughtText text={text} /> : null}
+    </View>
+  );
+}
+
+/** "Used 6 tools · Read 5 files ›" while the turn works, and the step still running under it. */
+export function StepsCard({ steps }: { steps: TurnSteps }) {
+  const [open, setOpen] = useState(false);
+  const noun = steps.count === 1 ? 'tool' : 'tools';
+  const text = `Used ${steps.count} ${noun}${steps.detail ? ` · ${steps.detail}` : ''}`;
+  return (
+    <View style={{ gap: space.xs }}>
+      {steps.count ? (
+        <StepRow
+          icon="tools"
+          text={text}
+          open={open}
+          onPress={steps.lines.length ? () => setOpen((value) => !value) : undefined}
+          label={`${text}${steps.current ? `. Now: ${steps.current}` : ''}. ${open ? 'Hide' : 'Show'} steps`}
+        />
+      ) : null}
+      {open ? <StepLines lines={steps.lines} /> : null}
+      {steps.current ? <StepRow icon="tools" busy text={steps.current} open={false} label={`Now: ${steps.current}`} /> : null}
+    </View>
+  );
+}
+
+/**
+ * "Worked for 3m · 12 tool calls ›" over a finished reply. Opening it reads
+ * the turn's steps once: what it thought and each tool it used.
+ */
+export function WorkedRow({ text, runId }: { text: string; runId: string | null }) {
+  const [open, setOpen] = useState(false);
+  const run = useTurnRun(open ? runId : null, false);
+  const steps = useMemo(() => (run.data ? turnSteps(run.data, false) : null), [run.data]);
+  return (
+    <View style={{ gap: space.xs }}>
+      <StepRow icon="tools" text={text} open={open} busy={open && run.isLoading} onPress={runId ? () => setOpen((value) => !value) : undefined} label={`${text}.${runId ? ` ${open ? 'Hide' : 'Show'} steps` : ''}`} />
+      {open && run.isError ? <NoteLine text="Couldn't read the steps." tone="muted" /> : null}
+      {open && steps ? (
+        <View style={{ gap: space.sm }}>
+          {steps.thought?.text ? <ThoughtText text={steps.thought.text} /> : null}
+          {steps.lines.length ? <StepLines lines={steps.lines} /> : null}
+          {!steps.thought?.text && !steps.lines.length ? <NoteLine text="No steps were recorded." tone="muted" /> : null}
         </View>
       ) : null}
     </View>
@@ -91,15 +145,21 @@ function Caret() {
   return <Animated.View accessibilityElementsHidden importantForAccessibility="no" style={[{ width: 8, height: 16, borderRadius: radius.caret, backgroundColor: colors.tx, marginTop: 4 }, style]} />;
 }
 
-/** The agent's answer, rendered as Markdown. View only. */
-export function ReplyBubble({ text, streaming }: { text: string; streaming: boolean }) {
+/**
+ * The agent's answer on the whole canvas, as the Claude and Codex iPhone
+ * apps draw it: no bubble, Markdown with tables, code, images and Ensemble
+ * pages as cards. View only; Copy under a finished answer.
+ */
+export function AgentReply({ text, streaming }: { text: string; streaming: boolean }) {
   return (
-    <AgentBubble>
-      <View accessibilityLiveRegion={streaming ? 'polite' : 'none'}>
-        <MarkdownView source={text} onLink={(href) => void WebBrowser.openBrowserAsync(href)} />
-        {streaming ? <Caret /> : null}
-      </View>
-    </AgentBubble>
+    <View accessibilityLiveRegion={streaming ? 'polite' : 'none'} style={{ gap: space.sm }}>
+      <MarkdownView source={text} variant="reply" onLink={(href) => void WebBrowser.openBrowserAsync(href)} />
+      {streaming ? <Caret /> : (
+        <View style={{ flexDirection: 'row', marginLeft: -4 }}>
+          <CopyButton text={text} label="Copy the reply" showWord />
+        </View>
+      )}
+    </View>
   );
 }
 
@@ -147,7 +207,7 @@ export function ArtifactsRow({ chips, images, engine, jobId }: { chips: Artifact
           ))}
         </View>
       ) : null}
-      {images.length ? <ImageStack count={images.length} caption={`${imagesCaption(images)} · ${engineLabel(engine)}`} /> : null}
+      {images.length ? <ImageStack count={images.length} caption={`${imagesCaption(images)} · ${engineLabel(engine)} · on the computer`} /> : null}
     </View>
   );
 }

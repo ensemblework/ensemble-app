@@ -1,7 +1,25 @@
 import type { Decision } from '@/api/hub/decisions';
 import { followUpSettings, pendingTurn, turnBody, type ThreadSummary, type TurnFile } from '@/api/hub/threads';
 
-import { askCommand, askedText, askView, chatItems, checksLine, folderName, homeGroups, imagesCaption, pullRequestUrl, rowStatus, rowSubtitle, toolKind, turnArtifacts, turnSteps } from './thread-model';
+import {
+  askCommand,
+  askedText,
+  askView,
+  chatItems,
+  checksLine,
+  durationWords,
+  folderName,
+  homeGroups,
+  imagesCaption,
+  pullRequestUrl,
+  rowStatus,
+  rowSubtitle,
+  separateGluedMessages,
+  toolKind,
+  turnArtifacts,
+  turnSteps,
+  workedLine,
+} from './thread-model';
 
 const place = { deviceId: 'dev', deviceName: 'Home', folder: '~/code/ensemble' };
 
@@ -217,5 +235,82 @@ describe('needs you rows with origin', () => {
       ['Agent’s own cloud', 'Which branch should I target?', 'codex', null],
     ]);
     expect(groups.active).toEqual([]);
+  });
+});
+
+describe('separateGluedMessages', () => {
+  it('starts a new paragraph where two messages were joined with no space', () => {
+    const glued = 'I’ll map the structure and trace the main entry points and tests.I have the high-level map; I’m tracing the paths so it reflects how pieces communicate.Trellis is a pnpm monorepo.';
+    expect(separateGluedMessages(glued)).toBe(
+      'I’ll map the structure and trace the main entry points and tests.\n\nI have the high-level map; I’m tracing the paths so it reflects how pieces communicate.\n\nTrellis is a pnpm monorepo.',
+    );
+  });
+
+  it('handles questions, closing quotes, bold and a list item before the join', () => {
+    expect(separateGluedMessages('Is it ready?Next I run it.')).toBe('Is it ready?\n\nNext I run it.');
+    expect(separateGluedMessages('It said “done.”Then it stopped.')).toBe('It said “done.”\n\nThen it stopped.');
+    expect(separateGluedMessages('That is **fixed**.Now the tests.')).toBe('That is **fixed**.\n\nNow the tests.');
+    expect(separateGluedMessages('- last item.Now I check it')).toBe('- last item.\n\nNow I check it');
+  });
+
+  it('leaves names, abbreviations, numbers and sentences that already have a space alone', () => {
+    for (const text of ['Use React.Component here.', 'See e.g.The docs.', 'Made in the U.S.A today.', 'Version 2.5 ships. Then 3.0.', 'It works. Then it stops.', 'Run it.']) {
+      expect(separateGluedMessages(text)).toBe(text);
+    }
+  });
+
+  it('never splits code, links, addresses or tables', () => {
+    const text = [
+      'Call `foo.Bar()` then [the page](https://example.com/a.B) or https://example.com/x.Y and ensemble://page/abc.Def.',
+      '| one.Two | three |',
+      '```',
+      'const done = x.Then;',
+      'it("works.Now")',
+      '```',
+      '    indented.Code',
+    ].join('\n');
+    expect(separateGluedMessages(text)).toBe(text);
+  });
+});
+
+describe('worked line', () => {
+  it('says how long a turn took', () => {
+    expect(durationWords(400)).toBe('1s');
+    expect(durationWords(42_000)).toBe('42s');
+    expect(durationWords(185_000)).toBe('3m 5s');
+    expect(durationWords(180_000)).toBe('3m');
+    expect(durationWords(3_840_000)).toBe('1h 4m');
+  });
+
+  it('joins the time and the tool calls', () => {
+    expect(workedLine({ startedAt: '2026-12-04T09:00:00.000Z', finishedAt: '2026-12-04T09:03:05.000Z', toolCalls: 12 })).toBe('Worked for 3m 5s · 12 tool calls');
+    expect(workedLine({ startedAt: '2026-12-04T09:00:00.000Z', finishedAt: '2026-12-04T09:00:09.000Z', toolCalls: 1 })).toBe('Worked for 9s · 1 tool call');
+    expect(workedLine({ startedAt: null, finishedAt: null, toolCalls: 3 })).toBe('Worked · 3 tool calls');
+    expect(workedLine({ startedAt: null, finishedAt: null, toolCalls: 0 })).toBeNull();
+  });
+
+  it('comes before a finished reply, which is split where messages were glued', () => {
+    const turn = {
+      id: 'j9',
+      status: 'succeeded',
+      instructions: 'Explain the repo',
+      summary: 'I will read it.Here is the map.',
+      progress: null,
+      error: null,
+      provider: 'copilot-cli',
+      model: null,
+      runId: 'r9',
+      deviceId: 'dev',
+      files: [],
+      results: [],
+      toolCalls: 4,
+      createdAt: '2026-12-04T09:00:00.000Z',
+      startedAt: '2026-12-04T09:00:00.000Z',
+      finishedAt: '2026-12-04T09:01:00.000Z',
+    };
+    const items = chatItems({ turns: [turn], asks: [] }, null, undefined);
+    expect(items.map((item) => item.type)).toEqual(['me', 'worked', 'reply']);
+    expect(items[1]).toMatchObject({ text: 'Worked for 1m · 4 tool calls', runId: 'r9' });
+    expect(items[2]).toMatchObject({ text: 'I will read it.\n\nHere is the map.', streaming: false });
   });
 });

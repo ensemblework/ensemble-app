@@ -61,7 +61,8 @@ export default function RootLayout() {
                 <Stack.Screen name="account" options={{ presentation: 'formSheet', sheetAllowedDetents: [0.66], sheetGrabberVisible: true, contentStyle: { backgroundColor: colors.sheet } }} />
                 <Stack.Screen name="sign-out" options={{ presentation: 'formSheet', sheetAllowedDetents: [0.6, 0.92], sheetGrabberVisible: true, contentStyle: { backgroundColor: colors.sheet } }} />
                 <Stack.Screen name="pair-computer" options={{ presentation: 'modal' }} />
-                <Stack.Screen name="new-thread" options={{ presentation: 'formSheet', sheetAllowedDetents: [0.9], sheetGrabberVisible: true }} />
+                {/* A page sheet, not a form sheet: iOS form sheets resize the first scroll view inside them to the sheet's own frame, which left New thread empty on the iPhone. */}
+                <Stack.Screen name="new-thread" options={{ presentation: 'modal', contentStyle: { backgroundColor: colors.sheet } }} />
                 <Stack.Screen name="file/[id]" options={{ presentation: 'formSheet', sheetAllowedDetents: [0.92], sheetGrabberVisible: true, contentStyle: { backgroundColor: colors.sheet } }} />
                 <Stack.Screen name="dev" />
               </Stack.Protected>

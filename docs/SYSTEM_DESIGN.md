@@ -274,6 +274,7 @@ All of these are pull requests to `ensemblework/ensemble` (`apps/hub-api`), foll
 | S7 | `GET /api/pages?all=true`: give a page nested inside a task's page its parent task's id (today `parentId` is the task page's own row id, which the list does not contain) | Pages nested under a task show under it in the Pages tree, not at the top |
 | S8 | `GET /api/agent/threads`: the last turn's `progress`, its pull request number and its checks state, so a row can say "ensemble · Reading docs/16_CODE_TAB.md" or "Checks passed · +312 −48" with the `#271` chip, as the Agents mockup draws. Today a row says the folder and the status ("ensemble · Working") | Agents home rows |
 | S9 | Keep a copy of the images (and other binary files) a turn leaves, or let a paired computer send them on request, so the thread's image stack and PDF chips can open in the share sheet. Today `GET /api/agent/jobs/:id/file` has text only, so the stack is drawn and binary chips show their name | Finished thread files |
+| S10 | Agent engines on the computer join a turn's separate messages with no space (`reply += text` in `apps/hub-api/src/workspace/engines/{copilot,cursor,acp}.ts`), so a reply reads "…and tests.I have the map…". Put a blank line between two messages that a tool call or a thought came between. Until then the phone starts a new paragraph where a sentence runs straight into the next one's capital (`separateGluedMessages`) | Agent replies read as separate paragraphs |
 
 ## 14. Security
 
