@@ -1,4 +1,4 @@
-import { Stack, useRouter } from 'expo-router';
+import { Stack } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
@@ -7,7 +7,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAddCrewNode, useMakeCrewLead, useRemoveCrewMember } from '@/api/node/crews';
 import { DEFAULT_CREW_NODES, useNodeDirectory, type NodeInfo, type NodeMember, type NodeRoomInfo } from '@/api/node/nodes';
 import { AppText } from '@/components/app-text';
-import { GlassButton } from '@/components/glass-button';
 import { Icon } from '@/components/icon';
 import { colors, radius, space } from '@/theme';
 import { ActionMenu } from '@/screens/node-create/action-menu';
@@ -24,10 +23,10 @@ import { ProfileError, ProfileGone, ProfileLoading, useHeaderInset } from './pro
  * Crew members (designs 18, 19, 20): Name and Group answers, the crew's
  * nodes with the lead's crown and a ••• menu (Make lead, Remove), the
  * person's nodes with "✓ In the crew" or "+ Add", then Export as Markdown
- * (share sheet) and Delete crew (asks first). × goes back to the crew chat.
+ * (share sheet) and Delete crew (asks first). A drill-in from the crew
+ * profile: the native back button returns to it.
  */
 export function CrewMembersScreen({ roomId }: { roomId: string }) {
-  const router = useRouter();
   const insets = useSafeAreaInsets();
   const directory = useNodeDirectory();
   const headerInset = useHeaderInset();
@@ -36,12 +35,7 @@ export function CrewMembersScreen({ roomId }: { roomId: string }) {
 
   return (
     <>
-      <Stack.Screen
-        options={{
-          headerTitle: 'Members',
-          headerRight: () => <GlassButton icon="close" label="Close" onPress={() => router.dismissTo({ pathname: '/node/[roomId]', params: { roomId } })} />,
-        }}
-      />
+      <Stack.Screen options={{ headerTitle: 'Members' }} />
       <KeyboardAwareScrollView
         contentInsetAdjustmentBehavior="automatic"
         style={{ flex: 1, backgroundColor: colors.bg }}

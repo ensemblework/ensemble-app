@@ -1,4 +1,3 @@
-import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { KeyboardAwareScrollView, KeyboardStickyView } from 'react-native-keyboard-controller';
@@ -9,6 +8,7 @@ import { useNodeDirectory, useUpdateNode, type NodeInfo } from '@/api/node/nodes
 import { handleProblem, nameProblem, refusedField } from '@/api/node/nodes-handle';
 import { lookRefusal } from '@/api/node/nodes-look';
 import { colors, space } from '@/theme';
+import { goBackOr } from '@/utils/go-back';
 import { ModelField } from '@/screens/node-create/model-field';
 import { InstructionsField, NodeBasicsFields } from '@/screens/node-create/node-fields';
 import { Field, FormError, PrimaryButton, SheetTitle } from '@/screens/node-create/ui';
@@ -24,8 +24,7 @@ import { ProfileError, ProfileGone, ProfileLoading } from './profile-ui';
 export function NodeEditScreen({ nodeId, focus }: { nodeId: string; focus?: string }) {
   const directory = useNodeDirectory();
   const node = directory.data?.nodes.find((row) => row.id === nodeId);
-  const router = useRouter();
-  const close = () => router.back();
+  const close = () => goBackOr({ pathname: '/node/node-profile/[nodeId]', params: { nodeId } });
 
   if (!node) {
     return (
