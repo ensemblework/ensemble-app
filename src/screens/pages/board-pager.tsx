@@ -102,6 +102,9 @@ export function BoardPager({ ref, columns, columnWidth, gap, initial, onCurrent,
   // Shared with the UI thread: where every card is, how far each list is scrolled, the finger.
   const pagerX = useSharedValue(initial * step);
   const page = useSharedValue(initial);
+  // A turn the app makes (a tab tapped, a held card resting at a side): the column is already
+  // the new one, so the scroll on its way there must not flick it back through the ones between.
+  const turningTo = useSharedValue(-1);
   const area = useSharedValue({ width: 0, height: 0 });
   const order = useSharedValue<string[][]>([]);
   const heights = useSharedValue<Record<string, number>>({});
@@ -135,19 +138,34 @@ export function BoardPager({ ref, columns, columnWidth, gap, initial, onCurrent,
       show: (index: number) => {
         scheduleOnUI(() => {
           'worklet';
+          // Already there (the tab in view was tapped): nothing to wait for.
+          if (Math.abs(pagerX.get() - index * step) < 1) return;
+          turningTo.set(index);
+          page.set(index);
           scrollTo(pager, index * step, 0, true);
         });
       },
     }),
-    [pager, step],
+    [pager, step, turningTo, page, pagerX],
   );
 
   const onPagerScroll = useAnimatedScrollHandler(
-    (event) => {
-      pagerX.set(event.contentOffset.x);
-      const count = order.get().length;
-      const next = Math.max(0, Math.min(count - 1, Math.round(event.contentOffset.x / step)));
-      if (count && next !== page.get()) page.set(next);
+    {
+      onScroll: (event) => {
+        pagerX.set(event.contentOffset.x);
+        const turning = turningTo.get();
+        if (turning >= 0) {
+          if (Math.abs(event.contentOffset.x - turning * step) < 1) turningTo.set(-1);
+          return;
+        }
+        const count = order.get().length;
+        const next = Math.max(0, Math.min(count - 1, Math.round(event.contentOffset.x / step)));
+        if (count && next !== page.get()) page.set(next);
+      },
+      // A finger on the board takes over from a turn still on its way.
+      onBeginDrag: () => {
+        turningTo.set(-1);
+      },
     },
     [step],
   );
@@ -220,6 +238,7 @@ export function BoardPager({ ref, columns, columnWidth, gap, initial, onCurrent,
       dwell.set(dwell.get() + dt * 1000);
       if (dwell.get() >= SIDE_DWELL) {
         dwell.set(SIDE_DWELL - SIDE_REPEAT);
+        turningTo.set(next);
         page.set(next);
         scrollTo(pager, next * step, 0, true);
         scheduleOnRN(turnTick);
