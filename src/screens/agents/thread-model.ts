@@ -226,13 +226,13 @@ export function homeGroups(
   return { needsYou, pinned, groups: sorted };
 }
 
-/** "Deleted 2 days ago · goes for good in 5 days", for a thread in the Bin. */
+/** "Deleted 2 days ago · 5 days left" before it goes for good, for a thread in the Bin. */
 export function binWords(thread: Pick<ThreadSummary, 'deletedAt' | 'purgeAt'>, now = Date.now()): string {
   const days = (iso: string | null | undefined) => (iso ? Math.round((Date.parse(iso) - now) / 86_400_000) : null);
   const ago = days(thread.deletedAt);
   const left = days(thread.purgeAt);
   const deleted = ago === null ? 'Deleted' : ago >= 0 ? 'Deleted today' : `Deleted ${plural(-ago, 'day', 'days')} ago`;
-  const goes = left === null ? null : left <= 0 ? 'goes for good today' : `goes for good in ${plural(left, 'day', 'days')}`;
+  const goes = left === null ? null : left <= 0 ? 'last day' : `${plural(left, 'day', 'days')} left`;
   return [deleted, goes].filter(Boolean).join(' · ');
 }
 

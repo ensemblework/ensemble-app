@@ -1,4 +1,4 @@
-import { commandOf, describeTool, humanName, shortPath, splitSystemLines, thoughtTitle, toolKind, traceLabel, traceRows, type TraceStep } from './trace-model';
+import { commandOf, describeTool, humanName, sheetTitle, shortPath, splitSystemLines, thoughtTitle, toolKind, traceLabel, traceRows, type TraceStep } from './trace-model';
 
 const tool = (name: string, input: unknown = {}, state: 'ok' | 'running' | 'failed' = 'ok', summary: string | null = null): TraceStep => ({ type: 'tool', key: `${name}-${JSON.stringify(input)}`, name, input, summary, state });
 
@@ -32,6 +32,7 @@ describe('toolKind', () => {
     expect(toolKind('Save file')).toBe('save');
     expect(toolKind('Screenshot')).toBe('image');
     expect(toolKind('Search papers')).toBe('search');
+    expect(toolKind('Deep research')).toBe('other');
   });
 });
 
@@ -84,6 +85,8 @@ describe('traceLabel', () => {
   it('shortens a long mix', () => {
     const steps = [tool('Read', { path: 'a' }), tool('Read', { path: 'b' }), tool('Read', { path: 'c' }), tool('Bash', { command: 'x' }), tool('Bash', { command: 'y' }), tool('Grep', { pattern: 'z' })];
     expect(traceLabel(steps).text).toBe('Read 3 files, ran 2 commands and 1 more');
+    const node = [tool('Search papers'), tool('Search papers'), tool('Deep research'), tool('Save file', {}, 'ok', 'a.pdf'), tool('Save file', {}, 'ok', 'b.pdf'), tool('Read page')];
+    expect(traceLabel(node).text).toBe('Searched papers 2 times and 4 more');
   });
 
   it('says how long a finished turn worked', () => {
@@ -150,6 +153,18 @@ describe('splitSystemLines', () => {
 });
 
 describe('helpers', () => {
+  it('keeps a sheet title short', () => {
+    expect(sheetTitle('Searched the web')).toBe('Searched the web');
+    expect(sheetTitle('Searched papers 6 times and 10 more')).toBe('Searched papers 6 times');
+    expect(sheetTitle('Read 3 files, ran 2 commands and 1 more')).toBe('Read 3 files');
+  });
+
+  it('opens a long detail in full', () => {
+    const long = 'Saved “Lewis_et_al_2020_Retrieval-Augmented_Generation.pdf” (375 KB) to Ensemble Files.';
+    expect(describeTool('Save file', {}, long).more).toBe(long);
+    expect(describeTool('Save file', {}, 'a.pdf').more).toBeNull();
+  });
+
   it('shortens paths and unwraps shells', () => {
     expect(shortPath('/home/me/code/app/src/a/b.ts')).toBe('src/a/b.ts');
     expect(commandOf({ command: ['bash', '-lc', 'ls'] })).toBe('bash -lc ls');

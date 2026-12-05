@@ -92,7 +92,7 @@ describe('homeGroups', () => {
 describe('binWords', () => {
   it('says when it was deleted and when it goes', () => {
     const now = Date.parse('2026-12-05T12:00:00.000Z');
-    expect(binWords({ deletedAt: '2026-12-03T12:00:00.000Z', purgeAt: '2026-12-10T12:00:00.000Z' }, now)).toBe('Deleted 2 days ago · goes for good in 5 days');
+    expect(binWords({ deletedAt: '2026-12-03T12:00:00.000Z', purgeAt: '2026-12-10T12:00:00.000Z' }, now)).toBe('Deleted 2 days ago · 5 days left');
     expect(binWords({ deletedAt: '2026-12-05T11:00:00.000Z', purgeAt: null }, now)).toBe('Deleted today');
   });
 });

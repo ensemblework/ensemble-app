@@ -146,7 +146,7 @@ export function toolKind(name: string, input?: unknown): ToolKind {
   if (/^(ls|list_?dir|list_directory|listdir|list_files)$/.test(n)) return 'list';
   if (/edit|write|file_?change|apply_?patch|patch|str_replace|create_file|^create$|multi_?edit|notebook_?edit|delete_file|move_file|rename_file|replace/.test(n)) return 'edit';
   if (/^(read|view|cat|open_file|read_file|readfile|get_file|read_many_files|read_notebook)$/.test(n)) return 'read';
-  if (/grep|glob|search|find|^rg$|codebase/.test(n)) return 'search';
+  if (/(^|_)(grep|glob|search|find|rg|ripgrep|codebase_search)(_|$)/.test(n)) return 'search';
   return 'other';
 }
 
@@ -160,6 +160,9 @@ export type ToolWords = {
   /** More to read when the row is opened (a whole command, a long query); null when the detail says it all. */
   more: string | null;
 };
+
+/** About how many characters of detail fit on one line of the sheet. */
+const DETAIL_LINE = 44;
 
 function oneLine(text: string, max = 160): string {
   const line = text.replace(/\s+/g, ' ').trim();
@@ -177,7 +180,11 @@ export function describeTool(name: string, input: unknown, summary: string | nul
   const note = str(summary);
   const path = pick(args, PATH_KEYS);
   const say = (done: string, now: string) => (running ? now : done);
-  const words = (title: string, detail: string | null, more: string | null = null): ToolWords => ({ kind, icon, title: oneLine(title, 80), detail: detail ? oneLine(detail) : null, more: more && more !== detail ? more : null });
+  // A detail longer than one line on a phone opens in full when its row is tapped.
+  const words = (title: string, detail: string | null, more: string | null = null): ToolWords => {
+    const full = more ?? (detail && detail.length > DETAIL_LINE ? detail : null);
+    return { kind, icon, title: oneLine(title, 80), detail: detail ? oneLine(detail) : null, more: full };
+  };
 
   // Node's own tools already have names a person reads ("Search papers"): keep them, with the summary under.
   if (isWords(name) && !path && !commandOf(args)) return words(name.trim(), note);
@@ -208,7 +215,9 @@ export function describeTool(name: string, input: unknown, summary: string | nul
     case 'search': {
       const pattern = pick(args, ['pattern', 'query', 'regex', 'q', 'search']);
       const where = pick(args, ['path', 'glob', 'include', 'dir_path']);
-      if (/glob|find_files|list_files/.test(bareName(name).toLowerCase())) return words(say('Found files', 'Finding files'), pattern ?? where ?? note);
+      // A file pattern (`apps/*/package.json`) finds files; anything else searches inside them.
+      const filePattern = pattern ? /[*?]/.test(pattern) && !/[\\^$()|+]/.test(pattern) : false;
+      if (filePattern || /glob|find_files|list_files/.test(bareName(name).toLowerCase())) return words(say('Found files', 'Finding files'), pattern ?? where ?? note);
       return pattern ? words(`${say('Searched for', 'Searching for')} “${oneLine(pattern, 40)}”`, where ? shortPath(where) : null, pattern.length > 40 ? pattern : null) : words(say('Searched the code', 'Searching the code'), note);
     }
     case 'web': {
@@ -327,6 +336,9 @@ export function durationWords(ms: number): string {
   return minutes % 60 ? `${hours}h ${minutes % 60}m` : `${hours}h`;
 }
 
+/** About what one row shows on a phone before it is cut short. */
+const LABEL_MAX = 40;
+
 export type TraceLabel = {
   /** The row's words. */
   text: string;
@@ -383,14 +395,25 @@ export function traceLabel(steps: readonly TraceStep[], options: { live?: boolea
   if (phrases.length === 1) return { text: phrases[0]!, icon, running: false, failed };
   const rest = ranked.slice(2).reduce((sum, [, entry]) => sum + entry.count, 0);
   const text = rest ? `${phrases[0]}, ${lowerFirst(phrases[1]!)} and ${rest} more` : `${phrases[0]} and ${lowerFirst(phrases[1]!)}`;
-  return { text, icon, running: false, failed };
+  // A row is one short line: past that, the main thing and how many more.
+  if (text.length <= LABEL_MAX) return { text, icon, running: false, failed };
+  const others = tools.length - first[1].count;
+  return { text: `${phrases[0]} and ${others} more`, icon, running: false, failed };
 }
 
 // ---------- The sheet's rows ----------
 
+/** A sheet's title: the row's words, or their first phrase when they run long ("Searched papers 6 times"). */
+export function sheetTitle(label: string): string {
+  if (label.length <= 30) return label;
+  const cut = label.search(/,\s| and /);
+  return cut > 0 ? label.slice(0, cut) : label;
+}
+
 export type TraceRowView =
   | { type: 'thought'; key: string; title: string; body: string | null }
-  | { type: 'tool'; key: string; icon: IconName; title: string; detail: string | null; more: string | null; state: TraceState }
+  /** `mono`: what opens under it is code (a command). */
+  | { type: 'tool'; key: string; icon: IconName; title: string; detail: string | null; more: string | null; mono?: boolean; state: TraceState }
   | { type: 'note'; key: string; text: string };
 
 /**
@@ -418,7 +441,7 @@ export function traceRows(steps: readonly TraceStep[]): TraceRowView[] {
     }
     if (step.type === 'note') return [{ type: 'note', key: step.key, text: step.text }];
     const words = describeTool(step.name, step.input, step.summary, step.state === 'running');
-    return [{ type: 'tool', key: step.key, icon: words.icon, title: words.title, detail: words.detail, more: words.more, state: step.state }];
+    return [{ type: 'tool', key: step.key, icon: words.icon, title: words.title, detail: words.detail, more: words.more, mono: words.kind === 'command', state: step.state }];
   });
 }
 

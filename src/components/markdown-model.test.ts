@@ -135,6 +135,11 @@ describe('tableColumnWidths', () => {
     expect(widths[1]).toBeGreaterThan(widths[0]!);
   });
 
+  it('narrows a table that nearly fits, so a long path wraps instead of the table scrolling', () => {
+    const widths = tableColumnWidths(['Folder', 'Responsibility'], [['packages/lesson-engine/___', 'The shared lesson state machine and grading.']], { fill: 351 });
+    expect(widths.reduce((sum, width) => sum + width, 0)).toBe(351);
+  });
+
   it('never shrinks a wide table: it scrolls instead', () => {
     const long = 'x'.repeat(60);
     const widths = tableColumnWidths(['a', 'b', 'c'], [[long, long, long]], { fill: 350 });

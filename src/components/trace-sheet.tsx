@@ -7,7 +7,7 @@ import { ErrorState } from '@/components/error-state';
 import { GlassButton } from '@/components/glass-button';
 import { Icon } from '@/components/icon';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
-import type { TraceRowView } from '@/components/trace-model';
+import { sheetTitle, type TraceRowView } from '@/components/trace-model';
 import { colors, fonts, radius, space } from '@/theme';
 import { haptics } from '@/utils/haptics';
 
@@ -39,8 +39,8 @@ export function TraceSheet({ visible, title, rows, loading = false, error = null
       <View style={{ flex: 1, backgroundColor: colors.s1 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingTop: space.lg, paddingBottom: space.md, borderBottomWidth: 1, borderBottomColor: colors.line }}>
           <GlassButton icon="close" label="Close" onPress={onClose} />
-          <AppText variant="headline" accessibilityRole="header" numberOfLines={1} style={{ flex: 1, textAlign: 'center' }}>
-            {title}
+          <AppText variant="headline" accessibilityRole="header" accessibilityLabel={title} numberOfLines={1} style={{ flex: 1, textAlign: 'center' }}>
+            {sheetTitle(title)}
           </AppText>
           {/* Balances the Close button so the title stays centred. */}
           <View style={{ width: 44 }} />
@@ -113,7 +113,7 @@ function TimelineRow({ row, last }: { row: TraceRowView; last: boolean }) {
           <AppText
             selectable
             variant="callout"
-            style={[{ color: colors.tx2, marginTop: 4 }, row.type === 'tool' ? { fontFamily: fonts.mono, fontSize: 13, lineHeight: 19, backgroundColor: colors.s2, borderRadius: radius.sm, padding: space.sm, overflow: 'hidden' } : null]}>
+            style={[{ color: colors.tx2, marginTop: 4 }, row.type === 'tool' && row.mono ? { fontFamily: fonts.mono, fontSize: 13, lineHeight: 19, backgroundColor: colors.s2, borderRadius: radius.sm, padding: space.sm, overflow: 'hidden' } : null]}>
             {more}
           </AppText>
         ) : null}

@@ -168,6 +168,8 @@ const CELL_PADDING = 24;
 
 /** A column of prose is never narrower than this when the table has to scroll anyway. */
 const PROSE_MIN = 168;
+/** A table whose words need at most this much more than its width is narrowed to fit rather than scrolled. */
+const NEAR_FIT = 1.3;
 
 /**
  * A width for each column, as a browser lays out a table: each column wants
@@ -191,8 +193,10 @@ export function tableColumnWidths(header: readonly string[], rows: readonly (rea
   });
   if (!fill) return natural;
   const needed = Array.from({ length: columns }, (_, column) => {
-    const word = Math.max(0, ...cellsOf(column).flatMap((cell) => cell.split(/\s+/).map((part) => part.length)));
-    return Math.min(natural[column]!, clamp(word * CHAR_WIDTH * 1.06 + CELL_PADDING));
+    const longestWord = (cell: string) => Math.max(0, ...cell.split(/\s+/).map((part) => part.length));
+    // A header's word is bold: a little wider per character.
+    const word = Math.max(longestWord(header[column] ?? '') * 1.06, ...rows.map((row) => longestWord(row[column] ?? '')));
+    return Math.min(natural[column]!, clamp(word * CHAR_WIDTH + CELL_PADDING));
   });
   const total = (widths: readonly number[]) => widths.reduce((sum, width) => sum + width, 0);
   const share = (base: number[], weights: readonly number[], spare: number) => {
@@ -206,6 +210,12 @@ export function tableColumnWidths(header: readonly string[], rows: readonly (rea
   if (total(needed) <= fill) {
     const room = natural.map((width, column) => width - needed[column]!);
     return share([...needed], room, fill - total(needed));
+  }
+  // Nearly fits word by word: share the width by how much text each column has, and a long path breaks inside its cell.
+  if (total(needed) <= fill * NEAR_FIT) {
+    const scaled = natural.map((width) => Math.max(min, Math.floor((width * fill) / total(natural))));
+    scaled[scaled.length - 1]! += fill - total(scaled);
+    if (scaled[scaled.length - 1]! >= min) return scaled;
   }
   // Too wide even word by word: it scrolls; columns of prose stay readable.
   return needed.map((width, column) => Math.max(width, Math.min(natural[column]!, PROSE_MIN)));

@@ -308,7 +308,8 @@ function Table({ table, id }: { table: Tokens.Table; id: string }) {
 
 /**
  * A cell's words without their Markdown, to size its column. Code is set in a
- * wider (monospaced) face with padding, so it counts for a little more.
+ * monospaced face a little smaller than the text, with a space each side, so
+ * it counts for about two characters more.
  */
 function plainText(tokens: Token[] | undefined): string {
   if (!tokens) return '';
@@ -316,7 +317,7 @@ function plainText(tokens: Token[] | undefined): string {
     .map((token) => {
       if (token.type === 'codespan') {
         const code = (token as Tokens.Codespan).text;
-        return `${code}${'_'.repeat(Math.ceil(code.length * 0.2) + 2)}`;
+        return `${code}${'_'.repeat(Math.ceil(code.length * 0.04) + 2)}`;
       }
       if ('tokens' in token && Array.isArray(token.tokens) && token.tokens.length) return plainText(token.tokens as Token[]);
       return 'text' in token && typeof token.text === 'string' ? token.text : '';
