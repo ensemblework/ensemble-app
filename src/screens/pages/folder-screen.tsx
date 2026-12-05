@@ -10,7 +10,6 @@ import { ErrorState } from '@/components/error-state';
 import { GlassButton } from '@/components/glass-button';
 import { LoadingRows } from '@/components/loading-skeleton';
 import { colors, space } from '@/theme';
-import { haptics } from '@/utils/haptics';
 import { goBackOr } from '@/utils/go-back';
 
 import { useFavourites } from './favourites';
@@ -34,8 +33,8 @@ export function FolderScreen({ pageId }: { pageId: string }) {
   const favourites = useFavourites((state) => state.ids);
   const [pulling, setPulling] = useState(false);
   const actions = useStructureActions({
-    // This folder went to Trash from its own menu: leave it.
-    onDeleted: (id) => {
+    // This folder is going to Trash from its own menu: leave it.
+    onLeaving: (id) => {
       if (id === pageId) goBackOr('/pages');
     },
   });
@@ -44,14 +43,11 @@ export function FolderScreen({ pageId }: { pageId: string }) {
   const page = pages?.find((each) => each.id === pageId);
   const node = useMemo(() => (pages ? findNode(buildPageTree(pages, sort), pageId) : null), [pages, sort, pageId]);
   const trail = useMemo(() => (pages ? ancestorsOf(pages, pageId) : []), [pages, pageId]);
-  const handlers = useMemo(
-    () => ({
-      open: (row: DirectoryPage) => router.push(pageHref({ kind: row.kind, id: row.id })),
-      menu: actions.pageMenu,
-      isFavourite: (id: string) => favourites.includes(id),
-    }),
-    [actions.pageMenu, favourites],
-  );
+  const handlers = {
+    open: (row: DirectoryPage) => router.push(pageHref({ kind: row.kind, id: row.id })),
+    menu: (row: DirectoryPage) => actions.pageMenu(row),
+    isFavourite: (id: string) => favourites.includes(id),
+  };
   const own = page?.kind === 'page';
 
   return (
@@ -62,23 +58,9 @@ export function FolderScreen({ pageId }: { pageId: string }) {
             ? () => (
                 <View style={{ flexDirection: 'row', gap: 10 }}>
                   {own ? (
-                    <GlassButton
-                      icon="add"
-                      label="New page inside"
-                      onPress={() => {
-                        haptics.tap();
-                        actions.newPage(page, { open: false });
-                      }}
-                    />
+                    <GlassButton icon="add" label="New page inside" onPress={() => actions.newPage(page, { open: false })} />
                   ) : null}
-                  <GlassButton
-                    icon="more"
-                    label="More"
-                    onPress={() => {
-                      haptics.tap();
-                      actions.pageMenu(page);
-                    }}
-                  />
+                  <GlassButton icon="more" label="More" onPress={() => actions.pageMenu(page, { inFolder: true })} />
                 </View>
               )
             : undefined,

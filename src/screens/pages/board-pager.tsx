@@ -196,15 +196,17 @@ export function BoardPager({ ref, columns, columnWidth, gap, initial, onCurrent,
     },
     [step],
   );
+  // A column change ticks: a JS-side callback, as worklets cannot call expo-haptics.
+  const columnTick = useCallback(() => haptics.select(), []);
   useAnimatedReaction(
     () => page.get(),
     (next, previous) => {
       if (previous === null || next === previous) return;
       scheduleOnRN(onCurrent, next);
       // A held card turning the board has its own tick (`turnTick`).
-      if (!drag.get()) scheduleOnRN(haptics.select);
+      if (!drag.get()) scheduleOnRN(columnTick);
     },
-    [onCurrent],
+    [onCurrent, columnTick],
   );
 
   // React side of a drag: lift, move the gap, land. The latest board and callbacks are read

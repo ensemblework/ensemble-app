@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Pressable, View } from 'react-native';
+import { AccessibilityInfo, Pressable, View } from 'react-native';
 import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
 import { create } from 'zustand';
 
@@ -24,6 +24,8 @@ let next = 0;
 export function showPagesSnackbar(message: string, action?: PagesSnackbarAction) {
   next += 1;
   useSnackbar.setState({ current: { id: next, message, action } });
+  // VoiceOver has no live regions (Android reads `accessibilityLiveRegion`).
+  if (process.env.EXPO_OS === 'ios') AccessibilityInfo.announceForAccessibility(action ? `${message} ${action.label} is available.` : message);
 }
 
 export function hidePagesSnackbar() {

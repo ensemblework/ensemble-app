@@ -59,8 +59,12 @@ export function confirmDelete(title: string, message: string, confirm: string, o
  * Everything the Pages tab does to its structure from a long press or a + (the web's page tree
  * menus, Boards and Projects): menus for a page, a board and a project, the name prompt, the move
  * picker, confirmations, and an Undo snackbar after a delete. Render `element` once in the screen.
+ *
+ * Each change runs with `mutateAsync`, so every call gets its own answer (two deletes in a row
+ * each get their Undo, or their card back). `onLeaving` runs as soon as the person confirms a
+ * delete: a screen showing that page, board or project goes back before it can show it gone.
  */
-export function useStructureActions({ onDeleted }: { onDeleted?: (id: string) => void } = {}) {
+export function useStructureActions({ onLeaving }: { onLeaving?: (id: string) => void } = {}) {
   const client = useQueryClient();
   const directory = usePageDirectory();
   const boards = useBoards();
@@ -84,11 +88,12 @@ export function useStructureActions({ onDeleted }: { onDeleted?: (id: string) =>
   const pages = directory.data ?? [];
   const hasPagesInside = (id: string) => pages.some((page) => page.parentId === id);
 
+  /** The snackbar's Undo, when the server said how to undo it (mock mode always can). */
   function undo(entryId: string | null) {
+    if (!entryId && !config.useMocks) return undefined;
     return {
       label: 'Undo',
       run: () => {
-        if (!entryId && !config.useMocks) return;
         void (entryId ? undoDelete(entryId) : Promise.resolve())
           .then(() => {
             haptics.success();
@@ -108,19 +113,17 @@ export function useStructureActions({ onDeleted }: { onDeleted?: (id: string) =>
       title: parent ? 'New page inside' : 'New page',
       subtitle: parent ? `In “${parent.title || 'Untitled'}”.` : undefined,
       placeholder: 'Page title',
+      maxLength: 200,
       confirm: 'Create',
       onSubmit: (title) =>
-        createPage.mutate(
-          { title, parentId: parent?.id ?? null },
-          {
-            onSuccess: (page) => {
-              haptics.success();
-              if (open) router.push(pageHref({ kind: 'page', id: page.id }));
-              else showPagesSnackbar(`“${title}” made.`, { label: 'Open', run: () => router.push(pageHref({ kind: 'page', id: page.id })) });
-            },
-            onError: failed("Couldn't make the page"),
-          },
-        ),
+        createPage
+          .mutateAsync({ title, parentId: parent?.id ?? null })
+          .then((page) => {
+            haptics.success();
+            if (open) router.push(pageHref({ kind: 'page', id: page.id }));
+            else showPagesSnackbar(`“${title}” made.`, { label: 'Open', run: () => router.push(pageHref({ kind: 'page', id: page.id })) });
+          })
+          .catch(failed("Couldn't make the page")),
     });
   }
 
@@ -129,15 +132,16 @@ export function useStructureActions({ onDeleted }: { onDeleted?: (id: string) =>
       title: 'New board',
       subtitle: 'It starts with To do, In progress and Done.',
       placeholder: 'Board name',
+      maxLength: 120,
       confirm: 'Create',
       onSubmit: (title) =>
-        createBoard.mutate(title, {
-          onSuccess: (board) => {
+        createBoard
+          .mutateAsync(title)
+          .then((board) => {
             haptics.success();
             router.push(boardHref(board.id));
-          },
-          onError: failed("Couldn't make the board"),
-        }),
+          })
+          .catch(failed("Couldn't make the board")),
     });
   }
 
@@ -145,15 +149,16 @@ export function useStructureActions({ onDeleted }: { onDeleted?: (id: string) =>
     setAsk({
       title: 'New project',
       placeholder: 'Project name',
+      maxLength: 200,
       confirm: 'Create',
       onSubmit: (name) =>
-        createProject.mutate(name, {
-          onSuccess: (project) => {
+        createProject
+          .mutateAsync(name)
+          .then((project) => {
             haptics.success();
             router.push(projectHref(project.id));
-          },
-          onError: failed("Couldn't make the project"),
-        }),
+          })
+          .catch(failed("Couldn't make the project")),
     });
   }
 
@@ -190,18 +195,18 @@ export function useStructureActions({ onDeleted }: { onDeleted?: (id: string) =>
       'Delete',
       () => {
         hooks.confirmed?.();
-        trash.mutate(target, {
-          onSuccess: ({ undoEntryId }) => {
+        onLeaving?.(page.id);
+        // A favourite stays a favourite: Undo brings it back as it was (gone ones are not listed).
+        trash
+          .mutateAsync(target)
+          .then(({ undoEntryId }) => {
             haptics.success();
-            favourites.forget(page.id);
-            onDeleted?.(page.id);
             showPagesSnackbar(page.kind === 'task' ? 'Task moved to Trash.' : 'Page moved to Trash.', undo(undoEntryId));
-          },
-          onError: (error) => {
+          })
+          .catch((error: unknown) => {
             hooks.failed?.();
             failed("Couldn't delete it")(error);
-          },
-        });
+          });
       },
     );
   }
@@ -222,25 +227,23 @@ export function useStructureActions({ onDeleted }: { onDeleted?: (id: string) =>
       items,
       onSelect: (key) => {
         const board = custom.find((each) => each.id === key);
-        putOnBoard.mutate(
-          { target: { kind: page.kind, id: page.id }, board: board ? { id: board.id, title: board.title, columnId: board.columns[0]!.id } : null },
-          {
-            onSuccess: () => {
-              haptics.success();
-              showPagesSnackbar(board ? `On ${board.title}, in ${board.columns[0]!.name}.` : page.kind === 'task' ? 'Back on the Ensemble board.' : 'Off the board.');
-            },
-            onError: failed("Couldn't move it"),
-          },
-        );
+        putOnBoard
+          .mutateAsync({ target: { kind: page.kind, id: page.id }, board: board ? { id: board.id, title: board.title, columnId: board.columns[0]!.id } : null })
+          .then(() => {
+            haptics.success();
+            showPagesSnackbar(board ? `On ${board.title}, in ${board.columns[0]!.name}.` : page.kind === 'task' ? 'Back on the Ensemble board.' : 'Off the board.');
+          })
+          .catch(failed("Couldn't move it"));
       },
     });
   }
 
-  function pageMenu(page: DirectoryPage) {
+  /** A page's menu; `inFolder`: opened from that page's own folder screen (no "Show the pages inside"). */
+  function pageMenu(page: DirectoryPage, { inFolder = false }: { inFolder?: boolean } = {}) {
     const favourite = favourites.ids.includes(page.id);
     const own = page.kind === 'page';
     const items: MenuItem[] = [
-      ...(hasPagesInside(page.id) ? [{ key: 'folder', label: 'Show the pages inside', icon: 'folder' as const }] : []),
+      ...(!inFolder && hasPagesInside(page.id) ? [{ key: 'folder', label: 'Show the pages inside', icon: 'folder' as const }] : []),
       { key: 'favourite', label: favourite ? 'Remove from favourites' : 'Add to favourites', icon: favourite ? 'starFill' : 'star' },
       { key: 'rename', label: 'Rename', icon: 'rename' },
       ...(own ? [{ key: 'inside', label: 'New page inside', icon: 'add' as const }] : []),
@@ -262,8 +265,13 @@ export function useStructureActions({ onDeleted }: { onDeleted?: (id: string) =>
             title: own ? 'Rename page' : 'Rename task',
             placeholder: 'Title',
             initial: page.title,
+            maxLength: 200,
             confirm: 'Rename',
-            onSubmit: (title) => rename.mutate({ target: { kind: page.kind, id: page.id }, title }, { onSuccess: () => haptics.success(), onError: failed("Couldn't rename it") }),
+            onSubmit: (title) =>
+              rename
+                .mutateAsync({ target: { kind: page.kind, id: page.id }, title })
+                .then(() => haptics.success())
+                .catch(failed("Couldn't rename it")),
             }),
           );
         else if (key === 'inside') later(() => newPage(page, { open: false }));
@@ -276,14 +284,17 @@ export function useStructureActions({ onDeleted }: { onDeleted?: (id: string) =>
 
   // Boards -------------------------------------------------------------------------------------
 
-  /** A board's menu: the Ensemble board (`board` undefined) can only be a favourite. */
-  function boardMenu(boardId: string, board?: Board) {
+  /**
+   * A board's menu: the Ensemble board (`board` undefined) can only be a favourite. `here`: opened
+   * on that board (no "Open board").
+   */
+  function boardMenu(boardId: string, board?: Board, { here = false }: { here?: boolean } = {}) {
     const favourite = favourites.boards.includes(boardId);
     const title = board?.title ?? ENSEMBLE_BOARD_TITLE;
     setMenu({
       title,
       items: [
-        { key: 'open', label: 'Open board', icon: 'board' },
+        ...(here ? [] : [{ key: 'open', label: 'Open board', icon: 'board' as const }]),
         { key: 'favourite', label: favourite ? 'Remove from favourites' : 'Add to favourites', icon: favourite ? 'starFill' : 'star' },
         ...(board
           ? [
@@ -303,22 +314,30 @@ export function useStructureActions({ onDeleted }: { onDeleted?: (id: string) =>
               title: 'Rename board',
               placeholder: 'Board name',
               initial: board.title,
+              maxLength: 120,
               confirm: 'Rename',
-              onSubmit: (name) => renameBoard.mutate({ board, title: name }, { onSuccess: () => haptics.success(), onError: failed("Couldn't rename the board") }),
+              onSubmit: (name) =>
+                renameBoard
+                  .mutateAsync({ board, title: name })
+                  .then(() => haptics.success())
+                  .catch(failed("Couldn't rename the board")),
             }),
           );
         else if (key === 'delete' && board)
-          later(() => confirmDelete('Delete this board?', `“${board.title}” is deleted for good. The pages on it stay in Pages.`, 'Delete', () =>
-            deleteBoard.mutate(board.id, {
-              onSuccess: () => {
-                haptics.success();
-                favourites.forget(board.id);
-                onDeleted?.(board.id);
-                showPagesSnackbar('Board deleted. Its pages are still in Pages.');
-              },
-              onError: failed("Couldn't delete the board"),
+          later(() =>
+            confirmDelete('Delete this board?', `“${board.title}” is deleted for good. The pages on it stay in Pages.`, 'Delete', () => {
+              onLeaving?.(board.id);
+              deleteBoard
+                .mutateAsync(board.id)
+                .then(() => {
+                  haptics.success();
+                  // No Undo for a board: it is gone for good.
+                  favourites.forget(board.id);
+                  showPagesSnackbar('Board deleted. Its pages are still in Pages.');
+                })
+                .catch(failed("Couldn't delete the board"));
             }),
-          ));
+          );
       },
     });
   }
@@ -330,37 +349,38 @@ export function useStructureActions({ onDeleted }: { onDeleted?: (id: string) =>
       title: 'Rename project',
       placeholder: 'Project name',
       initial: project.name,
+      maxLength: 200,
       confirm: 'Rename',
-      onSubmit: (name) => updateProject.mutate({ id: project.id, change: { name } }, { onSuccess: () => haptics.success(), onError: failed("Couldn't rename the project") }),
+      onSubmit: (name) =>
+        updateProject
+          .mutateAsync({ id: project.id, change: { name } })
+          .then(() => haptics.success())
+          .catch(failed("Couldn't rename the project")),
     });
   }
 
   function setProjectDone(project: { id: string; status: 'active' | 'done' }) {
     const status = project.status === 'active' ? 'done' : 'active';
-    updateProject.mutate(
-      { id: project.id, change: { status } },
-      {
-        onSuccess: () => {
-          haptics.success();
-          showPagesSnackbar(status === 'done' ? 'Project marked done.' : 'Project reopened.');
-        },
-        onError: failed("Couldn't change the project"),
-      },
-    );
+    updateProject
+      .mutateAsync({ id: project.id, change: { status } })
+      .then(() => {
+        haptics.success();
+        showPagesSnackbar(status === 'done' ? 'Project marked done.' : 'Project reopened.');
+      })
+      .catch(failed("Couldn't change the project"));
   }
 
   function trashProject(project: { id: string; name: string }) {
-    confirmDelete('Delete this project?', `“${project.name}” goes to Trash. Its tasks stay on the board. You can undo this.`, 'Delete', () =>
-      deleteProject.mutate(project.id, {
-        onSuccess: ({ undoEntryId }) => {
+    confirmDelete('Delete this project?', `“${project.name}” goes to Trash. Its tasks stay on the board. You can undo this.`, 'Delete', () => {
+      onLeaving?.(project.id);
+      deleteProject
+        .mutateAsync(project.id)
+        .then(({ undoEntryId }) => {
           haptics.success();
-          favourites.forget(project.id);
-          onDeleted?.(project.id);
           showPagesSnackbar('Project moved to Trash.', undo(undoEntryId));
-        },
-        onError: failed("Couldn't delete the project"),
-      }),
-    );
+        })
+        .catch(failed("Couldn't delete the project"));
+    });
   }
 
   function projectMenu(project: Pick<ProjectSummary, 'id' | 'name' | 'status'>, { open = true }: { open?: boolean } = {}) {
@@ -397,16 +417,13 @@ export function useStructureActions({ onDeleted }: { onDeleted?: (id: string) =>
         onMove={(parent) => {
           const page = moving;
           if (!page) return;
-          move.mutate(
-            { pageId: page.id, parentId: parent?.id ?? null },
-            {
-              onSuccess: () => {
-                haptics.success();
-                showPagesSnackbar(parent ? `Moved into “${parent.title || 'Untitled'}”.` : 'Moved to the top level.');
-              },
-              onError: failed("Couldn't move the page"),
-            },
-          );
+          move
+            .mutateAsync({ pageId: page.id, parentId: parent?.id ?? null })
+            .then(() => {
+              haptics.success();
+              showPagesSnackbar(parent ? `Moved into “${parent.title || 'Untitled'}”.` : 'Moved to the top level.');
+            })
+            .catch(failed("Couldn't move the page"));
         }}
       />
     </>

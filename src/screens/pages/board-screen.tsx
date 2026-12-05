@@ -65,8 +65,8 @@ export function BoardScreen({ boardId }: { boardId: string }) {
   const create = useCreateCard(boardId);
   const client = useQueryClient();
   const actions = useStructureActions({
-    // This board was deleted from its own menu: leave it.
-    onDeleted: (id) => {
+    // This board is being deleted from its own menu: leave it.
+    onLeaving: (id) => {
       if (id === boardId) goBackOr('/pages');
     },
   });
@@ -113,26 +113,25 @@ export function BoardScreen({ boardId }: { boardId: string }) {
   function newCard() {
     const column = columns[page];
     if (!column) return;
-    haptics.tap();
     actions.ask({
       title: boardId === ENSEMBLE_BOARD_ID ? 'New task' : 'New card',
       subtitle: `In ${column.name}.`,
       placeholder: 'Title',
+      maxLength: 200,
       confirm: 'Add',
       onSubmit: (title) =>
-        create.mutate(
-          { column, title },
-          {
-            onSuccess: (card) => {
-              haptics.success();
-              showPagesSnackbar(`“${title}” added to ${column.name}.`, { label: 'Open', run: () => router.push(pageHref(card)) });
-            },
-            onError: (error) => {
-              haptics.error();
-              Alert.alert("Couldn't add the card", error instanceof ApiError ? error.message : 'Check the connection and try again.');
-            },
-          },
-        ),
+        create
+          .mutateAsync({ column, title })
+          .then((card) => {
+            haptics.success();
+            const open = { label: 'Open', run: () => router.push(pageHref(card)) };
+            if (card.titled) showPagesSnackbar(`“${title}” added to ${column.name}.`, open);
+            else showPagesSnackbar(`Added to ${column.name}, but the title didn't save. Open it to name it.`, open);
+          })
+          .catch((error: unknown) => {
+            haptics.error();
+            Alert.alert("Couldn't add the card", error instanceof ApiError ? error.message : 'Check the connection and try again.');
+          }),
     });
   }
 
@@ -219,14 +218,7 @@ export function BoardScreen({ boardId }: { boardId: string }) {
         options={{
           headerRight: () => (
             <View style={{ flexDirection: 'row', gap: 10 }}>
-              <GlassButton
-                icon="filter"
-                label={label ? `Filtered by ${label}` : 'Filter by label'}
-                onPress={() => {
-                  haptics.tap();
-                  setMenu('filter');
-                }}
-              />
+              <GlassButton icon="filter" label={label ? `Filtered by ${label}` : 'Filter by label'} onPress={() => setMenu('filter')} />
               <GlassButton icon="add" label={boardId === ENSEMBLE_BOARD_ID ? 'New task' : 'New card'} onPress={newCard} />
             </View>
           ),
@@ -243,7 +235,7 @@ export function BoardScreen({ boardId }: { boardId: string }) {
           }}
           onLongPress={() => {
             haptics.lift();
-            actions.boardMenu(boardId, boards.data?.find((each) => each.id === boardId));
+            actions.boardMenu(boardId, boards.data?.find((each) => each.id === boardId), { here: true });
           }}
           delayLongPress={380}
           style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.sm, marginHorizontal: space.screen, alignSelf: 'flex-start', minHeight: 44, opacity: pressed ? 0.6 : 1 })}>

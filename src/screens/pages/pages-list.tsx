@@ -84,19 +84,11 @@ export function PagesListScreen() {
                 icon={searching ? 'close' : 'search'}
                 label={searching ? 'Close search' : 'Search'}
                 onPress={() => {
-                  haptics.tap();
                   setSearching((open) => !open);
                   setQuery('');
                 }}
               />
-              <GlassButton
-                icon="add"
-                label="New page, board or project"
-                onPress={() => {
-                  haptics.tap();
-                  actions.newMenu();
-                }}
-              />
+              <GlassButton icon="add" label="New page, board or project" onPress={actions.newMenu} />
             </View>
           ),
         }}
@@ -112,14 +104,11 @@ type Actions = ReturnType<typeof useStructureActions>;
 
 function usePageHandlers(actions: Actions): PageRowHandlers {
   const favourites = useFavourites((state) => state.ids);
-  return useMemo(
-    () => ({
-      open: (page: DirectoryPage) => router.push(pageHref({ kind: page.kind, id: page.id })),
-      menu: actions.pageMenu,
-      isFavourite: (id: string) => favourites.includes(id),
-    }),
-    [actions.pageMenu, favourites],
-  );
+  return {
+    open: (page: DirectoryPage) => router.push(pageHref({ kind: page.kind, id: page.id })),
+    menu: (page: DirectoryPage) => actions.pageMenu(page),
+    isFavourite: (id: string) => favourites.includes(id),
+  };
 }
 
 /** A list that pulls to refresh, with the screen's header at its top. */

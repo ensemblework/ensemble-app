@@ -12,6 +12,8 @@ export type TitleRequest = {
   placeholder: string;
   /** What is in the field when it opens (a rename). */
   initial?: string;
+  /** The server's longest name (a board's is 120, a page's 200). */
+  maxLength?: number;
   /** The button that saves: "Create", "Add", "Rename". */
   confirm: string;
   onSubmit: (value: string) => void;
@@ -56,7 +58,7 @@ export function TitleSheet({ request, onClose }: { request: TitleRequest | null;
           placeholder={words?.placeholder}
           placeholderTextColor={colors.mu2}
           returnKeyType="done"
-          maxLength={200}
+          maxLength={words?.maxLength ?? 200}
           selectTextOnFocus={words?.initial !== undefined}
           accessibilityLabel={words?.placeholder}
           style={[

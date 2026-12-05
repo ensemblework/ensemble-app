@@ -225,8 +225,13 @@ export function moveTargets(pages: readonly DirectoryPage[], id: string): MoveTa
       walk(node.children, depth + 1);
     }
   };
-  for (const group of tree.boards) walk(group.nodes, 0);
-  walk(tree.independent, 0);
+  // A page whose parent is not listed (inside a task's page, server change S7) is at least one
+  // level down already.
+  const fromTop = (nodes: readonly PageTreeNode[]) => {
+    for (const node of nodes) walk([node], node.page.parentId ? 1 : 0);
+  };
+  for (const group of tree.boards) fromTop(group.nodes);
+  fromTop(tree.independent);
   return out;
 }
 

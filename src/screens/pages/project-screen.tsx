@@ -34,7 +34,8 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
   const toggle = useToggleDeliverable(projectId);
   const [pulling, setPulling] = useState(false);
   const actions = useStructureActions({
-    onDeleted: (id) => {
+    // This project is going to Trash from its own menu: leave it.
+    onLeaving: (id) => {
       if (id === projectId) goBackOr('/pages');
     },
   });
@@ -45,18 +46,19 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
       title: 'New task',
       subtitle: data ? `In ${data.name}, on the Ensemble board in To do.` : undefined,
       placeholder: 'Task title',
+      maxLength: 200,
       confirm: 'Add',
       onSubmit: (title) =>
-        createTask.mutate(title, {
-          onSuccess: (task) => {
+        createTask
+          .mutateAsync(title)
+          .then((task) => {
             haptics.success();
             showPagesSnackbar(`“${title}” added.`, { label: 'Open', run: () => router.push(pageHref({ kind: 'task', id: task.id })) });
-          },
-          onError: (error) => {
+          })
+          .catch((error: unknown) => {
             haptics.error();
             showPagesSnackbar(error instanceof ApiError ? error.message : "Couldn't add the task.");
-          },
-        }),
+          }),
     });
   }
 
@@ -70,22 +72,8 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
           headerRight: data
             ? () => (
                 <View style={{ flexDirection: 'row', gap: 10 }}>
-                  <GlassButton
-                    icon="add"
-                    label="New task"
-                    onPress={() => {
-                      haptics.tap();
-                      newTask();
-                    }}
-                  />
-                  <GlassButton
-                    icon="more"
-                    label="More"
-                    onPress={() => {
-                      haptics.tap();
-                      actions.projectMenu(data, { open: false });
-                    }}
-                  />
+                  <GlassButton icon="add" label="New task" onPress={newTask} />
+                  <GlassButton icon="more" label="More" onPress={() => actions.projectMenu(data, { open: false })} />
                 </View>
               )
             : undefined,
@@ -177,15 +165,10 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
                 deliverable={row}
                 onToggle={() => {
                   haptics.select();
-                  toggle.mutate(
-                    { id: row.id, done: row.status !== 'completed' },
-                    {
-                      onError: () => {
-                        haptics.error();
-                        showPagesSnackbar("Couldn't change the deliverable.");
-                      },
-                    },
-                  );
+                  toggle.mutateAsync({ id: row.id, done: row.status !== 'completed' }).catch(() => {
+                    haptics.error();
+                    showPagesSnackbar("Couldn't change the deliverable.");
+                  });
                 }}
               />
             ))}

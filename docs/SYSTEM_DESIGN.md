@@ -297,6 +297,7 @@ All of these are pull requests to `ensemblework/ensemble` (`apps/hub-api`), foll
 | S9 | Keep a copy of the images (and other binary files) a turn leaves, or let a paired computer send them on request, so the thread's image stack and PDF chips can open in the share sheet. Today `GET /api/agent/jobs/:id/file` has text only, so the stack is drawn and binary chips show their name | Finished thread files |
 | S10 | Agent engines on the computer join a turn's separate messages with no space (`reply += text` in `apps/hub-api/src/workspace/engines/{copilot,cursor,acp}.ts`), so a reply reads "…and tests.I have the map…". Put a blank line between two messages that a tool call or a thought came between. Until then the phone starts a new paragraph where a sentence runs straight into the next one's capital (`separateGluedMessages`) | Agent replies read as separate paragraphs |
 | S11 | A plain route to move a page into another page (`PATCH /api/pages/:id {parentId}` or `parentTaskId`) that returns its `undoEntryId`, as delete does. Today the phone runs the bridge's `hub_move_page` (`POST /api/bridge/act/hub_move_page`, allowed for a `mobile` key), which records an Undo but does not say which, so a move has no Undo in the snackbar | Undo after moving a page |
+| S12 | `POST /api/boards/:id/pages`: take an optional `title`, as `POST /api/pages` does. Today the board's + makes the card Untitled and renames it in a second call; if that call fails the card stays Untitled (the phone says so) | A board's + in one step |
 
 ## 14. Security
 

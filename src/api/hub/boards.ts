@@ -319,20 +319,25 @@ export function useCreateCard(boardId: string) {
   const client = useQueryClient();
   const key = boardKeys.detail(boardId);
   return useMutation({
-    mutationFn: async ({ column, title }: NewCard): Promise<{ id: string; kind: 'page' | 'task' }> => {
-      if (config.useMocks) return { id: `new-${Date.now().toString(36)}`, kind: boardId === ENSEMBLE_BOARD_ID ? 'task' : 'page' };
+    /** `titled` false: the card was made but its title did not save (it is Untitled). */
+    mutationFn: async ({ column, title }: NewCard): Promise<{ id: string; kind: 'page' | 'task'; titled: boolean }> => {
+      if (config.useMocks) return { id: `new-${Date.now().toString(36)}`, kind: boardId === ENSEMBLE_BOARD_ID ? 'task' : 'page', titled: true };
       if (boardId === ENSEMBLE_BOARD_ID) {
         const { task } = await apiFetch('/api/tasks', { method: 'POST', body: { title, status: column.id, sourceKind: 'manual' }, schema: CreatedTaskSchema });
-        return { id: task.id, kind: 'task' };
+        return { id: task.id, kind: 'task', titled: true };
       }
+      // The board's route makes it Untitled (server change S12 would take the title at once).
       const { page } = await apiFetch(`/api/boards/${encodeURIComponent(boardId)}/pages`, { method: 'POST', body: { columnId: column.id, kind: 'page' }, schema: CreatedBoardPageSchema });
       const path = page.kind === 'task' ? `/api/tasks/${encodeURIComponent(page.id)}` : `/api/pages/${encodeURIComponent(page.id)}`;
-      await apiFetch(path, { method: 'PATCH', body: { title } });
-      return { id: page.id, kind: page.kind };
+      const titled = await apiFetch(path, { method: 'PATCH', body: { title } }).then(
+        () => true,
+        () => false,
+      );
+      return { id: page.id, kind: page.kind, titled };
     },
     onSuccess: (card, { column, title }) => {
       const status = boardId === ENSEMBLE_BOARD_ID ? column.id : null;
-      const made: BoardCard = { id: card.id, kind: card.kind, title, label: null, status, owner: null, assignee: null, due: null, updatedAt: new Date().toISOString() };
+      const made: BoardCard = { id: card.id, kind: card.kind, title: card.titled ? title : 'Untitled', label: null, status, owner: null, assignee: null, due: null, updatedAt: new Date().toISOString() };
       client.setQueryData<BoardView>(key, (view) =>
         view ? { ...view, columns: view.columns.map((each) => (each.id === column.id ? { ...each, cards: [...each.cards.filter((other) => other.id !== card.id), made] } : each)) } : view,
       );
@@ -429,9 +434,11 @@ export function useDeleteBoard() {
     onSuccess: (_result, boardId) => {
       client.setQueryData<Board[]>(boardKeys.list(), (rows) => rows?.filter((row) => row.id !== boardId));
     },
-    onSettled: () => {
+    // Not the deleted board itself: a screen still leaving it must not refetch it into an error.
+    onSettled: (_result, _error, boardId) => {
       if (config.useMocks) return;
-      void client.invalidateQueries({ queryKey: boardKeys.all });
+      void client.invalidateQueries({ queryKey: boardKeys.list() });
+      void client.invalidateQueries({ queryKey: [...boardKeys.all, 'detail'], predicate: (query) => query.queryKey[2] !== boardId });
       void client.invalidateQueries({ queryKey: pageKeys.directories() });
     },
   });

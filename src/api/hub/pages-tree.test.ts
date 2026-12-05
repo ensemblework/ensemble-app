@@ -163,6 +163,13 @@ describe('moving a page', () => {
     // A page with one inside it takes two levels: under a or b only.
     expect(moveTargets(pages, 'pair').map((target) => target.page.id)).toEqual(['a', 'b', 'solo']);
   });
+
+  test('a page inside a task page (its parent not listed) counts as one level down', () => {
+    // in-task sits under a task's page the directory names by row id; x > y hangs under it.
+    const pages = [page('in-task', 'In a task', { parentId: 'task-page-row' }), page('x', 'X', { parentId: 'in-task' }), page('y', 'Y', { parentId: 'x' }), page('pair', 'Pair'), page('kid', 'Kid', { parentId: 'pair' })];
+    // Pair carries two levels: under in-task (level 1) it would end at 4, under x (level 2) at 5.
+    expect(moveTargets(pages, 'pair').map((target) => [target.page.id, target.depth])).toEqual([['in-task', 1]]);
+  });
 });
 
 test('search finds pages by title, then by text, then boards and projects', () => {

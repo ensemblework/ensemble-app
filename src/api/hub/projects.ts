@@ -171,9 +171,10 @@ export function useDeleteProject() {
     onSuccess: (_result, id) => {
       client.setQueryData<ProjectSummary[]>(projectKeys.list(), (rows) => patchList(rows, id, null));
     },
+    // Not the deleted project itself: a screen still leaving it must not refetch it into an error.
     onSettled: () => {
       if (!config.useMocks) {
-        void client.invalidateQueries({ queryKey: projectKeys.all });
+        void client.invalidateQueries({ queryKey: projectKeys.list() });
         void client.invalidateQueries({ queryKey: taskKeys.all });
       }
     },
