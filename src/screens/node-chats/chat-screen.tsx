@@ -526,7 +526,10 @@ function ChatList({
           accessibilityRole="button"
           accessibilityLabel="Jump to the latest message"
           hitSlop={4}
-          onPress={() => listRef.current?.scrollToOffset({ offset: 0, animated: true })}
+          onPress={() => {
+            haptics.tap();
+            listRef.current?.scrollToOffset({ offset: 0, animated: true });
+          }}
           style={{ position: 'absolute', bottom: 6, alignSelf: 'center', width: size.iconButton, height: size.iconButton, alignItems: 'center', justifyContent: 'center' }}>
           <GlassSurface fill="glass" interactive style={{ width: 38, height: 38, borderRadius: radius.capsule, alignItems: 'center', justifyContent: 'center' }}>
             <Icon name="scrollDown" size={18} />

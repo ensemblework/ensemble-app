@@ -75,12 +75,7 @@ export function MessageMenu({ children, items, onReact, preview, disabled, align
                   accessibilityRole="button"
                   accessibilityLabel={`React ${reaction.emoji}`}
                   accessibilityState={{ selected: reaction.mine }}
-                  onPress={() =>
-                    run(() => {
-                      haptics.select();
-                      onReact(reaction.emoji);
-                    })
-                  }
+                  onPress={() => run(() => onReact(reaction.emoji))}
                   style={{ width: 36, height: 40, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', backgroundColor: reaction.mine ? colors.segmentOn : 'transparent' }}>
                   <AppText variant="emoji">{reaction.emoji}</AppText>
                 </Pressable>
