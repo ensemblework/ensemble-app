@@ -3,6 +3,7 @@ import { Pressable, ScrollView, View } from 'react-native';
 import { AppText } from '@/components/app-text';
 import { Icon } from '@/components/icon';
 import { colors, radius, space } from '@/theme';
+import { haptics } from '@/utils/haptics';
 
 import type { SuggestionRow } from './page-suggestions';
 
@@ -63,7 +64,10 @@ export function SuggestionList({ title, rows, status, onPick, onClose, bare = fa
               accessibilityRole="menuitem"
               accessibilityLabel={[row.title, row.badge, row.detail].filter(Boolean).join(', ')}
               disabled={!row.choice}
-              onPress={() => onPick(row)}
+              onPress={() => {
+                haptics.select();
+                onPick(row);
+              }}
               style={({ pressed }) => ({
                 minHeight: ROW,
                 flexDirection: 'row',

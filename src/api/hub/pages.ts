@@ -1,4 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useCallback } from 'react';
 import { fetch } from 'expo/fetch';
 import { z } from 'zod';
 
@@ -8,7 +9,7 @@ import { mockPageDirectory, mockPageFor, mockTaskPageFor } from '@/mocks/pages';
 
 import { ApiError, apiFetch } from '../client';
 import { config } from '../config';
-import { taskKeys } from './pages-task';
+import { taskKeys, taskQuery } from './pages-task';
 
 /**
  * Pages: the page directory (the Pages tab's tree), one page, a task's page, and saving.
@@ -31,6 +32,8 @@ export const DirectoryPageSchema = z
     title: z.string(),
     parentId: z.string().nullable(),
     board: z.object({ id: z.string(), title: z.string() }).nullable(),
+    /** The column it is in on a custom board. */
+    columnId: z.string().nullable().optional(),
     updatedAt: z.string(),
     /** With a search: the words around the first match. */
     snippet: z.string().optional(),
@@ -102,9 +105,9 @@ export async function fetchPageVersion(target: PageTarget, signal?: AbortSignal)
   return pageVersionOf(page);
 }
 
-export function usePageDirectory(query = '', enabled = true) {
-  return useQuery({
-    enabled,
+/** `GET /api/pages?all=true` (with a search, `&q=`), as a query. */
+export const pageDirectoryQuery = (query = '') =>
+  queryOptions({
     queryKey: pageKeys.directory(query.trim()),
     queryFn: ({ signal }) => {
       if (!config.useMocks) return fetchPageDirectory(query, signal);
@@ -112,22 +115,65 @@ export function usePageDirectory(query = '', enabled = true) {
       return Promise.resolve(words ? mockPageDirectory.filter((page) => page.title.toLowerCase().includes(words)) : mockPageDirectory);
     },
   });
+
+export function usePageDirectory(query = '', enabled = true) {
+  return useQuery({ ...pageDirectoryQuery(query), enabled });
 }
 
-export function usePage(id: string, enabled = true) {
-  return useQuery({
-    enabled,
+/** `GET /api/pages/:id`, as a query: shared by `usePage` and `prefetchPage`. */
+export const pageQuery = (id: string) =>
+  queryOptions({
     queryKey: pageKeys.page({ kind: 'page', id }),
     queryFn: ({ signal }) => (config.useMocks ? Promise.resolve(mockPageFor(id)) : fetchPage(id, signal)),
   });
-}
 
-export function useTaskPage(taskId: string, enabled = true) {
-  return useQuery({
-    enabled,
+/** `GET /api/tasks/:id/page`, as a query: shared by `useTaskPage` and `prefetchPage`. */
+export const taskPageQuery = (taskId: string) =>
+  queryOptions({
     queryKey: pageKeys.page({ kind: 'task', id: taskId }),
     queryFn: ({ signal }) => (config.useMocks ? Promise.resolve(mockTaskPageFor(taskId)) : fetchTaskPage(taskId, signal)),
   });
+
+export function usePage(id: string, enabled = true) {
+  return useQuery({ ...pageQuery(id), enabled });
+}
+
+export function useTaskPage(taskId: string, enabled = true) {
+  return useQuery({ ...taskPageQuery(taskId), enabled });
+}
+
+/**
+ * Starts loading a page before its screen opens (a row's or card's `onPressIn`, a link tapped
+ * in a page), so the content is usually there when the screen slides in. A task's page loads
+ * the task (title and properties) with it. Fresh data (30 s, the app's stale time) is not asked for again.
+ */
+export function prefetchPage(client: QueryClient, target: PageTarget) {
+  if (target.kind === 'page') {
+    void client.prefetchQuery(pageQuery(target.id));
+    return;
+  }
+  void client.prefetchQuery(taskPageQuery(target.id));
+  void client.prefetchQuery(taskQuery(target.id));
+}
+
+/** `prefetchPage` with this app's query client: `onPressIn={() => prefetch(target)}`. */
+export function usePrefetchPage() {
+  const client = useQueryClient();
+  return useCallback((target: PageTarget) => prefetchPage(client, target), [client]);
+}
+
+/**
+ * The page's row in the page list, if the list is already loaded: its title (and board) show
+ * at once while the page itself loads. Never fetches the list.
+ */
+export function useListedPage(target: PageTarget): DirectoryPage | undefined {
+  const { id, kind } = target;
+  const directory = useQuery({
+    ...pageDirectoryQuery(),
+    enabled: false,
+    select: useCallback((pages: DirectoryPage[]) => pages.find((page) => page.id === id && page.kind === kind), [id, kind]),
+  });
+  return directory.data;
 }
 
 /** What the editor needs from a page: the revision a save must name, and the content. */

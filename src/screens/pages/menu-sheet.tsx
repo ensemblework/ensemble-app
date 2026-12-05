@@ -1,9 +1,11 @@
+import { useCallback, useEffect, useRef } from 'react';
 import { Modal, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from '@/components/app-text';
 import { Icon, type IconName } from '@/components/icon';
 import { colors, radius, space } from '@/theme';
+import { haptics } from '@/utils/haptics';
 
 export type MenuItem = {
   key: string;
@@ -27,12 +29,44 @@ type Props = {
  * design/source/html/v3-f4-native-action-sheet.html (rounded group, Cancel apart). Used for the
  * board switcher, the page's ••• menu, block styles and moving a card. Works the same on iOS,
  * Android and the web preview, where native menus are not drawn or hold only three buttons.
+ *
+ * On iOS the choice runs once the sheet has gone (`onDismiss`): an Alert or another sheet
+ * presented while this one fades out would not show.
  */
 export function MenuSheet({ visible, title, items, onSelect, onClose }: Props) {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
+  const picked = useRef<string | null>(null);
+  const latestSelect = useRef(onSelect);
+  useEffect(() => {
+    latestSelect.current = onSelect;
+  });
+
+  const runPicked = useCallback(() => {
+    const key = picked.current;
+    picked.current = null;
+    if (key !== null) latestSelect.current(key);
+  }, []);
+  // In case `onDismiss` never comes: run it once the fade is surely over.
+  useEffect(() => {
+    if (visible || picked.current === null) return;
+    const timer = setTimeout(runPicked, 600);
+    return () => clearTimeout(timer);
+  }, [visible, runPicked]);
+
+  function pick(key: string) {
+    haptics.select();
+    if (process.env.EXPO_OS !== 'ios') {
+      onClose();
+      onSelect(key);
+      return;
+    }
+    picked.current = key;
+    onClose();
+  }
+
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} onDismiss={runPicked} statusBarTranslucent>
       <Pressable accessibilityLabel="Close" onPress={onClose} style={{ flex: 1 }}>
         <View style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: colors.bg, opacity: 0.6 }} />
       </Pressable>
@@ -51,10 +85,7 @@ export function MenuSheet({ visible, title, items, onSelect, onClose }: Props) {
                 key={item.key}
                 accessibilityRole="button"
                 accessibilityState={{ selected: item.selected }}
-                onPress={() => {
-                  onClose();
-                  onSelect(item.key);
-                }}
+                onPress={() => pick(item.key)}
                 style={({ pressed }) => ({
                   minHeight: 56,
                   flexDirection: 'row',
@@ -68,7 +99,7 @@ export function MenuSheet({ visible, title, items, onSelect, onClose }: Props) {
                 <AppText variant="sheetItem" style={{ flex: 1, color: item.destructive ? colors.red : colors.tx }} numberOfLines={2}>
                   {item.label}
                 </AppText>
-                {item.selected ? <Icon name="check" size={18} color={colors.blue} /> : item.icon ? <Icon name={item.icon} size={20} color={colors.blue} /> : null}
+                {item.selected ? <Icon name="check" size={18} color={colors.blue} /> : item.icon ? <Icon name={item.icon} size={20} color={item.destructive ? colors.red : colors.blue} /> : null}
               </Pressable>
             ))}
           </ScrollView>

@@ -18,7 +18,7 @@ type Props = {
 };
 
 /**
- * A sheet from the bottom of the page (the due date's calendar, Hand off to an agent, + and Aa
+ * A sheet from the bottom of the page (the due date's calendar, Insert a block
  * with the keyboard down), drawn like the page's other menus (`menu-sheet.tsx`): the page dims
  * behind it and a tap there closes it, as do its Cancel or Close (x) and Android's back.
  */
