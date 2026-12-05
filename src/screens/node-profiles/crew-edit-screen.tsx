@@ -1,9 +1,9 @@
-import { useRouter } from 'expo-router';
 import { View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
 import { useNodeDirectory } from '@/api/node/nodes';
 import { colors, space } from '@/theme';
+import { goBackOr } from '@/utils/go-back';
 import { SheetTitle } from '@/screens/node-create/ui';
 
 import { findCrew } from './crew-profile-screen';
@@ -15,10 +15,9 @@ import { ProfileError, ProfileGone, ProfileLoading } from './profile-ui';
  * profile: Name with Save, and Group answers (Coordinated / Independent).
  */
 export function CrewEditScreen({ roomId }: { roomId: string }) {
-  const router = useRouter();
   const directory = useNodeDirectory();
   const room = findCrew(directory.data, roomId);
-  const close = () => router.back();
+  const close = () => goBackOr({ pathname: '/node/crew/[roomId]', params: { roomId } });
 
   return (
     <KeyboardAwareScrollView style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={{ paddingHorizontal: space.screen, paddingTop: 18, paddingBottom: 32, gap: 16 }} keyboardShouldPersistTaps="handled">

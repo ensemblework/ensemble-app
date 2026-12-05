@@ -12,6 +12,7 @@ import { LoadingSkeleton } from '@/components/loading-skeleton';
 import { MemberCluster } from '@/components/member-cluster';
 import { SegmentedControl } from '@/components/segmented-control';
 import { colors, radius, space, type } from '@/theme';
+import { goBackOr } from '@/utils/go-back';
 
 import { ChatFace } from './face';
 
@@ -45,7 +46,7 @@ export function SearchScreen() {
   return (
     <View style={{ flex: 1 }}>
       <BlurView intensity={30} tint="dark" style={{ position: 'absolute', inset: 0 }} />
-      <Pressable accessibilityRole="button" accessibilityLabel="Close search" onPress={() => router.back()} style={{ position: 'absolute', inset: 0, backgroundColor: colors.scrim }} />
+      <Pressable accessibilityRole="button" accessibilityLabel="Close search" onPress={() => goBackOr('/node')} style={{ position: 'absolute', inset: 0, backgroundColor: colors.scrim }} />
       <View
         accessibilityViewIsModal
         style={{
@@ -70,7 +71,7 @@ export function SearchScreen() {
             accessibilityRole="button"
             accessibilityLabel="Close search"
             hitSlop={8}
-            onPress={() => router.back()}
+            onPress={() => goBackOr('/node')}
             style={{ width: 36, height: 36, borderRadius: radius.capsule, backgroundColor: colors.s3, alignItems: 'center', justifyContent: 'center' }}>
             <Icon name="close" size={16} />
           </Pressable>
