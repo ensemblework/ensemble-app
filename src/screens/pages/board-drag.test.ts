@@ -1,6 +1,6 @@
 import type { BoardCard, BoardColumnView } from '@/api/hub/boards';
 
-import { columnAt, columnItems, dropIndex, edgeSpeed, hitCard, placeOf, sideOf, springStep, stackColumn, tabScrollTarget, tiltFor, TILT_CAP, type ColumnItem } from './board-drag';
+import { binTop, columnAt, columnItems, dropIndex, edgeSpeed, hitCard, overBin, placeOf, sideOf, springStep, stackColumn, tabScrollTarget, tiltFor, TILT_CAP, type ColumnItem } from './board-drag';
 
 const card = (id: string): BoardCard => ({ id, kind: 'task', title: id, label: null, status: 'todo', owner: null, assignee: null, due: null, updatedAt: '' });
 const column = (id: string, ids: string[]): BoardColumnView => ({ id, name: id, color: null, cards: ids.map(card) });
@@ -117,4 +117,15 @@ test('the tab row scrolls just enough to show the selected tab whole', () => {
   expect(tabScrollTarget({ x: 300, width: 100 }, 150, 393, 600, 20)).toBe(150);
   // Never past the end.
   expect(tabScrollTarget({ x: 560, width: 60 }, 0, 393, 600, 20)).toBe(207);
+});
+
+test('the bin sits above the tab bar and catches a finger just above it', () => {
+  // An 800 pt board with 90 pt under the tab bar: the bin is 64 pt tall, 12 pt above the bar.
+  expect(binTop(800, 90)).toBe(800 - 90 - 12 - 64);
+  expect(overBin(binTop(800, 90) + 10, 800, 90)).toBe(true);
+  expect(overBin(binTop(800, 90) - 20, 800, 90)).toBe(true);
+  expect(overBin(binTop(800, 90) - 40, 800, 90)).toBe(false);
+  expect(overBin(300, 800, 90)).toBe(false);
+  // Under the tab bar is not the bin.
+  expect(overBin(790, 800, 90)).toBe(false);
 });

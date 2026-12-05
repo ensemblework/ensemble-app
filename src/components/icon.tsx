@@ -118,6 +118,10 @@ const ICONS = {
   divider: { sf: 'minus', md: 'horizontal-rule' }, // page editor: divider block
   toggle: { sf: 'chevron.right.square', md: 'arrow-right' }, // page editor: collapsible block
   diagram: { sf: 'point.3.connected.trianglepath.dotted', md: 'account-tree' }, // page editor @ list: diagrams
+  starFill: { sf: 'star.fill', md: 'star' }, // Pages list: a favourite's mark; menus: Remove from favourites
+  project: { sf: 'square.stack.3d.up', md: 'layers' }, // Pages: a project row and the Projects switch
+  move: { sf: 'folder.badge.plus', md: 'drive-file-move' }, // Pages list menu: Move to another page
+  rename: { sf: 'pencil', md: 'edit' }, // Pages list menus: Rename
 
   // more-settings
   run: { sf: 'play', md: 'play-arrow' }, // More: Runs row; routine detail Run now

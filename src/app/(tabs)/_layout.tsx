@@ -26,14 +26,14 @@ export default function TabsLayout() {
   const needsMe = shell?.needsMe ?? 0;
   // Node: the amber dot when something in a chat waits for you.
   const nodeWaiting = (useNodeWaiting().data?.size ?? 0) > 0;
-  // Only a tab's own screen and the board draw the tab bar in the designs. A thread, a chat (its
+  // Only a tab's own screen and the board (and the Pages tab's folders and projects, lists like it) draw the tab bar in the designs. A thread, a chat (its
   // composer sits there), a page, Runs, Routines, Metrics, Recap, Files, a profile and Search have none
   // (design/README.md, 02-agents, 04-node, 05-pages-and-boards/02, 06-more).
   // Over a modal or sheet the segments are that screen's, so the tab under it keeps what it had.
   const segments = useSegments() as string[];
   const [hidden, setHidden] = useState(false);
   if (segments[0] === '(tabs)') {
-    const deeper = segments.length > 2 && !(segments[1] === 'pages' && segments[2] === 'board');
+    const deeper = segments.length > 2 && !(segments[1] === 'pages' && ['board', 'folder', 'project'].includes(segments[2]!));
     if (deeper !== hidden) setHidden(deeper);
   }
 

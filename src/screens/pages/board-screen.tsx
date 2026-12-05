@@ -1,16 +1,16 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { Stack, router } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Pressable, View, useWindowDimensions } from 'react-native';
 
-import { ENSEMBLE_BOARD_TITLE, ENSEMBLE_COLUMNS, useBoard, useBoards, useCreateCard, useMoveCard, type BoardCard as Card, type BoardColumnView } from '@/api/hub/boards';
+import { boardKeys, ENSEMBLE_BOARD_TITLE, ENSEMBLE_COLUMNS, useBoard, useBoards, useCreateCard, useMoveCard, withoutCard, type BoardCard as Card, type BoardColumnView, type BoardView } from '@/api/hub/boards';
 import { useLiveJobs, type LiveJob } from '@/api/hub/boards-jobs';
 import { ApiError } from '@/api/client';
 import { labelColor, useBoardLabels } from '@/api/hub/labels';
 import { ENSEMBLE_BOARD_ID } from '@/api/hub/pages-tree';
 import { useMe } from '@/api/hub/shell';
 import { AppText } from '@/components/app-text';
-import { AccountButton } from '@/components/account-button';
 import type { AgentKind } from '@/components/avatar';
 import { BoardCard } from '@/components/board-card';
 import { ErrorState } from '@/components/error-state';
@@ -19,12 +19,16 @@ import { Icon } from '@/components/icon';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
 import { useAboveTabBar } from '@/components/tab-bar-inset';
 import { colors, radius, space } from '@/theme';
+import { haptics } from '@/utils/haptics';
+import { goBackOr } from '@/utils/go-back';
 
 import { ColumnTabs } from './board-column-tabs';
 import { BoardPager, type BoardPagerHandle } from './board-pager';
 import { agentOf, shortDueLabel, tagTone } from './format';
 import { boardHref, pageHref } from './links';
 import { MenuSheet, type MenuItem } from './menu-sheet';
+import { PagesSnackbar, showPagesSnackbar } from './pages-snackbar';
+import { useStructureActions } from './structure-actions';
 
 /** Column width and gap from the mockup: 325 pt columns, 12 pt apart, the next one peeking. */
 const COLUMN = 325;
@@ -42,7 +46,9 @@ const ENSEMBLE_EMPTY: Record<string, string> = {
  * A board, one column per swipe (design/05-pages-and-boards/03-board.png): the Ensemble board
  * (tasks by status) or a custom board (pages in columns). The tabs follow the board and turn it;
  * each card shows exactly one tag. Tap a card to open its page; hold it to drag it to another
- * place or column (VoiceOver has Move actions instead).
+ * place or column, or onto the bin at the bottom to delete it (VoiceOver has Move and Delete
+ * actions instead). + asks for a title, then adds the card to the column in view. Pushed in the
+ * Pages tab: the native back button, never the avatar. Holding the title opens the board's menu.
  */
 export function BoardScreen({ boardId }: { boardId: string }) {
   const myself = useMe();
@@ -57,6 +63,13 @@ export function BoardScreen({ boardId }: { boardId: string }) {
   });
   const jobs = useLiveJobs();
   const create = useCreateCard(boardId);
+  const client = useQueryClient();
+  const actions = useStructureActions({
+    // This board is being deleted from its own menu: leave it.
+    onLeaving: (id) => {
+      if (id === boardId) goBackOr('/pages');
+    },
+  });
   const headerHeight = useHeaderHeight();
   const bottomInset = useAboveTabBar(0);
   const { width } = useWindowDimensions();
@@ -96,11 +109,55 @@ export function BoardScreen({ boardId }: { boardId: string }) {
     void Promise.allSettled([refetchBoard(), refetchLabels()]).finally(() => setPulling(false));
   }, [refetchBoard, refetchLabels]);
 
+  /** + : a title first, then the card is added at the bottom of the column in view. */
   function newCard() {
     const column = columns[page];
-    if (!column || create.isPending) return;
-    create.mutate(column, { onSuccess: (card) => router.push(pageHref(card)) });
+    if (!column) return;
+    actions.ask({
+      title: boardId === ENSEMBLE_BOARD_ID ? 'New task' : 'New card',
+      subtitle: `In ${column.name}.`,
+      placeholder: 'Title',
+      maxLength: 200,
+      confirm: 'Add',
+      onSubmit: (title) =>
+        create
+          .mutateAsync({ column, title })
+          .then((card) => {
+            haptics.success();
+            const open = { label: 'Open', run: () => router.push(pageHref(card)) };
+            if (card.titled) showPagesSnackbar(`“${title}” added to ${column.name}.`, open);
+            else showPagesSnackbar(`Added to ${column.name}, but the title didn't save. Open it to name it.`, open);
+          })
+          .catch((error: unknown) => {
+            haptics.error();
+            Alert.alert("Couldn't add the card", error instanceof ApiError ? error.message : 'Check the connection and try again.');
+          }),
+    });
   }
+
+  // The latest trash action, read through a ref so `deleteCard` (and every card) stays the same.
+  const trashPage = useRef(actions.trashPage);
+  useLayoutEffect(() => {
+    trashPage.current = actions.trashPage;
+  });
+
+  /** Dropped on the bin (or VoiceOver's Delete): ask, then off the board at once and to Trash. */
+  const deleteCard = useCallback(
+    (card: Card) => {
+      const key = boardKeys.detail(boardId);
+      trashPage.current(
+        { id: card.id, kind: card.kind, title: card.title },
+        {
+          confirmed: () => {
+            void client.cancelQueries({ queryKey: key });
+            client.setQueryData<BoardView>(key, (view) => (view ? withoutCard(view, card.id) : view));
+          },
+          failed: () => void client.invalidateQueries({ queryKey: key }),
+        },
+      );
+    },
+    [boardId, client],
+  );
 
   const moveCard = useCallback(
     (card: Card, to: BoardColumnView, index: number) => {
@@ -119,6 +176,7 @@ export function BoardScreen({ boardId }: { boardId: string }) {
         ...(index > 0 ? [{ name: 'up', label: 'Move up' }] : []),
         ...(index >= 0 && index < column.cards.length - 1 ? [{ name: 'down', label: 'Move down' }] : []),
         ...columns.flatMap((each, to) => (to === at ? [] : [{ name: `to:${to}`, label: `Move to ${each.name}` }])),
+        { name: 'delete', label: 'Delete' },
       ];
       return (
         <CardView
@@ -135,16 +193,16 @@ export function BoardScreen({ boardId }: { boardId: string }) {
             else if (action.startsWith('to:')) {
               const to = columns[Number(action.slice(3))];
               if (to) moveCard(card, to, 0);
-            }
+            } else if (action === 'delete') deleteCard(card);
           }}
         />
       );
     },
-    [columns, jobs.data, me, view?.id, labels.data, moveCard],
+    [columns, jobs.data, me, view?.id, labels.data, moveCard, deleteCard],
   );
   const renderLifted = useCallback((card: Card, column: BoardColumnView) => renderCard(card, column, true), [renderCard]);
   const emptyText = useCallback(
-    (column: BoardColumnView) => (label ? `Nothing labelled ${label} here.` : boardId === ENSEMBLE_BOARD_ID ? (ENSEMBLE_EMPTY[column.id] ?? `Nothing in ${column.name}.`) : `Nothing in ${column.name} yet.`),
+    (column: BoardColumnView) => (label ? `Nothing labelled ${label} here.` : boardId === ENSEMBLE_BOARD_ID ? (ENSEMBLE_EMPTY[column.id] ?? `Nothing in ${column.name}.`) : `Nothing in ${column.name} yet. + adds a card here.`),
     [label, boardId],
   );
 
@@ -158,11 +216,10 @@ export function BoardScreen({ boardId }: { boardId: string }) {
     <>
       <Stack.Screen
         options={{
-          headerLeft: () => <AccountButton />,
           headerRight: () => (
             <View style={{ flexDirection: 'row', gap: 10 }}>
               <GlassButton icon="filter" label={label ? `Filtered by ${label}` : 'Filter by label'} onPress={() => setMenu('filter')} />
-              <GlassButton icon="add" label="New card" onPress={newCard} />
+              <GlassButton icon="add" label={boardId === ENSEMBLE_BOARD_ID ? 'New task' : 'New card'} onPress={newCard} />
             </View>
           ),
         }}
@@ -171,7 +228,16 @@ export function BoardScreen({ boardId }: { boardId: string }) {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`${title}. Choose another board`}
-          onPress={() => setMenu('boards')}
+          accessibilityHint="Hold for the board's menu"
+          onPress={() => {
+            haptics.tap();
+            setMenu('boards');
+          }}
+          onLongPress={() => {
+            haptics.lift();
+            actions.boardMenu(boardId, boards.data?.find((each) => each.id === boardId), { here: true });
+          }}
+          delayLongPress={380}
           style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.sm, marginHorizontal: space.screen, alignSelf: 'flex-start', minHeight: 44, opacity: pressed ? 0.6 : 1 })}>
           <AppText variant="largeTitle" numberOfLines={1} style={{ flexShrink: 1 }}>
             {title}
@@ -202,13 +268,25 @@ export function BoardScreen({ boardId }: { boardId: string }) {
               renderLifted={renderLifted}
               emptyText={emptyText}
               onMove={moveCard}
+              onDelete={deleteCard}
             />
           </>
         )}
       </View>
 
       <MenuSheet visible={menu === 'boards'} title="Boards" items={boardItems} onClose={() => setMenu(null)} onSelect={(key) => key !== boardId && router.replace(boardHref(key))} />
-      <MenuSheet visible={menu === 'filter'} title="Show cards labelled" items={filterItems} onClose={() => setMenu(null)} onSelect={(key) => setLabel(key || null)} />
+      <MenuSheet
+        visible={menu === 'filter'}
+        title="Show cards labelled"
+        items={filterItems}
+        onClose={() => setMenu(null)}
+        onSelect={(key) => {
+          haptics.select();
+          setLabel(key || null);
+        }}
+      />
+      <PagesSnackbar />
+      {actions.element}
     </>
   );
 }
@@ -227,7 +305,7 @@ function CardView({ card, job, me, done, tone, lifted, actions, onAction }: { ca
       statusLive={!done && footer?.live}
       date={done ? undefined : due}
       lifted={lifted}
-      accessibilityHint="Opens the page. Hold and drag to move it."
+      accessibilityHint="Opens the page. Hold and drag to move it, or onto the bin to delete it."
       accessibilityActions={actions}
       onAccessibilityAction={(event) => onAction(event.nativeEvent.actionName)}
       onPress={lifted ? undefined : () => router.push(pageHref({ kind: card.kind, id: card.id }))}
