@@ -22,6 +22,7 @@ import { Icon } from '@/components/icon';
 import { KeyboardRoom } from '@/components/keyboard-room';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
 import { TraceRow } from '@/components/trace-row';
+import { useSheetState } from '@/components/use-sheet-state';
 import { usePhoneSettings } from '@/stores/phone-settings';
 import { colors, radius, size, space } from '@/theme';
 import { goBackOr } from '@/utils/go-back';
@@ -75,10 +76,10 @@ export function ThreadScreen() {
   const remove = useDeleteThread();
   const [draft, setDraft] = useState('');
   const [menu, setMenu] = useState(false);
-  const [renaming, setRenaming] = useState(false);
+  const renaming = useSheetState<true>();
   const [terminal, setTerminal] = useState(false);
-  const [trace, setTrace] = useState<TraceItem | null>(null);
-  const [changes, setChanges] = useState<ChangedFile[] | null>(null);
+  const trace = useSheetState<TraceItem>();
+  const changes = useSheetState<ChangedFile[]>();
   const [attached, setAttached] = useState(0);
   const listRef = useRef<FlashListRef<ChatItem>>(null);
   const [showJump, setShowJump] = useState(false);
@@ -96,7 +97,8 @@ export function ThreadScreen() {
 
   const items = useMemo(() => (detail ? chatItems(detail, run.data, files.data) : []), [detail, run.data, files.data]);
   // An open sheet follows its row while the turn works (new steps, the running one finishing).
-  const liveTrace = trace ? ((items.find((item) => item.key === trace.key && item.type === 'trace') as TraceItem | undefined) ?? trace) : null;
+  const shownTrace = trace.value;
+  const liveTrace = shownTrace ? ((items.find((item) => item.key === shownTrace.key && item.type === 'trace') as TraceItem | undefined) ?? shownTrace) : null;
   const engine = last?.provider ?? turns.at(-1)?.provider ?? null;
   const agent = engineLabel(engine);
   const asking = (detail?.asks ?? []).some((ask) => ask.canAnswer);
@@ -140,10 +142,11 @@ export function ThreadScreen() {
         text: 'Delete',
         style: 'destructive',
         onPress: () => {
-          remove.mutate(threadId, {
-            onSuccess: () => haptics.success(),
-            onError: (error) => Alert.alert("Couldn't delete it", error instanceof Error ? error.message : 'Try again.'),
-          });
+          // The screen closes at once; the promise still reports a failure after it has gone.
+          remove.mutateAsync(threadId).then(
+            () => haptics.success(),
+            (error: unknown) => Alert.alert("Couldn't delete it", error instanceof Error ? error.message : 'Try again.'),
+          );
           goBackOr('/agents');
         },
       },
@@ -225,7 +228,7 @@ export function ThreadScreen() {
                   {`No messages yet. Ask ${agent} below.`}
                 </AppText>
               }
-              renderItem={({ item }) => <ChatRow item={item} agent={agent} onOpenTrace={setTrace} onOpenChanges={setChanges} onAnswer={onAnswer} />}
+              renderItem={({ item }) => <ChatRow item={item} agent={agent} onOpenTrace={trace.open} onOpenChanges={changes.open} onAnswer={onAnswer} />}
             />
             {showJump ? (
               <Pressable
@@ -269,7 +272,7 @@ export function ThreadScreen() {
         title={title}
         options={menuOptions}
         onPick={(key) => {
-          if (key === 'rename') setTimeout(() => setRenaming(true), MODAL_SWAP_MS);
+          if (key === 'rename') setTimeout(() => renaming.open(true), MODAL_SWAP_MS);
           if (key === 'pin') {
             haptics.select();
             togglePin(threadId);
@@ -281,9 +284,15 @@ export function ThreadScreen() {
         }}
         onClose={() => setMenu(false)}
       />
-      <RenameSheet visible={renaming} title={title} onSave={(next) => rename.mutate({ id: threadId, title: next }, { onError: (error) => Alert.alert("Couldn't rename it", error instanceof Error ? error.message : 'Try again.') })} onClose={() => setRenaming(false)} />
-      <AgentTraceSheet item={liveTrace} onClose={() => setTrace(null)} />
-      <ChangesSheet files={changes} onClose={() => setChanges(null)} />
+      <RenameSheet
+        visible={renaming.visible}
+        formKey={renaming.opened}
+        title={title}
+        onSave={(next) => rename.mutate({ id: threadId, title: next }, { onError: (error) => Alert.alert("Couldn't rename it", error instanceof Error ? error.message : 'Try again.') })}
+        onClose={renaming.close}
+      />
+      <AgentTraceSheet item={liveTrace} visible={trace.visible} onClose={trace.close} />
+      <ChangesSheet files={changes.value} visible={changes.visible} onClose={changes.close} />
       {showTerminal ? (
         <TerminalSheet
           visible={terminal}

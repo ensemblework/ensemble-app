@@ -105,6 +105,21 @@ export function useDeleteThread() {
   });
 }
 
+/** Stop a thread's working turn from Agents home (the thread is an argument, not the hook's). Its work so far is kept. */
+export function useStopThread() {
+  const client = useQueryClient();
+  const list = useListEdit();
+  return useMutation({
+    mutationFn: ({ jobId }: { threadId: string; jobId: string }) => (config.useMocks ? Promise.resolve(mockAgents.stop(jobId)) : apiFetch(`/api/agent/jobs/${jobId}/stop`, { method: 'POST', body: { team: false } })),
+    onMutate: ({ threadId }) => list.apply((threads) => threads.map((thread) => (thread.id === threadId && thread.last ? { ...thread, last: { ...thread.last, status: 'stopping' } } : thread))),
+    onError: (_error, _input, before) => list.restore(before),
+    onSettled: (_result, _error, { threadId }) => {
+      list.refresh(threadId);
+      void client.invalidateQueries({ queryKey: threadKeys.detail(threadId) });
+    },
+  });
+}
+
 /** Take a thread back out of the Bin. */
 export function useRestoreThread() {
   const list = useListEdit();

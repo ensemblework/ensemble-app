@@ -8,7 +8,7 @@ import { GlassButton } from '@/components/glass-button';
 import { Icon } from '@/components/icon';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
 import { sheetTitle, type TraceRowView } from '@/components/trace-model';
-import { colors, fonts, radius, space } from '@/theme';
+import { colors, radius, space } from '@/theme';
 import { haptics } from '@/utils/haptics';
 
 type Props = {
@@ -112,8 +112,8 @@ function TimelineRow({ row, last }: { row: TraceRowView; last: boolean }) {
         {open && more ? (
           <AppText
             selectable
-            variant="callout"
-            style={[{ color: colors.tx2, marginTop: 4 }, row.type === 'tool' && row.mono ? { fontFamily: fonts.mono, fontSize: 13, lineHeight: 19, backgroundColor: colors.s2, borderRadius: radius.sm, padding: space.sm, overflow: 'hidden' } : null]}>
+            variant={row.type === 'tool' && row.mono ? 'code' : 'callout'}
+            style={[{ color: colors.tx2, marginTop: 4 }, row.type === 'tool' && row.mono ? { backgroundColor: colors.s2, borderRadius: radius.sm, padding: space.sm, overflow: 'hidden' } : null]}>
             {more}
           </AppText>
         ) : null}

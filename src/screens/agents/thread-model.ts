@@ -283,9 +283,10 @@ export function runSegments(run: Pick<TurnRun, 'steps'> | null | undefined, live
   const segments: RunSegment[] = [];
   let current: TraceStep[] = [];
   let lastText = '';
-  const flush = (key: string) => {
+  // A run is keyed by its first step, so its key stays the same while it grows and after a message ends it.
+  const flush = () => {
     if (!current.length) return;
-    segments.push({ type: 'trace', key: `trace:${key}`, steps: current });
+    segments.push({ type: 'trace', key: `trace:${current[0]!.key}`, steps: current });
     current = [];
   };
   for (const step of run?.steps ?? []) {
@@ -308,7 +309,7 @@ export function runSegments(run: Pick<TurnRun, 'steps'> | null | undefined, live
       notes.forEach((note, index) => current.push({ type: 'note', key: `${step.id}:note${index}`, text: note }));
       if (!text) continue;
       if (step.title !== 'Message' && squash(text) === squash(lastText)) continue;
-      flush(step.id);
+      flush();
       segments.push({ type: 'text', key: `text:${step.id}`, text });
       lastText = text;
     } else if (!calls.length && !reasoning && step.title && step.title !== 'Thinking' && !MESSAGE_TITLES.has(step.title)) {
@@ -316,7 +317,7 @@ export function runSegments(run: Pick<TurnRun, 'steps'> | null | undefined, live
       current.push({ type: 'tool', key: `${step.id}:step`, name: step.title, summary: null, state: step.status === 'failed' ? 'failed' : live && step.status === 'running' ? 'running' : 'ok' });
     }
   }
-  flush('end');
+  flush();
   return segments;
 }
 
@@ -360,7 +361,7 @@ function artifactMeta(file: TurnFile): string {
 
 /**
  * The files a turn left beside its changes (notes, scripts, screenshots):
- * the turn's files that are not among the changes Changes review shows.
+ * the turn's files that are not among the files it changed.
  * Markdown and code open in the view-only sheet; other stored text goes to
  * the share sheet; anything only on the computer shows its name only.
  */

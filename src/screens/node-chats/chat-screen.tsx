@@ -31,6 +31,7 @@ import { HeaderCapsule } from '@/components/header-capsule';
 import { Icon } from '@/components/icon';
 import { KeyboardRoom } from '@/components/keyboard-room';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
+import { useSheetState } from '@/components/use-sheet-state';
 import { MemberCluster } from '@/components/member-cluster';
 import { colors, radius, size, space } from '@/theme';
 import { haptics } from '@/utils/haptics';
@@ -126,7 +127,8 @@ export function ChatScreen({ roomId }: { roomId: string }) {
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const [text, setText] = useState('');
   const [replyTo, setReplyTo] = useState<(ReplyTo & { who: string }) | null>(null);
-  const [trace, setTrace] = useState<NodeTrace | null>(null);
+  const trace = useSheetState<NodeTrace>();
+  const openTraceSheet = trace.open;
 
   // Read up to the newest message whenever one arrives while the chat is open.
   const newest = useMemo(() => [...(list ?? [])].reverse().find((row) => !row.local)?.seq ?? 0, [list]);
@@ -165,11 +167,11 @@ export function ChatScreen({ roomId }: { roomId: string }) {
 
   /** A reply's tools in the trace sheet; the turn's line at its foot when the node is yours. */
   const openTrace = useCallback(
-    (message: ChatMessage | null, tools: readonly MessageTool[], live: boolean) => {
+    (message: ChatMessage | null, tools: readonly MessageTool[], live: boolean, draftId?: string) => {
       const own = message?.authorNodeId ? myNodes.has(message.authorNodeId) : false;
-      setTrace({ title: toolsLabel(tools, live).text, steps: toolSteps(tools, live), turnId: message && own ? turnOf(message) : null });
+      openTraceSheet({ title: toolsLabel(tools, live).text, steps: toolSteps(tools, live), turnId: message && own ? turnOf(message) : null, draftId });
     },
-    [myNodes],
+    [myNodes, openTraceSheet],
   );
 
   const menuFor = useCallback(
@@ -371,7 +373,7 @@ export function ChatScreen({ roomId }: { roomId: string }) {
           </View>
         </KeyboardRoom>
         {sheet.element}
-        <NodeTraceSheet trace={trace} onClose={() => setTrace(null)} />
+        <NodeTraceSheet roomId={roomId} trace={trace.value} visible={trace.visible} onClose={trace.close} />
       </View>
     </ChatContext.Provider>
   );

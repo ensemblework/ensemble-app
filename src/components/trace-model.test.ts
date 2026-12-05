@@ -22,8 +22,14 @@ describe('toolKind', () => {
     expect(toolKind('mcp__github__list_issues')).toBe('other');
   });
 
-  it('treats any call with a command as a command', () => {
+  it('treats any other call with a command as a command', () => {
     expect(toolKind('functions.run', { cmd: 'ls' })).toBe('command');
+  });
+
+  it('reads the text editor tool by what it does', () => {
+    expect(toolKind('str_replace_editor', { command: 'view', path: 'a.ts' })).toBe('read');
+    expect(toolKind('str_replace_based_edit_tool', { command: 'str_replace', path: 'a.ts' })).toBe('edit');
+    expect(describeTool('str_replace_editor', { command: 'view', path: 'src/a.ts' }, null).title).toBe('Read a.ts');
   });
 
   it('reads Node tools by their words', () => {
@@ -140,6 +146,11 @@ describe('splitSystemLines', () => {
   it('takes an Info line out, and keeps the message glued onto it', () => {
     const text = 'Info: Remote index: queued ensemblework/trellis for indexingI’ll read the project docs, map the main folders.\n\n**Trellis is an IDE.**';
     expect(splitSystemLines(text)).toEqual({ text: 'I’ll read the project docs, map the main folders.\n\n**Trellis is an IDE.**', notes: ['Remote index: queued ensemblework/trellis for indexing'] });
+  });
+
+  it('does not split names with a capital inside them', () => {
+    expect(splitSystemLines('Debug: Starting MCP server GitHub with 3 tools')).toEqual({ text: '', notes: ['Starting MCP server GitHub with 3 tools'] });
+    expect(splitSystemLines('Info: Opened the iPhone app\nDone.').notes).toEqual(['Opened the iPhone app']);
   });
 
   it('keeps an Info line that stands alone as a note only', () => {

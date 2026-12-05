@@ -136,17 +136,21 @@ export function humanName(name: string): string {
 export function toolKind(name: string, input?: unknown): ToolKind {
   const args = record(input);
   const n = bareName(name).toLowerCase().replace(/\s+/g, '_');
+  // Anthropic's text editor tool says what it does in `command`: `view` reads, the rest edit.
+  if (/^(str_replace_(based_)?edit(or|_tool)|text_editor)$/.test(n)) return str(args.command) === 'view' ? 'read' : 'edit';
   if (/screenshot|capture/.test(n)) return 'image';
   if (/^(save_file|save|upload_file|save_to_files)$/.test(n)) return 'save';
   if (/web_?search|search_web|google_search|^search_the_web$/.test(n)) return 'web';
   if (/web_?fetch|^fetch|fetch_url|read_url|read_page|browse|browser|open_url|open_tab|^navigate/.test(n)) return 'fetch';
   if (/^(todo_?write|update_?plan|plan|update_todos?)$/.test(n)) return 'plan';
   if (/^(task|agent|sub_?agent|spawn_agent|start_helper)$/.test(n) || /^sub-agent:/i.test(name.trim())) return 'agent';
-  if (commandOf(args) || /^(bash|shell|execute|exec|exec_command|command|command_?execution|run_?command|run_shell_command|run_in_terminal|terminal|powershell|local_shell)$/.test(n)) return 'command';
+  if (/^(bash|shell|execute|exec|exec_command|command|command_?execution|run_?command|run_shell_command|run_in_terminal|terminal|powershell|local_shell)$/.test(n)) return 'command';
   if (/^(ls|list_?dir|list_directory|listdir|list_files)$/.test(n)) return 'list';
   if (/edit|write|file_?change|apply_?patch|patch|str_replace|create_file|^create$|multi_?edit|notebook_?edit|delete_file|move_file|rename_file|replace/.test(n)) return 'edit';
   if (/^(read|view|cat|open_file|read_file|readfile|get_file|read_many_files|read_notebook)$/.test(n)) return 'read';
   if (/(^|_)(grep|glob|search|find|rg|ripgrep|codebase_search)(_|$)/.test(n)) return 'search';
+  // Any other tool given a command line runs it.
+  if (commandOf(args)) return 'command';
   return 'other';
 }
 
@@ -456,10 +460,11 @@ const SYSTEM_LINE = /^(?:Info|Debug):\s+/;
 
 /**
  * Where an engine glued the next message onto a system line with nothing in
- * between ("…for indexingI'll read the docs"): a lower-case letter, then a
- * capitalised word that goes on as prose ("I'll", "Reading the…").
+ * between ("…for indexingI'll read the docs"): a word all in lower case, then
+ * a capitalised word that goes on as prose ("I'll", "Reading the…"). Names
+ * with a capital inside them ("GitHub", "JavaScript", "iPhone") are not split.
  */
-const GLUE_IN_LINE = /([a-z0-9)\]])(?=(?:[A-Z][a-z]*['’](?:ll|m|ve|d|re|s)\b|[A-Z][a-z]+\s+[a-z]))/;
+const GLUE_IN_LINE = /(^|[^A-Za-z])([a-z][a-z0-9]+)(?=(?:[A-Z][a-z]*['’](?:ll|m|ve|d|re|s)\b|[A-Z][a-z]+\s+[a-z]))/;
 
 /** Takes the program's own lines out of a reply: the text without them, and the lines (without their prefix). */
 export function splitSystemLines(text: string): { text: string; notes: string[] } {
@@ -477,7 +482,7 @@ export function splitSystemLines(text: string): { text: string; notes: string[] 
     const body = line.trimStart().slice(match[0].length);
     const glue = GLUE_IN_LINE.exec(body);
     if (glue) {
-      const at = glue.index + glue[1]!.length;
+      const at = glue.index + glue[1]!.length + glue[2]!.length;
       notes.push(body.slice(0, at).trim());
       kept.push(body.slice(at));
     } else {

@@ -29,8 +29,8 @@ export type ChatContextValue = {
   nodesByHandle: ReadonlyMap<string, NodeInfo>;
   /** The long-press menu of a message: worked out when it opens. */
   menuFor: (message: ChatMessage) => { actions: MenuAction[]; reactions: { emoji: string; mine: boolean }[] };
-  /** Opens the trace sheet with a reply's tools (`live`: a reply still being written). */
-  onOpenTrace: (message: ChatMessage | null, tools: readonly MessageTool[], live: boolean) => void;
+  /** Opens the trace sheet with a reply's tools; `draftId`: a reply still being written, which the sheet follows. */
+  onOpenTrace: (message: ChatMessage | null, tools: readonly MessageTool[], live: boolean, draftId?: string) => void;
   onReact: (message: ChatMessage, emoji: string) => void;
   onOpenFile: (message: ChatMessage, file: MessageFile) => void;
   onOpenImages: (message: ChatMessage, files: MessageFile[]) => void;
@@ -315,14 +315,14 @@ function TailFace({ face }: { face?: NodeInfo['face'] }) {
  * 6 files and 3 more ›") beside the node's face. Tapping it opens each tool
  * in the trace sheet.
  */
-function ToolsTrace({ message, tools, face, live = false }: { message: ChatMessage | null; tools: readonly MessageTool[]; face?: NodeInfo['face']; live?: boolean }) {
+function ToolsTrace({ message, tools, face, live = false, draftId }: { message: ChatMessage | null; tools: readonly MessageTool[]; face?: NodeInfo['face']; live?: boolean; draftId?: string }) {
   const chat = useChat();
   const label = useMemo(() => toolsLabel(tools, live), [tools, live]);
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 10, marginLeft: 4, minHeight: 36 }}>
       {face ? <ChatFace appearance={face} size={36} state={live ? 'thinking' : 'idle'} animated={live} /> : null}
       <View style={{ flex: 1, minWidth: 0 }}>
-        <TraceRow label={label} onPress={() => chat.onOpenTrace(message, tools, live)} />
+        <TraceRow label={label} onPress={() => chat.onOpenTrace(message, tools, live, draftId)} />
       </View>
     </View>
   );
@@ -516,7 +516,7 @@ function DraftMessage({ draft, node }: { draft: NodeLiveMessage; node: NodeInfo 
         </View>
       ) : null}
       {tools.length ? (
-        <ToolsTrace message={null} tools={tools} face={node?.face} live={writing} />
+        <ToolsTrace message={null} tools={tools} face={node?.face} live={writing} draftId={draft.id} />
       ) : (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: draft.text ? 10 : 0, marginLeft: 4 }}>
           <ChatFace appearance={node?.face} size={36} state={writing ? 'thinking' : 'idle'} animated={writing} />

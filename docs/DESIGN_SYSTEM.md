@@ -54,7 +54,7 @@ Type scale (`type` in `src/theme/typography.ts`, used through `<AppText variant=
 
 | Area | Follows | Signature pieces |
 | --- | --- | --- |
-| Node and Crew | Grok Bot iPhone app | Floating glass round buttons, floating header capsule (avatar + name + @handle), rounded bubbles (peach for you), file chips, capsule composer with + / mic / orange send, floating search capsule |
+| Node and Crew | Grok Bot iPhone app | Floating glass round buttons, floating header capsule (avatar + name + @handle), rounded bubbles (peach for you), file chips, capsule composer with + / mic / orange send, search as a round button in the top bar (the owner moved it from the mockup's floating capsule) |
 | Agents | Cursor (list), Orca (grouped lists, new-thread sheet, glance cards), the web Code tab (projects and folders, Bin), and the Claude and ChatGPT iPhone apps (everything in the chat: replies on the whole canvas, trace rows and the trace sheet) | Minimal rows with the agent's logo + status dot, Allow card, replies on the whole canvas (no bubble) with one short trace row per run of thinking and tool calls ("Worked for 2m 38s ›") |
 | Pages & Boards | Notion iOS app | Page tree with monochrome line icons, property rows, one board column per swipe |
 | Today, More, Settings | Ensemble web, laid out for a phone | Glance chips, amber banner, grouped lists |

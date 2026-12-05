@@ -105,7 +105,7 @@ Build every shared component the screens need, once, before the screens. The com
 
 **Done when:** a walk through every screen on both phones finds no broken state, clipped text or unreachable action.
 
-**Left:** persisting the query cache; the Android pass on an Android phone (after the first APK, M1); on the iPhone, a look at what only the phone shows (the Agents composer and the Chats search capsule just above the floating tab bar, approval cards answered in a Node chat).
+**Left:** persisting the query cache; the Android pass on an Android phone (after the first APK, M1); on the iPhone, a look at what only the phone shows (the Agents composer just above the floating tab bar, approval cards answered in a Node chat).
 
 ## M9 · Native extras (development builds)
 

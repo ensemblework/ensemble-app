@@ -7,6 +7,8 @@ import { haptics } from '@/utils/haptics';
 
 type Props = {
   visible: boolean;
+  /** Changes each time the sheet opens, so the field starts from the title then. */
+  formKey: number;
   /** The thread's title now. */
   title: string;
   onSave: (title: string) => void;
@@ -17,16 +19,15 @@ type Props = {
  * Rename a thread: its title in a field, Cancel and Save. A small card over
  * the screen (Alert's text prompt is iPhone only), on iPhone and Android alike.
  */
-export function RenameSheet({ visible, title, onSave, onClose }: Props) {
+export function RenameSheet({ visible, formKey, title, onSave, onClose }: Props) {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      {/* Mounted afresh each time it opens, so the field starts from the title now. */}
-      {visible ? <RenameForm title={title} onSave={onSave} onClose={onClose} /> : null}
+      <RenameForm key={formKey} title={title} onSave={onSave} onClose={onClose} />
     </Modal>
   );
 }
 
-function RenameForm({ title, onSave, onClose }: Omit<Props, 'visible'>) {
+function RenameForm({ title, onSave, onClose }: Omit<Props, 'visible' | 'formKey'>) {
   const [text, setText] = useState(title);
   const next = text.trim();
   const canSave = next.length > 0 && next !== title.trim();

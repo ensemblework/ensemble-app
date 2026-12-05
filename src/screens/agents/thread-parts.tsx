@@ -3,7 +3,7 @@ import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { router } from 'expo-router';
 import { useEffect } from 'react';
-import { Alert, Pressable, View } from 'react-native';
+import { Alert, Linking, Pressable, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 
 import { turnFileText, type ChangedFile, type TurnFile } from '@/api/hub/threads';
@@ -19,6 +19,12 @@ import { haptics } from '@/utils/haptics';
 
 import { engineLabel } from './agent-mark';
 import { changesWords, imagesCaption, type Artifact, type AskView } from './thread-model';
+
+/** A web link in the in-app browser; mail and phone links in their own apps. */
+function openLink(href: string) {
+  if (/^https?:/i.test(href)) void WebBrowser.openBrowserAsync(href);
+  else void Linking.openURL(href).catch(() => undefined);
+}
 
 /** Your message, on the right in grey. A message still on its way is dimmed. */
 export function MyMessage({ text, pending }: { text: string; pending: boolean }) {
@@ -47,7 +53,7 @@ function Caret() {
 export function AgentReply({ text, streaming, last }: { text: string; streaming: boolean; last: boolean }) {
   return (
     <View accessibilityLiveRegion={streaming ? 'polite' : 'none'} style={{ gap: space.sm }}>
-      <MarkdownView source={text} variant="reply" streaming={streaming} onLink={(href) => void WebBrowser.openBrowserAsync(href)} />
+      <MarkdownView source={text} variant="reply" streaming={streaming} onLink={openLink} />
       {streaming ? <Caret /> : null}
       {last ? (
         <View style={{ flexDirection: 'row', marginLeft: -4 }}>

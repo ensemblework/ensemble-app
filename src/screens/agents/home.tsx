@@ -7,8 +7,8 @@ import { ApiError } from '@/api/client';
 import { useDecide, usePendingDecisions } from '@/api/hub/decisions';
 import { applySummary, useApply, useApplyQueue, type ApplyItem } from '@/api/hub/decisions-apply';
 import { useDevices } from '@/api/hub/devices';
-import { isLive, useStopTurn, useThreads, type ThreadSummary } from '@/api/hub/threads';
-import { useAgentProjects, useDeleteThread, useMoveThread, usePurgeThread, useRenameThread, useRestoreThread, useThreadBin } from '@/api/hub/threads-actions';
+import { isLive, useThreads, type ThreadSummary } from '@/api/hub/threads';
+import { useAgentProjects, useDeleteThread, useMoveThread, usePurgeThread, useRenameThread, useRestoreThread, useStopThread, useThreadBin } from '@/api/hub/threads-actions';
 import { AppText } from '@/components/app-text';
 import { AccountButton } from '@/components/account-button';
 import { AgentLogo } from '@/components/agent-logo';
@@ -18,6 +18,7 @@ import { Icon } from '@/components/icon';
 import { ListRow } from '@/components/list-row';
 import { LoadingRows } from '@/components/loading-skeleton';
 import { useAboveTabBar } from '@/components/tab-bar-inset';
+import { useSheetState } from '@/components/use-sheet-state';
 import { colors, radius, size, space, type } from '@/theme';
 import { haptics } from '@/utils/haptics';
 
@@ -78,20 +79,22 @@ export function AgentsHomeScreen() {
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [pulling, setPulling] = useState(false);
   const [answered, setAnswered] = useState<ReadonlySet<string>>(new Set());
-  const [actionsFor, setActionsFor] = useState<ThreadSummary | null>(null);
-  const [moving, setMoving] = useState<ThreadSummary | null>(null);
-  const [renaming, setRenaming] = useState<ThreadSummary | null>(null);
-  const [binFor, setBinFor] = useState<ThreadSummary | null>(null);
+  // Each sheet keeps its thread while it slides away.
+  const actions = useSheetState<ThreadSummary>();
+  const moving = useSheetState<ThreadSummary>();
+  const renaming = useSheetState<ThreadSummary>();
+  const binActions = useSheetState<ThreadSummary>();
+  const actionsFor = actions.value;
   const [undo, setUndo] = useState<{ id: string; text: string } | null>(null);
   const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const bin = useThreadBin(view === 'bin');
-  const projects = useAgentProjects(moving !== null);
+  const projects = useAgentProjects(moving.visible);
   const rename = useRenameThread();
   const move = useMoveThread();
   const remove = useDeleteThread();
   const restore = useRestoreThread();
   const purge = usePurgeThread();
-  const stop = useStopTurn(actionsFor?.id ?? '');
+  const stop = useStopThread();
 
   // The first list this phone reads counts as seen: nothing starts out unread.
   useEffect(() => {
@@ -230,13 +233,13 @@ export function AgentsHomeScreen() {
     const thread = actionsFor;
     if (!thread) return;
     if (key === 'open') router.push({ pathname: '/agents/[threadId]', params: { threadId: thread.id } });
-    if (key === 'rename') setTimeout(() => setRenaming(thread), MODAL_SWAP_MS);
+    if (key === 'rename') setTimeout(() => renaming.open(thread), MODAL_SWAP_MS);
     if (key === 'pin') {
       haptics.select();
       togglePin(thread.id);
     }
-    if (key === 'move') setTimeout(() => setMoving(thread), MODAL_SWAP_MS);
-    if (key === 'stop' && thread.last) stop.mutate(thread.last.id, { onError: (error) => Alert.alert("Couldn't stop", error instanceof Error ? error.message : 'Try again.') });
+    if (key === 'move') setTimeout(() => moving.open(thread), MODAL_SWAP_MS);
+    if (key === 'stop' && thread.last) stop.mutate({ threadId: thread.id, jobId: thread.last.id }, { onError: (error) => Alert.alert("Couldn't stop", error instanceof Error ? error.message : 'Try again.') });
     if (key === 'delete') setTimeout(() => deleteThread(thread), MODAL_SWAP_MS);
   }
 
@@ -359,13 +362,13 @@ export function AgentsHomeScreen() {
                   withPlace={item.withPlace}
                   child={item.child}
                   onPress={() => router.push({ pathname: '/agents/[threadId]', params: { threadId: item.thread.id } })}
-                  onLongPress={() => setActionsFor(item.thread)}
+                  onLongPress={() => actions.open(item.thread)}
                 />
               );
             case 'more':
               return <ShowMoreRow count={item.count} onPress={() => setExpanded((prev) => new Set(prev).add(item.group))} />;
             case 'bin':
-              return <BinRow thread={item.thread} onPress={() => setBinFor(item.thread)} />;
+              return <BinRow thread={item.thread} onPress={() => binActions.open(item.thread)} />;
             case 'empty':
               return (
                 <AppText variant="callout" style={{ color: colors.mu, paddingTop: space.xxl, textAlign: 'center' }}>
@@ -401,31 +404,42 @@ export function AgentsHomeScreen() {
         onPick={pick}
         onClose={() => setPicking(false)}
       />
-      <PickerSheet visible={actionsFor !== null} title={actionsFor?.title ?? 'Thread'} options={actionOptions} onPick={onThreadAction} onClose={() => setActionsFor(null)} />
+      <PickerSheet visible={actions.visible} title={actionsFor?.title ?? 'Thread'} options={actionOptions} onPick={onThreadAction} onClose={actions.close} />
       <PickerSheet
-        visible={moving !== null}
+        visible={moving.visible}
         title="Move to a project"
-        selectedKey={moving ? (moving.project?.id ?? 'none') : null}
-        empty={projects.isPending ? 'Reading your projects…' : 'No projects yet. Make one in the Code tab on the web.'}
-        options={[{ key: 'none', label: 'No project', detail: 'Grouped by its folder' }, ...(projects.data ?? []).map((project) => ({ key: project.id, label: project.name, detail: project.folder ?? undefined }))]}
+        selectedKey={moving.value ? (moving.value.project?.id ?? 'none') : null}
+        options={[
+          { key: 'none', label: 'No project', detail: 'Grouped by its folder' },
+          ...(projects.data ?? []).map((project) => ({ key: project.id, label: project.name, detail: project.folder ?? undefined })),
+          // Where the projects are not listed, say why rather than show "No project" alone.
+          ...(projects.isPending
+            ? [{ key: 'state', label: 'Reading your projects…', disabled: true }]
+            : projects.isError
+              ? [{ key: 'state', label: "Couldn't read your projects", detail: 'Try again in a moment.', disabled: true }]
+              : !projects.data?.length
+                ? [{ key: 'state', label: 'No projects yet', detail: 'Make one in the Code tab on the web.', disabled: true }]
+                : []),
+        ]}
         onPick={(key) => {
-          if (!moving) return;
+          const thread = moving.value;
+          if (!thread || key === 'state') return;
           const project = key === 'none' ? null : (projects.data ?? []).find((row) => row.id === key);
           if (project === undefined) return;
           haptics.select();
-          move.mutate({ id: moving.id, project: project ? { id: project.id, name: project.name } : null }, { onError: (error) => Alert.alert("Couldn't move it", error instanceof Error ? error.message : 'Try again.') });
+          move.mutate({ id: thread.id, project: project ? { id: project.id, name: project.name } : null }, { onError: (error) => Alert.alert("Couldn't move it", error instanceof Error ? error.message : 'Try again.') });
         }}
-        onClose={() => setMoving(null)}
+        onClose={moving.close}
       />
       <PickerSheet
-        visible={binFor !== null}
-        title={binFor?.title ?? 'Thread'}
+        visible={binActions.visible}
+        title={binActions.value?.title ?? 'Thread'}
         options={[
           { key: 'restore', label: 'Restore' },
           { key: 'purge', label: 'Delete for good' },
         ]}
         onPick={(key) => {
-          const thread = binFor;
+          const thread = binActions.value;
           if (!thread) return;
           if (key === 'restore') restoreThread(thread.id);
           if (key === 'purge') {
@@ -443,13 +457,17 @@ export function AgentsHomeScreen() {
             ]), MODAL_SWAP_MS);
           }
         }}
-        onClose={() => setBinFor(null)}
+        onClose={binActions.close}
       />
       <RenameSheet
-        visible={renaming !== null}
-        title={renaming?.title ?? ''}
-        onSave={(title) => renaming && rename.mutate({ id: renaming.id, title }, { onError: (error) => Alert.alert("Couldn't rename it", error instanceof Error ? error.message : 'Try again.') })}
-        onClose={() => setRenaming(null)}
+        visible={renaming.visible}
+        formKey={renaming.opened}
+        title={renaming.value?.title ?? ''}
+        onSave={(title) => {
+          const thread = renaming.value;
+          if (thread) rename.mutate({ id: thread.id, title }, { onError: (error) => Alert.alert("Couldn't rename it", error instanceof Error ? error.message : 'Try again.') });
+        }}
+        onClose={renaming.close}
       />
     </>
   );

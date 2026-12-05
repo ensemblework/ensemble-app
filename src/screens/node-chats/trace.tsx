@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 
+import { useRoomDrafts } from '@/api/node/messages';
 import type { MessageTool } from '@/api/node/messages-schema';
 import { useNodeTurnTrace } from '@/api/node/messages-trace';
 import { traceLabel, traceRows, type TraceLabel, type TraceStep } from '@/components/trace-model';
@@ -11,6 +12,8 @@ export type NodeTrace = {
   steps: TraceStep[];
   /** The turn, when you own the node: the sheet's foot reads its model, time and tokens. */
   turnId: string | null;
+  /** A reply still being written: the sheet follows its tools as they run. */
+  draftId?: string;
 };
 
 const RUNNING = new Set(['running', 'started', 'pending', 'active', 'calling']);
@@ -36,8 +39,13 @@ export function toolsLabel(tools: readonly Pick<MessageTool, 'id' | 'name' | 'st
 }
 
 /** The trace sheet for a node's reply: its tools as a timeline, and the turn's line at the foot. */
-export function NodeTraceSheet({ trace, onClose }: { trace: NodeTrace | null; onClose: () => void }) {
-  const rows = useMemo(() => (trace ? traceRows(trace.steps) : []), [trace]);
+export function NodeTraceSheet({ roomId, trace, visible, onClose }: { roomId: string; trace: NodeTrace | null; visible: boolean; onClose: () => void }) {
+  const drafts = useRoomDrafts(roomId);
+  const draft = trace?.draftId ? drafts.find((row) => row.id === trace.draftId) : undefined;
+  const rows = useMemo(() => {
+    if (draft) return traceRows(toolSteps(draft.tools.map((tool) => ({ id: tool.id, name: tool.name, state: tool.state, summary: tool.summary ?? null })), draft.endedAt === undefined));
+    return trace ? traceRows(trace.steps) : [];
+  }, [draft, trace]);
   const line = useNodeTurnTrace(trace?.turnId ?? null);
-  return <TraceSheet visible={trace !== null} title={trace?.title ?? ''} rows={rows} footer={line.data ?? null} onClose={onClose} />;
+  return <TraceSheet visible={visible && trace !== null} title={trace?.title ?? ''} rows={rows} footer={line.data ?? null} onClose={onClose} />;
 }

@@ -19,7 +19,7 @@ type TraceItem = Extract<ChatItem, { type: 'trace' }>;
  * row reads the turn's run when it opens (`GET /api/runs/:id`), and leaves
  * out what the answer under it already says.
  */
-export function AgentTraceSheet({ item, onClose }: { item: TraceItem | null; onClose: () => void }) {
+export function AgentTraceSheet({ item, visible, onClose }: { item: TraceItem | null; visible: boolean; onClose: () => void }) {
   const runId = item && !item.steps ? item.runId : null;
   const run = useTurnRun(runId, false);
   const rows = useMemo<TraceRowView[]>(() => {
@@ -32,7 +32,7 @@ export function AgentTraceSheet({ item, onClose }: { item: TraceItem | null; onC
   }, [item, run.data]);
   return (
     <TraceSheet
-      visible={item !== null}
+      visible={visible && item !== null}
       title={item?.label.text ?? ''}
       rows={rows}
       loading={Boolean(runId) && run.isPending}
@@ -45,7 +45,7 @@ export function AgentTraceSheet({ item, onClose }: { item: TraceItem | null; onC
 }
 
 /** The files a turn changed, each with its folder and +/− counts. View only. */
-export function ChangesSheet({ files, onClose }: { files: readonly ChangedFile[] | null; onClose: () => void }) {
+export function ChangesSheet({ files, visible, onClose }: { files: readonly ChangedFile[] | null; visible: boolean; onClose: () => void }) {
   const rows = useMemo<TraceRowView[]>(
     () =>
       (files ?? []).map((file) => {
@@ -59,7 +59,7 @@ export function ChangesSheet({ files, onClose }: { files: readonly ChangedFile[]
   const words = files ? changesWords(files) : null;
   return (
     <TraceSheet
-      visible={files !== null}
+      visible={visible && files !== null}
       title={words?.text ?? ''}
       rows={rows}
       footer={words ? `+${words.added} −${words.removed} in all. To read the diff, open the thread on your computer or the web.` : null}

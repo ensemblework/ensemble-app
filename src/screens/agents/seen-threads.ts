@@ -24,6 +24,7 @@ type SeenThreads = {
   start: (threads: readonly ThreadSummary[]) => void;
 };
 
+/** The server lists at most 200 threads; twice that is plenty. */
 const MAX_SEEN = 400;
 
 export const useSeenThreads = create<SeenThreads>()(
@@ -34,14 +35,17 @@ export const useSeenThreads = create<SeenThreads>()(
       see: (threadId, turnId) =>
         set((state) => {
           if (state.seen[threadId] === turnId) return state;
-          const entries = Object.entries({ ...state.seen, [threadId]: turnId });
-          return { seen: Object.fromEntries(entries.slice(-MAX_SEEN)) };
+          // Newest last: the threads seen longest ago are the ones dropped past the limit.
+          const next = { ...state.seen };
+          delete next[threadId];
+          next[threadId] = turnId;
+          return { seen: Object.fromEntries(Object.entries(next).slice(-MAX_SEEN)) };
         }),
       start: (threads) =>
         set((state) =>
           state.started
             ? state
-            : { started: true, seen: Object.fromEntries(threads.flatMap((thread) => (thread.last && !mockUnread.includes(thread.id) ? [[thread.id, thread.last.id]] : []))) },
+            : { started: true, seen: Object.fromEntries(threads.flatMap((thread) => (thread.last && !mockUnread.includes(thread.id) ? [[thread.id, thread.last.id]] : [])).slice(-MAX_SEEN)) },
         ),
     }),
     {
