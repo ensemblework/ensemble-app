@@ -55,6 +55,7 @@ const HOME = { deviceId: 'dev-home', deviceName: "Akash's-HomeServer", folder: '
 
 const LIVE_ID = 't-summarise';
 const FINISHED_ID = 't-board-columns';
+const EXPLAIN_ID = 't-explain';
 
 /**
  * Agents home rows. Test reply working and Agent's own cloud wait on the person:
@@ -65,6 +66,7 @@ const threads: ThreadSummary[] = [
   { id: 'thread-1', title: 'Test reply working', updatedAt: ago(2 * MIN), turns: 2, last: { id: 'job-1', status: 'waiting_approval', engine: 'claude-code', model: 'opus' }, place: HOME },
   { id: 'thread-2', title: "Agent's own cloud", updatedAt: ago(3 * MIN), turns: 1, last: { id: 'job-2', status: 'waiting_approval', engine: 'codex', model: 'gpt-6.1-sol' }, place: HOME },
   { id: 't-peek', title: 'Peek tap feedback', updatedAt: ago(4 * MIN), turns: 2, last: { id: 'j-peek', status: 'running', engine: 'cursor-agent', model: 'auto' }, place: HOME },
+  { id: EXPLAIN_ID, title: 'Explain repository layout', updatedAt: ago(20 * MIN), turns: 1, last: { id: 'j-explain', status: 'succeeded', engine: 'copilot-cli', model: 'mai-code-2' }, place: HOME },
   { id: FINISHED_ID, title: 'Board columns swipe', updatedAt: ago(60 * MIN), turns: 1, last: { id: 'j-board', status: 'succeeded', engine: 'codex', model: 'gpt-6.1-sol' }, place: HOME },
   { id: 't-settings', title: 'Settings grouped list', updatedAt: ago(3 * 60 * MIN), turns: 3, last: { id: 'j-settings', status: 'succeeded', engine: 'copilot-cli', model: 'mai-code-2' }, place: HOME },
   { id: 't-sync', title: 'Retry calendar sync', updatedAt: ago(26 * 60 * MIN), turns: 1, last: { id: 'j-sync', status: 'failed', engine: 'claude-code', model: 'opus' }, place: HOME },
@@ -229,6 +231,103 @@ const turnFiles: TurnFile[] = [
   { path: 'screenshots/board-3.png', status: 'added', added: 0, removed: 0, binary: true, stored: false },
   { path: 'screenshots/board-4.png', status: 'added', added: 0, removed: 0, binary: true, stored: false },
 ];
+
+// ---------- A long finished reply (every kind of Markdown a reply can hold) ----------
+
+/**
+ * Copilot's engine joins its messages with no space ("…and tests.I have…"),
+ * as the owner saw on the iPhone: the thread splits them into paragraphs.
+ */
+const EXPLAIN_REPLY = [
+  'I’ll map the top-level structure, read the repository guidance, and trace the main entry points and tests.I have the high-level map; I’m tracing the startup, state, and lesson execution paths so the explanation reflects how pieces communicate.Trellis is a pnpm monorepo for an Electron-based AI tutoring IDE.',
+  '',
+  '## Top level',
+  '',
+  '- `apps/ide-shell/`: Electron entry point, native window, settings, IPC, and the React workbench.',
+  '- `apps/agent-server/`: lesson labs, curated packs, model runtime, safety checks, and teacher orchestration.',
+  '- `apps/editor-webview/`, `terminal-canvas/`, `browser-pane/`, `chat-panel/`: UI pieces for Monaco, xterm, docs and the teacher panel.',
+  '- `packages/lesson-engine/`: the shared lesson state machine and grading, used by both the shell and the server. The [architecture notes](https://github.com/ensemblework/ensemble/blob/main/docs/01_ARCHITECTURE.md) say how a lesson moves between them.',
+  '',
+  '## How the pieces talk',
+  '',
+  '| Piece | Talks to | Over | Notes |',
+  '| --- | --- | --- | --- |',
+  '| `ide-shell` | `agent-server` | IPC and WebSocket | Starts the server as a child process at launch |',
+  '| `chat-panel` | `agent-server` | WebSocket | Streams the teacher’s replies token by token |',
+  '| `lesson-engine` | both | imports | Pure TypeScript, no input or output of its own |',
+  '| `terminal-canvas` | `ide-shell` | IPC | Runs commands in a sandboxed pty |',
+  '',
+  'The startup path, trimmed:',
+  '',
+  '```ts',
+  '// apps/ide-shell/src/main.ts',
+  'app.whenReady().then(async () => {',
+  '  const server = await startAgentServer({ port: 0, packs: loadCuratedPacks(settings.packsDir) });',
+  '  createWindow({ serverUrl: server.url });',
+  '});',
+  '```',
+  '',
+  '![The workbench with the teacher panel open](https://picsum.photos/seed/ensemble-board/960/540)',
+  '',
+  '> Tests sit next to each package (`*.test.ts`); `pnpm test` runs them all with Vitest.',
+  '',
+  'I wrote the map up as a page, and the flaky timer test is already a task:',
+  '',
+  '- [Trellis repository map](ensemble://page/pg-map-2026)',
+  '- https://app.ensemblework.com/tasks/t-review-268',
+  '',
+  '---',
+  '',
+  '- [x] Read the guidance',
+  '- [x] Trace the entry points',
+  '- [ ] Fix the flaky `lesson-timer` test',
+].join('\n');
+
+const explainThread: ThreadDetail = {
+  thread: { id: EXPLAIN_ID, title: 'Explain repository layout', place: HOME },
+  turns: [
+    turn({
+      id: 'j-explain',
+      status: 'succeeded',
+      instructions: 'Explain how this repository is organised',
+      summary: EXPLAIN_REPLY,
+      provider: 'copilot-cli',
+      model: 'mai-code-2',
+      runId: 'r-explain',
+      toolCalls: 14,
+      createdAt: ago(23 * MIN),
+      startedAt: ago(23 * MIN),
+      finishedAt: ago(20 * MIN - 25_000),
+    }),
+  ],
+  asks: [],
+};
+
+const explainRun: TurnRun = {
+  id: 'r-explain',
+  startedAt: ago(23 * MIN),
+  endedAt: ago(20 * MIN),
+  steps: [
+    { id: 'e1', index: 0, title: 'Thinking', status: 'done', reasoning: 'Start from the README and the workspace file, then follow each app’s entry point.', startedAt: ago(23 * MIN), endedAt: ago(23 * MIN - 5000) },
+    {
+      id: 'e2',
+      index: 1,
+      title: 'Tools',
+      status: 'done',
+      startedAt: ago(23 * MIN - 5000),
+      endedAt: ago(20 * MIN),
+      toolCalls: [
+        call('Read', 'README.md'),
+        call('Read', 'pnpm-workspace.yaml'),
+        call('Glob', 'apps/*/package.json'),
+        call('Read', 'apps/ide-shell/src/main.ts'),
+        call('Read', 'apps/agent-server/src/index.ts'),
+        call('Grep', 'startAgentServer'),
+        { name: 'Bash', args: JSON.stringify({ command: 'pnpm test --filter lesson-engine' }), summary: 'pnpm test --filter lesson-engine', ok: false },
+      ],
+    },
+  ],
+};
 
 // ---------- Other threads, for opening any row ----------
 
@@ -398,6 +497,7 @@ export const mockAgents = {
   thread(id: string): Promise<ThreadDetail> {
     if (id === LIVE_ID) return Promise.resolve(withActions(liveThread()));
     if (id === FINISHED_ID) return Promise.resolve(withActions(finishedThread));
+    if (id === EXPLAIN_ID) return Promise.resolve(withActions(explainThread));
     const summary = threads.find((row) => row.id === id);
     return summary ? Promise.resolve(withActions(simpleThread(withAnswers(summary)))) : Promise.reject(new Error('That thread is gone.'));
   },
@@ -417,6 +517,7 @@ export const mockAgents = {
   run(runId: string): Promise<TurnRun> {
     if (runId === 'r-summarise') return Promise.resolve(liveRun());
     if (runId === 'r-board') return Promise.resolve(finishedRun);
+    if (runId === 'r-explain') return Promise.resolve(explainRun);
     return Promise.resolve({ id: runId, startedAt: ago(MIN), endedAt: null, steps: [] });
   },
   turnFiles,

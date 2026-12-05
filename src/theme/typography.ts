@@ -84,6 +84,16 @@ export const type = {
   buttonSmall: { fontSize: 13.5, fontWeight: '600', color: colors.tx },
   /** Agents: a picker row's value and the Changes card title (15.5 / 500). */
   field: { fontSize: 15.5, fontWeight: '500', color: colors.tx },
+  /** Agents: an agent's reply on the whole canvas, as the Claude and Codex iPhone apps set it (16.5 / 25). */
+  reply: { fontSize: 16.5, lineHeight: 25, color: colors.tx },
+  /** Agents: headings in a reply: # (21), ## (18.5), ### and below (16.5), all bold. */
+  replyTitle: { fontSize: 21, lineHeight: 28, fontWeight: '700', letterSpacing: -0.3, color: colors.tx },
+  replyHeading: { fontSize: 18.5, lineHeight: 25, fontWeight: '700', letterSpacing: -0.2, color: colors.tx },
+  replySubheading: { fontSize: 16.5, lineHeight: 24, fontWeight: '700', color: colors.tx },
+  /** Markdown tables: a cell's text (14.5 / 20). */
+  tableCell: { fontSize: 14.5, lineHeight: 20, color: colors.tx2 },
+  /** Agents: "Thought for 4s", "Used 6 tools" and "Worked for 2m" rows over a reply (15 / 20). */
+  stepRow: { fontSize: 15, lineHeight: 20, color: colors.mu },
 
   // More, Settings, account and sign-in (v3 / v6 mockups)
   /** Row titles in More, Routines, Files (16 / 600). */

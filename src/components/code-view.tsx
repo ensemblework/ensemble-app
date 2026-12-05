@@ -1,7 +1,8 @@
 import { Highlight, type Language, type PrismTheme } from 'prism-react-renderer';
-import { View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
+import { CopyButton } from '@/components/copy-button';
 import { colors, radius } from '@/theme';
 
 const theme: PrismTheme = {
@@ -44,35 +45,68 @@ type Props = {
   code: string;
   /** Language hint from a fence. Languages without a grammar here (shell, diff) render as plain mono. */
   language?: string;
+  /** A bar over the code with its language and Copy, as a code block in a reply. Off by default. */
+  header?: boolean;
+  /** Line numbers in a gutter (highlighted languages only). On by default. */
+  lineNumbers?: boolean;
+  /** `wrap` (default) breaks long lines; `scroll` keeps each line whole and scrolls sideways. */
+  overflow?: 'wrap' | 'scroll';
 };
+
+/** "ts" → "TypeScript": the name over a code block. */
+const LANGUAGE_NAME: Record<string, string> = {
+  typescript: 'TypeScript',
+  tsx: 'TSX',
+  javascript: 'JavaScript',
+  jsx: 'JSX',
+  json: 'JSON',
+  python: 'Python',
+  markdown: 'Markdown',
+  css: 'CSS',
+  markup: 'HTML',
+  rust: 'Rust',
+  go: 'Go',
+  swift: 'Swift',
+  kotlin: 'Kotlin',
+  sql: 'SQL',
+  yaml: 'YAML',
+  c: 'C',
+  cpp: 'C++',
+};
+
+const SHELL = new Set(['sh', 'bash', 'zsh', 'shell', 'console', 'terminal', 'fish', 'powershell', 'ps1']);
+
+export function languageName(language: string | undefined): string {
+  if (!language) return 'Code';
+  const key = language.toLowerCase();
+  const lang = LANGUAGE[key];
+  if (lang) return LANGUAGE_NAME[lang] ?? language;
+  if (SHELL.has(key)) return 'Shell';
+  if (key === 'diff' || key === 'patch') return 'Diff';
+  return language;
+}
 
 /**
  * View-only source. There is no editor on the phone. Every line is a row, so a
  * screen that shows a whole file (the file viewer) should split it into a
  * virtualised list of lines rather than pass thousands of lines here.
  */
-export function CodeView({ code, language }: Props) {
+export function CodeView({ code, language, header = false, lineNumbers = true, overflow = 'wrap' }: Props) {
   const lang = language ? LANGUAGE[language.toLowerCase()] : undefined;
   const source = code.replace(/\n$/, '');
-  if (!lang) {
-    return (
-      <View style={{ backgroundColor: colors.codeBg, borderRadius: radius.md, padding: 14, borderCurve: 'continuous' }}>
-        <AppText variant="code" selectable>
-          {source}
-        </AppText>
-      </View>
-    );
-  }
-  return (
+  const scroll = overflow === 'scroll';
+  const body = lang ? (
     <Highlight code={source} language={lang} theme={theme}>
       {({ tokens }) => (
-        <View style={{ backgroundColor: colors.codeBg, borderRadius: radius.md, paddingVertical: 12, borderCurve: 'continuous' }}>
+        <View style={{ paddingVertical: 12, paddingHorizontal: lineNumbers ? 0 : 14 }}>
           {tokens.map((line, index) => (
             <View key={index} style={{ flexDirection: 'row', minHeight: 21 }}>
-              <AppText variant="code" color="mu2" numberOfLines={1} style={{ width: gutterWidth(tokens.length), textAlign: 'right', paddingRight: 10 }}>
-                {index + 1}
-              </AppText>
-              <AppText variant="code" selectable style={{ flex: 1 }}>
+              {lineNumbers ? (
+                <AppText variant="code" color="mu2" numberOfLines={1} style={{ width: gutterWidth(tokens.length), textAlign: 'right', paddingRight: 10 }}>
+                  {index + 1}
+                </AppText>
+              ) : null}
+              <AppText variant="code" selectable style={scroll ? null : { flex: 1 }}>
                 {line.length === 0 ? ' ' : null}
                 {line.map((token, tokenIndex) => (
                   <AppText key={tokenIndex} variant="code" style={{ color: tokenColor(token.types) }}>
@@ -85,6 +119,31 @@ export function CodeView({ code, language }: Props) {
         </View>
       )}
     </Highlight>
+  ) : (
+    <View style={{ padding: 14 }}>
+      <AppText variant="code" selectable>
+        {source}
+      </AppText>
+    </View>
+  );
+  return (
+    <View style={{ backgroundColor: colors.codeBg, borderRadius: radius.md, borderCurve: 'continuous', overflow: 'hidden', borderWidth: header ? 1 : 0, borderColor: colors.line }}>
+      {header ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', height: 36, paddingLeft: 14, paddingRight: 8, borderBottomWidth: 1, borderBottomColor: colors.line, backgroundColor: colors.s1 }}>
+          <AppText variant="caption" style={{ flex: 1 }} numberOfLines={1}>
+            {languageName(language)}
+          </AppText>
+          <CopyButton text={source} label="Copy code" showWord />
+        </View>
+      ) : null}
+      {scroll ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} bounces={false}>
+          {body}
+        </ScrollView>
+      ) : (
+        body
+      )}
+    </View>
   );
 }
 

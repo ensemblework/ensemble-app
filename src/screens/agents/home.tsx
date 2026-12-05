@@ -10,7 +10,7 @@ import { useDevices } from '@/api/hub/devices';
 import { useThreads, type ThreadSummary } from '@/api/hub/threads';
 import { AppText } from '@/components/app-text';
 import { AccountButton } from '@/components/account-button';
-import { Avatar } from '@/components/avatar';
+import { AgentLogo } from '@/components/agent-logo';
 import { ErrorState } from '@/components/error-state';
 import { GlassButton } from '@/components/glass-button';
 import { Icon } from '@/components/icon';
@@ -214,7 +214,7 @@ export function AgentsHomeScreen() {
                   title={item.item.title}
                   subtitle={applySummary(item.item)}
                   subtitleTone="amber"
-                  leading={<Avatar kind="agent" agent="routine" size={50} status="needs-you" />}
+                  leading={<AgentLogo engine={null} kind="routine" size={50} status="needs-you" />}
                   actionLabel="Apply"
                   actionTone="dark"
                   // It leaves the list at once and comes back if Apply fails (useApply).
@@ -339,9 +339,9 @@ function ComposerLauncher({ bottom }: { bottom: number }) {
         <AppText variant="body" style={{ flex: 1, color: colors.mu }}>
           Ask an agent…
         </AppText>
-        <Icon name="mic" size={20} color={colors.tx2} />
-        <View style={{ width: 40, height: 40, borderRadius: radius.capsule, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>
-          <Icon name="waveform" size={18} color={colors.bg} />
+        {/* Send stays dim until New thread has a prompt; voice is not built, so no mic or waveform here. */}
+        <View style={{ width: 40, height: 40, borderRadius: radius.capsule, backgroundColor: colors.accent, opacity: 0.55, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon name="send" size={18} color={colors.bg} />
         </View>
       </Pressable>
     </View>
