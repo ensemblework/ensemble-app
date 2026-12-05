@@ -13,7 +13,7 @@ export const mockSettings: SettingsResponse = {
   settings: {
     appearance: { theme: 'dark' },
     quietHours: { enabled: true, from: '23:00', until: '07:00' },
-    assistant: { model: 'gpt-6.1-sol' },
+    assistant: { model: 'gpt-6.1-sol', reasoningEffort: 'medium' },
     orchestration: { runWithoutAsking: false },
   },
   connectors: [

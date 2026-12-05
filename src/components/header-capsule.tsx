@@ -4,6 +4,7 @@ import { Pressable, View } from 'react-native';
 import { AppText } from '@/components/app-text';
 import { GlassSurface } from '@/components/glass-surface';
 import { NodeFace } from '@/components/node-face';
+import { withHaptic } from '@/components/haptic-press';
 import { colors, radius, size } from '@/theme';
 
 type Face = { shape?: string; color?: string; eyes?: string };
@@ -48,7 +49,7 @@ export function HeaderCapsule({ title, subtitle, face, leading, status = 'workin
         accessibilityLabel={subtitle ? `${title}, ${subtitle}` : `${title}, ${STATUS_LABEL[status]}`}
         accessibilityHint={accessibilityHint}
         disabled={!onPress}
-        onPress={onPress}
+        onPress={withHaptic(onPress)}
         style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         {leading ?? <NodeFace appearance={face ?? { shape: 'orb', color: colors.blue, eyes: 'dot' }} size={tall ? 34 : 30} animated={false} />}
         <View style={{ flexShrink: 1, gap: 1 }}>

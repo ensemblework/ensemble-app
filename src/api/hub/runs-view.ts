@@ -1,5 +1,9 @@
 import type { Href } from 'expo-router';
 
+import type { AgentKind } from '@/components/avatar';
+
+import { agentKindOf } from './decisions-view';
+
 import type { Routine } from './routines';
 import { isLive, type Run } from './runs';
 
@@ -15,6 +19,8 @@ export type RunState = 'running' | 'done' | 'failed' | 'stopped' | 'waiting';
 export type RunRow = {
   key: string;
   kind: 'agent' | 'cloud' | 'routine';
+  /** Whose logo the row shows: the agent that ran it (Ensemble's own agent when unnamed), or `routine`. */
+  agent: AgentKind;
   title: string;
   state: RunState;
   /** "Codex · 1m 19s · HomeServer". */
@@ -81,6 +87,7 @@ export function runRow(run: Run, now: Date = new Date()): RunRow {
   return {
     key: `run-${run.id}`,
     kind: cloud ? 'cloud' : 'agent',
+    agent: agentKindOf(run.engineName) ?? 'ensemble',
     title: run.title,
     state,
     subtitle: parts.join(' · '),
@@ -96,6 +103,7 @@ export function routineRow(routine: Routine): RunRow | null {
   return {
     key: `routine-${routine.id}`,
     kind: 'routine',
+    agent: 'routine',
     title: routine.title,
     state,
     subtitle: ['Routine', STATE_WORD[state]].filter(Boolean).join(' · '),

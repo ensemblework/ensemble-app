@@ -1,4 +1,3 @@
-import * as Haptics from 'expo-haptics';
 import type { ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 
@@ -6,12 +5,14 @@ import { AppText } from '@/components/app-text';
 import { Icon, type IconName } from '@/components/icon';
 import type { BlockKind, MarkKind, PageEditorState } from '@/dom/page-editor/commands';
 import { colors, radius, space } from '@/theme';
+import { haptics } from '@/utils/haptics';
 
 /**
  * The page's editing toolbar, docked on the keyboard (as Notion and Apple Notes do on the
- * iPhone): + (blocks), Aa (text styles), checklist, mention, indent, outdent, undo, redo, and
- * a key to put the keyboard away. Aa opens its panel above the bar, so the keyboard and the
- * caret stay where they are.
+ * iPhone): insert (blocks), Aa (text styles), checklist, mention, indent, outdent, undo, redo,
+ * and a key to put the keyboard away. Insert and Aa open their panel above the bar, so the
+ * keyboard and the caret stay where they are. Text styles live only here: with the keyboard
+ * down there is no line being written.
  */
 
 export type ToolbarPanel = 'insert' | 'style' | null;
@@ -38,7 +39,7 @@ const STYLES: { key: BlockKind; label: string }[] = [
   { key: 'codeBlock', label: 'Code' },
 ];
 
-const tap = () => void Haptics.selectionAsync().catch(() => undefined);
+const tap = haptics.select;
 
 type ToolbarProps = {
   ui: PageEditorState | null;
@@ -57,7 +58,7 @@ export function KeyboardToolbar({ ui, panel, onPanel, onChecklist, onMention, on
   return (
     <View style={{ height: TOOLBAR_HEIGHT, flexDirection: 'row', alignItems: 'center', backgroundColor: colors.s1, borderTopWidth: 1, borderTopColor: colors.line }}>
       <ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} contentContainerStyle={{ alignItems: 'center', paddingHorizontal: space.xs, gap: 2 }} style={{ flex: 1 }}>
-        <ToolButton icon="add" label="Add a block" active={panel === 'insert'} onPress={() => onPanel(panel === 'insert' ? null : 'insert')} />
+        <ToolButton icon="insertBlock" label="Insert a block" active={panel === 'insert'} onPress={() => onPanel(panel === 'insert' ? null : 'insert')} />
         <ToolButton icon="textFormat" label="Text style" active={panel === 'style'} onPress={() => onPanel(panel === 'style' ? null : 'style')} />
         <ToolButton icon="checklist" label="Checklist" active={ui?.block === 'taskList'} onPress={onChecklist} />
         <ToolButton icon="at" label="Mention" onPress={onMention} />

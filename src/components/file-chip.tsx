@@ -2,6 +2,7 @@ import { Pressable, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
 import { Icon } from '@/components/icon';
+import { withHaptic } from '@/components/haptic-press';
 import { colors, radius } from '@/theme';
 
 type Props = {
@@ -22,7 +23,7 @@ export function FileChip({ name, meta, kind = 'file', onPress, fill }: Props) {
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityLabel={pdf ? `PDF, ${name}` : name}
       disabled={!onPress}
-      onPress={onPress}
+      onPress={withHaptic(onPress)}
       style={{
         flexDirection: 'row',
         alignItems: 'center',

@@ -5,12 +5,13 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useLiveEvents } from '@/api/live-events';
 import { queryClient } from '@/api/query-client';
 import { useAuth } from '@/auth/auth-store';
 import { useForgetDataOnSignOut } from '@/auth/sign-out';
-import { pushOptions, sheetOptions } from '@/components/tab-stack-options';
+import { pushOptions, sheetOptions, stackDefaults } from '@/components/tab-stack-options';
 import { colors } from '@/theme';
 
 void SplashScreen.preventAutoHideAsync();
@@ -44,6 +45,9 @@ export default function RootLayout() {
   useEffect(() => {
     if (status !== 'loading') void SplashScreen.hideAsync();
   }, [status]);
+  // Android shows the modals full screen, edge to edge: their content starts below the status bar.
+  const statusBar = useSafeAreaInsets().top;
+  const modalTop = process.env.EXPO_OS === 'android' ? statusBar : 0;
 
   if (status === 'loading') return null;
   // Mock mode starts signed in (src/auth/auth-store.ts) and can sign out and in again.
@@ -56,7 +60,7 @@ export default function RootLayout() {
           <ThemeProvider value={theme}>
             <StatusBar style="light" />
             <LiveEvents />
-            <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
+            <Stack screenOptions={{ ...stackDefaults, headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
               <Stack.Protected guard={signedIn}>
                 <Stack.Screen name="index" />
                 <Stack.Screen name="(tabs)" />
@@ -72,11 +76,11 @@ export default function RootLayout() {
                 <Stack.Screen name="account" options={sheetOptions} />
                 <Stack.Screen name="sign-out" options={sheetOptions} />
                 {/* Create: a multi-step modal with its own Close. New thread: a tall sheet with its own Close. */}
-                <Stack.Screen name="create" options={{ presentation: 'modal' }} />
+                <Stack.Screen name="create" options={{ presentation: 'modal', contentStyle: { backgroundColor: colors.bg, paddingTop: modalTop } }} />
                 {/* A page sheet, not a form sheet: New thread drew empty in a form sheet on the iPhone (react-native-screens resizes a form sheet's first scroll view to the sheet's frame). */}
-                <Stack.Screen name="new-thread" options={{ presentation: 'modal', contentStyle: { backgroundColor: colors.sheet } }} />
+                <Stack.Screen name="new-thread" options={{ presentation: 'modal', contentStyle: { backgroundColor: colors.sheet, paddingTop: modalTop } }} />
                 {/* Assign to an agent (run profiles, then custom): a page sheet with its own Close, like New thread. */}
-                <Stack.Screen name="assign" options={{ presentation: 'modal', contentStyle: { backgroundColor: colors.sheet } }} />
+                <Stack.Screen name="assign" options={{ presentation: 'modal', contentStyle: { backgroundColor: colors.sheet, paddingTop: modalTop } }} />
                 {/* The view-only file sheet draws its own Close and Share. */}
                 <Stack.Screen name="file/[id]" options={{ presentation: 'formSheet', sheetAllowedDetents: [0.92], sheetGrabberVisible: true, contentStyle: { backgroundColor: colors.sheet } }} />
                 <Stack.Screen name="dev" />

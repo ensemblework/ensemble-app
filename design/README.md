@@ -126,7 +126,7 @@ Character avatars are placeholders. Account shown: Akash sharma. Crew used: **En
 
 | Path | Screen | What it shows | Key interactions | Source |
 | --- | --- | --- | --- | --- |
-| `04-node/01-chats.png` | Chats (Node root) | Search chats capsule; All / Unread / Groups; rows with avatar, name, time, one-line preview. EnsembleWork is a locked crew with a member cluster | Tap a row to open that chat; **+** opens Create; avatar opens the avatar sheet; search capsule opens Search | Live Node chats drawer, in the Grok Bot list style |
+| `04-node/01-chats.png` | Chats (Node root) | Search chats capsule (the app now has a search button in the top bar instead, at the owner's request); All / Unread / Groups; rows with avatar, name, time, one-line preview. EnsembleWork is a locked crew with a member cluster | Tap a row to open that chat; **+** opens Create; avatar opens the avatar sheet; search capsule opens Search | Live Node chats drawer, in the Grok Bot list style |
 | `04-node/02-search.png` | Search | “Search every conversation”; All / People / Nodes | Segmented control; query and results | Live Node search, Grok Bot-style glass card |
 | `04-node/03-chat-researcher.png` | Node chat | Header capsule (avatar, Researcher, `@researcher · researcher`, •••); date pill; peach user bubble; grey node bubble with markdown and globe link chips; ↓ button | Avatar opens the node profile; links; composer “Message Researcher” with + / mic / orange send | Live Researcher chat + Grok Bot chat chrome |
 | `04-node/04-chat-files.png` | Chat · files + tools | PDF file chips; collapsed “Used 16 tools · Deep research, Search papers, Save file” | A PDF chip opens the native iOS menu, not an in-app viewer | Live Researcher chat |

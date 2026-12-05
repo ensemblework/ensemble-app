@@ -7,6 +7,7 @@ import { nodeCardAsk, type NodeCard } from '@/api/hub/decisions-node';
 import { blockedQuestion, type WaitingTask } from '@/api/hub/decisions-waiting';
 import { AppText } from '@/components/app-text';
 import { Avatar, type AgentKind } from '@/components/avatar';
+import { withHaptic } from '@/components/haptic-press';
 import { Icon, type IconName } from '@/components/icon';
 import { colors, radius, space, type } from '@/theme';
 import { relativeTime } from '@/utils/relative-time';
@@ -39,7 +40,7 @@ function CardShell({ children, amber = true }: { children: ReactNode; amber?: bo
   );
 }
 
-/** The agent's monogram, or a line icon when the agent is unknown (never an emoji). */
+/** The agent's logo, or a line icon when the agent is unknown (never an emoji or letters). */
 export function AgentMark({ agent, icon = 'sparkle', size = 40 }: { agent: AgentKind | null; icon?: IconName; size?: number }) {
   if (agent) return <Avatar kind="agent" agent={agent} size={size} />;
   return (
@@ -53,7 +54,7 @@ function CardHead({ mark, title, meta, onPress, label }: { mark: ReactNode; titl
   return (
     <Pressable
       disabled={!onPress}
-      onPress={onPress}
+      onPress={withHaptic(onPress)}
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityLabel={label ?? `${title}, ${meta}`}
       accessibilityHint={onPress ? 'Opens the details' : undefined}

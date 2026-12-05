@@ -7,9 +7,9 @@ import { config } from '@/api/config';
 import { useShell } from '@/api/hub/shell';
 import { useMorningBrief, usePinToday, useTodayHome } from '@/api/hub/today';
 import { pinCandidates, todayView, type TodayView } from '@/api/hub/today-view';
+import { ENSEMBLE_BOARD_ID } from '@/api/hub/pages-tree';
 import { workKeys } from '@/api/hub/today-work';
 import { AppText } from '@/components/app-text';
-import { AccountButton } from '@/components/account-button';
 import { Chip } from '@/components/chip';
 import { ErrorState } from '@/components/error-state';
 import { GlanceCard } from '@/components/glance-card';
@@ -17,10 +17,12 @@ import { GlassButton } from '@/components/glass-button';
 import { Icon } from '@/components/icon';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
 import { SectionHeader } from '@/components/section-header';
+import { usePullRefresh } from '@/components/pull-refresh';
 import { mockTodayView } from '@/mocks/today';
-import { pageHref } from '@/screens/pages/links';
+import { boardHref, pageHref } from '@/screens/pages/links';
 import { MenuSheet } from '@/screens/pages/menu-sheet';
 import { colors, radius, size, space } from '@/theme';
+import { haptics } from '@/utils/haptics';
 
 import { AgentsAtWorkSection, RemindersSection, TriageSection, YourWeekSection } from './sections';
 
@@ -57,26 +59,28 @@ export function TodayScreen() {
   }
 
   function pinTask(id: string) {
-    pin.mutate({ id, pinned: true }, { onError: (error) => Alert.alert("Couldn't pin it", error.message || 'Try again.') });
+    pin.mutate(
+      { id, pinned: true },
+      {
+        onSuccess: () => haptics.success(),
+        onError: (error) => {
+          haptics.error();
+          Alert.alert("Couldn't pin it", error.message || 'Try again.');
+        },
+      },
+    );
   }
-
-  // The spinner shows only for a pull, not for live-event or foreground refetches.
-  const [pulling, setPulling] = useState(false);
 
   function reload() {
     return Promise.allSettled([home.refetch(), brief.refetch(), shell.refetch(), client.refetchQueries({ queryKey: workKeys.live })]);
   }
-
-  function pull() {
-    setPulling(true);
-    void reload().finally(() => setPulling(false));
-  }
+  // The spinner shows only for a pull, not for live-event or foreground refetches.
+  const pull = usePullRefresh(reload);
 
   return (
     <>
       <Stack.Screen
         options={{
-          headerLeft: () => <AccountButton />,
           // The bell is Needs me, as on the web: it opens the same list as the banner.
           headerRight: () => <GlassButton icon="bell" label={waiting > 0 ? `Needs me, ${waiting} waiting` : 'Needs me'} onPress={() => router.push('/needs-me')} />,
         }}
@@ -85,7 +89,7 @@ export function TodayScreen() {
         contentInsetAdjustmentBehavior="automatic"
         style={{ backgroundColor: colors.bg }}
         contentContainerStyle={{ paddingBottom: 120 }}
-        refreshControl={<RefreshControl refreshing={pulling} onRefresh={pull} tintColor={colors.tx2} />}>
+        refreshControl={<RefreshControl {...pull} />}>
         <View style={{ paddingHorizontal: space.screen, gap: 2 }}>
           <AppText variant="largeTitle">{greeting()}</AppText>
           <AppText variant="callout" style={{ color: colors.mu }}>
@@ -122,6 +126,11 @@ export function TodayScreen() {
   );
 }
 
+/** The Ensemble board, in the Pages tab, with Pages' list under it so back reaches it. */
+function openBoard() {
+  router.push(boardHref(ENSEMBLE_BOARD_ID), { withAnchor: true });
+}
+
 /** A task's page, in the Pages tab, with Pages' list under it so back reaches it. */
 function openTask(id: string) {
   router.push(pageHref({ kind: 'task', id }), { withAnchor: true });
@@ -131,15 +140,17 @@ function TodayBody({ view, waiting, briefLoading, onPin }: { view: TodayView; wa
   return (
     <>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm, paddingHorizontal: space.screen, paddingTop: space.xl }}>
-        <Chip count={view.glance.open} label="open" />
-        <Chip count={view.glance.dueToday} label="due today" />
-        <Chip count={view.glance.overdue} label="overdue" tone="danger" />
-        <Chip count={view.glance.agents} label="agents" />
+        {/* As on the web's glance: the task counts open the board, the agents count opens Runs. */}
+        <Chip count={view.glance.open} label="open" onPress={openBoard} />
+        <Chip count={view.glance.dueToday} label="due today" onPress={openBoard} />
+        <Chip count={view.glance.overdue} label="overdue" tone="danger" onPress={openBoard} />
+        <Chip count={view.glance.agents} label="agents" onPress={() => router.push('/more/runs', { withAnchor: true })} />
       </ScrollView>
 
       {waiting > 0 ? (
         <Link href="/needs-me" asChild>
           <Pressable
+            onPress={haptics.tap}
             accessibilityRole="button"
             accessibilityLabel={`${waiting} waiting on you. Allow, reply or apply.`}
             accessibilityHint="Opens Needs me"
@@ -204,7 +215,10 @@ function TodayBody({ view, waiting, briefLoading, onPin }: { view: TodayView; wa
               accessibilityRole="button"
               accessibilityLabel={item.meta ? `${item.title}, ${item.meta}` : item.title}
               accessibilityHint="Opens the task's page"
-              onPress={() => openTask(item.id)}
+              onPress={() => {
+                haptics.tap();
+                openTask(item.id);
+              }}
               style={({ pressed }) => ({
                 flexDirection: 'row',
                 alignItems: 'center',

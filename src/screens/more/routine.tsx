@@ -1,5 +1,5 @@
-import { Stack, useLocalSearchParams } from 'expo-router';
-import { useState, type ReactNode } from 'react';
+import { useLocalSearchParams } from 'expo-router';
+import type { ReactNode } from 'react';
 import { Alert, Pressable, RefreshControl, ScrollView, View } from 'react-native';
 
 import { ApiError } from '@/api/client';
@@ -11,10 +11,18 @@ import { AppText } from '@/components/app-text';
 import { ErrorState } from '@/components/error-state';
 import { Icon } from '@/components/icon';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
+import { usePullRefresh } from '@/components/pull-refresh';
 import { colors, radius, space } from '@/theme';
+import { haptics } from '@/utils/haptics';
 
 import { Card, PillButton, SectionLabel } from './ui';
 import { openWeb, WEB } from './web';
+
+/** An action failed: a short error buzz, then why. */
+function alertFailure(title: string, body: string) {
+  haptics.error();
+  Alert.alert(title, body);
+}
 
 function message(error: unknown): string {
   return error instanceof ApiError ? error.message : 'Check the connection and try again.';
@@ -32,7 +40,7 @@ export function RoutineScreen() {
   const held = (queue.data ?? []).filter((item) => item.routineId === routine?.id);
   const run = useRunRoutine();
   const setStatus = useSetRoutineStatus();
-  const [pulling, setPulling] = useState(false);
+  const pull = usePullRefresh(() => refetch());
 
   if (isPending) {
     return (
@@ -56,21 +64,11 @@ export function RoutineScreen() {
 
   return (
     <>
-      <Stack.Screen options={{ title: '' }} />
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         style={{ backgroundColor: colors.bg }}
         contentContainerStyle={{ paddingHorizontal: space.screen, paddingBottom: 80 }}
-        refreshControl={
-          <RefreshControl
-            refreshing={pulling}
-            onRefresh={() => {
-              setPulling(true);
-              void refetch().finally(() => setPulling(false));
-            }}
-            tintColor={colors.tx2}
-          />
-        }>
+        refreshControl={<RefreshControl {...pull} />}>
         <AppText variant="largeTitle" accessibilityRole="header">
           {routine.title}
         </AppText>
@@ -95,7 +93,7 @@ export function RoutineScreen() {
             busy={run.isPending}
             disabled={running}
             style={{ flex: 1 }}
-            onPress={() => run.mutate({ id: routine.id }, { onError: (error) => Alert.alert("Couldn't run it", message(error)) })}
+            onPress={() => run.mutate({ id: routine.id }, { onSuccess: () => haptics.success(), onError: (error) => alertFailure("Couldn't run it", message(error)) })}
           />
           <PillButton label="Edit" accessibilityLabel="Edit on the web" style={{ flex: 1 }} onPress={() => openWeb(WEB.routine(routine.id))} />
           <PillButton
@@ -107,7 +105,7 @@ export function RoutineScreen() {
             onPress={() =>
               setStatus.mutate(
                 { id: routine.id, status: on ? 'paused' : 'active' },
-                { onError: (error) => Alert.alert(on ? "Couldn't pause it" : "Couldn't turn it on", message(error)) },
+                { onError: (error) => alertFailure(on ? "Couldn't pause it" : "Couldn't turn it on", message(error)) },
               )
             }
           />
@@ -190,7 +188,7 @@ function HeldRow({ item }: { item: ApplyItem }) {
         size="sm"
         busy={apply.isPending}
         accessibilityLabel={`Apply: ${title}`}
-        onPress={() => apply.mutate(item, { onError: (error) => Alert.alert("Couldn't apply it", error.message) })}
+        onPress={() => apply.mutate(item, { onSuccess: () => haptics.success(), onError: (error) => alertFailure("Couldn't apply it", error.message) })}
       />
     </Card>
   );

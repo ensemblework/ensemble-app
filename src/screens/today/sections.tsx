@@ -14,6 +14,7 @@ import { SectionHeader } from '@/components/section-header';
 import { ErrorText } from '@/screens/needs-me/cards';
 import { PillButton } from '@/screens/needs-me/pill-button';
 import { colors, radius, space } from '@/theme';
+import { haptics } from '@/utils/haptics';
 
 /**
  * Today below the fold (design/01-today/02-today-full-scroll.png, v5-today-full-scroll.html):
@@ -47,11 +48,13 @@ export function TriageSection({ triage }: { triage: TodayView['triage'] }) {
     // `mutateAsync`: each move settles on its own, also when several are made quickly.
     move.mutateAsync({ id, action }).then(
       () => {
+        if (action === 'add') haptics.success();
         // The cache has the move now; a proposal put off with Later can come back tomorrow.
         // Mock mode draws a fixed list, so the card stays hidden there.
         if (!config.useMocks) setMoved((current) => current.filter((known) => known !== id));
       },
       (error: Error) => {
+        haptics.error();
         setMoved((current) => current.filter((known) => known !== id));
         setFailed(error.message || "Couldn't move it. Try again.");
       },
@@ -132,7 +135,13 @@ export function AgentsAtWorkSection({ waiting }: { waiting: number }) {
             <LoadingSkeleton height={28} width="60%" />
           </View>
         ) : work.isError && !glance ? (
-          <Pressable accessibilityRole="button" onPress={() => void work.refetch()} style={{ minHeight: 44, justifyContent: 'center' }}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              haptics.tap();
+              void work.refetch();
+            }}
+            style={{ minHeight: 44, justifyContent: 'center' }}>
             <AppText variant="callout" style={{ color: colors.mu }}>
               {"Couldn't load your runs. Tap to try again."}
             </AppText>

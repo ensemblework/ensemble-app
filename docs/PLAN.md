@@ -57,7 +57,7 @@ Build every shared component the screens need, once, before the screens. The com
 - Agents home: Needs you group with inline actions, Pinned, Active, computer picker, composer.
 - Thread: live turns, thought and steps rows, Allow card, Steer, Stop; finished thread with file chips and the CI line.
 - New thread sheet (prompt, images, repository, run mode).
-- Changes review (read-only diff; Accept, Reject, Commit & push) and the terminal tab behind its setting, through the Code relay (server change S2, done in ensemblework/ensemble#489).
+- The thread terminal behind its setting, through the Code relay (server change S2, done in ensemblework/ensemble#489). Everything else a thread needs is in the chat: no Changes review (as the Claude and ChatGPT iPhone apps).
 
 **Done when:** from the iPhone the owner can start a thread on a paired computer, watch it, answer its permission requests, and review and push its changes.
 
@@ -77,7 +77,7 @@ Build every shared component the screens need, once, before the screens. The com
 ## M6 · Pages and Boards ✅
 
 - Pages list (tree, favourites) and the Pages / Boards switch.
-- Page: native properties, TipTap editor in an Expo DOM component using Ensemble's page schema, save with the loaded revision, conflict handling, "Hand off to an agent".
+- Page: native properties, TipTap editor in an Expo DOM component using Ensemble's page schema, save with the loaded revision, conflict handling, the page menu (Duplicate, Move to board, Delete with Undo), and Assign to an agent from a task's page.
 - Board: one column per swipe, exactly one tag per card, open a card, move a card.
 
 **Done when:** a page edited on the phone shows the same content on the web, and a board card moved on the phone moves on the web.
@@ -105,7 +105,7 @@ Build every shared component the screens need, once, before the screens. The com
 
 **Done when:** a walk through every screen on both phones finds no broken state, clipped text or unreachable action.
 
-**Left:** persisting the query cache; the Android pass on an Android phone (after the first APK, M1); on the iPhone, a look at what only the phone shows (the Agents composer and the Chats search capsule just above the floating tab bar, approval cards answered in a Node chat).
+**Left:** persisting the query cache; the Android pass on an Android phone (after the first APK, M1); on the iPhone, a look at what only the phone shows (the Agents composer just above the floating tab bar, approval cards answered in a Node chat).
 
 ## M9 · Native extras (development builds)
 

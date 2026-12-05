@@ -1,13 +1,14 @@
 import { FlashList } from '@shopify/flash-list';
 import { Stack, router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Pressable, RefreshControl, TextInput, View } from 'react-native';
 
 import { ApiError } from '@/api/client';
 import { useDecide, usePendingDecisions } from '@/api/hub/decisions';
 import { applySummary, useApply, useApplyQueue, type ApplyItem } from '@/api/hub/decisions-apply';
 import { useDevices } from '@/api/hub/devices';
-import { useThreads, type ThreadSummary } from '@/api/hub/threads';
+import { isLive, useThreads, type ThreadSummary } from '@/api/hub/threads';
+import { useAgentProjects, useDeleteThread, useMoveThread, usePurgeThread, useRenameThread, useRestoreThread, useStopThread, useThreadBin } from '@/api/hub/threads-actions';
 import { AppText } from '@/components/app-text';
 import { AccountButton } from '@/components/account-button';
 import { AgentLogo } from '@/components/agent-logo';
@@ -17,31 +18,45 @@ import { Icon } from '@/components/icon';
 import { ListRow } from '@/components/list-row';
 import { LoadingRows } from '@/components/loading-skeleton';
 import { useAboveTabBar } from '@/components/tab-bar-inset';
+import { useSheetState } from '@/components/use-sheet-state';
 import { colors, radius, size, space, type } from '@/theme';
-import { relativeTime } from '@/utils/relative-time';
+import { haptics } from '@/utils/haptics';
 
 import { AgentMark } from './agent-mark';
 import { chosenComputer, useComputerChoice } from './computer-store';
+import { BinRow, FilterPills, GroupHeader, ShowMoreRow, ThreadRow, UndoBar, type HomeView } from './home-rows';
 import { PickerSheet } from './picker-sheet';
 import { usePinnedThreads } from './pinned-threads';
-import { homeGroups, rowStatus, rowSubtitle, type NeedsYouItem } from './thread-model';
+import { RenameSheet } from './rename-sheet';
+import { isUnread, useSeenThreads } from './seen-threads';
+import { GROUP_PREVIEW, homeGroups, type NeedsYouItem } from './thread-model';
 
 /**
- * Agents home (design/02-agents/01-agents-home.png): Needs you with inline
- * Allow / Reply, Pinned and Active threads on the picked computer, and the
- * composer above the tab bar that starts a thread.
+ * Agents home (design/02-agents/01-agents-home.png), with the web Code tab's
+ * hierarchy: Needs you with inline Allow / Reply, Pinned, then each project,
+ * each folder and "No folder" (a thread its agent started sits under it),
+ * eight to a group before "Show N more". Filters: All, Working, Unread
+ * (finished since you last opened it) and the Bin (restore, or delete for
+ * good). Long-press a thread to rename, pin, move it to a project, stop it
+ * or delete it (with Undo). The composer above the tab bar starts a thread.
  *
- * Reads `GET /api/agent/threads`, `GET /api/decisions?surface=hub` and the
- * Apply queue (Today + Needs me's hooks), and `GET /api/devices`. A routine's
- * change waiting for Apply is applied from its row, as in Needs me.
+ * Reads `GET /api/agent/threads` (and `?bin=1`), `GET /api/agent/projects`,
+ * `GET /api/decisions?surface=hub`, the Apply queue (Today + Needs me's
+ * hooks) and `GET /api/devices`. A routine's change waiting for Apply is
+ * applied from its row, as in Needs me.
  */
 
 type Item =
-  | { type: 'section'; key: string; title: string; count: number; tone: 'amber' | 'muted'; onPress?: () => void }
+  | { type: 'section'; key: string; title: string; count: number; tone: 'amber' | 'muted'; detail?: string | null; icon?: 'folder' | 'pin' | 'files' | null; onPress?: () => void }
   | { type: 'need'; key: string; item: NeedsYouItem }
   | { type: 'apply'; key: string; item: ApplyItem }
-  | { type: 'thread'; key: string; thread: ThreadSummary }
+  | { type: 'thread'; key: string; thread: ThreadSummary; unread: boolean; withPlace: boolean; child: boolean }
+  | { type: 'more'; key: string; group: string; count: number }
+  | { type: 'bin'; key: string; thread: ThreadSummary }
   | { type: 'empty'; key: string; text: string };
+
+/** How long Undo stays after a delete. */
+const UNDO_MS = 5000;
 
 export function AgentsHomeScreen() {
   const composerBottom = useAboveTabBar();
@@ -52,48 +67,105 @@ export function AgentsHomeScreen() {
   const apply = useApply();
   const devices = useDevices();
   const pinnedIds = usePinnedThreads((s) => s.ids);
+  const togglePin = usePinnedThreads((s) => s.toggle);
+  const seen = useSeenThreads((s) => s.seen);
+  const startSeen = useSeenThreads((s) => s.start);
   const { deviceId, pick } = useComputerChoice();
   const computer = chosenComputer(devices.data, deviceId);
   const [picking, setPicking] = useState(false);
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
+  const [view, setView] = useState<HomeView>('all');
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [pulling, setPulling] = useState(false);
   const [answered, setAnswered] = useState<ReadonlySet<string>>(new Set());
+  // Each sheet keeps its thread while it slides away.
+  const actions = useSheetState<ThreadSummary>();
+  const moving = useSheetState<ThreadSummary>();
+  const renaming = useSheetState<ThreadSummary>();
+  const binActions = useSheetState<ThreadSummary>();
+  const actionsFor = actions.value;
+  const [undo, setUndo] = useState<{ id: string; text: string } | null>(null);
+  const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const bin = useThreadBin(view === 'bin');
+  const projects = useAgentProjects(moving.visible);
+  const rename = useRenameThread();
+  const move = useMoveThread();
+  const remove = useDeleteThread();
+  const restore = useRestoreThread();
+  const purge = usePurgeThread();
+  const stop = useStopThread();
+
+  // The first list this phone reads counts as seen: nothing starts out unread.
+  useEffect(() => {
+    if (threads.data) startSeen(threads.data);
+  }, [threads.data, startSeen]);
+  useEffect(() => () => {
+    if (undoTimer.current) clearTimeout(undoTimer.current);
+  }, []);
+
+  // Threads on the picked computer; a thread with no computer recorded shows everywhere.
+  const onComputer = useMemo(() => (threads.data ?? []).filter((thread) => !computer || !thread.place.deviceId || thread.place.deviceId === computer.id), [threads.data, computer]);
+  const unread = useMemo(() => (thread: ThreadSummary) => isUnread(thread, seen), [seen]);
 
   const groups = useMemo(() => {
-    // Threads on the picked computer; a thread with no computer recorded shows everywhere.
-    const onComputer = (threads.data ?? []).filter((thread) => !computer || !thread.place.deviceId || thread.place.deviceId === computer.id);
     const open = (decisions.data ?? []).filter((decision) => !answered.has(decision.id));
-    return homeGroups(onComputer, open, pinnedIds, query);
-  }, [threads.data, decisions.data, pinnedIds, query, computer, answered]);
+    return homeGroups(onComputer, open, pinnedIds, query, { filter: view === 'bin' ? 'all' : view, unread });
+  }, [onComputer, decisions.data, pinnedIds, query, view, unread, answered]);
+
+  const counts = useMemo(() => {
+    const roots = onComputer.filter((thread) => !thread.parentId);
+    return { working: roots.filter((thread) => isLive(thread.last?.status)).length, unread: roots.filter(unread).length, bin: bin.data?.length };
+  }, [onComputer, unread, bin.data]);
 
   // Routine changes held for Apply (the third kind of Needs you), filtered by the same search.
   const toApply = useMemo(() => {
+    if (view !== 'all') return [];
     const q = query.trim().toLowerCase();
     return (applyQueue.data ?? []).filter((item) => !q || item.title.toLowerCase().includes(q) || applySummary(item).toLowerCase().includes(q));
-  }, [applyQueue.data, query]);
+  }, [applyQueue.data, query, view]);
 
   const items = useMemo<Item[]>(() => {
     const list: Item[] = [];
+    if (view === 'bin') {
+      const q = query.trim().toLowerCase();
+      const rows = (bin.data ?? []).filter((thread) => !q || thread.title.toLowerCase().includes(q));
+      for (const thread of rows) list.push({ type: 'bin', key: `bin-${thread.id}`, thread });
+      if (!rows.length && bin.data) list.push({ type: 'empty', key: 'empty', text: q ? 'Nothing in the Bin matches that.' : 'The Bin is empty. Deleted threads stay here for 7 days.' });
+      return list;
+    }
     const needs = groups.needsYou.length + toApply.length;
     if (needs) {
       list.push({ type: 'section', key: 's-needs', title: 'Needs you', count: needs, tone: 'amber', onPress: () => router.push('/needs-me') });
       for (const item of groups.needsYou) list.push({ type: 'need', key: `n-${item.decision.id}`, item });
       for (const item of toApply) list.push({ type: 'apply', key: `ap-${item.id}`, item });
     }
+    const addNode = (prefix: string, node: { thread: ThreadSummary; children: ThreadSummary[] }, withPlace: boolean) => {
+      list.push({ type: 'thread', key: `${prefix}-${node.thread.id}`, thread: node.thread, unread: unread(node.thread), withPlace, child: false });
+      for (const child of node.children) list.push({ type: 'thread', key: `${prefix}-${child.id}`, thread: child, unread: unread(child), withPlace: false, child: true });
+    };
     if (groups.pinned.length) {
-      list.push({ type: 'section', key: 's-pinned', title: 'Pinned', count: groups.pinned.length, tone: 'muted' });
-      for (const thread of groups.pinned) list.push({ type: 'thread', key: `p-${thread.id}`, thread });
+      list.push({ type: 'section', key: 's-pinned', title: 'Pinned', count: groups.pinned.length, tone: 'muted', icon: 'pin' });
+      for (const node of groups.pinned) addNode('p', node, true);
     }
-    if (groups.active.length) {
-      list.push({ type: 'section', key: 's-active', title: 'Active', count: groups.active.length, tone: 'muted' });
-      for (const thread of groups.active) list.push({ type: 'thread', key: `a-${thread.id}`, thread });
+    for (const group of groups.groups) {
+      list.push({ type: 'section', key: `s-${group.key}`, title: group.title, count: group.nodes.length, tone: 'muted', detail: group.detail, icon: group.kind === 'project' ? 'files' : group.kind === 'folder' ? 'folder' : null });
+      const open = expanded.has(group.key) || group.nodes.length <= GROUP_PREVIEW + 1;
+      for (const node of open ? group.nodes : group.nodes.slice(0, GROUP_PREVIEW)) addNode(group.key, node, false);
+      if (!open) list.push({ type: 'more', key: `m-${group.key}`, group: group.key, count: group.nodes.length - GROUP_PREVIEW });
     }
     if (!list.length && threads.data) {
-      list.push({ type: 'empty', key: 'empty', text: query.trim() ? 'No thread matches that.' : `No threads yet. Ask an agent below to start one${computer ? ` on ${computer.name}` : ''}.` });
+      const text = query.trim()
+        ? 'No thread matches that.'
+        : view === 'working'
+          ? 'No agent is working right now.'
+          : view === 'unread'
+            ? 'All caught up.'
+            : `No threads yet. Ask an agent below to start one${computer ? ` on ${computer.name}` : ''}.`;
+      list.push({ type: 'empty', key: 'empty', text });
     }
     return list;
-  }, [groups, toApply, threads.data, query, computer]);
+  }, [view, bin.data, query, groups, toApply, expanded, unread, threads.data, computer]);
 
   function openAsk(item: NeedsYouItem) {
     router.push({ pathname: '/needs-me/[id]', params: { id: item.decision.id } });
@@ -105,6 +177,7 @@ export function AgentsHomeScreen() {
       openAsk(item);
       return;
     }
+    haptics.tap();
     // Gone from the list at once; back if the answer fails. Mock mode answers in its store (useDecide).
     setAnswered((prev) => new Set(prev).add(item.decision.id));
     decide.mutate(
@@ -118,19 +191,77 @@ export function AgentsHomeScreen() {
             next.delete(item.decision.id);
             return next;
           });
+          haptics.error();
           Alert.alert("Couldn't allow it", error instanceof Error ? error.message : 'Try again.');
         },
       },
     );
   }
 
-  function pull() {
-    setPulling(true);
-    void Promise.allSettled([threads.refetch(), decisions.refetch(), devices.refetch()]).finally(() => setPulling(false));
+  function showUndo(id: string, text: string) {
+    if (undoTimer.current) clearTimeout(undoTimer.current);
+    setUndo({ id, text });
+    undoTimer.current = setTimeout(() => setUndo(null), UNDO_MS);
   }
 
-  const loading = threads.isPending && !threads.data;
-  const failed = threads.isError && !threads.data;
+  function deleteThread(thread: ThreadSummary) {
+    Alert.alert('Delete this thread?', 'It goes to the Bin, where you can restore it for 7 days.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: () =>
+          remove.mutate(thread.id, {
+            onSuccess: () => {
+              haptics.success();
+              showUndo(thread.id, 'Moved to the Bin.');
+            },
+            onError: (error) => Alert.alert("Couldn't delete it", error instanceof Error ? error.message : 'Try again.'),
+          }),
+      },
+    ]);
+  }
+
+  function restoreThread(id: string) {
+    restore.mutate(id, {
+      onSuccess: () => haptics.success(),
+      onError: (error) => Alert.alert("Couldn't restore it", error instanceof Error ? error.message : 'Try again.'),
+    });
+  }
+
+  function onThreadAction(key: string) {
+    const thread = actionsFor;
+    if (!thread) return;
+    if (key === 'open') router.push({ pathname: '/agents/[threadId]', params: { threadId: thread.id } });
+    if (key === 'rename') setTimeout(() => renaming.open(thread), MODAL_SWAP_MS);
+    if (key === 'pin') {
+      haptics.select();
+      togglePin(thread.id);
+    }
+    if (key === 'move') setTimeout(() => moving.open(thread), MODAL_SWAP_MS);
+    if (key === 'stop' && thread.last) stop.mutate({ threadId: thread.id, jobId: thread.last.id }, { onError: (error) => Alert.alert("Couldn't stop", error instanceof Error ? error.message : 'Try again.') });
+    if (key === 'delete') setTimeout(() => deleteThread(thread), MODAL_SWAP_MS);
+  }
+
+  function pull() {
+    setPulling(true);
+    void Promise.allSettled([threads.refetch(), decisions.refetch(), devices.refetch(), ...(view === 'bin' ? [bin.refetch()] : [])]).finally(() => setPulling(false));
+  }
+
+  const loading = view === 'bin' ? bin.isPending : threads.isPending && !threads.data;
+  const failed = view === 'bin' ? bin.isError && !bin.data : threads.isError && !threads.data;
+  const live = Boolean(actionsFor && isLive(actionsFor.last?.status));
+  const actionOptions = actionsFor
+    ? [
+        { key: 'open', label: 'Open' },
+        { key: 'rename', label: 'Rename' },
+        { key: 'pin', label: pinnedIds.includes(actionsFor.id) ? 'Unpin' : 'Pin' },
+        { key: 'move', label: actionsFor.project ? 'Move to another project' : 'Move to a project' },
+        ...(live ? [{ key: 'stop', label: 'Stop the agent' }] : []),
+        // The web refuses to delete a thread while its agent works.
+        ...(live ? [] : [{ key: 'delete', label: 'Delete' }]),
+      ]
+    : [];
 
   return (
     <>
@@ -175,7 +306,7 @@ export function AgentsHomeScreen() {
                   autoFocus
                   value={query}
                   onChangeText={setQuery}
-                  placeholder="Search threads"
+                  placeholder={view === 'bin' ? 'Search the Bin' : 'Search threads'}
                   placeholderTextColor={colors.mu}
                   accessibilityLabel="Search threads"
                   returnKeyType="search"
@@ -183,10 +314,11 @@ export function AgentsHomeScreen() {
                 />
               </View>
             ) : null}
+            <FilterPills selected={view} counts={{ working: counts.working, unread: counts.unread, bin: counts.bin }} onPick={setView} />
             {loading ? <LoadingRows /> : null}
             {failed ? (
               <View style={{ paddingTop: space.xxl }}>
-                <ErrorState title="Couldn't load threads" onRetry={() => void threads.refetch()} />
+                <ErrorState title={view === 'bin' ? "Couldn't load the Bin" : "Couldn't load threads"} onRetry={() => void (view === 'bin' ? bin.refetch() : threads.refetch())} />
               </View>
             ) : null}
           </View>
@@ -194,7 +326,7 @@ export function AgentsHomeScreen() {
         renderItem={({ item }) => {
           switch (item.type) {
             case 'section':
-              return <GroupHeader title={item.title} count={item.count} tone={item.tone} onPress={item.onPress} />;
+              return <GroupHeader title={item.title} count={item.count} tone={item.tone} detail={item.detail} icon={item.icon} onPress={item.onPress} />;
             case 'need':
               return (
                 <ListRow
@@ -224,14 +356,19 @@ export function AgentsHomeScreen() {
               );
             case 'thread':
               return (
-                <ListRow
-                  title={item.thread.title}
-                  subtitle={rowSubtitle(item.thread)}
-                  time={relativeTime(item.thread.updatedAt)}
-                  leading={<AgentMark engine={item.thread.last?.engine} size={50} status={rowStatus(item.thread.last?.status)} />}
+                <ThreadRow
+                  thread={item.thread}
+                  unread={item.unread}
+                  withPlace={item.withPlace}
+                  child={item.child}
                   onPress={() => router.push({ pathname: '/agents/[threadId]', params: { threadId: item.thread.id } })}
+                  onLongPress={() => actions.open(item.thread)}
                 />
               );
+            case 'more':
+              return <ShowMoreRow count={item.count} onPress={() => setExpanded((prev) => new Set(prev).add(item.group))} />;
+            case 'bin':
+              return <BinRow thread={item.thread} onPress={() => binActions.open(item.thread)} />;
             case 'empty':
               return (
                 <AppText variant="callout" style={{ color: colors.mu, paddingTop: space.xxl, textAlign: 'center' }}>
@@ -243,6 +380,16 @@ export function AgentsHomeScreen() {
       />
       {/* Just above the tab bar (see useAboveTabBar for why the inset already holds the bar on iOS). */}
       <ComposerLauncher bottom={composerBottom} />
+      {undo ? (
+        <UndoBar
+          text={undo.text}
+          bottom={composerBottom + size.composer + space.md}
+          onUndo={() => {
+            restoreThread(undo.id);
+            setUndo(null);
+          }}
+        />
+      ) : null}
       <PickerSheet
         visible={picking}
         title="Computer"
@@ -257,9 +404,77 @@ export function AgentsHomeScreen() {
         onPick={pick}
         onClose={() => setPicking(false)}
       />
+      <PickerSheet visible={actions.visible} title={actionsFor?.title ?? 'Thread'} options={actionOptions} onPick={onThreadAction} onClose={actions.close} />
+      <PickerSheet
+        visible={moving.visible}
+        title="Move to a project"
+        selectedKey={moving.value ? (moving.value.project?.id ?? 'none') : null}
+        options={[
+          { key: 'none', label: 'No project', detail: 'Grouped by its folder' },
+          ...(projects.data ?? []).map((project) => ({ key: project.id, label: project.name, detail: project.folder ?? undefined })),
+          // Where the projects are not listed, say why rather than show "No project" alone.
+          ...(projects.isPending
+            ? [{ key: 'state', label: 'Reading your projects…', disabled: true }]
+            : projects.isError
+              ? [{ key: 'state', label: "Couldn't read your projects", detail: 'Try again in a moment.', disabled: true }]
+              : !projects.data?.length
+                ? [{ key: 'state', label: 'No projects yet', detail: 'Make one in the Code tab on the web.', disabled: true }]
+                : []),
+        ]}
+        onPick={(key) => {
+          const thread = moving.value;
+          if (!thread || key === 'state') return;
+          const project = key === 'none' ? null : (projects.data ?? []).find((row) => row.id === key);
+          if (project === undefined) return;
+          haptics.select();
+          move.mutate({ id: thread.id, project: project ? { id: project.id, name: project.name } : null }, { onError: (error) => Alert.alert("Couldn't move it", error instanceof Error ? error.message : 'Try again.') });
+        }}
+        onClose={moving.close}
+      />
+      <PickerSheet
+        visible={binActions.visible}
+        title={binActions.value?.title ?? 'Thread'}
+        options={[
+          { key: 'restore', label: 'Restore' },
+          { key: 'purge', label: 'Delete for good' },
+        ]}
+        onPick={(key) => {
+          const thread = binActions.value;
+          if (!thread) return;
+          if (key === 'restore') restoreThread(thread.id);
+          if (key === 'purge') {
+            setTimeout(() => Alert.alert('Delete it for good?', 'The thread and its turns go, and this cannot be undone.', [
+              { text: 'Cancel', style: 'cancel' },
+              {
+                text: 'Delete for good',
+                style: 'destructive',
+                onPress: () =>
+                  purge.mutate(thread.id, {
+                    onSuccess: () => haptics.success(),
+                    onError: (error) => Alert.alert("Couldn't delete it", error instanceof Error ? error.message : 'Try again.'),
+                  }),
+              },
+            ]), MODAL_SWAP_MS);
+          }
+        }}
+        onClose={binActions.close}
+      />
+      <RenameSheet
+        visible={renaming.visible}
+        formKey={renaming.opened}
+        title={renaming.value?.title ?? ''}
+        onSave={(title) => {
+          const thread = renaming.value;
+          if (thread) rename.mutate({ id: thread.id, title }, { onError: (error) => Alert.alert("Couldn't rename it", error instanceof Error ? error.message : 'Try again.') });
+        }}
+        onClose={renaming.close}
+      />
     </>
   );
 }
+
+/** One sheet closes before the next opens (iOS presents one at a time). */
+const MODAL_SWAP_MS = 350;
 
 /** The computer capsule next to the title: online dot, name, chevron. */
 function ComputerCapsule({ name, online, onPress }: { name: string; online: boolean; onPress: () => void }) {
@@ -286,29 +501,6 @@ function ComputerCapsule({ name, online, onPress }: { name: string; online: bool
         {name}
       </AppText>
       <Icon name="chevronDown" size={13} color={colors.mu} />
-    </Pressable>
-  );
-}
-
-/** NEEDS YOU / PINNED / ACTIVE with the count on the right. Needs you opens Needs me. */
-function GroupHeader({ title, count, tone, onPress }: { title: string; count: number; tone: 'amber' | 'muted'; onPress?: () => void }) {
-  const amber = tone === 'amber';
-  return (
-    <Pressable
-      accessibilityRole={onPress ? 'button' : 'header'}
-      accessibilityLabel={onPress ? `${title}, ${count}. Open Needs me` : `${title}, ${count}`}
-      disabled={!onPress}
-      onPress={onPress}
-      style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: space.xxl, paddingBottom: space.xs, paddingHorizontal: 2 }}>
-      <AppText variant="section" style={amber ? { color: colors.amber } : null}>
-        {title}
-      </AppText>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-        <AppText variant="callout" style={{ color: amber ? colors.amber : colors.mu2 }}>
-          {count}
-        </AppText>
-        {onPress ? <Icon name="chevronRight" size={13} color={colors.amber} /> : null}
-      </View>
     </Pressable>
   );
 }

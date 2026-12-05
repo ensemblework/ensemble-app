@@ -137,7 +137,7 @@ export function CodeView({ code, language, header = false, lineNumbers = true, o
         </View>
       ) : null}
       {scroll ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} bounces={false}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} bounces={false} directionalLockEnabled nestedScrollEnabled>
           {body}
         </ScrollView>
       ) : (

@@ -5,8 +5,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ApiError } from '@/api/client';
 import { isLive, useJobLogs, useRun, useStopRun, type RunDetail } from '@/api/hub/runs';
+import { agentKindOf } from '@/api/hub/decisions-view';
 import { clockTime, dayTitle, formatDuration, runState, type RunState } from '@/api/hub/runs-view';
 import { AppText } from '@/components/app-text';
+import { Avatar } from '@/components/avatar';
 import { CodeView } from '@/components/code-view';
 import { ErrorState } from '@/components/error-state';
 import { HeaderCapsule } from '@/components/header-capsule';
@@ -14,7 +16,9 @@ import { Icon } from '@/components/icon';
 import { LinkChip } from '@/components/link-chip';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
 import { PropertyRow } from '@/components/property-row';
+import { usePullRefresh } from '@/components/pull-refresh';
 import { colors, radius, space } from '@/theme';
+import { haptics } from '@/utils/haptics';
 
 import { RunStatusMark } from './run-status';
 import { Card, SectionLabel, StateBlock } from './ui';
@@ -44,7 +48,7 @@ export function RunScreen() {
       <Stack.Screen
         options={{
           headerTitle: () =>
-            run ? <HeaderCapsule title={run.title} status={state === 'running' ? 'working' : state === 'waiting' ? 'needs-you' : 'idle'} /> : null,
+            run ? <HeaderCapsule title={run.title} leading={<Avatar kind="agent" agent={agentKindOf(run.engineName) ?? 'ensemble'} size={30} />} status={state === 'running' ? 'working' : state === 'waiting' ? 'needs-you' : 'idle'} /> : null,
         }}
       />
       {detail.isPending ? (
@@ -79,6 +83,7 @@ function RunBody({ detail, logText, logsLoading, onRefresh }: { detail: RunDetai
   const duration = formatDuration(end - new Date(run.startedAt).getTime());
   const added = job?.files.reduce((sum, f) => sum + f.added, 0) ?? 0;
   const removed = job?.files.reduce((sum, f) => sum + f.removed, 0) ?? 0;
+  const pull = usePullRefresh(onRefresh);
   const tail = useMemo(() => logText.split('\n').slice(-LOG_LINES).join('\n').trimEnd(), [logText]);
   const where = run.where === 'server' || job?.where === 'server' ? 'Ensemble cloud' : (job?.deviceName ?? run.deviceName ?? 'This computer');
 
@@ -93,7 +98,13 @@ function RunBody({ detail, logText, logsLoading, onRefresh }: { detail: RunDetai
         onPress: () =>
           stop.mutate(
             { runId: run.id, jobId },
-            { onError: (error) => Alert.alert("Couldn't stop the run", error instanceof ApiError ? error.message : 'Check the connection and try again.') },
+            {
+              onSuccess: () => haptics.success(),
+              onError: (error) => {
+                haptics.error();
+                Alert.alert("Couldn't stop the run", error instanceof ApiError ? error.message : 'Check the connection and try again.');
+              },
+            },
           ),
       },
     ]);
@@ -104,7 +115,7 @@ function RunBody({ detail, logText, logsLoading, onRefresh }: { detail: RunDetai
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{ paddingHorizontal: space.screen, paddingBottom: 140, paddingTop: space.sm }}
-        refreshControl={<RefreshControl refreshing={false} onRefresh={() => void onRefresh()} tintColor={colors.tx2} />}>
+        refreshControl={<RefreshControl {...pull} />}>
         <Card style={{ padding: space.lg, flexDirection: 'row', alignItems: 'center', gap: space.md }}>
           <RunStatusMark state={state} size={22} />
           <View style={{ flex: 1, gap: 2 }}>
@@ -192,7 +203,10 @@ function RunBody({ detail, logText, logsLoading, onRefresh }: { detail: RunDetai
             accessibilityRole="button"
             accessibilityLabel="Stop this run"
             disabled={stop.isPending}
-            onPress={confirmStop}
+            onPress={() => {
+              haptics.tap();
+              confirmStop();
+            }}
             style={({ pressed }) => ({
               height: 48,
               paddingHorizontal: 22,

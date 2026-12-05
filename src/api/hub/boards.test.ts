@@ -1,6 +1,6 @@
 import { mockEnsembleTasks, mockLabels } from '@/mocks/pages';
 
-import { customBoardView, ensembleBoardView, ensembleStatusFor, moveNeighbours, movedBoard, restoredCard, type Board, type BoardTask } from './boards';
+import { customBoardView, ensembleBoardView, ensembleStatusFor, moveNeighbours, movedBoard, newUuid, restoredCard, withoutCard, type Board, type BoardTask } from './boards';
 import { labelColor, labelTone } from './labels';
 
 const task = (id: string, status: string, boardOrder: number, labels: string[] = []): BoardTask => ({
@@ -109,4 +109,24 @@ test('a refused move puts back only its own card, between its old neighbours, wi
   const moved = movedBoard(lone, { card: lone.columns[1]!.cards[1]!, to: lone.columns[3]!, index: 0 });
   const gone = { ...moved, columns: moved.columns.map((column) => ({ ...column, cards: column.cards.filter((card) => card.id !== 'x') })) };
   expect(restoredCard(gone, lone, 'y').columns[1]!.cards.map((card) => card.id)).toEqual(['y']);
+});
+
+test('a card dropped on the bin leaves its column, the rest stay in order', () => {
+  const view = ensembleBoardView([task('a', 'todo', 1), task('b', 'todo', 2), task('c', 'done', 1)]);
+  const after = withoutCard(view, 'a');
+  expect(after.columns.find((column) => column.id === 'todo')!.cards.map((card) => card.id)).toEqual(['b']);
+  expect(after.columns.find((column) => column.id === 'done')!.cards.map((card) => card.id)).toEqual(['c']);
+});
+
+test('new board columns get UUIDs the server accepts', () => {
+  const original = globalThis.crypto;
+  // Hermes on an older phone has no crypto.randomUUID: the fallback is a v4 UUID too.
+  Object.defineProperty(globalThis, 'crypto', { value: undefined, configurable: true });
+  try {
+    const ids = Array.from({ length: 20 }, newUuid);
+    for (const id of ids) expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(new Set(ids).size).toBe(ids.length);
+  } finally {
+    Object.defineProperty(globalThis, 'crypto', { value: original, configurable: true });
+  }
 });

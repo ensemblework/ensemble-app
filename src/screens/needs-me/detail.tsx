@@ -17,6 +17,7 @@ import { GlassSurface } from '@/components/glass-surface';
 import { Icon } from '@/components/icon';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
 import { colors, radius, space } from '@/theme';
+import { haptics } from '@/utils/haptics';
 import { goBackOr } from '@/utils/go-back';
 import { relativeTime } from '@/utils/relative-time';
 
@@ -175,7 +176,10 @@ export function NeedsMeDetailScreen() {
           {threadId ? (
             <Pressable
               accessibilityRole="link"
-              onPress={() => openThread(router, threadId)}
+              onPress={() => {
+                haptics.tap();
+                openThread(router, threadId);
+              }}
               style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 18, minHeight: 44 }}>
               <AppText variant="rowPreview" style={{ fontWeight: '500', color: colors.tx2 }}>
                 Open thread

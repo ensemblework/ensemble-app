@@ -1,6 +1,13 @@
 import type { Decision } from '@/api/hub/decisions';
-import type { Ask, ThreadSummary, Turn, TurnFile, TurnResult, TurnRun } from '@/api/hub/threads';
+import type { Ask, ChangedFile, RunStep, ThreadSummary, Turn, TurnFile, TurnResult, TurnRun } from '@/api/hub/threads';
 import { isLive } from '@/api/hub/threads';
+import { durationWords, splitSystemLines, traceLabel, type TraceLabel, type TraceStep } from '@/components/trace-model';
+
+export { durationWords };
+
+function plural(count: number, one: string, many: string) {
+  return `${count} ${count === 1 ? one : many}`;
+}
 
 /**
  * Pure view logic for the Agents screens: Agents home's groups, a thread's
@@ -45,9 +52,13 @@ export function folderName(folder: string | null | undefined): string {
   return parts[parts.length - 1] || folder;
 }
 
-/** The line under a thread's title on Agents home: where it works and how it stands. */
-export function rowSubtitle(thread: ThreadSummary): string {
-  return `${folderName(thread.place.folder)} · ${statusWords(thread.last?.status)}`;
+/**
+ * The line under a thread's title on Agents home: how it stands, and where it
+ * works when its group does not say (Pinned).
+ */
+export function rowSubtitle(thread: ThreadSummary, withPlace = true): string {
+  const where = thread.project?.name ?? folderName(thread.place.folder);
+  return withPlace ? `${where} · ${statusWords(thread.last?.status)}` : statusWords(thread.last?.status);
 }
 
 // ---------- Agents home ----------
@@ -130,44 +141,104 @@ function needsYouItem(decision: Decision, threads: readonly ThreadSummary[]): Ne
   };
 }
 
-export type HomeGroups = { needsYou: NeedsYouItem[]; pinned: ThreadSummary[]; active: ThreadSummary[] };
+/** A thread and the threads its agent started under it (a team's members, `parentId`), oldest first. */
+export type ThreadNode = { thread: ThreadSummary; children: ThreadSummary[] };
+
+/** A group of Agents home, as the web's Code tab groups threads: a project, a folder, or no folder. */
+export type ThreadGroup = { key: string; kind: 'project' | 'folder' | 'none'; title: string; detail: string | null; nodes: ThreadNode[] };
+
+export type HomeFilter = 'all' | 'working' | 'unread';
+
+export type HomeGroups = { needsYou: NeedsYouItem[]; pinned: ThreadNode[]; groups: ThreadGroup[] };
+
+/** How many threads a group shows before "Show N more" (as the web). */
+export const GROUP_PREVIEW = 8;
+
+const newest = (a: { updatedAt: string }, b: { updatedAt: string }) => b.updatedAt.localeCompare(a.updatedAt);
 
 /**
- * Needs you (decisions the person can answer), Pinned (in the order pinned)
- * and Active (the rest, newest first). A thread shown under Needs you is not
- * repeated under Active. `query` filters every group by title.
+ * Agents home's groups, in the web Code tab's order: Needs you (decisions
+ * the person can answer), Pinned (in the order pinned), then each project,
+ * each folder (by its repository's name) and "No folder", the group with the
+ * latest work first and its threads newest first. A thread its agent started
+ * sits under the one that started it. A thread under Needs you is not repeated.
+ * `query` keeps threads whose title (or a sub-thread's) has it; `filter` keeps
+ * working threads, or unread ones (`unread` says which).
  */
-export function homeGroups(threads: readonly ThreadSummary[], decisions: readonly Decision[], pinnedIds: readonly string[], query = ''): HomeGroups {
+export function homeGroups(
+  threads: readonly ThreadSummary[],
+  decisions: readonly Decision[],
+  pinnedIds: readonly string[],
+  query = '',
+  options: { filter?: HomeFilter; unread?: (thread: ThreadSummary) => boolean } = {},
+): HomeGroups {
   const q = query.trim().toLowerCase();
   const matches = (title: string) => !q || title.toLowerCase().includes(q);
-  const roots = threads.filter((thread) => !thread.parentId);
-  const needsYou = decisions.filter((decision) => decision.canAnswer).map((decision) => needsYouItem(decision, roots)).filter((item) => matches(item.title) || matches(item.subtitle));
+  const ids = new Set(threads.map((thread) => thread.id));
+  // A thread whose parent is not in the list (deleted, another computer) stands on its own.
+  const roots = threads.filter((thread) => !thread.parentId || !ids.has(thread.parentId));
+  const childrenOf = new Map<string, ThreadSummary[]>();
+  for (const thread of threads) {
+    if (!thread.parentId || !ids.has(thread.parentId)) continue;
+    childrenOf.set(thread.parentId, [...(childrenOf.get(thread.parentId) ?? []), thread]);
+  }
+  const node = (thread: ThreadSummary): ThreadNode => ({ thread, children: (childrenOf.get(thread.id) ?? []).slice().sort((a, b) => a.updatedAt.localeCompare(b.updatedAt)) });
+  const filter = options.filter ?? 'all';
+  const keep = (item: ThreadNode) => {
+    const all = [item.thread, ...item.children];
+    if (q && !all.some((thread) => matches(thread.title))) return false;
+    if (filter === 'working') return all.some((thread) => isLive(thread.last?.status));
+    if (filter === 'unread') return Boolean(options.unread?.(item.thread));
+    return true;
+  };
+
+  const needsYou =
+    filter === 'all'
+      ? decisions.filter((decision) => decision.canAnswer).map((decision) => needsYouItem(decision, roots)).filter((item) => matches(item.title) || matches(item.subtitle))
+      : [];
   const waiting = new Set(needsYou.map((item) => item.thread?.id).filter(Boolean));
   const byId = new Map(roots.map((thread) => [thread.id, thread]));
-  const pinned = pinnedIds.map((id) => byId.get(id)).filter((thread): thread is ThreadSummary => Boolean(thread) && matches(thread!.title));
+  const pinned = pinnedIds.flatMap((id) => (byId.has(id) ? [node(byId.get(id)!)] : [])).filter(keep);
   const pinnedSet = new Set(pinnedIds);
-  const active = roots
-    .filter((thread) => !pinnedSet.has(thread.id) && !waiting.has(thread.id) && matches(thread.title))
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  return { needsYou, pinned, active };
+
+  const groups = new Map<string, ThreadGroup>();
+  for (const thread of roots) {
+    if (pinnedSet.has(thread.id) || waiting.has(thread.id)) continue;
+    const item = node(thread);
+    if (!keep(item)) continue;
+    const { project, place } = thread;
+    const key = project ? `project:${project.id}` : place.folder ? `folder:${place.deviceId ?? ''}:${place.folder}` : 'none';
+    const group = groups.get(key) ?? {
+      key,
+      kind: project ? 'project' : place.folder ? 'folder' : 'none',
+      title: project ? project.name : place.folder ? folderName(place.folder) : 'No folder',
+      detail: project ? null : place.folder,
+      nodes: [],
+    };
+    group.nodes.push(item);
+    groups.set(key, group);
+  }
+  const latest = (group: ThreadGroup) => group.nodes.reduce((at, item) => (item.thread.updatedAt > at ? item.thread.updatedAt : at), '');
+  const order: Record<ThreadGroup['kind'], number> = { project: 0, folder: 1, none: 2 };
+  const sorted = [...groups.values()]
+    .map((group) => ({ ...group, nodes: group.nodes.sort((a, b) => newest(a.thread, b.thread)) }))
+    .sort((a, b) => order[a.kind] - order[b.kind] || latest(b).localeCompare(latest(a)));
+  return { needsYou, pinned, groups: sorted };
 }
 
-// ---------- A turn's steps ----------
-
-export type ToolKind = 'command' | 'edit' | 'read' | 'search' | 'web' | 'other';
-
-/** What a tool call does, whichever agent made it (as the web's `toolKind`, narrowed to what the phone counts). */
-export function toolKind(name: string): ToolKind {
-  const n = name.toLowerCase().replace(/^mcp__[^_]+__/, '');
-  if (/^(bash|shell|execute|commandexecution|command|exec|run_?command|terminal|powershell)/.test(n)) return 'command';
-  if (/(websearch|webfetch|web_search|web_fetch|^fetch|browser|^web)/.test(n)) return 'web';
-  if (/(edit|write|filechange|patch|^create|^delete|^move|rename|str_replace|notebook)/.test(n)) return 'edit';
-  if (/^(read|view|ls$|cat$|open|list)/.test(n)) return 'read';
-  if (/(grep|glob|search|find|^rg$)/.test(n)) return 'search';
-  return 'other';
+/** "Deleted 2 days ago · 5 days left" before it goes for good, for a thread in the Bin. */
+export function binWords(thread: Pick<ThreadSummary, 'deletedAt' | 'purgeAt'>, now = Date.now()): string {
+  const days = (iso: string | null | undefined) => (iso ? Math.round((Date.parse(iso) - now) / 86_400_000) : null);
+  const ago = days(thread.deletedAt);
+  const left = days(thread.purgeAt);
+  const deleted = ago === null ? 'Deleted' : ago >= 0 ? 'Deleted today' : `Deleted ${plural(-ago, 'day', 'days')} ago`;
+  const goes = left === null ? null : left <= 0 ? 'last day' : `${plural(left, 'day', 'days')} left`;
+  return [deleted, goes].filter(Boolean).join(' · ');
 }
 
-type ToolCall = { name: string; args: string; summary: string; ok: boolean | null };
+// ---------- A turn's steps, as a trace ----------
+
+type ToolCall = { name: string; args: unknown; summary: string | null; ok: boolean | null };
 
 function callsOf(toolCalls: unknown): ToolCall[] {
   if (!Array.isArray(toolCalls)) return [];
@@ -175,87 +246,93 @@ function callsOf(toolCalls: unknown): ToolCall[] {
     .filter((call): call is Record<string, unknown> => Boolean(call) && typeof call === 'object')
     .map((call) => ({
       name: typeof call.name === 'string' && call.name ? call.name : 'tool',
-      args: typeof call.args === 'string' ? call.args : call.args ? JSON.stringify(call.args) : '',
-      summary: typeof call.summary === 'string' ? call.summary : '',
+      args: call.args ?? call.input ?? null,
+      summary: typeof call.summary === 'string' && call.summary.trim() ? call.summary : null,
       ok: typeof call.ok === 'boolean' ? call.ok : null,
     }));
 }
 
-const PATH_KEYS = ['file_path', 'filePath', 'path', 'target_file', 'notebook_path', 'filename', 'file', 'pattern', 'query', 'command', 'cmd', 'url'];
+const MESSAGE_TITLES = new Set(['Message', 'Result', 'Answer']);
 
-/** The thing a call worked on: a path, a pattern, a command. */
-function callDetail(call: ToolCall): string {
-  try {
-    const input = JSON.parse(call.args) as Record<string, unknown>;
-    for (const key of PATH_KEYS) {
-      const value = input?.[key];
-      if (typeof value === 'string' && value.trim()) return value.trim();
-    }
-  } catch {
-    // Not JSON: fall back to the summary.
-  }
-  return call.summary || call.name;
+function stepMs(step: Pick<RunStep, 'startedAt' | 'endedAt'>): number | null {
+  const from = step.startedAt ? Date.parse(step.startedAt) : NaN;
+  const to = step.endedAt ? Date.parse(step.endedAt) : NaN;
+  return Number.isFinite(from) && Number.isFinite(to) ? Math.max(0, to - from) : null;
 }
 
-const VERB: Record<ToolKind, string> = { read: 'Reading', search: 'Searching', edit: 'Editing', command: 'Running', web: 'Reading', other: 'Using' };
-const DONE: Record<ToolKind, string> = { read: 'Read', search: 'Searched', edit: 'Edited', command: 'Ran', web: 'Read', other: 'Used' };
-
-export type TurnSteps = {
-  /** "Thought 4s" and what it thought, when the agent reported thinking. */
-  thought: { seconds: number; text: string } | null;
-  /** Finished tool calls. */
-  count: number;
-  /** "Read 5 files · Searched 2 · Edited 3 · Ran 1". */
-  detail: string;
-  /** The call still running, as "Reading docs/16_CODE_TAB.md". */
-  current: string | null;
-  /** Each call as a line, for the expanded list. */
-  lines: { key: string; text: string; ok: boolean | null }[];
-  /** What the agent has said so far (the last message or result). */
-  reply: string;
-};
-
-function plural(count: number, one: string, many: string) {
-  return `${count} ${count === 1 ? one : many}`;
+/** Text with no spaces or Markdown marks, to tell whether two messages say the same thing. */
+function squash(text: string): string {
+  return text.replace(/[\s*_`#>|-]+/g, '').toLowerCase();
 }
 
-/** A turn's steps as the thread shows them. */
-export function turnSteps(run: Pick<TurnRun, 'steps'> | null | undefined, live: boolean): TurnSteps {
-  const steps = run?.steps ?? [];
-  let thoughtMs = 0;
-  const thoughts: string[] = [];
-  const calls: (ToolCall & { key: string; running: boolean })[] = [];
-  let reply = '';
-  for (const step of steps) {
-    if (step.reasoning) thoughts.push(step.reasoning);
-    if (step.title === 'Thinking') {
-      if (!step.reasoning && step.output) thoughts.push(step.output);
-      const from = step.startedAt ? Date.parse(step.startedAt) : NaN;
-      const to = step.endedAt ? Date.parse(step.endedAt) : NaN;
-      if (Number.isFinite(from) && Number.isFinite(to)) thoughtMs += Math.max(0, to - from);
-    }
-    const stepCalls = callsOf(step.toolCalls);
-    stepCalls.forEach((call, index) => calls.push({ ...call, key: `${step.id}:${index}`, running: live && step.status === 'running' && call.ok === null }));
-    if ((step.title === 'Message' || step.title === 'Result' || step.title === 'Answer') && step.output?.trim()) reply = step.output;
-  }
-  const counts: Record<ToolKind, number> = { read: 0, search: 0, edit: 0, command: 0, web: 0, other: 0 };
-  for (const call of calls) counts[toolKind(call.name)] += 1;
-  const parts = [
-    counts.read ? `Read ${plural(counts.read, 'file', 'files')}` : '',
-    counts.search ? `Searched ${counts.search}` : '',
-    counts.edit ? `Edited ${plural(counts.edit, 'file', 'files')}` : '',
-    counts.command ? `Ran ${plural(counts.command, 'command', 'commands')}` : '',
-    counts.web ? `Read ${plural(counts.web, 'page', 'pages')}` : '',
-  ].filter(Boolean);
-  const running = calls.find((call) => call.running);
-  return {
-    thought: thoughts.length || thoughtMs ? { seconds: Math.max(1, Math.round(thoughtMs / 1000)), text: thoughts.join('\n\n') } : null,
-    count: calls.filter((call) => !call.running).length,
-    detail: parts.join(' · '),
-    current: running ? `${VERB[toolKind(running.name)]} ${callDetail(running)}` : null,
-    lines: calls.map((call) => ({ key: call.key, text: `${(call.running ? VERB : DONE)[toolKind(call.name)]} ${callDetail(call)}`, ok: call.running ? null : call.ok })),
-    reply,
+/** A reply as the thread shows it: the program's own lines out, glued messages apart. */
+export function cleanReply(text: string): { text: string; notes: string[] } {
+  const { text: kept, notes } = splitSystemLines(text);
+  return { text: separateGluedMessages(kept).trim(), notes };
+}
+
+export type RunSegment = { type: 'trace'; key: string; steps: TraceStep[] } | { type: 'text'; key: string; text: string };
+
+/**
+ * A run's steps in the order they happened: runs of thinking and tool calls
+ * (each becomes one trace row) between the messages the agent wrote. A
+ * "Result" that repeats the last message is left out. `live`: the calls of a
+ * step still running are running.
+ */
+export function runSegments(run: Pick<TurnRun, 'steps'> | null | undefined, live: boolean): RunSegment[] {
+  const segments: RunSegment[] = [];
+  let current: TraceStep[] = [];
+  let lastText = '';
+  // A run is keyed by its first step, so its key stays the same while it grows and after a message ends it.
+  const flush = () => {
+    if (!current.length) return;
+    segments.push({ type: 'trace', key: `trace:${current[0]!.key}`, steps: current });
+    current = [];
   };
+  for (const step of run?.steps ?? []) {
+    const reasoning = step.reasoning?.trim() || (step.title === 'Thinking' ? step.output?.trim() : '');
+    if (reasoning) current.push({ type: 'thought', key: `${step.id}:thought`, text: reasoning, ms: step.title === 'Thinking' ? stepMs(step) : null });
+    const calls = callsOf(step.toolCalls);
+    calls.forEach((call, index) =>
+      current.push({
+        type: 'tool',
+        key: `${step.id}:${index}`,
+        name: call.name,
+        input: call.args,
+        // A tool step is titled with its call's summary.
+        summary: call.summary ?? (calls.length === 1 && !MESSAGE_TITLES.has(step.title) && step.title !== 'Thinking' ? step.title : null),
+        state: call.ok === false ? 'failed' : live && step.status === 'running' && call.ok === null ? 'running' : 'ok',
+      }),
+    );
+    if (MESSAGE_TITLES.has(step.title) && step.output?.trim()) {
+      const { text, notes } = cleanReply(step.output);
+      notes.forEach((note, index) => current.push({ type: 'note', key: `${step.id}:note${index}`, text: note }));
+      if (!text) continue;
+      if (step.title !== 'Message' && squash(text) === squash(lastText)) continue;
+      flush();
+      segments.push({ type: 'text', key: `text:${step.id}`, text });
+      lastText = text;
+    } else if (!calls.length && !reasoning && step.title && step.title !== 'Thinking' && !MESSAGE_TITLES.has(step.title)) {
+      // A tool step without its call recorded: its title says what it did.
+      current.push({ type: 'tool', key: `${step.id}:step`, name: step.title, summary: null, state: step.status === 'failed' ? 'failed' : live && step.status === 'running' ? 'running' : 'ok' });
+    }
+  }
+  flush();
+  return segments;
+}
+
+/**
+ * Every step of a finished run for its trace sheet: thoughts, tool calls,
+ * the program's notes, and what the agent said on the way, as bullet lines.
+ * What the reply already says (`reply`) is not repeated.
+ */
+export function runTrace(run: Pick<TurnRun, 'steps'> | null | undefined, reply: string): TraceStep[] {
+  const shown = squash(reply);
+  return runSegments(run, false).flatMap((segment): TraceStep[] => {
+    if (segment.type === 'trace') return segment.steps;
+    const said = squash(segment.text);
+    return said && shown.includes(said) ? [] : [{ type: 'thought', key: segment.key, text: segment.text }];
+  });
 }
 
 /** The person's own words in a turn: the message without the mentions the app wrote after it for the agent. */
@@ -284,7 +361,7 @@ function artifactMeta(file: TurnFile): string {
 
 /**
  * The files a turn left beside its changes (notes, scripts, screenshots):
- * the turn's files that are not among the changes Changes review shows.
+ * the turn's files that are not among the files it changed.
  * Markdown and code open in the view-only sheet; other stored text goes to
  * the share sheet; anything only on the computer shows its name only.
  */
@@ -373,9 +450,22 @@ const UPPER = 'A-Z\u00c0-\u00de';
  * are left alone.
  */
 const GLUE = new RegExp(
-  `(^|[\\s([{"'\u201c\u2018*_>\u2014-])([${LOWER}0-9][${LOWER}${UPPER}0-9]+[)\\]"'\u2019\u201d*_]*[.!?\u2026]+[)\\]"'\u2019\u201d*_]*)(?=[${UPPER}][${LOWER}'\u2019]*(?:[\\s,;:!?\u2026"'\u201d)\\]]|$))`,
+  `(^|[\\s([{"'\u201c\u2018*_>\u2014-])([${LOWER}0-9][${LOWER}${UPPER}0-9]+[)\\]"'\u2019\u201d*_]*[.!?\u2026]+[)\\]"'\u2019\u201d]*)(\\*\\*|__|\\*|_)?(?=[${UPPER}][${LOWER}'\u2019]*(?:[\\s,;:!?\u2026"'\u201d)\\]*_]|$))`,
   'g',
 );
+/** "indexingI'll": a word run straight into "I'll", "I'm", "I've" or "I'd", which never happens in prose. */
+const GLUE_PRONOUN = new RegExp(`([${LOWER}]{2,})(?=I['\u2019](?:ll|m|ve|d)\\b)`, 'g');
+
+/**
+ * Emphasis marks after a join ("…summarising.**Trellis is…**") open the next
+ * message, unless they close one opened before them in the line ("**done.**Next").
+ */
+function splitGlue(_match: string, before: string, word: string, marks: string | undefined, offset: number, whole: string): string {
+  if (!marks) return `${before}${word}\n\n`;
+  const upTo = whole.slice(0, offset + before.length + word.length);
+  const opened = upTo.split(marks).length - 1;
+  return opened % 2 === 1 ? `${before}${word}${marks}\n\n` : `${before}${word}\n\n${marks}`;
+}
 /** Inline code, whole links and images, autolinks, addresses and emails: never split inside them. Bounded, so long text stays fast. */
 const PROTECTED = /(`+[^`\n]{0,500}`+|!?\[[^\]\n]{0,300}\]\([^)\s]{0,500}\)|<[^>\s]{1,300}>|\bhttps?:\/\/\S+|\bensemble:\/\/\S+|\bwww\.\S+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+)/;
 
@@ -403,98 +493,106 @@ export function separateGluedMessages(text: string): string {
       if (line.includes('|') || /^( {4}|\t)/.test(line)) return line;
       return line
         .split(PROTECTED)
-        .map((part, index) => (index % 2 === 1 ? part : part.replace(GLUE, '$1$2\n\n')))
+        .map((part, index) => (index % 2 === 1 ? part : part.replace(GLUE, splitGlue).replace(GLUE_PRONOUN, '$1\n\n')))
         .join('');
     })
     .join('\n');
 }
 
-/** "12s", "3m 5s", "1h 4m": how long a turn worked. */
-export function durationWords(ms: number): string {
-  const seconds = Math.max(1, Math.round(ms / 1000));
-  if (seconds < 60) return `${seconds}s`;
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return seconds % 60 ? `${minutes}m ${seconds % 60}s` : `${minutes}m`;
-  const hours = Math.floor(minutes / 60);
-  return minutes % 60 ? `${hours}h ${minutes % 60}m` : `${hours}h`;
-}
-
-/** "Worked for 3m 5s · 12 tool calls" over a finished turn's reply; null when there is nothing to say. */
-export function workedLine(turn: Pick<Turn, 'startedAt' | 'finishedAt' | 'toolCalls'>): string | null {
+/** How long a finished turn worked, when the server says when it started and ended. */
+export function workedMs(turn: Pick<Turn, 'startedAt' | 'finishedAt'>): number | null {
   const from = turn.startedAt ? Date.parse(turn.startedAt) : NaN;
   const to = turn.finishedAt ? Date.parse(turn.finishedAt) : NaN;
-  const took = Number.isFinite(from) && Number.isFinite(to) && to >= from ? `Worked for ${durationWords(to - from)}` : null;
-  const calls = turn.toolCalls ? plural(turn.toolCalls, 'tool call', 'tool calls') : null;
-  if (!took && !calls) return null;
-  return [took ?? 'Worked', calls].filter(Boolean).join(' · ');
+  return Number.isFinite(from) && Number.isFinite(to) && to >= from ? to - from : null;
 }
 
 // ---------- A thread as chat rows ----------
 
 export type ChatItem =
   | { type: 'me'; key: string; text: string; pending: boolean }
-  | { type: 'thought'; key: string; seconds: number; text: string }
-  | { type: 'steps'; key: string; steps: TurnSteps }
-  | { type: 'worked'; key: string; text: string; runId: string | null }
-  | { type: 'reply'; key: string; text: string; streaming: boolean }
+  /**
+   * One row for a run of thinking and tool calls. `steps` when the run is
+   * known (a live turn); otherwise `runId` reads the turn's steps when the
+   * row is opened. `reply` is what the answer under it already says.
+   */
+  | { type: 'trace'; key: string; label: TraceLabel; steps: TraceStep[] | null; runId: string | null; notes: string[]; reply: string; hint: string | null }
+  /** The agent's words. `last`: the end of a finished answer, with Copy. */
+  | { type: 'reply'; key: string; text: string; streaming: boolean; last: boolean }
   | { type: 'note'; key: string; text: string; tone: 'muted' | 'error' }
   | { type: 'artifacts'; key: string; chips: Artifact[]; images: TurnFile[]; engine: string | null; jobId: string }
-  | { type: 'changes'; key: string; count: number; added: number; removed: number; prUrl: string | null; turnId: string }
+  /** The files a turn changed, as one row (view only; the diff is for the computer or the web). */
+  | { type: 'changes'; key: string; files: ChangedFile[]; added: number; removed: number; prUrl: string | null }
   | { type: 'ci'; key: string; text: string }
   | { type: 'ask'; key: string; view: AskView };
 
-/** Whether a run has reported anything to show yet. */
-function hasSteps(run: Pick<TurnRun, 'steps'>): boolean {
-  return run.steps.length > 0;
-}
-
-/** The turn whose changes Changes review opens: the latest one that changed files on a computer. */
-export function reviewTurn(turns: readonly Turn[]): Turn | null {
+/** The latest turn that changed files: the files it left beside its changes are shown after it. */
+export function changesTurn(turns: readonly Turn[]): Turn | null {
   for (let index = turns.length - 1; index >= 0; index -= 1) {
     const turn = turns[index]!;
-    if (turn.files.length && (turn.deviceReviewId || turn.reviewId)) return turn;
+    if (turn.files.length) return turn;
   }
   return null;
 }
 
+/** "Edited 3 files" and the +/− counts of a turn's changes. */
+export function changesWords(files: readonly ChangedFile[]): { text: string; added: number; removed: number } {
+  const added = files.reduce((sum, file) => sum + file.added, 0);
+  const removed = files.reduce((sum, file) => sum + file.removed, 0);
+  return { text: `Changed ${files.length === 1 ? 'a file' : `${files.length} files`}`, added, removed };
+}
+
 /**
- * Every row of the Chat tab, oldest first. While the latest turn works it
- * also shows its thinking and steps (read from its run); other turns show
- * what was asked and the answer. After the turn with changes: its files, the Changes card
- * and the checks line. The thread's asks come last, above the composer.
+ * Every row of a thread, oldest first, as the Claude and ChatGPT iPhone apps
+ * lay a chat out: what you asked; while a turn works, a short row for each
+ * run of thinking and tool calls between the messages it writes; once it
+ * finished, one "Worked for 2m 38s" row (its steps open in the trace sheet)
+ * and its answer; how it ended if it did not finish; its changes, the files
+ * it left and the checks. The thread's asks come last, above the composer.
  */
 export function chatItems(detail: { turns: readonly Turn[]; asks: readonly Ask[] }, run: Pick<TurnRun, 'steps'> | null | undefined, files: readonly TurnFile[] | undefined): ChatItem[] {
   const items: ChatItem[] = [];
   const last = detail.turns.at(-1);
-  const withChanges = reviewTurn(detail.turns);
+  const withFiles = changesTurn(detail.turns);
   for (const turn of detail.turns) {
     const live = isLive(turn.status);
     const latest = turn === last;
     items.push({ type: 'me', key: `${turn.id}:me`, text: askedText(turn.instructions), pending: turn.id.startsWith('local-') });
-    let reply = separateGluedMessages(turn.summary?.trim() ?? '');
-    // A finished turn: how long it worked and how many tools it used, opening its steps.
-    const worked = live ? null : workedLine(turn);
-    if (worked && (turn.runId || turn.toolCalls)) items.push({ type: 'worked', key: `${turn.id}:worked`, text: worked, runId: turn.runId ?? null });
-    // Thinking and steps show while the turn works, as in the live mockup; a finished turn keeps its answer.
-    if (latest && live && run) {
-      const steps = turnSteps(run, live);
-      if (steps.thought) items.push({ type: 'thought', key: `${turn.id}:thought`, seconds: steps.thought.seconds, text: steps.thought.text });
-      if (steps.count || steps.current) items.push({ type: 'steps', key: `${turn.id}:steps`, steps });
-      if (!reply && steps.reply) reply = separateGluedMessages(steps.reply.trim());
+    const summary = cleanReply(turn.summary ?? '');
+    if (latest && live && run?.steps.length) {
+      // Working: each run of steps as its row, between the messages written so far.
+      const segments = runSegments(run, true);
+      segments.forEach((segment, index) => {
+        const end = index === segments.length - 1;
+        if (segment.type === 'text') {
+          items.push({ type: 'reply', key: `${turn.id}:${segment.key}`, text: segment.text, streaming: end, last: false });
+        } else {
+          const label = traceLabel(segment.steps, { live: end });
+          items.push({ type: 'trace', key: `${turn.id}:${segment.key}`, label, steps: segment.steps, runId: null, notes: [], reply: '', hint: null });
+        }
+      });
+    } else {
+      // Finished (or not started): one row that opens the turn's steps, then the answer.
+      const ms = live ? null : workedMs(turn);
+      const calls = turn.toolCalls ?? 0;
+      if (!live && (turn.runId || calls || summary.notes.length)) {
+        const label: TraceLabel = ms ? traceLabel([], { durationMs: ms }) : { text: calls ? `Used ${plural(calls, 'tool', 'tools')}` : 'Steps', icon: 'tools', running: false, failed: 0 };
+        items.push({ type: 'trace', key: `${turn.id}:worked`, label, steps: null, runId: turn.runId ?? null, notes: summary.notes, reply: summary.text, hint: calls ? plural(calls, 'tool call', 'tool calls') : null });
+      }
+      if (summary.text) items.push({ type: 'reply', key: `${turn.id}:reply`, text: summary.text, streaming: live, last: !live });
+      else if (live) items.push({ type: 'note', key: `${turn.id}:status`, text: turn.progress ?? statusWords(turn.status), tone: 'muted' });
     }
-    if (reply) items.push({ type: 'reply', key: `${turn.id}:reply`, text: reply, streaming: live });
-    else if (live && !(latest && run && hasSteps(run))) items.push({ type: 'note', key: `${turn.id}:status`, text: turn.progress ?? statusWords(turn.status), tone: 'muted' });
     if (turn.status === 'failed' || turn.status === 'interrupted' || turn.status === 'blocked') {
       items.push({ type: 'note', key: `${turn.id}:error`, text: turn.error ? `${statusWords(turn.status)}: ${turn.error}` : statusWords(turn.status), tone: 'error' });
     } else if (turn.status === 'cancelled') {
       items.push({ type: 'note', key: `${turn.id}:stopped`, text: 'Stopped. What it did so far is kept.', tone: 'muted' });
     }
-    if (turn === withChanges) {
-      const art = files ? turnArtifacts(turn.files, files) : { chips: [], images: [] };
-      if (art.chips.length || art.images.length) items.push({ type: 'artifacts', key: `${turn.id}:files`, chips: art.chips, images: art.images, engine: turn.provider, jobId: turn.id });
-      const added = turn.files.reduce((sum, file) => sum + file.added, 0);
-      const removed = turn.files.reduce((sum, file) => sum + file.removed, 0);
-      items.push({ type: 'changes', key: `${turn.id}:changes`, count: turn.files.length, added, removed, prUrl: pullRequestUrl(turn), turnId: turn.id });
+    if (turn.files.length && !live) {
+      if (turn === withFiles) {
+        const art = files ? turnArtifacts(turn.files, files) : { chips: [], images: [] };
+        if (art.chips.length || art.images.length) items.push({ type: 'artifacts', key: `${turn.id}:files`, chips: art.chips, images: art.images, engine: turn.provider, jobId: turn.id });
+      }
+      const words = changesWords(turn.files);
+      items.push({ type: 'changes', key: `${turn.id}:changes`, files: turn.files, added: words.added, removed: words.removed, prUrl: pullRequestUrl(turn) });
       const ci = checksLine(turn);
       if (ci) items.push({ type: 'ci', key: `${turn.id}:ci`, text: ci });
     }

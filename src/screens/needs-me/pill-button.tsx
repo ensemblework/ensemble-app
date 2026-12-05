@@ -1,8 +1,8 @@
-import * as Haptics from 'expo-haptics';
 import { Pressable, type StyleProp, type ViewStyle } from 'react-native';
 
 import { AppText } from '@/components/app-text';
 import { colors, radius, type TypeVariant } from '@/theme';
+import { haptics } from '@/utils/haptics';
 
 /** Heights and type from the mockups: `.pill.sm` (Triage), `.chips span` (options), `.nmc .btns .pill` (a card), the detail's bottom bar. */
 const SIZES: Record<'sm' | 'chip' | 'md' | 'lg', { minHeight: number; paddingHorizontal: number; variant: TypeVariant }> = {
@@ -44,7 +44,7 @@ export function PillButton({ label, onPress, tone = 'dark', size = 'md', grow, d
       // Touch targets reach 44 pt even on the 32 and 34 pt pills.
       hitSlop={Math.max(0, Math.ceil((44 - metrics.minHeight) / 2))}
       onPress={() => {
-        if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
+        haptics.tap();
         onPress?.();
       }}
       style={({ pressed }) => [

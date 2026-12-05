@@ -1,10 +1,23 @@
 import { Stack } from 'expo-router';
-import type { ComponentProps } from 'react';
+import { createElement, type ComponentProps } from 'react';
 
+import { AccountButton } from '@/components/account-button';
 import { colors } from '@/theme';
 
-type StackOptions = Exclude<ComponentProps<typeof Stack>['screenOptions'], (...args: never[]) => unknown>;
+type StackOptions = NonNullable<Exclude<ComponentProps<typeof Stack>['screenOptions'], (...args: never[]) => unknown>>;
 type ScreenOptions = NonNullable<ComponentProps<typeof Stack.Screen>['options']>;
+
+/**
+ * Every stack's title is empty unless a screen sets one. React Navigation
+ * falls back to `title`, then to the route's file name, whenever `headerTitle`
+ * is a function that draws nothing (a capsule still loading): that is how a
+ * page showed "[pageId]" as its title. With `title: ''` no screen can show a
+ * route name, and the back button's long-press menu never lists one either.
+ */
+export const stackDefaults: StackOptions = {
+  title: '',
+  headerTitle: '',
+};
 
 /**
  * Header defaults for every tab's Stack. Native headers on iOS 26 draw bar
@@ -21,14 +34,31 @@ type ScreenOptions = NonNullable<ComponentProps<typeof Stack.Screen>['options']>
 const opaqueHeader = process.env.EXPO_OS === 'android';
 
 export const tabStackOptions: StackOptions = {
+  ...stackDefaults,
   headerTransparent: !opaqueHeader,
   ...(opaqueHeader ? { headerStyle: { backgroundColor: colors.bg } } : null),
   headerShadowVisible: false,
   headerTintColor: colors.tx,
-  headerTitle: '',
   headerBackButtonDisplayMode: 'minimal',
   contentStyle: { backgroundColor: colors.bg },
 };
+
+/** The avatar at the top left of a tab's own screen: it opens the account sheet. */
+export function accountHeaderLeft() {
+  return createElement(AccountButton);
+}
+
+/**
+ * `screenOptions` for a tab's Stack (Today, Agents, Node, Pages, More): the
+ * tab's own screen (`index`) gets the person's avatar at the top left; every
+ * screen deeper in the tab gets the native back button and no avatar. Set
+ * here, in the layout, so it holds for every area (docs/SYSTEM_DESIGN.md §3).
+ * A screen that sets `headerLeft` itself overrides this: only a tab's own
+ * screen may set it, and only to `<AccountButton />`.
+ */
+export function tabStackScreenOptions({ route }: { route: { name: string } }): StackOptions {
+  return route.name === 'index' ? { ...tabStackOptions, headerLeft: accountHeaderLeft } : tabStackOptions;
+}
 
 /**
  * A screen you drill into from over the tabs (Settings and its pages, Needs me

@@ -7,6 +7,7 @@ import { AppText } from '@/components/app-text';
 import { Icon } from '@/components/icon';
 import { Tag } from '@/components/tag';
 import { colors, radius, space, type } from '@/theme';
+import { haptics } from '@/utils/haptics';
 
 import { tagTone } from './format';
 
@@ -67,6 +68,7 @@ export function LabelSheet({ visible, list, loading, failed, onRetry, value, onC
   function toggle(name: string) {
     const has = current.current.some((each) => each.toLowerCase() === name.toLowerCase());
     if (!has && current.current.length >= MAX_ITEM_LABELS) return;
+    haptics.select();
     const next = has ? current.current.filter((each) => each.toLowerCase() !== name.toLowerCase()) : [...current.current, name];
     current.current = next;
     onChange(next);

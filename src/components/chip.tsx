@@ -2,6 +2,7 @@ import { Pressable } from 'react-native';
 
 import { AppText } from '@/components/app-text';
 import { colors, radius, space } from '@/theme';
+import { haptics } from '@/utils/haptics';
 
 type Props = {
   label: string;
@@ -17,7 +18,14 @@ export function Chip({ label, count, selected, tone = 'default', onPress }: Prop
   const textColor = selected ? '#000' : tone === 'danger' ? colors.red : colors.tx2;
   return (
     <Pressable
-      onPress={onPress}
+      onPress={
+        onPress
+          ? () => {
+              haptics.select();
+              onPress();
+            }
+          : undefined
+      }
       disabled={!onPress}
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityState={{ selected }}

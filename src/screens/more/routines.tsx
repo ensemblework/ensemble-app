@@ -1,5 +1,4 @@
 import { router, Stack } from 'expo-router';
-import { useState } from 'react';
 import { Alert, Pressable, RefreshControl, ScrollView, View } from 'react-native';
 
 import { ApiError } from '@/api/client';
@@ -10,8 +9,10 @@ import { EmptyState } from '@/components/empty-state';
 import { ErrorState } from '@/components/error-state';
 import { GlassButton } from '@/components/glass-button';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
+import { usePullRefresh } from '@/components/pull-refresh';
 import { SettingSwitch } from '@/screens/settings/rows';
 import { colors, radius, space } from '@/theme';
+import { haptics } from '@/utils/haptics';
 
 import { Card, ScreenTitle, StateBlock } from './ui';
 import { openWeb, WEB } from './web';
@@ -24,7 +25,7 @@ import { openWeb, WEB } from './web';
  */
 export function RoutinesScreen() {
   const routines = useRoutines();
-  const [pulling, setPulling] = useState(false);
+  const pull = usePullRefresh(() => routines.refetch());
   const list = routines.data?.routines ?? [];
 
   return (
@@ -34,16 +35,7 @@ export function RoutinesScreen() {
         contentInsetAdjustmentBehavior="automatic"
         style={{ backgroundColor: colors.bg }}
         contentContainerStyle={{ paddingBottom: 60 }}
-        refreshControl={
-          <RefreshControl
-            refreshing={pulling}
-            onRefresh={() => {
-              setPulling(true);
-              void routines.refetch().finally(() => setPulling(false));
-            }}
-            tintColor={colors.tx2}
-          />
-        }>
+        refreshControl={<RefreshControl {...pull} />}>
         <ScreenTitle title="Routines" />
         <View style={{ paddingHorizontal: space.screen, paddingTop: space.xl, gap: 10 }}>
           {routines.isPending ? (
@@ -77,6 +69,11 @@ export function RoutinesScreen() {
   );
 }
 
+function openRoutine(routineId: string) {
+  haptics.tap();
+  router.push({ pathname: '/more/routines/[routineId]', params: { routineId } });
+}
+
 function RoutineCard({ routine }: { routine: Routine }) {
   const setStatus = useSetRoutineStatus();
   const on = routine.status === 'active';
@@ -85,7 +82,12 @@ function RoutineCard({ routine }: { routine: Routine }) {
   function toggle(next: boolean) {
     setStatus.mutate(
       { id: routine.id, status: next ? 'active' : 'paused' },
-      { onError: (error) => Alert.alert(next ? "Couldn't turn it on" : "Couldn't pause it", error instanceof ApiError ? error.message : 'Check the connection and try again.') },
+      {
+        onError: (error) => {
+          haptics.error();
+          Alert.alert(next ? "Couldn't turn it on" : "Couldn't pause it", error instanceof ApiError ? error.message : 'Check the connection and try again.');
+        },
+      },
     );
   }
 
@@ -96,7 +98,7 @@ function RoutineCard({ routine }: { routine: Routine }) {
           accessibilityRole="button"
           accessibilityLabel={`${routine.title}, ${on ? routine.when : 'Paused'}`}
           accessibilityHint="Opens the routine"
-          onPress={() => router.push({ pathname: '/more/routines/[routineId]', params: { routineId: routine.id } })}
+          onPress={() => openRoutine(routine.id)}
           style={{ flex: 1, gap: 2 }}>
           <AppText variant="listTitle" style={{ color: colors.tx }} numberOfLines={1}>
             {routine.title}
@@ -110,7 +112,7 @@ function RoutineCard({ routine }: { routine: Routine }) {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={[line.prefix, line.text].filter(Boolean).join(', ')}
-        onPress={() => router.push({ pathname: '/more/routines/[routineId]', params: { routineId: routine.id } })}
+        onPress={() => openRoutine(routine.id)}
         style={{ marginHorizontal: space.lg, marginTop: 11, paddingTop: 11, paddingBottom: 15, borderTopWidth: 1, borderTopColor: colors.line }}>
         <AppText variant="small" style={{ color: colors.tx2 }} numberOfLines={1}>
           <AppText variant="small" style={{ color: colors.mu2 }}>{line.text ? `${line.prefix} · ` : line.prefix}</AppText>

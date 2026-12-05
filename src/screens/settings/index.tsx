@@ -3,7 +3,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { ScrollView, View } from 'react-native';
 
 import { useDevices } from '@/api/hub/devices';
-import { connectionsLabel, quietHoursLabel, THEME_LABEL, useAccountSettings } from '@/api/hub/settings';
+import { assistantModelLabel, connectionsLabel, quietHoursLabel, THEME_LABEL, useAccountSettings } from '@/api/hub/settings';
 import { useShell } from '@/api/hub/shell';
 import { AppText } from '@/components/app-text';
 import type { IconName } from '@/components/icon';
@@ -50,10 +50,10 @@ export function SettingsScreen() {
         title: 'AI',
         note: 'Advanced. Adds a Terminal tab to agent threads. Off by default.',
         rows: [
-          { key: 'assistant', icon: 'model', label: 'Assistant', value: settings?.assistant.model ?? undefined, onPress: () => openWeb(WEB.assistant), hint: 'Opens on the web', external: true },
+          { key: 'assistant', icon: 'model', label: 'Assistant', value: settings ? assistantModelLabel(settings.assistant) : undefined, onPress: () => openWeb(WEB.assistant), hint: 'Opens on the web', external: true },
           {
             key: 'agents',
-            icon: 'terminal',
+            icon: 'sparkle',
             label: 'Agents',
             value: settings ? (settings.orchestration.runWithoutAsking ? 'Run without asking' : 'Ask before run') : undefined,
             onPress: () => router.push('/settings/agents'),

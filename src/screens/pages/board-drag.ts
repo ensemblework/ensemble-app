@@ -192,3 +192,21 @@ export function tabScrollTarget(tab: { x: number; width: number }, scroll: numbe
   else if (tab.x + tab.width + margin > scroll + viewport) next = tab.x + tab.width + margin - viewport;
   return Math.max(0, Math.min(max, next));
 }
+
+/** The bin a held card can be dropped on to delete it: its height and its gap above the bottom. */
+export const BIN_HEIGHT = 64;
+export const BIN_GAP = 12;
+/** The finger counts as over the bin a little above it too, so a card's middle need not reach it. */
+export const BIN_REACH = 28;
+
+/** The top of the bin, in the board's own points (the board is `height` tall, the tab bar covers `bottomInset`). */
+export function binTop(height: number, bottomInset: number): number {
+  'worklet';
+  return height - bottomInset - BIN_GAP - BIN_HEIGHT;
+}
+
+/** Whether a finger at `y` is over the bin. */
+export function overBin(y: number, height: number, bottomInset: number): boolean {
+  'worklet';
+  return y >= binTop(height, bottomInset) - BIN_REACH && y <= height - bottomInset;
+}

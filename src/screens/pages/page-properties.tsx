@@ -13,6 +13,7 @@ import { PropertyRow } from '@/components/property-row';
 import { Tag, type TagTone } from '@/components/tag';
 import { ActionMenu, type MenuGroup } from '@/screens/node-create/action-menu';
 import { colors, space } from '@/theme';
+import { haptics } from '@/utils/haptics';
 
 import { DuePicker } from './due-picker';
 import { agentOf, priorityLabel, pullRequestOf, statusLabel, tagTone } from './format';
@@ -57,11 +58,15 @@ function TaskProperties({ task, runs, labels }: { task: Task; runs?: TaskRun[]; 
   const day = dueDay(task.due);
 
   function save(change: TaskChange, what: string) {
+    haptics.select();
     update.mutate(change, {
       onSuccess: (result) => {
         if (result.answered) Alert.alert('Status changed', result.answered);
       },
-      onError: (error) => Alert.alert(`Couldn't change the ${what}`, error.message || 'Try again.'),
+      onError: (error) => {
+        haptics.error();
+        Alert.alert(`Couldn't change the ${what}`, error.message || 'Try again.');
+      },
     });
   }
 
@@ -244,7 +249,14 @@ function DueSheet({ visible, day, onClose, onSave }: { visible: boolean; day: st
 /** A property row that opens a sheet or a link: it looks pressed while held. */
 function RowButton({ label, onPress, children }: { label: string; onPress: () => void; children: React.ReactNode }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => ({ opacity: pressed ? 0.55 : 1 })}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={() => {
+        haptics.tap();
+        onPress();
+      }}
+      style={({ pressed }) => ({ opacity: pressed ? 0.55 : 1 })}>
       {children}
     </Pressable>
   );

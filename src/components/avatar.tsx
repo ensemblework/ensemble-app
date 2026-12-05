@@ -1,21 +1,16 @@
 import { View } from 'react-native';
 
+import { AgentLogo } from '@/components/agent-logo';
 import { AppText } from '@/components/app-text';
-import { Icon } from '@/components/icon';
 import { PersonaAvatar } from '@/components/persona-avatar';
 import { colors } from '@/theme';
 import { parseAvatar } from '@/utils/person-avatar';
 
-/** Which coding agent ran a thread. Logos are drawn as short monograms for now. */
-export type AgentKind = 'claude-code' | 'codex' | 'cursor' | 'copilot' | 'routine';
-
-const AGENT_STYLE: Record<AgentKind, { label: string; bg: string; fg: string }> = {
-  'claude-code': { label: 'CC', bg: '#d9774b', fg: '#fff' },
-  codex: { label: 'Cx', bg: '#ececee', fg: '#111' },
-  cursor: { label: 'Cu', bg: '#2a2a2e', fg: '#fff' },
-  copilot: { label: 'Co', bg: '#6d4fe0', fg: '#fff' },
-  routine: { label: '', bg: '#2a2a2e', fg: '#fff' },
-};
+/**
+ * Which coding agent ran something (the server's engine or provider id). Drawn
+ * as the agent's real logo by `AgentLogo`, never as letters; `routine` is a clock.
+ */
+export type AgentKind = 'claude-code' | 'codex' | 'cursor' | 'copilot' | 'gemini' | 'grok' | 'opencode' | 'qwen-code' | 'kimi-code' | 'mistral-vibe' | 'antigravity' | 'ensemble' | 'routine';
 
 type Props = {
   size?: number;
@@ -36,26 +31,25 @@ const STATUS_COLOR = { 'needs-you': colors.amber, working: colors.blue, done: co
 
 /**
  * Round avatar: the person's own picture, else their initials on orange ("AS"),
- * or an agent monogram; with an optional status dot.
+ * or an agent's real logo (`AgentLogo`); with an optional status dot.
  */
 export function Avatar(props: Props) {
   const size = props.size ?? 52;
-  const picture = props.kind === 'person' ? parseAvatar(props.avatar) : null;
+  if (props.kind === 'agent') {
+    return <AgentLogo engine={props.agent === 'routine' ? null : props.agent} kind={props.agent === 'routine' ? 'routine' : 'agent'} size={size} status={props.status} />;
+  }
+  const picture = parseAvatar(props.avatar);
   // A person with no initials yet (still loading) is a plain grey circle, not an empty orange one.
-  const style = props.kind === 'person' ? { label: props.initial, bg: props.initial ? colors.accent : colors.s2, fg: '#fff' } : AGENT_STYLE[props.agent];
+  const style = { label: props.initial, bg: props.initial ? colors.accent : colors.s2, fg: '#fff' };
   return (
     <View style={{ width: size, height: size }}>
       {picture ? (
         <PersonaAvatar parts={picture} size={size} />
       ) : (
         <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: style.bg, alignItems: 'center', justifyContent: 'center' }}>
-          {props.kind === 'agent' && props.agent === 'routine' ? (
-            <Icon name="clock" size={size * 0.45} color={style.fg} />
-          ) : (
-            <AppText allowFontScaling={false} style={{ color: style.fg, fontSize: size * (style.label.length > 2 ? 0.3 : 0.36), fontWeight: '700' }}>
-              {style.label}
-            </AppText>
-          )}
+          <AppText allowFontScaling={false} style={{ color: style.fg, fontSize: size * (style.label.length > 2 ? 0.3 : 0.36), fontWeight: '700' }}>
+            {style.label}
+          </AppText>
         </View>
       )}
       {props.status ? (

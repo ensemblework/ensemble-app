@@ -1,8 +1,9 @@
-import * as Haptics from 'expo-haptics';
 import { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { RefreshControl, View, type LayoutRectangle } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
+  FadeIn,
+  FadeOut,
   interpolate,
   LinearTransition,
   scrollTo,
@@ -21,12 +22,17 @@ import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
 
 import type { BoardCard, BoardColumnView } from '@/api/hub/boards';
 import { AppText } from '@/components/app-text';
+import { Icon } from '@/components/icon';
 import { colors, radius, space } from '@/theme';
+import { haptics } from '@/utils/haptics';
 
 import {
   ARM_DISTANCE,
   AUTOSCROLL_EDGE,
   AUTOSCROLL_SPEED,
+  BIN_GAP,
+  BIN_HEIGHT,
+  binTop,
   columnAt,
   DROP_SPRING,
   dropIndex,
@@ -36,6 +42,7 @@ import {
   LIFT_SCALE,
   LIFT_SPRING,
   columnItems,
+  overBin,
   placeOf,
   SIDE_DWELL,
   SIDE_EDGE,
@@ -81,6 +88,8 @@ type Props = {
   emptyText: (column: BoardColumnView) => string;
   /** A card was dropped in a new place: `index` counts the other cards in `to`. */
   onMove: (card: BoardCard, to: BoardColumnView, index: number) => void;
+  /** A card was dropped on the bin (shown at the bottom while a card is held): delete it. */
+  onDelete?: (card: BoardCard, column: BoardColumnView) => void;
 };
 
 /**
@@ -88,9 +97,10 @@ type Props = {
  * and dragging cards between them as on the web board: hold a card and it lifts (a little larger,
  * tilted, with a shadow and a haptic); move it up or down to reorder, the other cards making room;
  * rest it at a side of the screen to turn to the next column; let go and it lands where its gap
- * is. A plain tap still opens the card, and a swipe still scrolls.
+ * is. While a card is held a bin shows at the bottom: let go over it and the card goes to
+ * `onDelete` (which asks first). A plain tap still opens the card, and a swipe still scrolls.
  */
-export function BoardPager({ ref, columns, columnWidth, gap, initial, onCurrent, bottomInset, refreshing, onRefresh, renderCard, renderLifted, emptyText, onMove }: Props) {
+export function BoardPager({ ref, columns, columnWidth, gap, initial, onCurrent, bottomInset, refreshing, onRefresh, renderCard, renderLifted, emptyText, onMove, onDelete }: Props) {
   const reduced = useReducedMotion();
   const pager = useAnimatedRef<Animated.ScrollView>();
   const step = columnWidth + gap;
@@ -130,6 +140,15 @@ export function BoardPager({ ref, columns, columnWidth, gap, initial, onCurrent,
   const speed = useSharedValue(0);
   const speedAge = useSharedValue(0);
   const dwell = useSharedValue(0);
+  // The bin: whether the held card is over it, and how far it has gone into it (0 to 1).
+  const canBin = useSharedValue(Boolean(onDelete));
+  const inBin = useSharedValue(false);
+  // 0 to 1 as the card goes over the bin (it shrinks and fades under it), and back.
+  const hover = useSharedValue(0);
+  const binned = useSharedValue(0);
+  useEffect(() => {
+    canBin.set(Boolean(onDelete));
+  }, [onDelete, canBin]);
 
   useEffect(() => {
     order.set(columns.map((column) => column.cards.map((card) => card.id)));
@@ -177,20 +196,25 @@ export function BoardPager({ ref, columns, columnWidth, gap, initial, onCurrent,
     },
     [step],
   );
+  // A column change ticks: a JS-side callback, as worklets cannot call expo-haptics.
+  const columnTick = useCallback(() => haptics.select(), []);
   useAnimatedReaction(
     () => page.get(),
     (next, previous) => {
-      if (previous !== null && next !== previous) scheduleOnRN(onCurrent, next);
+      if (previous === null || next === previous) return;
+      scheduleOnRN(onCurrent, next);
+      // A held card turning the board has its own tick (`turnTick`).
+      if (!drag.get()) scheduleOnRN(columnTick);
     },
-    [onCurrent],
+    [onCurrent, columnTick],
   );
 
   // React side of a drag: lift, move the gap, land. The latest board and callbacks are read
   // through a ref, so a callback the UI thread kept from an earlier render is never stale.
-  const latest = useRef({ columns, held, onMove });
+  const latest = useRef({ columns, held, onMove, onDelete });
   useLayoutEffect(() => {
-    latest.current = { columns, held, onMove };
-  }, [columns, held, onMove]);
+    latest.current = { columns, held, onMove, onDelete };
+  }, [columns, held, onMove, onDelete]);
   const liftCard = useCallback(
     (id: string, height: number) => {
       const { columns: now } = latest.current;
@@ -206,8 +230,9 @@ export function BoardPager({ ref, columns, columnWidth, gap, initial, onCurrent,
     [drag],
   );
   const moveSlot = useCallback((column: number, index: number) => setSlot({ column, index }), []);
-  const turnTick = useCallback(() => void Haptics.selectionAsync(), []);
-  const dropTick = useCallback(() => void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light), []);
+  const turnTick = useCallback(() => haptics.select(), []);
+  const dropTick = useCallback(() => haptics.drop(), []);
+  const binTick = useCallback(() => haptics.select(), []);
   const finish = useCallback(
     (id: string | null) => {
       setHeld(null);
@@ -219,6 +244,13 @@ export function BoardPager({ ref, columns, columnWidth, gap, initial, onCurrent,
     },
     [drag, dropping],
   );
+  // Let go over the bin: the card goes back to its place while `onDelete` asks to delete it.
+  const binDrop = useCallback(() => {
+    const { columns: now, held: lifted, onDelete: remove } = latest.current;
+    finish(lifted?.card.id ?? null);
+    const column = lifted ? now[lifted.from.column] : undefined;
+    if (lifted && column && remove) remove(lifted.card, column);
+  }, [finish]);
   const land = useCallback(
     (column: number, index: number) => {
       const { columns: now, held: lifted, onMove: move } = latest.current;
@@ -264,6 +296,18 @@ export function BoardPager({ ref, columns, columnWidth, gap, initial, onCurrent,
     const at = finger.get();
     const count = order.get().length;
 
+    // Over the bin: the board holds still (no turning, scrolling or gap moves) until it leaves.
+    const binning = canBin.get() && armed.get() && overBin(at.y, height, bottomInset);
+    if (binning !== inBin.get()) {
+      inBin.set(binning);
+      hover.set(withTiming(binning ? 1 : 0, { duration: 140 }));
+      scheduleOnRN(binTick);
+    }
+    if (binning) {
+      dwell.set(0);
+      return;
+    }
+
     // Resting at a side turns the board to the next column, then again after a longer wait.
     const side = armed.get() ? sideOf(at.x, width, SIDE_EDGE) : 0;
     const next = page.get() + side;
@@ -282,7 +326,9 @@ export function BoardPager({ ref, columns, columnWidth, gap, initial, onCurrent,
 
     // Near the top or bottom, the column under the card scrolls by itself.
     const column = page.get();
-    const ySpeed = armed.get() ? edgeSpeed(at.y, 0, height - bottomInset, AUTOSCROLL_EDGE, AUTOSCROLL_SPEED) : 0;
+    // With the bin there, the column scrolls down just above it.
+    const listEnd = canBin.get() ? binTop(height, bottomInset) : height - bottomInset;
+    const ySpeed = armed.get() ? edgeSpeed(at.y, 0, listEnd, AUTOSCROLL_EDGE, AUTOSCROLL_SPEED) : 0;
     if (ySpeed !== 0) {
       const from = scrolls.get()[column] ?? 0;
       const to = Math.max(0, Math.min(maxScrolls.get()[column] ?? 0, from + ySpeed * dt));
@@ -317,7 +363,7 @@ export function BoardPager({ ref, columns, columnWidth, gap, initial, onCurrent,
     // Let go before React caught up: the drop is already on its way, don't lift again.
     if (!dropping.get()) {
       lift.set(reduced ? withTiming(1, { duration: 120 }) : withSpring(1, LIFT_SPRING));
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      haptics.lift();
     }
     return () => {
       frame.setActive(false);
@@ -334,6 +380,20 @@ export function BoardPager({ ref, columns, columnWidth, gap, initial, onCurrent,
     const active = drag.get();
     if (!active || dropping.get()) return;
     dropping.set(true);
+    if (!canceled && inBin.get()) {
+      // Into the bin: the card shrinks and fades there, then `onDelete` asks.
+      inBin.set(false);
+      lift.set(withTiming(0, { duration: 160 }));
+      binned.set(
+        withTiming(1, { duration: reduced ? 100 : 180 }, () => {
+          'worklet';
+          scheduleOnRN(binDrop);
+        }),
+      );
+      return;
+    }
+    inBin.set(false);
+    hover.set(withTiming(0, { duration: 120 }));
     if (canceled) {
       target.set(active.from);
       scheduleOnRN(moveSlot, active.from.column, active.from.index);
@@ -391,6 +451,9 @@ export function BoardPager({ ref, columns, columnWidth, gap, initial, onCurrent,
       speed.set(0);
       dwell.set(0);
       lift.set(0);
+      binned.set(0);
+      hover.set(0);
+      inBin.set(false);
       scheduleOnRN(liftCard, id, box.h);
     },
     onUpdate: (event) => {
@@ -419,15 +482,27 @@ export function BoardPager({ ref, columns, columnWidth, gap, initial, onCurrent,
 
   const floatStyle = useAnimatedStyle(() => {
     const amount = lift.get();
+    const gone = binned.get();
+    const over = hover.get();
     return {
+      opacity: (1 - 0.55 * over) * (1 - gone),
       transform: [
         { translateX: floatX.get() },
         { translateY: floatY.get() },
-        { scale: reduced ? 1 : 1 + (LIFT_SCALE - 1) * amount },
+        { scale: (reduced ? 1 : 1 + (LIFT_SCALE - 1) * amount) * (1 - 0.15 * over) * (1 - 0.45 * gone) },
         { rotateZ: `${tilt.get().x * Math.min(1, Math.max(0, amount))}deg` },
       ],
     };
   });
+  // The bin turns red and grows a little while the card is over it.
+  const binStyle = useAnimatedStyle(() => {
+    const hot = inBin.get();
+    return {
+      borderColor: withTiming(hot ? colors.red : colors.glassLine, { duration: 120 }),
+      transform: [{ scale: withSpring(hot ? 1.04 : 1, { stiffness: 400, damping: 26 }) }],
+    };
+  });
+  const binGlow = useAnimatedStyle(() => ({ opacity: hover.get() }));
   const shadowStyle = useAnimatedStyle(() => ({ opacity: Math.min(1, Math.max(0, lift.get())) }));
 
   const trailing = Math.max(PAD, size.width - PAD - columnWidth);
@@ -514,6 +589,42 @@ export function BoardPager({ ref, columns, columnWidth, gap, initial, onCurrent,
               ]}
             />
             {renderLifted(held.card, liftedColumn)}
+          </Animated.View>
+        ) : null}
+
+        {/* Over the held card, so it stays readable while the card goes into it. */}
+        {held && onDelete ? (
+          <Animated.View
+            entering={FadeIn.duration(140)}
+            exiting={FadeOut.duration(120)}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            style={[
+              {
+                position: 'absolute',
+                left: PAD,
+                right: PAD,
+                bottom: bottomInset + BIN_GAP,
+                height: BIN_HEIGHT,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: space.sm,
+                borderRadius: radius.lg,
+                borderCurve: 'continuous',
+                borderWidth: 1.5,
+                borderStyle: 'dashed',
+                backgroundColor: colors.s2,
+                overflow: 'hidden',
+                pointerEvents: 'none',
+              },
+              binStyle,
+            ]}>
+            <Animated.View style={[{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: colors.redSoft }, binGlow]} />
+            <Icon name="trash" size={20} color={colors.red} />
+            <AppText variant="button" style={{ color: colors.red }}>
+              Drop here to delete
+            </AppText>
           </Animated.View>
         ) : null}
       </View>

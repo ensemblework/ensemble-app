@@ -26,10 +26,11 @@ type Props = {
 };
 
 /**
- * A Markdown table. Each column is as wide as its longest cell (up to 240 pt,
- * then the text wraps); a wide table scrolls sideways, a narrow one fills the
- * width. Copy puts the table's Markdown on the clipboard; the expand button
- * opens it full screen.
+ * A Markdown table. Columns are sized to their text and fit the width the
+ * table has whenever their words do (`tableColumnWidths`): cells wrap. Only a
+ * table too wide for that scrolls sideways (the screen's back swipe starts
+ * at its edge only, so the swipe stays with the table). Copy puts the
+ * table's Markdown on the clipboard; the expand button opens it full screen.
  */
 export function MarkdownTable({ header, rows, align, source }: Props) {
   const [width, setWidth] = useState(0);
@@ -52,16 +53,16 @@ export function MarkdownTable({ header, rows, align, source }: Props) {
           <Icon name="expand" size={14} color={colors.mu} />
         </Pressable>
       </View>
-      <Grid header={header} rows={rows} align={align} widths={widths} />
+      <Grid header={header} rows={rows} align={align} widths={widths} fill={width} />
       <FullTable visible={full} onClose={() => setFull(false)} header={header} rows={rows} align={align} source={source} />
     </View>
   );
 }
 
-function Grid({ header, rows, align, widths }: Omit<Props, 'source'> & { widths: number[] }) {
+function Grid({ header, rows, align, widths, fill = 0 }: Omit<Props, 'source'> & { widths: number[]; fill?: number }) {
   const total = widths.reduce((sum, width) => sum + width, 0);
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator bounces={false} accessibilityLabel="Table, scrolls sideways">
+    <ScrollView horizontal showsHorizontalScrollIndicator={total > fill} bounces={false} directionalLockEnabled nestedScrollEnabled accessibilityLabel={total > fill ? 'Table, scrolls sideways' : 'Table'}>
       <View style={{ width: total }}>
         <Row cells={header} align={align} widths={widths} header />
         {rows.map((row, index) => (

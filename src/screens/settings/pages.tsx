@@ -2,13 +2,17 @@ import type { ReactNode } from 'react';
 import { Alert, ScrollView, View } from 'react-native';
 
 import { ApiError } from '@/api/client';
+import { useUsage } from '@/api/hub/metrics';
+import { planLine } from '@/api/hub/metrics-view';
 import { THEME_LABEL, useAccountSettings, useUpdateSettings, type Settings, type SettingsPatch } from '@/api/hub/settings';
+import { AgentLogo } from '@/components/agent-logo';
 import { AppText } from '@/components/app-text';
 import { ErrorState } from '@/components/error-state';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
 import { ScreenTitle, SectionLabel } from '@/screens/more/ui';
 import { openWeb, WEB } from '@/screens/more/web';
 import { colors, radius, space } from '@/theme';
+import { haptics } from '@/utils/haptics';
 
 import { RowGroup, SettingRow, SettingSwitch } from './rows';
 
@@ -26,7 +30,10 @@ import { RowGroup, SettingRow, SettingSwitch } from './rows';
 function useSave() {
   const update = useUpdateSettings();
   return (patch: SettingsPatch, what: string) => {
-    update.mutateAsync(patch).catch((error: unknown) => Alert.alert(`Couldn't change ${what}`, error instanceof ApiError ? error.message : 'Check the connection and try again.'));
+    update.mutateAsync(patch).catch((error: unknown) => {
+      haptics.error();
+      Alert.alert(`Couldn't change ${what}`, error instanceof ApiError ? error.message : 'Check the connection and try again.');
+    });
   };
 }
 
@@ -137,8 +144,36 @@ export function AgentSettingsScreen() {
             ))}
           </RowGroup>
           <Note>Whether agents ask you before they start a run.</Note>
+          <YourAgents />
         </>
       )}
     </SettingsPage>
+  );
+}
+
+/**
+ * The agents signed in on your online computers, with their real logos and
+ * plans (as the web's Settings → Agents lists them). Read only: signing in and
+ * choosing models happen on the computer and the web.
+ */
+function YourAgents() {
+  const usage = useUsage();
+  const plans = usage.data?.plans ?? [];
+  if (usage.isPending || plans.length === 0) return null;
+  return (
+    <>
+      <SectionLabel title="On your computers" />
+      <RowGroup>
+        {plans.map((plan, index) => (
+          <SettingRow
+            key={`${plan.agent}-${plan.computer?.id ?? ''}-${index}`}
+            leading={<AgentLogo engine={plan.agent} size={24} />}
+            label={plan.label}
+            value={[planLine(plan.plan), plan.computer?.name].filter(Boolean).join(' · ') || undefined}
+          />
+        ))}
+      </RowGroup>
+      <Note>Limits and usage for each are in More, under Metrics.</Note>
+    </>
   );
 }

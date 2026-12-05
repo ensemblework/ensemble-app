@@ -26,7 +26,11 @@ import { PropertyRow } from '@/components/property-row';
 import { SegmentedControl } from '@/components/segmented-control';
 import { StepsSummary } from '@/components/steps-summary';
 import { ToolCallRow, UsedTools } from '@/components/tool-call-row';
+import { traceLabel, traceRows, type TraceStep } from '@/components/trace-model';
+import { TraceRow } from '@/components/trace-row';
+import { TraceSheet } from '@/components/trace-sheet';
 import { AppText } from '@/components/app-text';
+import { ModelGallery } from '@/screens/assign/gallery-section';
 import { colors, space } from '@/theme';
 
 const CODE = `export function greet(name: string) {
@@ -318,6 +322,14 @@ export function GalleryScreen() {
       <Section id="markdown-reply" title="Markdown reply">
         <MarkdownView source={REPLY} variant="reply" />
       </Section>
+
+      <Section id="model-picker" title="Model picker, thinking and context">
+        <ModelGallery />
+      </Section>
+
+      <Section id="traces" title="Traces">
+        <TraceGallery />
+      </Section>
     </ScrollView>
   );
 }
@@ -338,6 +350,27 @@ function FaceTile({ label, shape, color, eyes, state = 'idle' }: { label: string
       <AppText variant="caption" numberOfLines={2} style={{ textAlign: 'center' }}>
         {label}
       </AppText>
+    </View>
+  );
+}
+
+const GALLERY_TRACE: TraceStep[] = [
+  { type: 'thought', key: 't1', text: '**Comparing shuttle vectors**\n\nCheck the literature for vectors that work in both hosts.' },
+  { type: 'tool', key: 'w1', name: 'WebSearch', input: { query: 'mycobacterial shuttle vector dual reporter' }, state: 'ok' },
+  { type: 'tool', key: 'r1', name: 'Read', input: { file_path: 'src/screens/agents/thread.tsx' }, state: 'ok' },
+  { type: 'tool', key: 'b1', name: 'Bash', input: { command: 'pnpm test', description: 'Run the tests' }, state: 'failed' },
+  { type: 'note', key: 'n1', text: 'Remote index: queued ensemblework/trellis for indexing' },
+];
+
+/** The inline row (finished, running) and the sheet it opens. */
+function TraceGallery() {
+  const [open, setOpen] = useState(false);
+  return (
+    <View style={{ gap: 4 }}>
+      <TraceRow label={traceLabel(GALLERY_TRACE)} onPress={() => setOpen(true)} />
+      <TraceRow label={traceLabel(GALLERY_TRACE, { durationMs: 158_000 })} onPress={() => setOpen(true)} />
+      <TraceRow label={traceLabel([{ type: 'tool', key: 'x', name: 'Read', input: { path: 'docs/16_CODE_TAB.md' }, state: 'running' }], { live: true })} />
+      <TraceSheet visible={open} title={traceLabel(GALLERY_TRACE).text} rows={traceRows(GALLERY_TRACE)} footer="gpt-5-mini · 40 s · 12.4k tokens" onClose={() => setOpen(false)} />
     </View>
   );
 }
