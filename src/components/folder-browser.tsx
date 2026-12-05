@@ -35,7 +35,8 @@ export function FolderBrowserSheet({ visible, onClose, ...rest }: Props) {
   const insets = useSafeAreaInsets();
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <View style={{ flex: 1, backgroundColor: colors.sheet, paddingBottom: Math.max(insets.bottom, space.lg) }}>{visible ? <Body {...rest} onClose={onClose} /> : null}</View>
+      {/* Android shows this full screen, edge to edge: start below the status bar. */}
+      <View style={{ flex: 1, backgroundColor: colors.sheet, paddingTop: process.env.EXPO_OS === 'android' ? insets.top : 0, paddingBottom: Math.max(insets.bottom, space.lg) }}>{visible ? <Body {...rest} onClose={onClose} /> : null}</View>
     </Modal>
   );
 }

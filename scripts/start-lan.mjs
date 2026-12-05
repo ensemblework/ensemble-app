@@ -3,7 +3,7 @@
 // LAN address. Expo can pick the wrong one when Docker bridges, Tailscale or an
 // unplugged Ethernet port (169.254.x.x) are present.
 // Usage: pnpm start:lan            (LAN / Wi-Fi)
-//        pnpm start:lan tailscale  (Tailscale address: works anywhere both devices run Tailscale)
+//        pnpm start:tailscale      (Tailscale address: works anywhere both devices run Tailscale)
 import { spawn } from 'node:child_process';
 import { networkInterfaces } from 'node:os';
 

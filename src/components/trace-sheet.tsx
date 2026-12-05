@@ -36,7 +36,8 @@ export function TraceSheet({ visible, title, rows, loading = false, error = null
   const insets = useSafeAreaInsets();
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <View style={{ flex: 1, backgroundColor: colors.s1 }}>
+      {/* Android shows this full screen, edge to edge: start below the status bar. */}
+      <View style={{ flex: 1, backgroundColor: colors.s1, paddingTop: process.env.EXPO_OS === 'android' ? insets.top : 0 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingTop: space.lg, paddingBottom: space.md, borderBottomWidth: 1, borderBottomColor: colors.line }}>
           <GlassButton icon="close" label="Close" onPress={onClose} />
           <AppText variant="headline" accessibilityRole="header" accessibilityLabel={title} numberOfLines={1} style={{ flex: 1, textAlign: 'center' }}>

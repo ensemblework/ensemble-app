@@ -77,7 +77,8 @@ export function TerminalSheet({ visible, turn, folder, deviceId, live, onClose }
   const insets = useSafeAreaInsets();
   return (
     <Modal visible={visible && turn !== null} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      {/* Android shows this full screen, edge to edge: start below the status bar. */}
+      <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: process.env.EXPO_OS === 'android' ? insets.top : 0 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingTop: space.lg, paddingBottom: space.md }}>
           <GlassButton icon="close" label="Close" onPress={onClose} />
           <AppText variant="headline" accessibilityRole="header" style={{ flex: 1, textAlign: 'center' }}>

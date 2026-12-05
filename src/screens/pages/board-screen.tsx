@@ -1,6 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Stack, router } from 'expo-router';
-import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Pressable, View, useWindowDimensions } from 'react-native';
 
@@ -15,6 +14,7 @@ import type { AgentKind } from '@/components/avatar';
 import { BoardCard } from '@/components/board-card';
 import { ErrorState } from '@/components/error-state';
 import { GlassButton } from '@/components/glass-button';
+import { useHeaderOverlap } from '@/components/header-overlap';
 import { Icon } from '@/components/icon';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
 import { useAboveTabBar } from '@/components/tab-bar-inset';
@@ -70,7 +70,7 @@ export function BoardScreen({ boardId }: { boardId: string }) {
       if (id === boardId) goBackOr('/pages');
     },
   });
-  const headerHeight = useHeaderHeight();
+  const headerHeight = useHeaderOverlap();
   const bottomInset = useAboveTabBar(0);
   const { width } = useWindowDimensions();
   const columnWidth = Math.min(COLUMN, width - space.screen * 2 - 20);

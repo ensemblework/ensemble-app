@@ -44,9 +44,10 @@ Expo ships breaking changes every SDK release. APIs you remember are likely rena
 
 ```bash
 pnpm install                 # dependencies (pnpm 12, hoisted node_modules)
-pnpm start                   # dev server; scan the QR code with Expo Go
+pnpm start                   # dev server for Expo Go (iPhone) and the Android dev build; scan the QR code
 pnpm start:lan               # same, with the QR code on the real LAN address (use on the owner's machine)
 pnpm start:tunnel            # same, when the phone is not on the same Wi-Fi
+pnpm start:tunnel:dev        # tunnel for the Android development build only
 pnpm web                     # rough look in a browser (not a target platform)
 pnpm check                   # typecheck + lint + tests: run before every PR
 npx expo install <package>   # ALWAYS use this to add packages (SDK-compatible versions)
@@ -54,6 +55,7 @@ npx expo install --fix       # fix incompatible versions
 pnpm doctor                  # expo-doctor
 npx @expo/agent-cli status   # Expo Go compatibility, devices, builds
 pnpm build:android           # EAS cloud build: installable Android APK
+pnpm build:android:dev       # EAS cloud build: Android development build (the owner's Android phone)
 pnpm skills:restore          # restore agent skills from skills-lock.json
 ```
 

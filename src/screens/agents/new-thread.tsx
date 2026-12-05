@@ -164,10 +164,13 @@ export function NewThreadScreen() {
   const many = (devices.data?.length ?? 0) > 1;
 
   return (
+    // Android shows the modal full screen with no swipe down, so no grabber (the root layout leaves room for the status bar).
     <View style={{ flex: 1, backgroundColor: colors.sheet }}>
-      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ alignItems: 'center', paddingTop: space.xs }}>
-        <View style={{ width: 36, height: 5, borderRadius: radius.capsule, backgroundColor: colors.s3 }} />
-      </View>
+      {process.env.EXPO_OS === 'android' ? null : (
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ alignItems: 'center', paddingTop: space.xs }}>
+          <View style={{ width: 36, height: 5, borderRadius: radius.capsule, backgroundColor: colors.s3 }} />
+        </View>
+      )}
       <ScrollView
         style={{ flex: 1 }}
         keyboardShouldPersistTaps="handled"

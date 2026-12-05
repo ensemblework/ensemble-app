@@ -6,7 +6,7 @@
   "build": {
     "base": {
       "node": "24.22.0",
-      "corepack": true,
+      "pnpm": "12.14.0",
       "env": {
         "EXPO_PUBLIC_ENSEMBLE_API": "https://api.ensemblework.com",
         "EXPO_PUBLIC_ENSEMBLE_WEB": "https://app.ensemblework.com",
@@ -17,6 +17,9 @@
       "extends": "base",
       "developmentClient": true,
       "distribution": "internal",
+      "env": {
+        "ORG_GRADLE_PROJECT_reactNativeArchitectures": "arm64-v8a"
+      },
       "android": {
         "buildType": "apk"
       },

@@ -25,10 +25,18 @@ export const stackDefaults: StackOptions = {
  * Root tab screens hide the title (they draw a large title in content, as in
  * the mockups); pushed screens set their own title or a header capsule.
  * Back is the native back button (chevron only), so the edge swipe works too.
+ *
+ * Android: the header is opaque (the screen colour) and screens start below
+ * it. Android has no `contentInsetAdjustmentBehavior`, so scroll views would
+ * start under a see-through header. Content that pads itself below the header
+ * uses `useHeaderOverlap` (0 on Android).
  */
+const opaqueHeader = process.env.EXPO_OS === 'android';
+
 export const tabStackOptions: StackOptions = {
   ...stackDefaults,
-  headerTransparent: true,
+  headerTransparent: !opaqueHeader,
+  ...(opaqueHeader ? { headerStyle: { backgroundColor: colors.bg } } : null),
   headerShadowVisible: false,
   headerTintColor: colors.tx,
   headerBackButtonDisplayMode: 'minimal',

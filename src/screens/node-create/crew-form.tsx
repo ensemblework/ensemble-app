@@ -380,7 +380,8 @@ function TemplateSheet({ visible, templates, onClose, onPick }: { visible: boole
   const insets = useSafeAreaInsets();
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <View style={{ flex: 1, backgroundColor: colors.s1 }}>
+      {/* Android shows this full screen, edge to edge: start below the status bar. */}
+      <View style={{ flex: 1, backgroundColor: colors.s1, paddingTop: process.env.EXPO_OS === 'android' ? insets.top : 0 }}>
         <View style={{ paddingHorizontal: space.screen, paddingTop: 18, paddingBottom: 10 }}>
           <SheetTitle title="Add from a template" size="small" onClose={onClose} />
         </View>
