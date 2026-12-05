@@ -5,81 +5,108 @@ import { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useRepos } from '@/api/hub/code';
-import { deviceAgents, useDevices } from '@/api/hub/devices';
-import { useStartThread, type RunMode, type ThreadImage } from '@/api/hub/threads';
+import { useStartCodeThread } from '@/api/hub/assign';
+import { MODES } from '@/api/hub/assign-rules';
+import { repoName, useRepos } from '@/api/hub/code';
+import { useDevices } from '@/api/hub/devices';
+import { useSubscriptions } from '@/api/hub/models';
+import { agentOptions, fitChoice, isCodeEngine, modelOf, pickerEngineModel, type AgentChoice } from '@/api/hub/models-view';
+import { defaultProfile, profileAgent, quickProfile, useAssignSettings, type RunMode, type RunProfile } from '@/api/hub/run-profiles';
+import type { ThreadImage } from '@/api/hub/threads';
 import { AppText } from '@/components/app-text';
+import { ChoiceRow, ChoiceSheet } from '@/components/choice-sheet';
+import { EffortField, EffortSheet, hasTuning } from '@/components/effort-picker';
+import { FolderBrowserSheet } from '@/components/folder-browser';
 import { Icon } from '@/components/icon';
+import { ModelField, ModelPickerSheet } from '@/components/model-picker';
 import { SegmentedControl } from '@/components/segmented-control';
 import { colors, radius, space, type } from '@/theme';
 import { goBackOr } from '@/utils/go-back';
+import { haptics } from '@/utils/haptics';
 
-import { AgentMark, engineLabel } from './agent-mark';
 import { chosenComputer, useComputerChoice } from './computer-store';
-import { PickerSheet } from './picker-sheet';
+import { NewThreadFolderSheet } from './new-thread-folder';
+import { useRecentFolders } from './new-thread-recent';
 
 /**
- * New thread (design/02-agents/05-new-thread-sheet.png): prompt with image
- * thumbnails, repository, optional name, agent and model, run mode, and the
- * orange send (Start thread does the same). Starts on the computer picked on
- * Agents home. Images go up as files attached to the thread.
+ * New thread (design/02-agents/05-new-thread-sheet.png), as the web's Code tab starts one: prompt with
+ * image thumbnails, the run profile it starts from, the folder (one used lately, the folders Code can
+ * use, any folder on the computer through the folder browser, or a new one), an optional name, the agent
+ * and model with its thinking and context, the run mode, and the orange send (Start thread does the
+ * same). Starts on the computer picked on Agents home (changeable here). Images go up as files attached
+ * to the thread. The profile gives the run its sandbox, internet, git, limits and instructions.
  *
- * It opens as a page sheet (`presentation: 'modal'`): in a form sheet it
- * drew empty on the iPhone (react-native-screens resizes a form sheet's first
- * scroll view to the sheet's frame). The scroll view and the Start thread bar
- * stack in a plain column, so neither depends on the sheet's size.
- *
- * Not built: the Advanced row (branch, worktree, cloud run).
+ * It opens as a page sheet (`presentation: 'modal'`): in a form sheet it drew empty on the iPhone
+ * (react-native-screens resizes a form sheet's first scroll view to the sheet's frame).
  */
 
-const MODES: readonly { label: string; mode: RunMode }[] = [
+const MAX_IMAGES = 4;
+const RUN_MODES: readonly { label: string; mode: RunMode }[] = [
   { label: 'Ask', mode: 'ask' },
   { label: 'Review only', mode: 'review' },
   { label: 'Unattended', mode: 'unattended' },
 ];
 
-const NEW_FOLDER = '__new-folder';
-const MAX_IMAGES = 4;
-
 export function NewThreadScreen() {
   const insets = useSafeAreaInsets();
   const devices = useDevices();
   const deviceId = useComputerChoice((s) => s.deviceId);
+  const pickComputer = useComputerChoice((s) => s.pick);
   const computer = chosenComputer(devices.data, deviceId);
   const repos = useRepos(computer?.id ?? null);
-  const agents = useMemo(() => deviceAgents(computer), [computer]);
-  const start = useStartThread();
+  const subscriptions = useSubscriptions();
+  const settings = useAssignSettings();
+  const recentByDevice = useRecentFolders((s) => s.byDevice);
+  const rememberFolder = useRecentFolders((s) => s.remember);
+  const start = useStartCodeThread();
 
   const [prompt, setPrompt] = useState('');
   const [title, setTitle] = useState('');
   const [images, setImages] = useState<ThreadImage[]>([]);
+  // undefined: not picked yet (the newest recent folder, else the first one Code can use, stands in); null: a new folder.
   const [folder, setFolder] = useState<string | null | undefined>(undefined);
-  const [agentKey, setAgentKey] = useState<string | null>(null);
-  const [modeIndex, setModeIndex] = useState(0);
-  const [picker, setPicker] = useState<'repo' | 'agent' | null>(null);
+  const [profileId, setProfileId] = useState<string | null>(null);
+  const [picked, setPicked] = useState<AgentChoice | null>(null);
+  const [mode, setMode] = useState<RunMode | null>(null);
+  const [picker, setPicker] = useState<'folder' | 'agent' | 'tuning' | 'computer' | null>(null);
+  const [browsing, setBrowsing] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
-  // The first repository and the first agent stand in until one is picked.
-  const repo = folder === undefined ? (repos.data?.[0] ?? null) : folder === null ? null : (repos.data?.find((row) => row.path === folder) ?? { path: folder, name: folder, branch: null });
-  const agentOptions = useMemo(
-    () =>
-      agents.flatMap((agent) =>
-        agent.models.length
-          ? agent.models.map((model) => ({ key: `${agent.id}|${model.id}`, engine: agent.id, model: model.id, label: engineLabel(agent.id), detail: model.label, isDefault: model.isDefault }))
-          : [{ key: `${agent.id}|`, engine: agent.id, model: '', label: engineLabel(agent.id), detail: 'Default model', isDefault: true }],
-      ),
-    [agents],
-  );
-  const agent = agentOptions.find((option) => option.key === agentKey) ?? agentOptions.find((option) => option.isDefault) ?? agentOptions[0] ?? null;
+  // The run profile: the one picked here, else the default (Quick while none is saved).
+  const saved = settings.data?.runProfiles ?? [];
+  const quick = useMemo(() => quickProfile(settings.data?.orchestration), [settings.data?.orchestration]);
+  const fallbackProfile = settings.data ? defaultProfile(saved, settings.data.defaultRunProfileId, quick) : null;
+  const profile: RunProfile | null = saved.find((row) => row.id === profileId) ?? fallbackProfile;
 
+  // The coding agents on this computer, with their models as it reported them.
+  const planComputer = subscriptions.data?.find((row) => row.id === computer?.id) ?? null;
+  const agents = useMemo(() => agentOptions({ computer: planComputer, capabilities: computer?.capabilities, keys: false }), [planComputer, computer?.capabilities]);
+  // The agent: picked here, else the profile's when it is a coding agent ready here, else the first ready one on its default model.
+  const fromProfile = profile ? profileAgent(profile) : null;
+  const fallbackAgent: AgentChoice | null =
+    fromProfile && isCodeEngine(fromProfile.provider) && agents.some((row) => row.id === fromProfile.provider && row.ready)
+      ? fromProfile
+      : (() => {
+          const ready = agents.find((row) => row.ready);
+          return ready ? { provider: ready.id, model: '', effort: 'default' } : null;
+        })();
+  const choice = picked && agents.some((row) => row.id === picked.provider) ? picked : fallbackAgent;
+  const chosenModel = modelOf(agents, choice);
+  const runMode: RunMode = mode ?? profile?.mode ?? 'review';
+
+  const recent = computer ? (recentByDevice[computer.id] ?? []) : [];
+  const profileFolder = profile?.place?.kind === 'folder' && profile.deviceId === computer?.id ? (profile.place.path ?? null) : null;
+  const standIn = recent[0] ?? profileFolder ?? repos.data?.[0]?.path ?? null;
+  const folderPath = folder === undefined ? standIn : folder;
+  const folderRow = folderPath ? (repos.data?.find((row) => row.path === folderPath) ?? { path: folderPath, name: repoName(folderPath), branch: null }) : null;
   // Until the folder list has loaded (or the person picked one), sending would start in a new workspace folder they did not choose.
-  const folderKnown = folder !== undefined || repos.isSuccess;
-  const canStart = Boolean(prompt.trim()) && Boolean(computer) && Boolean(agent) && folderKnown && !start.isPending;
+  const folderKnown = folder !== undefined || repos.isSuccess || repos.isError || recent.length > 0;
+  const canStart = Boolean(prompt.trim()) && Boolean(computer) && Boolean(choice) && Boolean(profile) && folderKnown && !start.isPending;
 
   async function addImages() {
     const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: MAX_IMAGES - images.length, base64: true, quality: 0.8 });
     if (result.canceled) return;
-    const picked = result.assets
+    const pickedImages = result.assets
       .filter((asset) => asset.base64)
       .map((asset, index) => ({
         uri: asset.uri,
@@ -87,35 +114,53 @@ export function NewThreadScreen() {
         filename: asset.fileName ?? `image-${Date.now()}-${index}.jpg`,
         mediaType: asset.mimeType ?? 'image/jpeg',
       }));
-    setImages((prev) => [...prev, ...picked].slice(0, MAX_IMAGES));
+    if (pickedImages.length) haptics.select();
+    setImages((prev) => [...prev, ...pickedImages].slice(0, MAX_IMAGES));
+  }
+
+  function applyProfile(next: RunProfile) {
+    haptics.select();
+    setProfileId(next.id);
+    // The profile's agent, mode and folder (its own computer's) take over from earlier picks.
+    setPicked(null);
+    setMode(null);
+    if (next.place?.kind === 'folder' && next.deviceId === computer?.id && next.place.path) setFolder(next.place.path);
   }
 
   function send() {
-    if (!canStart || !computer || !agent) return;
+    if (!canStart || !computer || !choice || !profile) return;
     setProblem(null);
+    haptics.tap();
     start.mutate(
       {
         prompt: prompt.trim(),
         title: title.trim() || null,
         images,
         deviceId: computer.id,
-        folder: repo?.path ?? null,
-        engine: agent.engine,
-        model: agent.model || null,
-        mode: MODES[modeIndex]!.mode,
+        folder: folderPath,
+        choice: fitChoice(choice, chosenModel),
+        view: pickerEngineModel(chosenModel),
+        mode: runMode,
+        profile,
       },
       {
         onSuccess: ({ threadId }) => {
+          haptics.success();
+          if (folderPath) rememberFolder(computer.id, folderPath);
           router.back();
           router.push({ pathname: '/agents/[threadId]', params: { threadId } });
         },
         // The prompt, images and choices stay as they are, to try again.
-        onError: (error) => setProblem(error instanceof Error ? error.message : "Couldn't start the thread. Try again."),
+        onError: (error) => {
+          haptics.error();
+          setProblem(error instanceof Error ? error.message : "Couldn't start the thread. Try again.");
+        },
       },
     );
   }
 
   const noComputer = !devices.isPending && !computer;
+  const many = (devices.data?.length ?? 0) > 1;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.sheet }}>
@@ -133,9 +178,22 @@ export function NewThreadScreen() {
             <AppText variant="sheetTitle" accessibilityRole="header">
               New thread
             </AppText>
-            <AppText variant="rowPreview">
-              {computer ? `Start an agent on ${computer.name}.` : noComputer ? 'Pair a computer first, from the account sheet.' : 'Finding your computers…'}
-            </AppText>
+            {computer && many ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Start an agent on ${computer.name}. Change computer`}
+                onPress={() => {
+                  haptics.tap();
+                  setPicker('computer');
+                }}
+                hitSlop={6}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start' }}>
+                <AppText variant="rowPreview">Start an agent on {computer.name}.</AppText>
+                <Icon name="chevronDown" size={12} color={colors.mu} />
+              </Pressable>
+            ) : (
+              <AppText variant="rowPreview">{computer ? `Start an agent on ${computer.name}.` : noComputer ? 'Pair a computer first, from the account sheet.' : 'Finding your computers…'}</AppText>
+            )}
           </View>
           <Pressable
             accessibilityRole="button"
@@ -168,7 +226,10 @@ export function NewThreadScreen() {
                     accessibilityRole="button"
                     accessibilityLabel={`Remove image ${index + 1}`}
                     hitSlop={8}
-                    onPress={() => setImages((prev) => prev.filter((row) => row.uri !== image.uri))}
+                    onPress={() => {
+                      haptics.tap();
+                      setImages((prev) => prev.filter((row) => row.uri !== image.uri));
+                    }}
                     style={{ position: 'absolute', top: 3, right: 3, width: 18, height: 18, borderRadius: radius.capsule, backgroundColor: colors.dim, alignItems: 'center', justifyContent: 'center' }}>
                     <Icon name="close" size={10} color={colors.tx} />
                   </Pressable>
@@ -179,7 +240,10 @@ export function NewThreadScreen() {
                   accessibilityRole="button"
                   accessibilityLabel="Add images"
                   hitSlop={6}
-                  onPress={() => void addImages()}
+                  onPress={() => {
+                    haptics.tap();
+                    void addImages();
+                  }}
                   style={{ width: 32, height: 32, borderRadius: radius.capsule, backgroundColor: colors.s2, alignItems: 'center', justifyContent: 'center' }}>
                   <Icon name="add" size={16} color={colors.tx2} />
                 </Pressable>
@@ -198,12 +262,34 @@ export function NewThreadScreen() {
           </View>
         </Field>
 
-        <Field label="Repository">
+        {saved.length ? (
+          <Field label="Run profile">
+            <View accessibilityRole="radiogroup" accessibilityLabel="Run profile" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
+              {saved.map((row) => {
+                const on = row.id === profile?.id;
+                return (
+                  <Pressable
+                    key={row.id}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: on }}
+                    onPress={() => !on && applyProfile(row)}
+                    style={{ minHeight: 36, justifyContent: 'center', paddingHorizontal: 14, borderRadius: radius.capsule, backgroundColor: on ? colors.segmentOn : colors.s1, borderWidth: 1, borderColor: on ? colors.glassLine : colors.line }}>
+                    <AppText variant="filterLabel" style={{ color: on ? colors.tx : colors.tx2 }}>
+                      {row.name}
+                    </AppText>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </Field>
+        ) : null}
+
+        <Field label="Folder">
           <SelectRow
-            label={repo ? repo.name : folder === undefined && repos.isPending && computer ? 'Loading folders…' : folder === undefined && repos.isError ? 'Pick a folder' : 'New folder'}
-            detail={repo ? repo.path : folder === undefined && repos.isError ? 'The folders could not be read' : folder === undefined && repos.isPending ? undefined : 'In Ensemble’s workspace'}
-            leading={<View style={{ width: 8, height: 8, borderRadius: radius.capsule, backgroundColor: repo ? colors.blue : colors.mu2 }} />}
-            onPress={() => setPicker('repo')}
+            label={folderRow ? folderRow.name : folder === undefined && repos.isPending && computer ? 'Loading folders…' : 'New folder'}
+            detail={folderRow ? folderRow.path : folder === undefined && repos.isPending ? undefined : 'In Ensemble’s workspace'}
+            leading={<View style={{ width: 8, height: 8, borderRadius: radius.capsule, backgroundColor: folderRow ? colors.blue : colors.mu2 }} />}
+            onPress={() => setPicker('folder')}
             disabled={!computer}
           />
         </Field>
@@ -221,17 +307,28 @@ export function NewThreadScreen() {
         </Field>
 
         <Field label="Agent">
-          <SelectRow
-            label={agent ? agent.label : computer ? 'No agent on this computer' : 'Agent'}
-            detail={agent?.detail}
-            leading={agent ? <AgentMark engine={agent.engine} size={26} /> : null}
-            onPress={() => setPicker('agent')}
-            disabled={!computer}
-          />
+          <ModelField agents={agents} value={choice} onPress={() => setPicker('agent')} disabled={!computer} placeholder={computer ? (subscriptions.isPending ? 'Loading agents…' : 'No agent is signed in here') : 'Agent'} />
         </Field>
 
+        {choice && hasTuning(chosenModel) ? (
+          <Field label="Thinking and context">
+            <EffortField value={choice} model={chosenModel} onPress={() => setPicker('tuning')} />
+          </Field>
+        ) : null}
+
         <Field label="Run mode">
-          <SegmentedControl variant="solid" values={MODES.map((row) => row.label)} selectedIndex={modeIndex} onChange={setModeIndex} />
+          <SegmentedControl
+            variant="solid"
+            values={RUN_MODES.map((row) => row.label)}
+            selectedIndex={RUN_MODES.findIndex((row) => row.mode === runMode)}
+            onChange={(index) => {
+              haptics.select();
+              setMode(RUN_MODES[index]!.mode);
+            }}
+          />
+          <AppText variant="caption" style={{ paddingHorizontal: 2 }}>
+            {MODES.find((row) => row.id === runMode)?.text}
+          </AppText>
         </Field>
 
         {problem ? (
@@ -254,27 +351,56 @@ export function NewThreadScreen() {
         </Pressable>
       </View>
 
-      <PickerSheet
-        visible={picker === 'repo'}
-        title="Repository"
-        selectedKey={repo ? repo.path : NEW_FOLDER}
-        empty={repos.isError ? (repos.error instanceof Error ? repos.error.message : 'Folders could not be read.') : undefined}
-        options={[
-          ...(repos.data ?? []).map((row) => ({ key: row.path, label: row.name, detail: row.branch ? `${row.path} · ${row.branch}` : row.path })),
-          { key: NEW_FOLDER, label: 'New folder', detail: 'A new folder in Ensemble’s workspace' },
-        ]}
-        onPick={(key) => setFolder(key === NEW_FOLDER ? null : key)}
-        onClose={() => setPicker(null)}
-      />
-      <PickerSheet
-        visible={picker === 'agent'}
-        title="Agent"
-        selectedKey={agent?.key}
-        empty="This computer has not listed its agents. Update Ensemble there."
-        options={agentOptions.map((option) => ({ key: option.key, label: option.label, detail: option.detail, leading: <AgentMark engine={option.engine} size={26} /> }))}
-        onPick={setAgentKey}
-        onClose={() => setPicker(null)}
-      />
+      {computer ? (
+        <NewThreadFolderSheet
+          visible={picker === 'folder'}
+          computerName={computer.name}
+          repos={repos.data}
+          reposError={repos.isError ? (repos.error instanceof Error ? repos.error.message : 'Folders could not be read.') : null}
+          recent={recent}
+          value={folderPath}
+          onPick={setFolder}
+          onBrowse={() => setBrowsing(true)}
+          onClose={() => setPicker(null)}
+        />
+      ) : null}
+      {computer ? (
+        <FolderBrowserSheet
+          visible={browsing}
+          deviceId={computer.id}
+          computerName={computer.name}
+          title="Pick a folder for the agent"
+          action="Use folder"
+          fallback={repos.data?.map((row) => ({ path: row.path, name: row.name }))}
+          onPick={(pickedFolder) => {
+            setFolder(pickedFolder.path);
+            setBrowsing(false);
+          }}
+          onClose={() => setBrowsing(false)}
+        />
+      ) : null}
+      <ModelPickerSheet visible={picker === 'agent'} agents={agents} value={choice} subtitle={computer ? `On ${computer.name}` : undefined} onPick={(next) => next && setPicked(next)} onClose={() => setPicker(null)} />
+      {choice ? <EffortSheet visible={picker === 'tuning'} value={choice} model={chosenModel} subtitle={chosenModel?.label} onChange={setPicked} onClose={() => setPicker(null)} /> : null}
+      <ChoiceSheet visible={picker === 'computer'} title="Computer" onClose={() => setPicker(null)}>
+        {(devices.data ?? []).map((row, index) => (
+          <ChoiceRow
+            key={row.id}
+            first={index === 0}
+            title={row.name}
+            detail={row.online ? 'Online' : 'Offline: the thread starts when it is back'}
+            leading={<View style={{ width: 8, height: 8, borderRadius: radius.capsule, backgroundColor: row.online ? colors.green : colors.mu2 }} />}
+            selected={row.id === computer?.id}
+            onPress={() => {
+              haptics.select();
+              pickComputer(row.id);
+              // Another computer has its own folders and agents.
+              setFolder(undefined);
+              setPicked(null);
+              setPicker(null);
+            }}
+          />
+        ))}
+      </ChoiceSheet>
     </View>
   );
 }
@@ -286,7 +412,11 @@ function Field({ label, optional, children }: { label: string; optional?: boolea
         <AppText variant="meta" style={{ fontWeight: '500' }}>
           {label}
         </AppText>
-        {optional ? <AppText variant="meta" color="mu2">Optional</AppText> : null}
+        {optional ? (
+          <AppText variant="meta" color="mu2">
+            Optional
+          </AppText>
+        ) : null}
       </View>
       {children}
     </View>
@@ -300,7 +430,10 @@ function SelectRow({ label, detail, leading, onPress, disabled }: { label: strin
       accessibilityLabel={detail ? `${label}, ${detail}. Change` : `${label}. Change`}
       accessibilityState={{ disabled }}
       disabled={disabled}
-      onPress={onPress}
+      onPress={() => {
+        haptics.tap();
+        onPress();
+      }}
       style={{ height: 50, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, borderRadius: radius.field, backgroundColor: colors.s1, borderWidth: 1, borderColor: colors.line, opacity: disabled ? 0.6 : 1 }}>
       {leading}
       <AppText variant="field" numberOfLines={1} style={{ flexShrink: 1 }}>

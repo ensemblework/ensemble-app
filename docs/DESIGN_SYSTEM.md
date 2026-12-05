@@ -101,6 +101,11 @@ Built (in `src/components/`):
 | `MemberCluster` | `member-cluster.tsx` | A crew's avatar: up to four member faces in the corners of a square (58/39 in Chats, 40/24 in the crew chat header, 120/68 on the crew profile) |
 | `ImageStack` | `image-stack.tsx` | Photos in a chat or thread: up to three cards fanned out, the count and a caption beside them. A card without a picture draws a placeholder. Tapping hands the pictures to the system, never an in-app viewer |
 | `ScreenPlaceholder` | `screen-placeholder.tsx` | Stand-in for unbuilt screens |
+| `ChoiceSheet`, `ChoiceRow` | `choice-sheet.tsx` | A card over the screen to pick or tune one thing (title, optional subtitle and header, Cancel or Done), and its rows (mark, title, detail, tick). Works on iOS, Android and the web preview |
+| `ModelPickerSheet`, `ModelField` | `model-picker.tsx` | Who does the work. Each agent once, as a header with its real logo, name and sign-in; under it its models titled by the model's own name, with the agent's name, context size, thinking levels and cost as the subtitle. Optional Auto row (the task's tier) and search. `ModelField` shows the choice (logo, model name, "Copilot · your plan · medium cost"). Rows come from `agentOptions` (`src/api/hub/models-view.ts`) |
+| `EffortPicker`, `EffortSheet`, `EffortField` | `effort-picker.tsx` | The model's thinking level (Auto and the levels it takes), context window ("200K", "922K") and fast mode, as the web's thinking picker; the field reads "Extra high · 922K". Nothing the model does not take is offered (`hasTuning`) |
+| `ModelChip` | `model-chip.tsx` | Read-only: the model a run used, with its thinking and context size ("Opus 5.5 · High · 1M"), named from what the computer reported. Props: `engine`, `model`, `effort`, `context`, `deviceId`, `logo` |
+| `FolderBrowserSheet` | `folder-browser.tsx` | Browse a paired computer's folders through the Code relay (places, path, sub-folders, New folder), trust a folder outside the workspace, start a git repository, or share it for runs (`share`). Falls back to the known folders on an older computer |
 
 The development gallery (`src/app/dev/gallery.tsx`, hidden in a release build) shows each of these.
 
