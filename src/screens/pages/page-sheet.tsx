@@ -3,6 +3,7 @@ import { KeyboardAvoidingView, Modal, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from '@/components/app-text';
+import { Icon } from '@/components/icon';
 import { colors, radius, space } from '@/theme';
 
 type Props = {
@@ -11,14 +12,17 @@ type Props = {
   /** Under the title: what the sheet does. */
   subtitle?: string;
   onClose: () => void;
+  /** A Close (x) in the corner, for a sheet without a Cancel of its own (docs/SYSTEM_DESIGN.md §3). */
+  closeButton?: boolean;
   children: ReactNode;
 };
 
 /**
- * A sheet from the bottom of the page (the due date's calendar, Hand off to an agent), drawn like
- * the page's other menus (`menu-sheet.tsx`): the page dims behind it and a tap there closes it.
+ * A sheet from the bottom of the page (the due date's calendar, Hand off to an agent, + and Aa
+ * with the keyboard down), drawn like the page's other menus (`menu-sheet.tsx`): the page dims
+ * behind it and a tap there closes it, as do its Cancel or Close (x) and Android's back.
  */
-export function PageSheet({ visible, title, subtitle, onClose, children }: Props) {
+export function PageSheet({ visible, title, subtitle, onClose, closeButton = false, children }: Props) {
   const insets = useSafeAreaInsets();
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
@@ -36,11 +40,23 @@ export function PageSheet({ visible, title, subtitle, onClose, children }: Props
             borderColor: colors.glassLine,
             overflow: 'hidden',
           }}>
-          <View style={{ paddingHorizontal: space.lg + 2, paddingTop: space.lg, paddingBottom: space.sm, gap: 2 }}>
-            <AppText variant="headline" accessibilityRole="header">
-              {title}
-            </AppText>
-            {subtitle ? <AppText variant="caption">{subtitle}</AppText> : null}
+          <View style={{ flexDirection: 'row', alignItems: 'flex-start', paddingLeft: space.lg + 2, paddingRight: space.md, paddingTop: space.lg, paddingBottom: space.sm }}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <AppText variant="headline" accessibilityRole="header">
+                {title}
+              </AppText>
+              {subtitle ? <AppText variant="caption">{subtitle}</AppText> : null}
+            </View>
+            {closeButton ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Close"
+                hitSlop={8}
+                onPress={onClose}
+                style={({ pressed }) => ({ width: 30, height: 30, borderRadius: radius.capsule, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? colors.s3 : colors.s1 })}>
+                <Icon name="close" size={14} color={colors.tx2} />
+              </Pressable>
+            ) : null}
           </View>
           {children}
         </View>

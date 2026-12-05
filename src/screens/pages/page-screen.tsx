@@ -542,10 +542,10 @@ function PageBody({ target }: { target: PageTarget }) {
         </View>
       )}
 
-      <PageSheet visible={!editing && panel === 'insert'} title="Add a block" subtitle="It goes after the line you were on. Tap it to write." onClose={() => setPanel(null)}>
+      <PageSheet visible={!editing && panel === 'insert'} title="Add a block" subtitle="It goes after the line you were on. Tap it to write." onClose={() => setPanel(null)} closeButton>
         <SuggestionList title="Blocks" rows={insertRows()} onPick={pickInsert} onClose={() => setPanel(null)} bare />
       </PageSheet>
-      <PageSheet visible={!editing && panel === 'style'} title="Text style" subtitle="For the line you were on." onClose={() => setPanel(null)}>
+      <PageSheet visible={!editing && panel === 'style'} title="Text style" subtitle="For the line you were on." onClose={() => setPanel(null)} closeButton>
         <StylePanel ui={ui} onMark={(mark) => command('toggleMark', mark)} onBlock={(block) => command('setBlock', block)} />
       </PageSheet>
 
