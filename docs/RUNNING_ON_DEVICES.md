@@ -122,7 +122,7 @@ To make a new development build (for example after adding a library with native 
 pnpm build:android:dev
 ```
 
-It takes a while in the queue on the free plan (15 builds a month); the link to its page is printed when it starts. The development build is made for 64-bit ARM phones only (`arm64-v8a`, every recent Android phone): the free build machine runs out of memory building all four Android CPU types.
+It takes a while in the queue on the free plan (15 builds a month); the link to its page is printed when it starts. The development build is made for 64-bit ARM phones only (`arm64-v8a`, every recent Android phone), which keeps it quicker to build. Android builds run one Gradle task at a time (`plugins/android-build-memory.js`): the free build machine runs out of memory otherwise.
 
 ### 2. Open the app from the dev server
 

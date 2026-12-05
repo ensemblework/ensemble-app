@@ -38,7 +38,8 @@
       ],
       "expo-secure-store",
       "expo-sharing",
-      "expo-sqlite"
+      "expo-sqlite",
+      "./plugins/android-build-memory.js"
     ],
     "experiments": {
       "typedRoutes": true,
