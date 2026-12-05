@@ -74,13 +74,21 @@ const SOURCES: Record<string, { name: string; agent: AgentKind | null }> = {
   copilot: { name: 'Copilot', agent: 'copilot' },
 };
 
-/** The agent a run names (`ENGINE_LABELS` on the server) as a monogram. */
+/** The agent a run names (an engine id, or `ENGINE_LABELS` on the server), drawn as its logo. */
 export function agentKindOf(label: string | null | undefined): AgentKind | null {
   const name = (label ?? '').toLowerCase();
   if (name.includes('claude')) return 'claude-code';
-  if (name.includes('codex')) return 'codex';
+  if (name.includes('codex') || name.includes('chatgpt') || name.includes('openai')) return 'codex';
   if (name.includes('cursor')) return 'cursor';
   if (name.includes('copilot')) return 'copilot';
+  if (name.includes('gemini')) return 'gemini';
+  if (name.includes('antigravity')) return 'antigravity';
+  if (name.includes('grok')) return 'grok';
+  if (name.includes('opencode')) return 'opencode';
+  if (name.includes('qwen')) return 'qwen-code';
+  if (name.includes('kimi')) return 'kimi-code';
+  if (name.includes('mistral')) return 'mistral-vibe';
+  if (name.includes('ensemble')) return 'ensemble';
   return null;
 }
 

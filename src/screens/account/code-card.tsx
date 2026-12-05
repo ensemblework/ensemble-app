@@ -1,11 +1,11 @@
 import * as Clipboard from 'expo-clipboard';
-import * as Haptics from 'expo-haptics';
 import { useEffect, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
 import { PillButton } from '@/screens/more/ui';
 import { colors, radius, space } from '@/theme';
+import { haptics } from '@/utils/haptics';
 
 /**
  * The big code with Copy code (`.ccard`), for Pair a computer and the phone
@@ -48,7 +48,7 @@ export function CodeCard({ code, copyValue, dimmed, footer }: { code: string; co
         style={{ alignSelf: 'stretch' }}
         onPress={() => {
           void Clipboard.setStringAsync(copyValue ?? code).then(() => {
-            if (process.env.EXPO_OS === 'ios') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+            haptics.success();
             setCopied(true);
           });
         }}

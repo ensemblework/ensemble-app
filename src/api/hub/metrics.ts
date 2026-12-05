@@ -21,6 +21,10 @@ const WindowSchema = z
     usedPercent: z.number(),
     resetsAt: z.string().optional(),
     kind: z.string(),
+    /** The counts a vendor reports with the window ("156 of 300 premium requests"). */
+    used: z.number().nullable().optional(),
+    limit: z.number().nullable().optional(),
+    unit: z.string().nullable().optional(),
   })
   .loose();
 export type UsageWindow = z.infer<typeof WindowSchema>;
@@ -37,6 +41,8 @@ export const PlanUsageSchema = z
     windows: z.array(WindowSchema),
     /** Why there are no windows. */
     note: z.string().nullable().optional(),
+    /** The vendor's own usage page, for a plan that reports no windows. */
+    usagePage: z.string().nullable().optional(),
   })
   .loose();
 export type PlanUsage = z.infer<typeof PlanUsageSchema>;

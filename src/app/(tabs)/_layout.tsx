@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { useShell } from '@/api/hub/shell';
 import { useNodeWaiting } from '@/api/node/bootstrap';
 import { colors } from '@/theme';
+import { haptics } from '@/utils/haptics';
 
 /**
  * Five tabs, left to right: Today · Agents · Node · Pages · More.
@@ -17,6 +18,9 @@ import { colors } from '@/theme';
  * face, exported to `assets/images/node-tab.png`. The amber attention dot
  * stays a badge, not part of the icon.
  */
+/** A soft selection tick when a tab is pressed, as the system pickers do. */
+const TAB_LISTENERS = { tabPress: () => haptics.select() };
+
 export default function TabsLayout() {
   const { data: shell } = useShell();
   const needsMe = shell?.needsMe ?? 0;
@@ -34,7 +38,7 @@ export default function TabsLayout() {
   }
 
   return (
-    <NativeTabs tintColor={colors.tx} backgroundColor={colors.bg} badgeBackgroundColor={colors.amber} minimizeBehavior="never" hidden={hidden}>
+    <NativeTabs tintColor={colors.tx} backgroundColor={colors.bg} badgeBackgroundColor={colors.amber} minimizeBehavior="never" hidden={hidden} screenListeners={TAB_LISTENERS}>
       <NativeTabs.Trigger name="today">
         <NativeTabs.Trigger.Label>Today</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="sun.max" md="wb_sunny" />

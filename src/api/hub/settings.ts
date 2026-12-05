@@ -22,7 +22,7 @@ export const SettingsSchema = z
   .object({
     appearance: z.object({ theme: z.enum(['dark', 'light', 'system']).catch('system') }).loose(),
     quietHours: z.object({ enabled: z.boolean(), from: z.string(), until: z.string() }).loose(),
-    assistant: z.object({ model: z.string().nullable().optional() }).loose(),
+    assistant: z.object({ model: z.string().nullable().optional(), reasoningEffort: z.string().nullable().optional() }).loose(),
     orchestration: z.object({ runWithoutAsking: z.boolean().catch(false) }).loose(),
   })
   .loose();
@@ -94,3 +94,11 @@ export function connectionsLabel(connectors: Connector[]): string {
 }
 
 export const THEME_LABEL: Record<Settings['appearance']['theme'], string> = { dark: 'Dark', light: 'Light', system: 'System' };
+
+/** "Auto", "gpt-6.1-sol · Medium effort": the assistant's model (its id as saved) and its thinking effort, as Settings shows it. */
+export function assistantModelLabel(assistant: Settings['assistant']): string {
+  const model = assistant.model?.trim();
+  const name = !model || model === 'auto' ? 'Auto' : model;
+  const effort = assistant.reasoningEffort?.trim();
+  return effort ? `${name} · ${effort[0].toUpperCase()}${effort.slice(1)} effort` : name;
+}

@@ -13,7 +13,9 @@ import { AppText } from '@/components/app-text';
 import { EmptyState } from '@/components/empty-state';
 import { ErrorState } from '@/components/error-state';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
+import { usePullRefresh } from '@/components/pull-refresh';
 import { colors, radius, space } from '@/theme';
+import { haptics } from '@/utils/haptics';
 
 import { ApplyCard, DecisionCard, NodeSessionCard, ObserveCard, WaitingCard } from './cards';
 import { useDrafts } from './drafts';
@@ -54,7 +56,7 @@ export function NeedsMeScreen() {
   const notice = useDrafts((s) => s.notice);
   const setNotice = useDrafts((s) => s.setNotice);
   const [applyErrors, setApplyErrors] = useState<Record<string, string>>({});
-  const [pulling, setPulling] = useState(false);
+  const pull = usePullRefresh(refresh);
 
   const total = list.counts.all;
   // Nothing waits on the person. Requests only someone else answers stay listed under it.
@@ -67,11 +69,6 @@ export function NeedsMeScreen() {
     ...list.items,
     ...(list.observe.length > 0 ? [{ type: 'observe-header' as const, key: 'observe-header' }, ...list.observe.map((view) => ({ type: 'observe' as const, key: `observe:${view.id}`, view }))] : []),
   ];
-
-  function pull() {
-    setPulling(true);
-    void refresh().finally(() => setPulling(false));
-  }
 
   function renderRow({ item }: { item: Row }) {
     switch (item.type) {
@@ -91,7 +88,8 @@ export function NeedsMeScreen() {
             onDismiss={() => dismiss(item.item.id)}
             onApply={() => {
               setApplyErrors((current) => without(current, item.item.id));
-              apply.mutateAsync(item.item).catch((error: unknown) => {
+              apply.mutateAsync(item.item).then(haptics.success, (error: unknown) => {
+                haptics.error();
                 setApplyErrors((current) => ({ ...current, [item.item.id]: (error as Error).message || "Couldn't apply that. Try again." }));
               });
             }}
@@ -214,7 +212,7 @@ export function NeedsMeScreen() {
           contentInsetAdjustmentBehavior="automatic"
           style={{ backgroundColor: colors.bg }}
           contentContainerStyle={{ paddingBottom: 60 }}
-          refreshControl={<RefreshControl refreshing={pulling} onRefresh={pull} tintColor={colors.tx2} />}
+          refreshControl={<RefreshControl {...pull} />}
         />
       )}
     </>

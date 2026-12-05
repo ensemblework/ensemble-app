@@ -4,6 +4,7 @@ import { Pressable, View } from 'react-native';
 import { AppText } from '@/components/app-text';
 import { Badge } from '@/components/badge';
 import { colors, radius, size } from '@/theme';
+import { haptics } from '@/utils/haptics';
 
 type Props = {
   title: string;
@@ -33,7 +34,14 @@ export function ListRow({ title, subtitle, subtitleTone = 'muted', time, badge, 
       <Pressable
         accessibilityRole={onPress ? 'button' : undefined}
         disabled={!onPress}
-        onPress={onPress}
+        onPress={
+          onPress
+            ? () => {
+                haptics.tap();
+                onPress();
+              }
+            : undefined
+        }
         style={{ flex: 1, alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: 14 }}>
         {leading}
         <View style={{ flex: 1, gap: 2 }}>
@@ -59,7 +67,10 @@ export function ListRow({ title, subtitle, subtitleTone = 'muted', time, badge, 
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={actionLabel}
-          onPress={onAction}
+          onPress={() => {
+            haptics.tap();
+            onAction?.();
+          }}
           style={{ height: 36, paddingHorizontal: 14, borderRadius: radius.capsule, backgroundColor: actionTone === 'light' ? colors.buttonLight : colors.s2, alignItems: 'center', justifyContent: 'center' }}>
           <AppText variant="caption" style={{ color: actionTone === 'light' ? colors.buttonLightText : colors.tx, fontWeight: '600' }}>
             {actionLabel}

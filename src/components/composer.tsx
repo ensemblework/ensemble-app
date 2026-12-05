@@ -3,6 +3,7 @@ import { Pressable, TextInput, View } from 'react-native';
 
 import { Icon } from '@/components/icon';
 import { colors, radius, size, space } from '@/theme';
+import { haptics } from '@/utils/haptics';
 
 type Props = {
   placeholder: string;
@@ -62,7 +63,15 @@ export function Composer({ placeholder, onSend, running, onStop, onAttach, showM
         borderColor: colors.glassLine,
       }}>
       {onAttach !== null ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="Attach" onPress={onAttach ?? undefined} style={roundButton(colors.s3)}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Attach" onPress={
+            onAttach
+              ? () => {
+                  haptics.tap();
+                  onAttach();
+                }
+              : undefined
+          }
+          style={roundButton(colors.s3)}>
           <Icon name="add" size={20} />
         </Pressable>
       ) : null}
@@ -77,7 +86,12 @@ export function Composer({ placeholder, onSend, running, onStop, onAttach, showM
       />
       {showMic && !canSend && !running ? <Icon name="mic" size={20} color={colors.tx2} /> : null}
       {showStop ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="Stop" onPress={onStop} style={roundButton(colors.accent)}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Stop"
+          onPress={() => {
+            haptics.tap();
+            onStop?.();
+          }}
+          style={roundButton(colors.accent)}>
           <Icon name="stop" size={16} color="#000" />
         </Pressable>
       ) : (
@@ -86,6 +100,7 @@ export function Composer({ placeholder, onSend, running, onStop, onAttach, showM
           accessibilityLabel="Send"
           disabled={!canSend}
           onPress={() => {
+            haptics.tap();
             onSend?.(text.trim());
             if (!controlled) setOwn('');
           }}

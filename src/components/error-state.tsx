@@ -2,6 +2,7 @@ import { Pressable, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
 import { Icon } from '@/components/icon';
+import { withHaptic } from '@/components/haptic-press';
 import { colors, radius } from '@/theme';
 
 type Props = {
@@ -37,7 +38,7 @@ export function ErrorState({ title = "Couldn't load this", body = 'Check the con
       {onRetry ? (
         <Pressable
           accessibilityRole="button"
-          onPress={onRetry}
+          onPress={withHaptic(onRetry)}
           style={{
             marginTop: 12,
             height: 44,

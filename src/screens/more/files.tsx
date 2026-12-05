@@ -10,7 +10,9 @@ import { ErrorState } from '@/components/error-state';
 import { GlassButton } from '@/components/glass-button';
 import { Icon } from '@/components/icon';
 import { LoadingRows } from '@/components/loading-skeleton';
+import { usePullRefresh } from '@/components/pull-refresh';
 import { colors, space } from '@/theme';
+import { haptics } from '@/utils/haptics';
 
 import { useOpenFile } from './open-file';
 import { FilterPills, ScreenTitle, SearchField, SectionLabel, StateBlock } from './ui';
@@ -44,7 +46,7 @@ export function FilesScreen() {
   const [filter, setFilter] = useState<FileFilter>('all');
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<Sort>('newest');
-  const [pulling, setPulling] = useState(false);
+  const pull = usePullRefresh(() => files.refetch());
 
   const groups = useMemo(() => {
     const shown = (files.data ?? []).filter((file) => matchesFile(file, filter, query));
@@ -76,16 +78,7 @@ export function FilesScreen() {
         contentContainerStyle={{ paddingBottom: 60 }}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
-        refreshControl={
-          <RefreshControl
-            refreshing={pulling}
-            onRefresh={() => {
-              setPulling(true);
-              void files.refetch().finally(() => setPulling(false));
-            }}
-            tintColor={colors.tx2}
-          />
-        }>
+        refreshControl={<RefreshControl {...pull} />}>
         <ScreenTitle title="Files" />
         <View style={{ paddingHorizontal: space.screen, paddingTop: space.xl }}>
           <SearchField value={query} onChangeText={setQuery} placeholder="Search files" />
@@ -146,7 +139,10 @@ function FileRow({ file, viewOnly, busy, onPress }: { file: FileRecord; viewOnly
       accessibilityLabel={`${file.filename}, ${meta}${viewOnly ? ', view only' : ''}`}
       accessibilityHint={viewOnly ? 'Opens a read-only view' : 'Opens Quick Look, Save to Files and Share'}
       accessibilityState={{ busy: Boolean(busy) }}
-      onPress={onPress}
+      onPress={() => {
+        haptics.tap();
+        onPress();
+      }}
       disabled={busy}
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 13, minHeight: 64, paddingVertical: space.xs, opacity: pressed ? 0.7 : 1 })}>
       <FileMark file={file} />

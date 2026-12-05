@@ -3,45 +3,39 @@ import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 
 import { config } from '@/api/config';
 import { useCreditsPerDay, useUsage, type PlanUsage, type UsageWindow } from '@/api/hub/metrics';
-import { agentMonogram, barFill, chartSummary, clampPercent, creditBars, formatCredits, planLine, resetLabel, splitPlans, usageTone, windowLabel, type UsageTone } from '@/api/hub/metrics-view';
+import { barFill, chartSummary, countText, creditBars, formatCredits, percentText, planLine, planNote, resetText, sharedReset, usageTone, windowName, type UsageTone } from '@/api/hub/metrics-view';
+import { AgentLogo } from '@/components/agent-logo';
 import { AppText } from '@/components/app-text';
-import { Avatar, type AgentKind } from '@/components/avatar';
 import { EmptyState } from '@/components/empty-state';
 import { ErrorState } from '@/components/error-state';
+import { Icon } from '@/components/icon';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
+import { usePullRefresh } from '@/components/pull-refresh';
 import { colors, radius, space } from '@/theme';
+import { haptics } from '@/utils/haptics';
 
 import { Card, ScreenTitle, SectionLabel, StateBlock } from './ui';
+import { openLink } from './web';
 
 const TONE: Record<UsageTone, string> = { green: colors.green, amber: colors.amber, red: colors.red };
-const AGENT_KIND: Record<string, AgentKind> = { claude: 'claude-code', 'claude-code': 'claude-code', codex: 'codex', cursor: 'cursor', copilot: 'copilot' };
 
 /**
  * Metrics, from design/06-more/05-metrics.png: each connected agent's plan
  * limits, how much is used, when it resets, and one small chart (credits per
- * day). Not the web's full Metrics page (product rule 8).
+ * day). Not the web's full Metrics page (product rule 8). Each agent has its
+ * own card, and each window is named as the server names it (the web's
+ * Metrics does the same): Cursor's three monthly windows read "Monthly",
+ * "Monthly · Cursor models" and "Monthly · Other models", never "Monthly" twice.
  */
 export function MetricsScreen() {
   const usage = useUsage();
   const credits = useCreditsPerDay(7);
-  const [pulling, setPulling] = useState(false);
-  const split = useMemo(() => splitPlans(usage.data?.plans ?? []), [usage.data]);
+  const pull = usePullRefresh(() => Promise.allSettled([usage.refetch(), credits.refetch()]));
+  // A computer's name only helps when plans come from more than one.
+  const manyComputers = (usage.data?.computers.length ?? 0) > 1;
 
   return (
-    <ScrollView
-      contentInsetAdjustmentBehavior="automatic"
-      style={{ backgroundColor: colors.bg }}
-      contentContainerStyle={{ paddingBottom: 60 }}
-      refreshControl={
-        <RefreshControl
-          refreshing={pulling}
-          onRefresh={() => {
-            setPulling(true);
-            void Promise.allSettled([usage.refetch(), credits.refetch()]).finally(() => setPulling(false));
-          }}
-          tintColor={colors.tx2}
-        />
-      }>
+    <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: colors.bg }} contentContainerStyle={{ paddingBottom: 60 }} refreshControl={<RefreshControl {...pull} />}>
       <ScreenTitle title="Metrics" subtitle={config.useMocks ? 'Agent limits and usage · mock data' : 'Agent limits and usage'} />
       <View style={{ paddingHorizontal: space.screen, paddingTop: space.xl, gap: 10 }}>
         {usage.isPending ? (
@@ -55,18 +49,7 @@ export function MetricsScreen() {
             <EmptyState title="No usage to show" body="Limits show here while a paired computer with a signed-in agent is online." />
           </StateBlock>
         ) : (
-          <>
-            {split.cards.map((plan) => (
-              <PlanCard key={`${plan.agent}-${plan.computer?.id ?? ''}`} plan={plan} />
-            ))}
-            {split.rows.length > 0 ? (
-              <Card style={{ paddingHorizontal: space.lg, paddingVertical: space.xs }}>
-                {split.rows.map((plan, index) => (
-                  <CompactPlanRow key={`${plan.agent}-${plan.computer?.id ?? ''}`} plan={plan} divider={index > 0} />
-                ))}
-              </Card>
-            ) : null}
-          </>
+          usage.data.plans.map((plan, index) => <PlanCard key={`${plan.agent}-${plan.computer?.id ?? ''}-${index}`} plan={plan} showComputer={manyComputers} />)
         )}
 
         <CreditsChart days={credits.data} loading={credits.isPending} failed={credits.isError} onRetry={() => void credits.refetch()} />
@@ -75,88 +58,84 @@ export function MetricsScreen() {
   );
 }
 
-function AgentMark({ plan, size }: { plan: PlanUsage; size: number }) {
-  const kind = AGENT_KIND[plan.agent.toLowerCase()];
-  if (kind) return <Avatar kind="agent" agent={kind} size={size} />;
+/** One agent: its logo, name and plan, then each window, or why there are none. */
+function PlanCard({ plan, showComputer }: { plan: PlanUsage; showComputer: boolean }) {
+  const subtitle = [planLine(plan.plan), showComputer ? plan.computer?.name : null].filter(Boolean).join(' · ');
+  const shared = sharedReset(plan.windows);
+  const page = plan.windows.length === 0 && plan.usagePage && /^https?:\/\//i.test(plan.usagePage) ? plan.usagePage : null;
   return (
-    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: colors.blue, alignItems: 'center', justifyContent: 'center' }}>
-      <AppText style={{ color: colors.tx, fontSize: size * 0.36, fontWeight: '700' }}>{agentMonogram(plan.agent, plan.label)}</AppText>
-    </View>
-  );
-}
-
-function PlanCard({ plan }: { plan: PlanUsage }) {
-  const line = planLine(plan.plan);
-  return (
-    <Card style={{ paddingHorizontal: space.lg, paddingVertical: 14 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, marginBottom: space.sm }}>
-        <AgentMark plan={plan} size={34} />
+    <Card style={{ paddingHorizontal: space.lg, paddingVertical: 14, gap: space.md }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+        <AgentLogo engine={plan.agent} size={36} />
         <View style={{ flex: 1 }}>
-          <AppText variant="rowTitle" style={{ color: colors.tx }} numberOfLines={1}>
+          <AppText variant="rowTitle" style={{ color: colors.tx }}>
             {plan.label}
           </AppText>
-          {line ? (
-            <AppText variant="caption" style={{ color: colors.mu }} numberOfLines={1}>
-              {line}
-            </AppText>
-          ) : null}
+          {subtitle ? <AppText variant="caption">{subtitle}</AppText> : null}
         </View>
       </View>
-      {plan.windows.map((window) => (
-        <UsageRow key={window.id} label={windowLabel(window)} window={window} />
-      ))}
+      {plan.windows.length > 0 ? (
+        <>
+          {plan.windows.map((window) => (
+            <WindowRow key={window.id} window={window} showReset={!shared} />
+          ))}
+          {shared ? <AppText variant="meta">{resetText(shared)}</AppText> : null}
+        </>
+      ) : (
+        <AppText variant="callout" style={{ color: colors.mu }}>
+          {planNote(plan)}
+        </AppText>
+      )}
+      {page ? (
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel={`${plan.label}'s usage page`}
+          accessibilityHint="Opens in the browser"
+          hitSlop={8}
+          onPress={() => {
+            haptics.tap();
+            openLink(page);
+          }}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', minHeight: 32 }}>
+          <AppText variant="callout" style={{ color: colors.tx2 }}>
+            Usage page
+          </AppText>
+          <Icon name="openExternal" size={13} color={colors.mu} />
+        </Pressable>
+      ) : null}
     </Card>
   );
 }
 
-function CompactPlanRow({ plan, divider }: { plan: PlanUsage; divider: boolean }) {
-  const window = plan.windows[0];
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44, borderTopWidth: divider ? 1 : 0, borderTopColor: colors.line }}>
-      <AgentMark plan={plan} size={28} />
-      <AppText variant="chipTitle" style={{ width: window ? 70 : undefined, color: colors.tx }} numberOfLines={1}>
-        {plan.label}
-      </AppText>
-      {window ? (
-        <UsageBar window={window} />
-      ) : (
-        <AppText variant="meta" style={{ flex: 1, color: colors.mu2 }} numberOfLines={2}>
-          {plan.note ?? 'Plan usage not reported'}
-        </AppText>
-      )}
-    </View>
-  );
-}
-
-function UsageRow({ label, window }: { label: string; window: UsageWindow }) {
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 32 }}>
-      <AppText variant="small" style={{ width: 62, color: colors.tx2 }} numberOfLines={1}>
-        {label}
-      </AppText>
-      <UsageBar window={window} label={label} />
-    </View>
-  );
-}
-
-/** The bar, the percent and the reset time. Colour is never alone: the percent is written beside it. */
-function UsageBar({ window, label }: { window: UsageWindow; label?: string }) {
-  const percent = clampPercent(window.usedPercent);
-  const reset = resetLabel(window.resetsAt);
+/**
+ * One window: its name and percent, the bar under them across the card, then
+ * when it resets and the counts. Colour is never alone: the percent is written.
+ */
+function WindowRow({ window, showReset }: { window: UsageWindow; showReset: boolean }) {
+  const name = windowName(window);
+  const reset = showReset ? resetText(window.resetsAt) : '';
+  const count = countText(window);
+  const meta = [reset, count].filter(Boolean).join(' · ');
+  const percent = Math.min(100, Math.max(0, window.usedPercent));
   return (
     <View
       accessible
       accessibilityRole="progressbar"
-      accessibilityLabel={`${label ?? windowLabel(window)}: ${percent}% used${reset ? `, ${reset}` : ''}`}
-      accessibilityValue={{ min: 0, max: 100, now: percent }}
-      style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-      <View style={{ flex: 1, height: 6, borderRadius: radius.bar, backgroundColor: colors.s2, overflow: 'hidden' }}>
+      accessibilityLabel={`${name}: ${percentText(window.usedPercent)} used${meta ? `. ${meta}` : ''}`}
+      accessibilityValue={{ min: 0, max: 100, now: Math.round(percent) }}
+      style={{ gap: 6 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.md }}>
+        <AppText variant="callout" style={{ flex: 1, color: colors.tx2 }}>
+          {name}
+        </AppText>
+        <AppText variant="figure" style={{ color: colors.tx }}>
+          {percentText(window.usedPercent)}
+        </AppText>
+      </View>
+      <View style={{ height: 6, borderRadius: radius.bar, backgroundColor: colors.s2, overflow: 'hidden' }}>
         <View style={{ width: `${barFill(percent)}%`, height: '100%', borderRadius: radius.bar, backgroundColor: TONE[usageTone(percent)] }} />
       </View>
-      <AppText variant="figure" style={{ width: 36, textAlign: 'right', color: colors.tx }}>{percent}%</AppText>
-      <AppText variant="label" style={{ width: 84, textAlign: 'right', color: colors.mu2 }} numberOfLines={1}>
-        {reset}
-      </AppText>
+      {meta ? <AppText variant="meta">{meta}</AppText> : null}
     </View>
   );
 }
@@ -190,7 +169,10 @@ function CreditsChart({ days, loading, failed, onRetry }: { days: Parameters<typ
               {bars.map((bar, index) => (
                 <Pressable
                   key={bar.day}
-                  onPress={() => setPicked(picked === index ? null : index)}
+                  onPress={() => {
+                    haptics.select();
+                    setPicked(picked === index ? null : index);
+                  }}
                   hitSlop={{ top: 20, bottom: 24 }}
                   style={{ flex: 1, height: '100%', justifyContent: 'flex-end' }}>
                   <View

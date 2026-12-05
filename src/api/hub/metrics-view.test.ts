@@ -1,5 +1,4 @@
-import { barFill, chartSummary, clampPercent, creditBars, planLine, resetLabel, splitPlans, usageTone, windowLabel, agentMonogram } from './metrics-view';
-import type { PlanUsage } from './metrics';
+import { barFill, chartSummary, clampPercent, countText, creditBars, percentText, planLine, planNote, resetText, sharedReset, usageTone, windowName } from './metrics-view';
 
 describe('usage bar maths', () => {
   it('clamps to whole percents between 0 and 100', () => {
@@ -27,49 +26,57 @@ describe('usage bar maths', () => {
 });
 
 describe('labels', () => {
-  it('names the windows as the mockup does', () => {
-    expect(windowLabel({ kind: 'session', label: '5-hour limit' })).toBe('5-hour');
-    expect(windowLabel({ kind: 'weekly', label: 'Weekly limit (all models)' })).toBe('Weekly');
-    expect(windowLabel({ kind: 'monthly', label: 'Premium requests' })).toBe('Monthly');
-    expect(windowLabel({ kind: 'other', label: 'Opus limit' })).toBe('Opus');
+  it('names each window as the server does, less "limit", so two windows never share a name', () => {
+    expect(windowName({ kind: 'session', label: '5-hour limit' })).toBe('5-hour');
+    expect(windowName({ kind: 'weekly', label: 'Weekly Opus limit' })).toBe('Weekly Opus');
+    expect(windowName({ kind: 'monthly', label: 'Monthly limit' })).toBe('Monthly');
+    expect(windowName({ kind: 'monthly', label: 'Monthly · Cursor models' })).toBe('Monthly · Cursor models');
+    expect(windowName({ kind: 'monthly', label: 'Monthly premium requests' })).toBe('Monthly premium requests');
+    expect(windowName({ kind: 'weekly', label: '' })).toBe('Weekly');
   });
 
-  it('says when a window resets: hours and minutes, a weekday, then a date', () => {
+  it('writes a sliver as <1%', () => {
+    expect(percentText(0)).toBe('0%');
+    expect(percentText(0.4)).toBe('<1%');
+    expect(percentText(41.6)).toBe('42%');
+  });
+
+  it('says when a window resets: hours and minutes, a weekday and time, then a date', () => {
     const now = new Date('2026-12-04T10:00:00');
-    expect(resetLabel(undefined, now)).toBe('');
-    expect(resetLabel('2026-12-04T10:00:30', now)).toBe('resets now');
-    expect(resetLabel('2026-12-04T10:45:00', now)).toBe('resets 45m');
-    expect(resetLabel('2026-12-04T11:05:00', now)).toBe('resets 1h 05m');
-    expect(resetLabel('2026-12-06T00:00:00', now)).toBe('resets Sun');
-    expect(resetLabel('2027-01-01T00:00:00', now)).toBe('resets 1 Jan');
+    expect(resetText(undefined, now)).toBe('');
+    expect(resetText('2026-12-04T10:00:30', now)).toBe('Resets now');
+    expect(resetText('2026-12-04T10:45:00', now)).toBe('Resets in 45m');
+    expect(resetText('2026-12-04T11:05:00', now)).toBe('Resets in 1h 5m');
+    expect(resetText('2026-12-04T13:00:00', now)).toBe('Resets in 3h');
+    expect(resetText('2026-12-06T16:30:00', now)).toBe('Resets Sun 16:30');
+    expect(resetText('2027-01-01T00:00:00', now)).toBe('Resets 1 Jan');
   });
 
-  it('adds "plan" once', () => {
+  it('shows a reset once when every window shares it', () => {
+    expect(sharedReset([{ resetsAt: 'a' }, { resetsAt: 'a' }])).toBe('a');
+    expect(sharedReset([{ resetsAt: 'a' }, { resetsAt: 'b' }])).toBeNull();
+    expect(sharedReset([{ resetsAt: 'a' }])).toBeNull();
+  });
+
+  it('writes the counts a vendor reports', () => {
+    expect(countText({ used: 156, limit: 300, unit: 'premium requests' })).toBe('156 of 300 premium requests');
+    expect(countText({ used: 538_000, limit: 1_000_000, unit: 'AI credits' })).toBe('538K of 1M AI credits');
+    expect(countText({ used: 12 })).toBe('12 used');
+    expect(countText({})).toBeNull();
+  });
+
+  it('names the plan once, as the web does', () => {
     expect(planLine('ChatGPT Pro')).toBe('ChatGPT Pro plan');
     expect(planLine('Max plan')).toBe('Max plan');
+    expect(planLine('pro_plus')).toBe('Pro plus plan');
+    expect(planLine('api_key')).toBe('API key');
     expect(planLine(null)).toBeNull();
   });
 
-  it('draws the known agent monograms and falls back to the label', () => {
-    expect(agentMonogram('codex', 'Codex')).toBe('Cx');
-    expect(agentMonogram('claude', 'Claude Code')).toBe('CC');
-    expect(agentMonogram('gemini', 'Gemini CLI')).toBe('Ge');
-    expect(agentMonogram('amp', 'Amp')).toBe('Am');
-  });
-});
-
-describe('splitPlans', () => {
-  const plan = (agent: string, windows: number): PlanUsage => ({
-    agent,
-    label: agent,
-    plan: null,
-    windows: Array.from({ length: windows }, (_, i) => ({ id: `${agent}-${i}`, label: 'x', usedPercent: 10, kind: 'other' })),
-  });
-
-  it('gives plans with two windows a card and puts the rest in rows', () => {
-    const { cards, rows } = splitPlans([plan('codex', 2), plan('cursor', 1), plan('gemini', 0)]);
-    expect(cards.map((p) => p.agent)).toEqual(['codex']);
-    expect(rows.map((p) => p.agent)).toEqual(['cursor', 'gemini']);
+  it('says a sign-in has no plan limits, else why nothing is reported', () => {
+    expect(planNote({ windows: [], note: 'Claude reports no plan limits for this sign-in (an API key or a cloud provider has none).' })).toBe('No plan limits for this sign-in.');
+    expect(planNote({ windows: [], note: 'Plan usage not reported' })).toBe('Plan usage not reported');
+    expect(planNote({ windows: [], note: null })).toBe('No usage reported yet.');
   });
 });
 

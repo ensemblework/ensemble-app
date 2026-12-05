@@ -1,5 +1,4 @@
 import { Stack } from 'expo-router';
-import { useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, Share, View } from 'react-native';
 
 import { isoWeek, recapTiles, useWeeklyRecap, type RecapLink } from '@/api/hub/recap';
@@ -7,6 +6,7 @@ import { AppText } from '@/components/app-text';
 import { ErrorState } from '@/components/error-state';
 import { GlassButton } from '@/components/glass-button';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
+import { usePullRefresh } from '@/components/pull-refresh';
 import { colors, radius, space } from '@/theme';
 
 import { Card, ScreenTitle, SectionLabel, StateBlock } from './ui';
@@ -19,7 +19,7 @@ import { openWeb } from './web';
  */
 export function RecapScreen() {
   const recap = useWeeklyRecap();
-  const [pulling, setPulling] = useState(false);
+  const pull = usePullRefresh(() => recap.refetch());
   const data = recap.data;
 
   return (
@@ -40,16 +40,7 @@ export function RecapScreen() {
         contentInsetAdjustmentBehavior="automatic"
         style={{ backgroundColor: colors.bg }}
         contentContainerStyle={{ paddingBottom: 60 }}
-        refreshControl={
-          <RefreshControl
-            refreshing={pulling}
-            onRefresh={() => {
-              setPulling(true);
-              void recap.refetch().finally(() => setPulling(false));
-            }}
-            tintColor={colors.tx2}
-          />
-        }>
+        refreshControl={<RefreshControl {...pull} />}>
         {recap.isPending ? (
           <View style={{ paddingHorizontal: space.screen, gap: space.md }}>
             <LoadingSkeleton height={34} width="45%" />

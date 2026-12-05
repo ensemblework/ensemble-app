@@ -5,6 +5,7 @@ import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withTim
 import { AppText } from '@/components/app-text';
 import { Avatar, type AgentKind } from '@/components/avatar';
 import { Tag, type TagTone } from '@/components/tag';
+import { withHaptic } from '@/components/haptic-press';
 import { colors, radius } from '@/theme';
 
 /** A person shows their Ensemble picture when they have one (`avatar`), else their initials. */
@@ -48,7 +49,7 @@ export function BoardCard({ title, tag, tagTone = 'purple', footer, avatar, stat
       accessibilityHint={accessibilityHint}
       accessibilityActions={accessibilityActions}
       onAccessibilityAction={onAccessibilityAction}
-      onPress={onPress}
+      onPress={withHaptic(onPress)}
       onLongPress={onLongPress}
       delayLongPress={350}
       disabled={!onPress && !onLongPress}

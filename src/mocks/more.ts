@@ -118,9 +118,20 @@ export const mockUsage: Usage = {
   plans: [
     { agent: 'codex', label: 'Codex', plan: 'ChatGPT Pro', windows: [{ id: 'w1', label: '5-hour limit', usedPercent: 86, resetsAt: ahead(65), kind: 'session' }, { id: 'w2', label: 'Weekly limit', usedPercent: 41, resetsAt: nextWeekday(0), kind: 'weekly' }], note: null },
     { agent: 'claude', label: 'Claude Code', plan: 'Max', windows: [{ id: 'w3', label: '5-hour limit', usedPercent: 6, resetsAt: ahead(192), kind: 'session' }, { id: 'w4', label: 'Weekly limit', usedPercent: 2, resetsAt: nextWeekday(1), kind: 'weekly' }], note: null },
-    { agent: 'cursor', label: 'Cursor', plan: 'Pro', windows: [{ id: 'w5', label: 'Monthly limit', usedPercent: 62, resetsAt: '2027-01-01T00:00:00.000Z', kind: 'monthly' }], note: null },
-    { agent: 'copilot', label: 'Copilot', plan: 'Pro', windows: [{ id: 'w6', label: 'Monthly limit', usedPercent: 34, resetsAt: '2027-01-01T00:00:00.000Z', kind: 'monthly' }], note: null },
-    { agent: 'gemini', label: 'Gemini CLI', plan: null, windows: [], note: 'Plan usage not reported' },
+    {
+      agent: 'cursor',
+      label: 'Cursor',
+      plan: 'pro',
+      windows: [
+        { id: 'total', label: 'Monthly limit', usedPercent: 62, resetsAt: '2027-01-01T00:00:00.000Z', kind: 'monthly' },
+        { id: 'auto', label: 'Monthly · Cursor models', usedPercent: 48, resetsAt: '2027-01-01T00:00:00.000Z', kind: 'monthly' },
+        { id: 'api', label: 'Monthly · Other models', usedPercent: 0.4, resetsAt: '2027-01-01T00:00:00.000Z', kind: 'monthly' },
+      ],
+      note: null,
+    },
+    { agent: 'copilot', label: 'Copilot', plan: 'pro', windows: [{ id: 'premium_interactions', label: 'Monthly premium requests', usedPercent: 34, resetsAt: '2027-01-01T00:00:00.000Z', kind: 'monthly', used: 102, limit: 300, unit: 'premium requests' }], note: null },
+    { agent: 'codex', label: 'Codex (API key)', plan: null, windows: [], note: 'Codex runs on an API key or its own model provider here: no plan limits.' },
+    { agent: 'gemini', label: 'Gemini CLI', plan: null, windows: [], note: 'Plan usage not reported', usagePage: 'https://aistudio.google.com/usage' },
   ],
 };
 
