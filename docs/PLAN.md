@@ -57,7 +57,7 @@ Build every shared component the screens need, once, before the screens. The com
 - Agents home: Needs you group with inline actions, Pinned, Active, computer picker, composer.
 - Thread: live turns, thought and steps rows, Allow card, Steer, Stop; finished thread with file chips and the CI line.
 - New thread sheet (prompt, images, repository, run mode).
-- Changes review (read-only diff; Accept, Reject, Commit & push) and the terminal tab behind its setting, through the Code relay (server change S2, done in ensemblework/ensemble#489).
+- The thread terminal behind its setting, through the Code relay (server change S2, done in ensemblework/ensemble#489). Everything else a thread needs is in the chat: no Changes review (as the Claude and ChatGPT iPhone apps).
 
 **Done when:** from the iPhone the owner can start a thread on a paired computer, watch it, answer its permission requests, and review and push its changes.
 

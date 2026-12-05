@@ -82,9 +82,9 @@ describe('traceLabel', () => {
     expect(traceLabel([tool('WebSearch', { query: 'a' }), tool('WebSearch', { query: 'b' })])).toMatchObject({ text: 'Searched the web', icon: 'globe' });
   });
 
-  it('shortens a long mix', () => {
+  it('shortens a long mix to one line', () => {
     const steps = [tool('Read', { path: 'a' }), tool('Read', { path: 'b' }), tool('Read', { path: 'c' }), tool('Bash', { command: 'x' }), tool('Bash', { command: 'y' }), tool('Grep', { pattern: 'z' })];
-    expect(traceLabel(steps).text).toBe('Read 3 files, ran 2 commands and 1 more');
+    expect(traceLabel(steps).text).toBe('Read 3 files and 3 more');
     const node = [tool('Search papers'), tool('Search papers'), tool('Deep research'), tool('Save file', {}, 'ok', 'a.pdf'), tool('Save file', {}, 'ok', 'b.pdf'), tool('Read page')];
     expect(traceLabel(node).text).toBe('Searched papers 2 times and 4 more');
   });

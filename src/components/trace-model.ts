@@ -336,8 +336,8 @@ export function durationWords(ms: number): string {
   return minutes % 60 ? `${hours}h ${minutes % 60}m` : `${hours}h`;
 }
 
-/** About what one row shows on a phone before it is cut short. */
-const LABEL_MAX = 40;
+/** About what one row shows on a phone (beside a node's face, with "· 1 failed") before it is cut short. */
+const LABEL_MAX = 32;
 
 export type TraceLabel = {
   /** The row's words. */
