@@ -320,4 +320,4 @@ All of these are pull requests to `ensemblework/ensemble` (`apps/hub-api`), foll
 - **Free plans only (decided).** No paid Apple or Expo plan: no EAS iPhone builds, no iPhone push, no Expo cloud simulators. The iPhone uses Expo Go, or the Mac with Xcode and a free Apple ID (re-sign every 7 days). See [RUNNING_ON_DEVICES.md](RUNNING_ON_DEVICES.md).
 - **"Work here"** in the crew header has no design yet; **Room** is out of v1; the Node **Library** row in profiles has no server feature.
 - **Node profile rows** are inferred in the design; check them against live node settings before building.
-- **pnpm on EAS:** the cloud build uses corepack to get pnpm 12 (`eas.json`). Confirm on the first build.
+- **pnpm on EAS:** `eas.json` pins pnpm (`"pnpm": "12.14.0"`, the same version as `packageManager` in `package.json`); change both together. Don't turn on `corepack` in `eas.json`: EAS then fails to install its own pnpm over corepack's (`EEXIST`).

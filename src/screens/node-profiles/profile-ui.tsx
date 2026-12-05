@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react';
-import { useHeaderHeight } from 'expo-router/react-navigation';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
 import { ErrorState } from '@/components/error-state';
 import { GlassSurface } from '@/components/glass-surface';
+import { useHeaderOverlap } from '@/components/header-overlap';
 import { Icon, type IconName } from '@/components/icon';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
 import { colors, radius, size, space } from '@/theme';
@@ -16,11 +16,12 @@ import { colors, radius, size, space } from '@/theme';
 
 /**
  * Room for the transparent header. iOS insets scroll views under it by
- * itself (`contentInsetAdjustmentBehavior`); Android and the web do not.
+ * itself (`contentInsetAdjustmentBehavior`); the web preview does not, and on
+ * Android the header is opaque, so nothing is needed (`useHeaderOverlap`).
  */
 export function useHeaderInset(): number {
-  const height = useHeaderHeight();
-  return process.env.EXPO_OS === 'ios' ? 0 : height;
+  const overlap = useHeaderOverlap();
+  return process.env.EXPO_OS === 'ios' ? 0 : overlap;
 }
 
 /** Big face or cluster, name, a grey line under it, and the Edit pill. */

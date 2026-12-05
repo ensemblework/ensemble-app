@@ -2,7 +2,7 @@ import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { router, Stack, useLocalSearchParams, useNavigation } from 'expo-router';
-import { useHeaderHeight, useIsFocused } from 'expo-router/react-navigation';
+import { useIsFocused } from 'expo-router/react-navigation';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from 'react';
 import { ActivityIndicator, Alert, FlatList, Linking, Pressable, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent, type TextInput } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
@@ -32,6 +32,7 @@ import { Composer } from '@/components/composer';
 import { ErrorState } from '@/components/error-state';
 import { GlassSurface } from '@/components/glass-surface';
 import { HeaderCapsule } from '@/components/header-capsule';
+import { useHeaderOverlap } from '@/components/header-overlap';
 import { Icon } from '@/components/icon';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
 import { MemberCluster } from '@/components/member-cluster';
@@ -121,7 +122,7 @@ export function ChatScreen({ roomId }: { roomId: string }) {
 
   const insets = useSafeAreaInsets();
   const client = useQueryClient();
-  const headerHeight = useHeaderHeight();
+  const headerHeight = useHeaderOverlap();
   const bottom = Math.max(insets.bottom, space.md);
   const listRef = useRef<FlatList<TimelineItem>>(null);
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);

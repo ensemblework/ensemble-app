@@ -23,37 +23,22 @@ Already set up:
 | Apple ID | Installing Expo Go from the App Store; the Mac route below | Free |
 | ~~Apple Developer Program~~ | Not used: free plans only (see below) | — |
 
-Setting up Expo, once:
+Expo is set up for this repo:
 
-1. Create an account at [expo.dev/signup](https://expo.dev/signup) (free plan).
-2. On this computer, sign in (type your Expo email or username and password; the password stays in the terminal):
+- The repo is linked to the EAS project **`@akash82228/ensemble-app`** ([expo.dev](https://expo.dev/accounts/akash82228/projects/ensemble-app)); its id is in `app.json` (`extra.eas.projectId`).
+- EAS holds the Android signing key (made by the first build). Every later build, here or from a cloud agent, reuses it.
 
-   ```bash
-   eas login
-   ```
+On another computer, sign in once (type your Expo email or username and password; the password stays in the terminal), then check it:
 
-   Check it worked:
+```bash
+eas login
+```
 
-   ```bash
-   eas whoami
-   ```
+```bash
+eas whoami
+```
 
-3. Link this repo to a project on expo.dev (answer **Yes** to create it):
-
-   ```bash
-   eas init
-   ```
-
-   This writes the project id into `app.json`. Commit and push that change, so cloud agents use the same project.
-4. First Android build, made here so EAS can create the Android signing key (answer **Yes** to "Generate a new Android Keystore?"):
-
-   ```bash
-   pnpm build:android
-   ```
-
-   The key is stored on EAS; later builds, including ones cloud agents start, reuse it.
-5. Optional: sign in to Expo Go on your phones with the same Expo account. Not needed to scan a QR code.
-6. Optional: let cloud agents start builds with an access token: [CLOUD_AGENTS.md](CLOUD_AGENTS.md).
+Optional: sign in to Expo Go and the Android development build with the same Expo account. Expo Go on a real iPhone needs it (see below). To let cloud agents start builds, see [CLOUD_AGENTS.md](CLOUD_AGENTS.md).
 
 ## iPhone (no Apple Developer account)
 
@@ -69,7 +54,7 @@ EAS cannot build an app that installs on a physical iPhone without a **paid** Ap
    ```
 
 3. Sign in to Expo Go (account icon, top right) with the **same Expo account** as this computer's CLI (`npx expo whoami`). On a real iPhone, Expo Go only opens a project when both are signed in to the same account.
-4. Scan the QR code with the iPhone camera, or open Expo Go and tap the project under **Development servers** (it is listed there because both are signed in).
+4. Open Expo Go and tap the project under **Development servers** (it is listed there because both are signed in). Or scan the QR code with the iPhone camera: it opens a **Choose an app** page in Safari; tap **Expo Go**. (The page is there because the same dev server also serves the Android development build.)
 
 **Not on the same Wi-Fi** (away from home, or working on this computer remotely, e.g. over AnyDesk):
 
@@ -77,13 +62,16 @@ EAS cannot build an app that installs on a physical iPhone without a **paid** Ap
 pnpm start:tunnel
 ```
 
-This uses Expo's own tunnel tied to your Expo account (an `exps://…on.expo.app` address). Nothing extra to install, and it works from any network. Open the project from **Development servers** in Expo Go, or type the `exps://…` address under **Enter URL manually**. The address is public while the tunnel runs (random, but not secret): stop the server when you're done.
+This uses Expo's own tunnel tied to your Expo account (an `https://…on.expo.app` address; Expo Go opens it as `exps://…`). Nothing extra to install, and it works from any network. Open the project from **Development servers** in Expo Go, or type the `exps://…` address under **Enter URL manually**. The address is new each time the server starts, and public while the tunnel runs (random, but not secret): stop the server when you're done.
+
+**The tunnel can drop** while the dev server keeps running. The terminal then prints "Tunnel connection has been closed", and no phone reaches the server: nothing shows in the terminal when a phone tries. To check, open the `https://…on.expo.app` address in a browser on this computer. "No server is connected to handle the request" means the tunnel is down: stop the server (Ctrl+C) and run `pnpm start:tunnel` again, then open the new address on the phones.
 
 With **Tailscale** on the phone and this computer (same tailnet), `pnpm start:tailscale` also works from anywhere, privately and usually faster than the tunnel.
 
 Notes:
 
 - No cable is needed. The app runs only while the dev server runs on this computer.
+- `pnpm start`, `pnpm start:lan`, `pnpm start:tailscale` and `pnpm start:tunnel` all start in Expo Go mode (`--go`) and serve the Android development build too. One dev server is enough for both phones.
 - If the QR code shows an address like `169.254.x.x` or `172.x.x.x` (this computer also has an unplugged Ethernet port, Docker and Tailscale networks), use `pnpm start:lan`: it points the QR code at the real Wi-Fi / LAN address.
 - The App Store's Expo Go runs only the **newest** Expo SDK. When it updates to a new SDK, upgrade this app first (`expo-upgrade` skill).
 - Real data is the default: sign in with the phone flow (approve a short code on the Ensemble web app) or paste a key. For the design fixtures with no account, create `.env.local` with `EXPO_PUBLIC_USE_MOCKS=1` and restart the dev server.
@@ -121,27 +109,64 @@ No paid Apple Developer Program and no paid Expo plan. That rules out EAS builds
 
 ## Android
 
-Android needs no paid account.
+Android needs no paid account. The Android phone runs the **development build**: the Ensemble app with Expo's developer tools, built on EAS. It loads the JavaScript from the dev server on this computer, like Expo Go does, so a code change shows up without a new build. A new build is needed only when native code changes (a new library with native code, a change in `app.json`, an Expo SDK upgrade).
 
-- **Expo Go** (Play Store) works exactly as on the iPhone: `pnpm start`, scan the QR code in Expo Go.
-- **A real app (APK) from the cloud:**
+### 1. Install the development build (once per build)
+
+The current build: **[install page on expo.dev](https://expo.dev/accounts/akash82228/projects/ensemble-app/builds/1da55aa5-017c-4c7b-ba69-d08cbbf13c29)**.
+
+1. Open that link on the Android phone (or scan the QR code on the page from this computer's screen).
+2. Tap **Install**. The phone downloads an `.apk` file. When Android asks, allow your browser to install unknown apps (Settings opens; turn on **Allow from this source**, then go back).
+3. Open the downloaded file and tap **Install**. If Play Protect warns about an unknown developer, tap **More details**, then **Install anyway**.
+4. The app is called **Ensemble**, with the Ensemble icon.
+
+To make a new development build (for example after adding a library with native code):
+
+```bash
+pnpm build:android:dev
+```
+
+It takes a while in the queue on the free plan (15 builds a month). Its install page is printed at the end and listed on [expo.dev](https://expo.dev/accounts/akash82228/projects/ensemble-app/builds).
+
+### 2. Open the app from the dev server
+
+1. On this computer, in the repo, start the dev server. The same command serves the iPhone in Expo Go:
+
+   ```bash
+   pnpm start:tunnel
+   ```
+
+2. On the Android phone, scan the QR code in the terminal with the camera (or Google Lens). It opens a **Choose an app** page in the browser; tap **Development build**. The Ensemble app opens and loads the project.
+3. Or open the Ensemble app on the phone. Its start screen lists development servers it can reach; if the project is not there, tap **Enter URL manually** and type the tunnel address from the terminal (`https://…on.expo.app`).
+
+The first load takes a while over the tunnel (the whole app downloads); later reloads are quicker. Shake the phone to open the developer menu (Reload, and going back to the start screen).
+
+Same Wi-Fi as this computer: `pnpm start:lan` works the same way and is faster. With Tailscale on both: `pnpm start:tailscale`.
+
+Only the Android development build, no iPhone (the QR code opens the development build directly):
+
+```bash
+pnpm start:tunnel:dev
+```
+
+If nothing happens on the phone, check the tunnel as described under the iPhone (the tunnel can drop).
+
+### Other ways
+
+- **Expo Go** from the Play Store also opens the project, as on the iPhone. Scan the QR code with Expo Go's own **Scan QR code** button and tap **Expo Go** on the page, or type the `exps://…` address under **Enter URL manually**. Android Expo Go needs no Expo sign-in.
+- **An APK with no dev server** (real data, mock mode off; the app works on its own, from any network):
 
   ```bash
   pnpm build:android
   ```
 
-  This runs the `preview` profile in `eas.json` (an APK with real data, mock mode off). When the build finishes, open its link on the phone and install it (allow installs from your browser), or download the APK and run `adb install <file>.apk`.
-- **A development build** (once the app uses native code Expo Go lacks):
-
-  ```bash
-  pnpm build:android:dev
-  ```
+  This runs the `preview` profile in `eas.json`. When the build finishes, open its link on the phone and install it the same way, or download the APK and run `adb install <file>.apk`.
 
 ## Friends' phones
 
 | Phone | How |
 | --- | --- |
-| Android | Send them the APK from the EAS build page (or its install link) |
+| Android | Send them an APK from the EAS build page (or its install link): the `preview` APK works on its own; the development build needs your running `pnpm start:tunnel` |
 | iPhone | Expo Go plus your running `pnpm start:tunnel`; or the Mac route with their phone plugged in |
 
 ## For coding agents

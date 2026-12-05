@@ -118,10 +118,13 @@ export function NewThreadScreen() {
   const noComputer = !devices.isPending && !computer;
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.sheet }}>
-      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ alignItems: 'center', paddingTop: space.xs }}>
-        <View style={{ width: 36, height: 5, borderRadius: radius.capsule, backgroundColor: colors.s3 }} />
-      </View>
+    // Android shows the modal full screen, edge to edge, with no swipe down: below the status bar, no grabber.
+    <View style={{ flex: 1, backgroundColor: colors.sheet, paddingTop: process.env.EXPO_OS === 'android' ? insets.top : 0 }}>
+      {process.env.EXPO_OS === 'android' ? null : (
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ alignItems: 'center', paddingTop: space.xs }}>
+          <View style={{ width: 36, height: 5, borderRadius: radius.capsule, backgroundColor: colors.s3 }} />
+        </View>
+      )}
       <ScrollView
         style={{ flex: 1 }}
         keyboardShouldPersistTaps="handled"
