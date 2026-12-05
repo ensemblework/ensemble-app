@@ -6,7 +6,7 @@ import { getSchema, type Editor } from '@tiptap/core';
 import type { Schema } from '@tiptap/pm/model';
 import { EditorContent, useEditor } from '@tiptap/react';
 import { IS_DOM, useDOMImperativeHandle, type DOMImperativeFactory, type DOMProps } from 'expo/dom';
-import { useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties, type MouseEvent, type Ref } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type Ref } from 'react';
 
 import { colors, radius } from '@/theme/tokens';
 
@@ -99,7 +99,7 @@ const themeVars = {
  * screen around it draws the title, properties and toolbar.
  */
 export default function PageEditor(props: PageEditorProps) {
-  const { content = null, contentKey, editable = true, placeholder, emptyPlaceholder, inset = {}, ref, dom: _dom, ...callbacks } = props;
+  const { content, contentKey, editable = true, placeholder, emptyPlaceholder, inset = {}, ref, dom: _dom, ...callbacks } = props;
   // The latest callbacks, for the handlers the editor registered when it was made.
   const latest = useRef(callbacks);
   useLayoutEffect(() => {
@@ -125,11 +125,16 @@ export default function PageEditor(props: PageEditorProps) {
   }, []);
   const schema = useMemo(() => getSchema(extensions), [extensions]);
 
-  // The page as the editor loads it, built once per `contentKey`.
+  // The version shown: a new key counts only when its content comes with it. After the web view
+  // was reloaded, Expo sends the native side's current props, which leave out content the
+  // native side thinks this editor already has: keep the first props' text until it sends more.
+  const [shown, setShown] = useState({ key: contentKey, content: content ?? null });
+  if (contentKey !== shown.key && content !== undefined) setShown({ key: contentKey, content });
+
+  // The page as the editor loads it, built once per version.
   const loaded = useMemo(
-    () => ({ page: content, doc: toEditorDoc(content, { isValid: (block) => isValidBlock(schema, block) }) }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [contentKey, schema],
+    () => ({ page: shown.content, doc: toEditorDoc(shown.content, { isValid: (block) => isValidBlock(schema, block) }) }),
+    [shown, schema],
   );
 
   const current = useRef<Editor | null>(null);
@@ -178,7 +183,7 @@ export default function PageEditor(props: PageEditorProps) {
         originals.current = rememberOriginals(loaded.page, editor.getJSON() as PageDocument);
         lastState.current = '';
         emitState();
-        void latest.current.onReady?.(contentKey);
+        void latest.current.onReady?.(shown.key);
       },
       onUpdate: () => {
         clearTimeout(timer.current);
@@ -197,7 +202,7 @@ export default function PageEditor(props: PageEditorProps) {
         emitState();
       },
     },
-    [contentKey],
+    [shown.key],
   );
 
   useEffect(() => {
