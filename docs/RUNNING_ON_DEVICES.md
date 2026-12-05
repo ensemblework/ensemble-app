@@ -54,7 +54,7 @@ EAS cannot build an app that installs on a physical iPhone without a **paid** Ap
    ```
 
 3. Sign in to Expo Go (account icon, top right) with the **same Expo account** as this computer's CLI (`npx expo whoami`). On a real iPhone, Expo Go only opens a project when both are signed in to the same account.
-4. Open Expo Go and tap the project under **Development servers** (it is listed there because both are signed in). Or scan the QR code with the iPhone camera: it opens a **Choose an app** page in Safari; tap **Expo Go**. (The page is there because the same dev server also serves the Android development build.)
+4. Open Expo Go and tap the project under **Development servers** (it is listed there because both are signed in). Or scan the QR code with the iPhone camera: it opens a page in Safari that asks "How would you like to open this project?"; tap **Expo Go**. (The page is there because the same dev server also serves the Android development build.)
 
 **Not on the same Wi-Fi** (away from home, or working on this computer remotely, e.g. over AnyDesk):
 
@@ -71,7 +71,7 @@ With **Tailscale** on the phone and this computer (same tailnet), `pnpm start:ta
 Notes:
 
 - No cable is needed. The app runs only while the dev server runs on this computer.
-- `pnpm start`, `pnpm start:lan`, `pnpm start:tailscale` and `pnpm start:tunnel` all start in Expo Go mode (`--go`) and serve the Android development build too. One dev server is enough for both phones.
+- `pnpm start`, `pnpm start:lan`, `pnpm start:tailscale` and `pnpm start:tunnel` all start in Expo Go mode (`--go`) and serve the Android development build too. One dev server is enough for both phones. Use these scripts rather than a plain `npx expo start`: with the development build's package installed, that starts in development-build mode and its QR code doesn't open Expo Go.
 - If the QR code shows an address like `169.254.x.x` or `172.x.x.x` (this computer also has an unplugged Ethernet port, Docker and Tailscale networks), use `pnpm start:lan`: it points the QR code at the real Wi-Fi / LAN address.
 - The App Store's Expo Go runs only the **newest** Expo SDK. When it updates to a new SDK, upgrade this app first (`expo-upgrade` skill).
 - Real data is the default: sign in with the phone flow (approve a short code on the Ensemble web app) or paste a key. For the design fixtures with no account, create `.env.local` with `EXPO_PUBLIC_USE_MOCKS=1` and restart the dev server.
@@ -93,11 +93,7 @@ For a stand-alone install (the app is on the iPhone and works with no dev server
 
 Free-account limits: the install **expires after 7 days** (run the command again to renew) and a free account can have only a few such apps at once.
 
-For a **development build** (once the app needs native code Expo Go lacks, milestone M9), add the dev client once and build a Debug app the same way; it then loads the JavaScript from `pnpm start` on the Linux computer, so only native changes need the Mac:
-
-```bash
-npx expo install expo-dev-client
-```
+For a **development build** (once the app needs native code Expo Go lacks, milestone M9), the dev client is already in the project: build a Debug app the same way. It then loads the JavaScript from `pnpm start` on the Linux computer (tap **Development Build** on the QR code's page), so only native changes need the Mac:
 
 ```bash
 npx expo run:ios --device
@@ -113,9 +109,9 @@ Android needs no paid account. The Android phone runs the **development build**:
 
 ### 1. Install the development build (once per build)
 
-The current build: **[install page on expo.dev](https://expo.dev/accounts/akash82228/projects/ensemble-app/builds/1da55aa5-017c-4c7b-ba69-d08cbbf13c29)**.
+The builds are on [expo.dev](https://expo.dev/accounts/akash82228/projects/ensemble-app/builds). Use the newest finished one with the **development** profile.
 
-1. Open that link on the Android phone (or scan the QR code on the page from this computer's screen).
+1. Open its page on the Android phone (or scan the QR code on the page from this computer's screen).
 2. Tap **Install**. The phone downloads an `.apk` file. When Android asks, allow your browser to install unknown apps (Settings opens; turn on **Allow from this source**, then go back).
 3. Open the downloaded file and tap **Install**. If Play Protect warns about an unknown developer, tap **More details**, then **Install anyway**.
 4. The app is called **Ensemble**, with the Ensemble icon.
@@ -126,7 +122,7 @@ To make a new development build (for example after adding a library with native 
 pnpm build:android:dev
 ```
 
-It takes a while in the queue on the free plan (15 builds a month). Its install page is printed at the end and listed on [expo.dev](https://expo.dev/accounts/akash82228/projects/ensemble-app/builds).
+It takes a while in the queue on the free plan (15 builds a month); the link to its page is printed when it starts. The development build is made for 64-bit ARM phones only (`arm64-v8a`, every recent Android phone): the free build machine runs out of memory building all four Android CPU types.
 
 ### 2. Open the app from the dev server
 
@@ -136,7 +132,7 @@ It takes a while in the queue on the free plan (15 builds a month). Its install 
    pnpm start:tunnel
    ```
 
-2. On the Android phone, scan the QR code in the terminal with the camera (or Google Lens). It opens a **Choose an app** page in the browser; tap **Development build**. The Ensemble app opens and loads the project.
+2. On the Android phone, scan the QR code in the terminal with the camera (or Google Lens). It opens a page in the browser that asks "How would you like to open this project?"; tap **Development Build**. The Ensemble app opens and loads the project.
 3. Or open the Ensemble app on the phone. Its start screen lists development servers it can reach; if the project is not there, tap **Enter URL manually** and type the tunnel address from the terminal (`https://…on.expo.app`).
 
 The first load takes a while over the tunnel (the whole app downloads); later reloads are quicker. Shake the phone to open the developer menu (Reload, and going back to the start screen).
@@ -153,7 +149,7 @@ If nothing happens on the phone, check the tunnel as described under the iPhone 
 
 ### Other ways
 
-- **Expo Go** from the Play Store also opens the project, as on the iPhone. Scan the QR code with Expo Go's own **Scan QR code** button and tap **Expo Go** on the page, or type the `exps://…` address under **Enter URL manually**. Android Expo Go needs no Expo sign-in.
+- **Expo Go** from the Play Store also opens the project, as on the iPhone. Scan the QR code with the phone camera and tap **Expo Go** on the page, or type the `exps://…` address in Expo Go under **Enter URL manually**. Android Expo Go needs no Expo sign-in.
 - **An APK with no dev server** (real data, mock mode off; the app works on its own, from any network):
 
   ```bash

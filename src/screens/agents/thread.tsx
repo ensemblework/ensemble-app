@@ -162,7 +162,8 @@ export function ThreadScreen() {
           headerRight: () => <GlassButton icon="more" label="Thread actions" onPress={() => setMenu(true)} />,
         }}
       />
-      <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: colors.bg }}>
+      {/* Android: the screen starts below the opaque header, so the view measures where it is on screen. */}
+      <KeyboardAvoidingView behavior="padding" automaticOffset={process.env.EXPO_OS === 'android'} style={{ flex: 1, backgroundColor: colors.bg }}>
         {showTerminal && terminalOpened && terminalTurn && !terminalTurn.id.startsWith('local-') ? (
           <View style={{ flex: 1, paddingTop: listTop, display: tab === 'terminal' ? 'flex' : 'none' }}>
             <TerminalView

@@ -89,7 +89,8 @@ export function LabelSheet({ visible, list, loading, failed, onRetry, value, onC
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={close}>
-      <View style={{ flex: 1, backgroundColor: colors.sheet }}>
+      {/* Android shows this full screen, edge to edge: start below the status bar. */}
+      <View style={{ flex: 1, backgroundColor: colors.sheet, paddingTop: process.env.EXPO_OS === 'android' ? insets.top : 0 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.screen, paddingTop: space.lg, paddingBottom: space.md }}>
           <View style={{ flex: 1, gap: 2 }}>
             <AppText variant="sheetName" accessibilityRole="header">

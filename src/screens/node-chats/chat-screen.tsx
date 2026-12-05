@@ -292,7 +292,8 @@ export function ChatScreen({ roomId }: { roomId: string }) {
       <View style={{ flex: 1, backgroundColor: colors.bg }}>
         {/* No ••• here: the capsule opens the profile, which holds what the chat's menu did (pinned messages too). */}
         <Stack.Screen options={{ headerTitle: () => header, headerTitleAlign: 'center' }} />
-        <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={space.sm - bottom} style={{ flex: 1 }}>
+        {/* Android: the screen starts below the opaque header, so the view measures where it is on screen. */}
+        <KeyboardAvoidingView behavior="padding" automaticOffset={process.env.EXPO_OS === 'android'} keyboardVerticalOffset={space.sm - bottom} style={{ flex: 1 }}>
           <View style={{ flex: 1 }}>
             {failed ? (
               <View style={{ flex: 1, justifyContent: 'center' }}>
