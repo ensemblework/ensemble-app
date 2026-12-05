@@ -286,7 +286,6 @@ export function ChangesCard({ count, added, removed, prUrl, onOpen }: { count: n
             <AppText variant="meta" style={{ color: colors.green }}>{`+${added}`}</AppText> <AppText variant="meta" style={{ color: colors.red }}>{`−${removed}`}</AppText> · review only
           </AppText>
         </View>
-        {prUrl ? null : <Icon name="chevronRight" size={14} color={colors.mu2} />}
       </Pressable>
       {prUrl ? (
         <Pressable

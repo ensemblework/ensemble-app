@@ -87,10 +87,10 @@ flowchart LR
   Root --> PC["pair-computer (push)"]
   Root --> AC["account (sheet)"] --> SO["sign-out (sheet)"]
   Root --> FV["file/[id] (sheet, view only)"]
-  Root --> NT["new-thread (sheet)"]
+  Root --> NT["new-thread (page sheet)"]
   Root --> CR["create (modal): Node / Crew"]
   Tabs --> Today --> |banner, bell| NM
-  Tabs --> Agents --> Thread["agents/[threadId]"]
+  Tabs --> Agents --> Thread["agents/[threadId]"] --> Changes["agents/changes/[threadId] (page sheet)"]
   Tabs --> Node --> Chat["node/[roomId]"] --> Profiles["node-profile · crew/[roomId]/…"]
   Tabs --> Pages --> Page["pages/[pageId]"] & Board["pages/board/[boardId]"]
   Tabs --> More --> Runs & Routines & Metrics & Recap & Files
@@ -103,7 +103,8 @@ The app moves like iPhone Settings. Every screen follows one of these, and no sc
 | What it is | How it opens | The way out | Examples |
 | --- | --- | --- | --- |
 | **Drill-in**: going deeper into something (a row, a banner, Settings) | Slides in from the side (`presentation: 'card'`, the default push) | The native back button (chevron only, a glass circle on iOS 26) and the edge swipe | Settings and its pages, Needs me and a request, Pair a computer, a thread, a chat, a page, a profile, Runs, Files |
-| **Quick sheet**: a short look, a short form or a choice over the current screen | Comes up from the bottom (`formSheet`), grabber shown; as tall as its content (`sheetAllowedDetents: 'fitToContents'`) when it is short, a fixed height when it holds a form or a long document | A **Close** (x) or **Cancel** button in the sheet, as well as the grabber and a swipe down | Account sheet, Sign out (content height); New thread, the view-only file sheet, the profile edit sheets (fixed height) |
+| **Quick sheet**: a short look, a short form or a choice over the current screen | Comes up from the bottom (`formSheet`), grabber shown; as tall as its content (`sheetAllowedDetents: 'fitToContents'`) when it is short, a fixed height when it holds a form or a long document | A **Close** (x) or **Cancel** button in the sheet, as well as the grabber and a swipe down | Account sheet, Sign out (content height); the view-only file sheet, the profile edit sheets (fixed height) |
+| **Full sheet**: a longer form, or a review, over the current screen | A page sheet (`presentation: 'modal'`) | **Close** (x) at the top, as well as a swipe down | New thread (as a form sheet it drew empty on the iPhone), Changes review (over the thread; its solid header is set in `src/app/(tabs)/agents/_layout.tsx`) |
 | **Create**: several steps that end in something new | A modal (`presentation: 'modal'`) | **Close** or **Cancel** at the top; done ends it | Create (Node, Crew) |
 | **Action menu**: pick one of a few actions | The native action sheet (`showActionSheet`) or a context menu | **Cancel** (the system adds it) | Move a board card, file actions |
 

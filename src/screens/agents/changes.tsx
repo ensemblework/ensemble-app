@@ -1,5 +1,5 @@
 import { FlashList } from '@shopify/flash-list';
-import { Stack, router, useLocalSearchParams } from 'expo-router';
+import { Stack, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useMemo, useState } from 'react';
 import { Alert, Pressable, View } from 'react-native';
@@ -13,6 +13,7 @@ import { GlassButton } from '@/components/glass-button';
 import { Icon } from '@/components/icon';
 import { LoadingRows } from '@/components/loading-skeleton';
 import { colors, radius, space } from '@/theme';
+import { goBackOr } from '@/utils/go-back';
 
 import { fileTag, reviewRows, splitPath, type ReviewRow } from './diff';
 import { DiffFold, DiffLineRow, languageOf } from './diff-view';
@@ -47,12 +48,8 @@ export function ChangesReviewScreen() {
     <>
       <Stack.Screen
         options={{
-          headerShown: true,
-          headerTransparent: false,
-          headerStyle: { backgroundColor: colors.bg },
-          headerTitle: 'Changes',
-          headerTitleAlign: 'center',
-          headerLeft: () => <GlassButton icon="close" label="Close" onPress={() => router.back()} />,
+          // The header itself (shown, solid, titled) is set in the Agents layout; the screen only fills its buttons.
+          headerLeft: () => <GlassButton icon="close" label="Close" onPress={() => goBackOr({ pathname: '/agents/[threadId]', params: { threadId } })} />,
           headerRight: () =>
             prUrl ? (
               <Pressable
