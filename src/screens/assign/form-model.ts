@@ -169,7 +169,8 @@ export function useCustomForm(data: AssignData, start: { profile: RunProfile; ta
   };
   const blocker = assignBlocker(form, context);
   const activeProfile = data.profiles.find((row) => row.id === form.profileId) ?? null;
-  const fields = profileFieldsFromForm(form, { device, base: savedProfile ?? null, cloudAgent: cloudPick });
+  // Auto's tier running in its cloud is the tier's choice, not the profile's: only a cloud picked here is saved.
+  const fields = profileFieldsFromForm({ ...form, target: state.target === 'cloud' ? target : 'computer' }, { device, base: savedProfile ?? null, cloudAgent: state.target === 'cloud' ? cloudPick : null });
   const modified = activeProfile ? differs(activeProfile, fields) : false;
 
   /** Agent-side notes under the Agent field: too old to run it, not signed in, or something to look at. */
@@ -186,8 +187,12 @@ export function useCustomForm(data: AssignData, start: { profile: RunProfile; ta
 
   const pickAgent = (next: AgentChoice | null) => {
     const engine = next ? (isCodeEngine(next.provider) ? next.provider : null) : auto.choice && isCodeEngine(auto.choice.provider) ? auto.choice.provider : null;
-    // Keep where it runs as shown now; a coding agent moves off this server to a computer that has it.
-    patch({ agent: next, runOn: engine && form.runOn === SERVER && !serverRunner ? (computerFor(engine) ?? SERVER) : form.runOn });
+    // Keep where it runs as shown now; a coding agent moves off this server to a computer that has it, and an agent with no cloud back to its computer.
+    patch({
+      agent: next,
+      runOn: engine && form.runOn === SERVER && !serverRunner ? (computerFor(engine) ?? SERVER) : form.runOn,
+      ...(engine && isCloudAgent(engine) ? {} : { target: 'computer' as const }),
+    });
   };
   const pickRunOn = (id: string) => {
     setRunOnPicked(true);

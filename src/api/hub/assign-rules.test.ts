@@ -7,6 +7,7 @@ import {
   cloudStarters,
   formFromProfile,
   profileFieldsFromForm,
+  pullRequestBlocker,
   quickAssignBody,
   quickAssignInput,
   runPlaceProblem,
@@ -167,7 +168,24 @@ describe('Assign: the custom form', () => {
     expect(assignBlocker(start(), context())).toBeNull();
   });
 
+  it("checks a pull request as the web: the computer, a repository, branch names", () => {
+    const pr = { ...start(), pullRequest: { base: 'main', merge: 'ask' as const } };
+    expect(pullRequestBlocker(pr, home)?.text).toMatch(/too old to open pull requests/);
+    const newer = { ...home, capabilities: { pullRequests: 2 } };
+    expect(pullRequestBlocker(pr, newer)?.text).toBe('A pull request needs a repository. Give its GitHub address, or pick a folder HomeServer shares.');
+    expect(pullRequestBlocker({ ...pr, repo: 'owner/repo', prBranch: 'main' }, newer)?.text).toBe('A pull request cannot come from main into itself. Name another branch for the run.');
+    expect(pullRequestBlocker({ ...pr, repo: 'owner/repo', prBranch: 'bad..name' }, newer)?.field).toBe('branch');
+    expect(pullRequestBlocker({ ...pr, repo: 'owner/repo' }, newer)).toBeNull();
+  });
+
+  it("sends the profile's team only where one can work: a coding agent on a computer, in a chosen folder", () => {
+    const team = { on: true, roleIds: ['r1'] };
+    expect(assignInput({ ...start({ team }) }, context()).team).toBeUndefined();
+    expect(assignInput({ ...start({ team }), place: 'folder', folderLabel: 'ensemble', folder: '/home/a/ensemble' }, context())).toMatchObject({ team, folder: '/home/a/ensemble', folderLabel: 'ensemble' });
+  });
+
   it('saves the form as a profile with the agent, place and git choices', () => {
+    expect(profileFieldsFromForm({ ...start(), maxMinutes: 999, maxToolCalls: 1 }, { device: home, base: null, cloudAgent: null })).toMatchObject({ maxMinutes: 480, maxToolCalls: 5, maxTurns: null });
     const fields = profileFieldsFromForm({ ...start(), place: 'folder', folderLabel: 'ensemble', delivery: 'local', mode: 'ask' }, { device: home, base: null, cloudAgent: null });
     expect(fields).toMatchObject({ deviceId: 'dev-home', place: { kind: 'folder', label: 'ensemble' }, engine: 'copilot-cli', model: 'gpt-6.1-sol', effort: 'xhigh', context: 'long_context', delivery: 'local', mode: 'ask' });
     expect(profileFieldsFromForm({ ...start(), runOn: SERVER }, { device: null, base: null, cloudAgent: null }).deviceId).toBeNull();

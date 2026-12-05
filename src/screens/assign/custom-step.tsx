@@ -19,7 +19,7 @@ import { haptics } from '@/utils/haptics';
 import type { AssignData } from './data';
 import { useCustomForm } from './form-model';
 import { MoreOptions } from './more-options';
-import { Chips, CloseButton, Field, FooterButtons, SelectRow, TextField, Tiles } from './parts';
+import { Chips, CloseButton, Field, FooterButtons, SelectRow, SwitchRow, TextField, Tiles } from './parts';
 
 export type CustomMode = { kind: 'custom' } | { kind: 'new' } | { kind: 'edit'; profileId: string };
 
@@ -192,7 +192,7 @@ export function CustomStep({ data, mode: initialMode, profile, taskId, taskTitle
           </Field>
         ) : null}
 
-        <Field label="Runs on" note={model.devices.length ? null : 'Pair a computer to run your own coding agent: More, Settings, Pair a computer.'}>
+        <Field label="Runs on" note={model.devices.length ? null : 'Pair a computer to run your own coding agent: from the account sheet, Pair a computer.'}>
           <Chips label="Runs on" value={runOnValue} onChange={model.pickRunOn} options={runOnOptions} />
           {model.cloudPick && model.starters.length > 1 ? (
             <SelectRow label={`Starts from ${model.starter?.name ?? 'a computer'}`} detail="The computer that starts the cloud run" onPress={() => setPicker('starter')} />
@@ -212,6 +212,17 @@ export function CustomStep({ data, mode: initialMode, profile, taskId, taskTitle
             ) : null}
             {CLOUD_OFFERS[model.cloudPick].where !== 'folder' ? (
               <TextField value={form.repo} onChangeText={(repo) => patch({ repo })} placeholder="Repository: owner/repo (optional)" accessibilityLabel="Repository" autoCapitalize="none" mono />
+            ) : null}
+            <TextField
+              value={form.cloudPlace.base ?? ''}
+              onChangeText={(base) => patch({ cloudPlace: { ...form.cloudPlace, base } })}
+              placeholder="Starting branch (the folder's, else the default)"
+              accessibilityLabel="Starting branch"
+              autoCapitalize="none"
+              mono
+            />
+            {model.cloudPick === 'cursor-agent' ? (
+              <SwitchRow label="Open a pull request when it finishes" value={form.cloudPlace.pullRequest !== false} onChange={(pullRequest) => patch({ cloudPlace: { ...form.cloudPlace, pullRequest } })} />
             ) : null}
             <SelectRow
               label={form.folderLabel || (CLOUD_OFFERS[model.cloudPick].where === 'folder' ? 'Choose a shared folder' : 'No folder')}
@@ -300,8 +311,8 @@ export function CustomStep({ data, mode: initialMode, profile, taskId, taskTitle
       <View style={{ paddingHorizontal: 18, paddingTop: space.md, paddingBottom: Math.max(insets.bottom, space.lg) + space.xs, gap: space.sm, borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.sheet }}>
         {problem || assignError || blockerText ? (
           <View style={{ flexDirection: 'row', gap: 6 }}>
-            <Icon name="alert" size={14} color={problem || assignError ? colors.red : colors.amber} />
-            <AppText variant="caption" accessibilityRole="alert" style={{ flex: 1, color: problem || assignError ? colors.red : colors.amber }}>
+            <Icon name="alert" size={14} color={problem || assignError ? colors.red : colors.tx2} />
+            <AppText variant="caption" accessibilityRole="alert" style={{ flex: 1, color: problem || assignError ? colors.red : colors.tx2 }}>
               {problem ?? assignError ?? blockerText}
             </AppText>
           </View>

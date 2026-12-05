@@ -38,7 +38,8 @@ export function ProfilesStep({ data, taskTitle, pendingId, error, onAssign, onCu
   const settings = data.settings.data;
   const devices = data.runners.data?.devices ?? [];
   const canAdd = canAddProfile(settings?.rawProfiles ?? []);
-  const busy = pendingId !== null;
+  // A tap needs the computers to know where the run goes.
+  const busy = pendingId !== null || !data.runners.data;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.sheet }}>
@@ -109,7 +110,7 @@ export function ProfilesStep({ data, taskTitle, pendingId, error, onAssign, onCu
                       haptics.tap();
                       onAssign(profile);
                     }}
-                    style={({ pressed }) => ({ flex: 1, flexDirection: 'row', gap: space.md, padding: 14, backgroundColor: pressed ? colors.s2 : 'transparent', opacity: busy && !pending ? 0.5 : 1 })}>
+                    style={({ pressed }) => ({ flex: 1, flexDirection: 'row', gap: space.md, padding: 14, backgroundColor: pressed ? colors.s2 : 'transparent', opacity: pendingId !== null && !pending ? 0.5 : 1 })}>
                     <AgentLogo engine={agent.engine} size={40} />
                     <View style={{ flex: 1, gap: 3 }}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>

@@ -75,7 +75,8 @@ export function NewThreadScreen() {
   // The run profile: the one picked here, else the default (Quick while none is saved).
   const saved = settings.data?.runProfiles ?? [];
   const quick = useMemo(() => quickProfile(settings.data?.orchestration), [settings.data?.orchestration]);
-  const fallbackProfile = settings.data ? defaultProfile(saved, settings.data.defaultRunProfileId, quick) : null;
+  // Settings that cannot be read leave the built-in Quick profile, so a thread can still start.
+  const fallbackProfile = settings.data ? defaultProfile(saved, settings.data.defaultRunProfileId, quick) : settings.isError ? quick : null;
   const profile: RunProfile | null = saved.find((row) => row.id === profileId) ?? fallbackProfile;
 
   // The coding agents on this computer, with their models as it reported them.

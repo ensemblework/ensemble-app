@@ -19,6 +19,8 @@ type Props = {
   onClose: () => void;
   /** How tall it may grow, as a share of the screen. */
   maxHeight?: `${number}%`;
+  /** iOS: once the sheet has gone. Open another modal from here: iOS will not present one while this one is still closing. */
+  onDismiss?: () => void;
 };
 
 /**
@@ -27,10 +29,10 @@ type Props = {
  * sheet works on iOS, Android and the web preview (as the Agents picker sheet). The dimmed backdrop
  * and the bottom button close it.
  */
-export function ChoiceSheet({ visible, title, subtitle, header, children, closeLabel = 'Cancel', onClose, maxHeight = '78%' }: Props) {
+export function ChoiceSheet({ visible, title, subtitle, header, children, closeLabel = 'Cancel', onClose, maxHeight = '78%', onDismiss }: Props) {
   const insets = useSafeAreaInsets();
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} onDismiss={onDismiss} statusBarTranslucent>
       <View style={{ flex: 1, justifyContent: 'flex-end' }}>
         {/* The backdrop sits beside the card, not around it, so each row stays its own button for screen readers. */}
         <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: colors.dim }} />

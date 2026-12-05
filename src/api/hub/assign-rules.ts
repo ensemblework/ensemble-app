@@ -1,5 +1,5 @@
 import type { Device } from './devices';
-import { engineAssign, isCodeEngine, type AgentChoice, type CodeEngine, type EngineModel } from './models-view';
+import { engineAssign, isCodeEngine, providerLabel, type AgentChoice, type CodeEngine, type EngineModel } from './models-view';
 import { agentFields, type ProfileFields, type RunMode, type RunPlace, type RunProfile } from './run-profiles';
 
 /**
@@ -93,7 +93,7 @@ export function formFromProfile(profile: RunProfile, taskId: string, agent: Agen
     profileId: profile.id,
     agent,
     // A saved folder keeps its computer even when that one is gone, so the blocker says so.
-    runOn: folder ? (profile.deviceId ?? SERVER) : (profile.deviceId ?? SERVER),
+    runOn: profile.deviceId ?? SERVER,
     target: profile.target === 'cloud' && isCloudAgent(profile.engine) ? 'cloud' : 'computer',
     place: folder ? 'folder' : 'fresh',
     continueFrom: '',
@@ -150,9 +150,10 @@ export function profileFieldsFromForm(form: AssignForm, input: { device: Pick<De
     useCredentials: form.credentials,
     network: prOn ? true : form.network,
     markDone: form.markDone,
-    maxMinutes: form.maxMinutes,
-    maxToolCalls: form.maxToolCalls,
-    maxTurns: form.maxTurns,
+    // Saved in the API's ranges: one out of range would make it refuse the whole save.
+    maxMinutes: clampLimit('maxMinutes', form.maxMinutes) ?? null,
+    maxToolCalls: clampLimit('maxToolCalls', form.maxToolCalls) ?? null,
+    maxTurns: clampLimit('maxTurns', form.maxTurns) ?? null,
     instructions: form.instructions,
     pullRequest: form.pullRequest ? { base: form.pullRequest.base.trim(), merge: form.pullRequest.merge } : null,
     secrets: form.secrets.length ? form.secrets : undefined,
@@ -231,7 +232,36 @@ export function cleanCloudPlace(agent: CloudAgent, place: CloudPlace): CloudPlac
 
 // ---------- What keeps Assign from going ----------
 
-export type BlockerField = 'task' | 'run-on' | 'place' | 'branch' | 'agent';
+export type BlockerField = 'task' | 'run-on' | 'place' | 'branch' | 'agent' | 'pull-request';
+
+/** A branch name git accepts (`BRANCH_NAME` in shared-types). */
+export const BRANCH_NAME = /^(?!-)(?!.*\.\.)(?!.*\/\/)(?!.*\/$)[A-Za-z0-9._/-]{1,200}$/;
+
+/** Where to pair a computer from on the phone. */
+const PAIR_HINT = 'Pair one first, from the account sheet: Pair a computer.';
+
+/** Whether a paired computer's Ensemble opens pull requests into any branch (`capabilities.pullRequests` 2 or more). */
+export function computerOpensPullRequests(capabilities: unknown): boolean {
+  if (!capabilities || typeof capabilities !== 'object' || Array.isArray(capabilities)) return false;
+  const version = (capabilities as { pullRequests?: unknown }).pullRequests;
+  return typeof version === 'number' && version >= 2;
+}
+
+/** Why the server would refuse the run's pull request, in words, or null (`pullRequestNotices` + `pullRequestProblem` on the web). */
+export function pullRequestBlocker(form: Pick<AssignForm, 'pullRequest' | 'place' | 'repo' | 'prBranch'>, device: Pick<Device, 'name' | 'capabilities'> | null): Blocker | null {
+  if (!form.pullRequest) return null;
+  const name = device?.name ?? 'your computer';
+  if (device && !computerOpensPullRequests(device.capabilities)) return { text: `Ensemble on ${name} is too old to open pull requests. Update it there (ensemble update), then assign.`, field: 'pull-request' };
+  if (form.place === 'fresh' && !form.repo.trim()) {
+    return { text: device ? `A pull request needs a repository. Give its GitHub address, or pick a folder ${name} shares.` : 'A pull request needs a repository. Give its GitHub address.', field: 'place' };
+  }
+  const base = form.pullRequest.base.trim();
+  if (base && !BRANCH_NAME.test(base)) return { text: `“${base.slice(0, 80)}” is not a branch name git accepts.`, field: 'pull-request' };
+  const head = form.prBranch.trim();
+  if (head && !BRANCH_NAME.test(head)) return { text: `“${head.slice(0, 80)}” is not a branch name git accepts.`, field: 'branch' };
+  if (head && base && head === base) return { text: `A pull request cannot come from ${base} into itself. Name another branch for the run.`, field: 'branch' };
+  return null;
+}
 export type Blocker = { text: string; field: BlockerField };
 
 export type AssignContext = {
@@ -273,7 +303,7 @@ export function assignBlocker(form: AssignForm, context: AssignContext): Blocker
   if (form.target === 'cloud' && context.codeEngine && isCloudAgent(context.codeEngine)) {
     const offer = CLOUD_OFFERS[context.codeEngine];
     const starter = context.starter;
-    if (!starter) return { text: `${offer.name} starts from one of your computers. Update Ensemble there (\`ensemble update\`), or pair one.`, field: 'run-on' };
+    if (!starter) return context.devices.length ? { text: `Update Ensemble on your computers to start ${offer.name}: run ensemble update there.`, field: 'run-on' } : { text: `${offer.name} starts from one of your computers. ${PAIR_HINT}`, field: 'run-on' };
     if (starter.state && !starter.state.ready) return { text: `${starter.name} cannot start ${offer.name} yet: ${(starter.state.problem ?? offer.needs).replace(/\.$/, '')}.`, field: 'run-on' };
     if (offer.where === 'folder' && !form.folderLabel) return { text: `${offer.name} starts from a folder on ${starter.name} whose branch is on GitHub. Choose it.`, field: 'place' };
     if (form.repo.trim() && !/^([\w.-]+\/[\w.-]+|https:\/\/github\.com\/[\w.-]+\/[\w.-]+(\.git)?\/?)$/.test(form.repo.trim())) return { text: 'Give the repository as owner/repo or its GitHub link.', field: 'place' };
@@ -284,13 +314,14 @@ export function assignBlocker(form: AssignForm, context: AssignContext): Blocker
   if (savedPlace && device && !device.online) return { text: `${name} is offline. Open Ensemble there before assigning.`, field: 'run-on' };
   if (savedPlace && device && form.folderLabel && !(device.folders ?? []).includes(form.folderLabel)) return { text: `${name} no longer shares “${form.folderLabel}”. Choose the folder again.`, field: 'place' };
   if (context.codeEngine && !device) {
+    const agent = providerLabel(context.codeEngine);
     return context.devices.length
-      ? { text: 'This agent runs on one of your computers. Choose it under Runs on.', field: 'run-on' }
-      : { text: 'Your own coding agent runs on one of your computers with your own sign-in. Pair one first: More, Settings, Pair a computer.', field: 'run-on' };
+      ? { text: `${agent} runs on one of your computers. Choose it under Runs on.`, field: 'run-on' }
+      : { text: `${agent} runs on one of your computers with your own sign-in. ${PAIR_HINT}`, field: 'run-on' };
   }
   if (assignKind(form, context) !== 'code') return null;
   if (!context.serverRunner && !device) {
-    return context.devices.length ? { text: 'Choose the computer it runs on.', field: 'run-on' } : { text: 'Code runs on one of your computers. Pair one first: More, Settings, Pair a computer.', field: 'run-on' };
+    return context.devices.length ? { text: 'Choose the computer it runs on.', field: 'run-on' } : { text: `Code runs on one of your computers. ${PAIR_HINT}`, field: 'run-on' };
   }
   if (form.place === 'continue' && !form.continueFrom) return { text: 'Choose the earlier task to continue.', field: 'place' };
   if (form.place === 'folder' && device && !form.folderLabel) {
@@ -299,6 +330,8 @@ export function assignBlocker(form: AssignForm, context: AssignContext): Blocker
   if (form.place === 'folder' && !device && !context.folderCheck?.ok) {
     return { text: context.folderCheck && !context.folderCheck.ok ? context.folderCheck.text : form.folder.trim() ? 'Checking the folder…' : 'Choose the folder it works in.', field: 'place' };
   }
+  const pr = pullRequestBlocker(form, device);
+  if (pr) return pr;
   if (!form.pullRequest && form.branchMode !== 'as-is' && !form.branch.trim()) return { text: form.branchMode === 'new' ? 'Name the new branch.' : 'Name the branch to use.', field: 'branch' };
   return null;
 }
@@ -361,6 +394,8 @@ export function assignInput(form: AssignForm, context: AssignContext): Record<st
       ...(form.place === 'continue' ? { continueFromJobId: form.continueFrom } : {}),
       ...(form.place === 'fresh' && form.newSession ? { newSession: true } : {}),
       ...(form.outside ? { outsideAccess: form.outside } : {}),
+      // The profile's team goes where one can work: a coding agent on a computer, in a folder chosen under Where it works.
+      ...(teamWorks(form, context) ? { team: form.team, ...(form.folder ? { folder: form.folder } : {}) } : {}),
     });
     if (device) {
       // Only the profile's saved folder, unchanged, goes as its place; a folder picked here is a one-off choice.
@@ -375,6 +410,11 @@ export function assignInput(form: AssignForm, context: AssignContext): Record<st
   }
   if (device) input.deviceId = device.id;
   return input;
+}
+
+/** A team can lead this run (`assignTeamBlock` on the web, in short): its own coding agent on a computer, not in a cloud, in a chosen folder. */
+export function teamWorks(form: Pick<AssignForm, 'team' | 'place' | 'pullRequest' | 'folder'>, context: Pick<AssignContext, 'device' | 'codeEngine'>): boolean {
+  return Boolean(form.team?.on && form.team.roleIds.length && context.device && context.codeEngine && form.place === 'folder' && form.folder.trim() && !form.pullRequest);
 }
 
 // ---------- One tap on a profile (Quick assign) ----------
@@ -441,7 +481,7 @@ export function quickAssignBody(taskId: string, profile: RunProfile, devices: re
       input.deviceId = device.id;
       input.useCredentials = false;
     } else if (input.engine !== 'ensemble') {
-      throw new Error('Pair a computer to run your own coding agent: More, Settings, Pair a computer.');
+      throw new Error('Pair a computer to run your own coding agent: from the account sheet, Pair a computer.');
     }
   }
   return input;

@@ -22,7 +22,7 @@ export function Field({ label, optional, note, warn, children }: { label: string
       </View>
       {children}
       {note ? (
-        <AppText variant="caption" accessibilityRole={warn ? 'alert' : undefined} style={{ paddingHorizontal: 2, color: warn ? colors.amber : colors.mu }}>
+        <AppText variant="caption" accessibilityRole={warn ? 'alert' : undefined} style={{ paddingHorizontal: 2, color: warn ? colors.red : colors.mu }}>
           {note}
         </AppText>
       ) : null}

@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { View } from 'react-native';
 
 import { repoName, type Repo } from '@/api/hub/code';
@@ -32,13 +33,25 @@ export function NewThreadFolderSheet({ visible, computerName, repos, reposError,
   const known = repos ?? [];
   const recentRows = recent.map((path) => known.find((row) => row.path === path) ?? { path, name: repoName(path), branch: null });
   const rest = known.filter((row) => !recent.includes(row.path));
+  // iOS presents the folder browser only once this sheet has gone (`onDismiss`); elsewhere at once.
+  const browseNext = useRef(false);
   const pick = (path: string | null) => {
     haptics.select();
     onPick(path);
     onClose();
   };
   return (
-    <ChoiceSheet visible={visible} title="Folder" subtitle={`Where the agent works on ${computerName}`} maxHeight="82%" onClose={onClose}>
+    <ChoiceSheet
+      visible={visible}
+      title="Folder"
+      subtitle={`Where the agent works on ${computerName}`}
+      maxHeight="82%"
+      onClose={onClose}
+      onDismiss={() => {
+        if (!browseNext.current) return;
+        browseNext.current = false;
+        onBrowse();
+      }}>
       {recentRows.length ? <Group title="Recent" /> : null}
       {recentRows.map((row, index) => (
         <ChoiceRow key={`recent-${row.path}`} first={index === 0} title={row.name} detail={row.branch ? `${row.path} · ${row.branch}` : row.path} leading={<Icon name="clock" size={17} color={colors.tx2} />} selected={row.path === value} onPress={() => pick(row.path)} />
@@ -48,7 +61,7 @@ export function NewThreadFolderSheet({ visible, computerName, repos, reposError,
         <ChoiceRow key={row.path} first={index === 0} title={row.name} detail={row.branch ? `${row.path} · ${row.branch}` : row.path} leading={<Icon name="folder" size={17} color={colors.blue} />} selected={row.path === value} onPress={() => pick(row.path)} />
       ))}
       {reposError ? (
-        <AppText variant="caption" style={{ paddingHorizontal: space.xl, paddingVertical: space.sm, color: colors.amber }}>
+        <AppText variant="caption" style={{ paddingHorizontal: space.xl, paddingVertical: space.sm, color: colors.red }}>
           {reposError}
         </AppText>
       ) : null}
@@ -60,6 +73,11 @@ export function NewThreadFolderSheet({ visible, computerName, repos, reposError,
         leading={<Icon name="search" size={17} color={colors.tx2} />}
         onPress={() => {
           haptics.tap();
+          if (process.env.EXPO_OS === 'ios') {
+            browseNext.current = true;
+            onClose();
+            return;
+          }
           onClose();
           onBrowse();
         }}

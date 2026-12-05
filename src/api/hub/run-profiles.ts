@@ -251,7 +251,9 @@ const KEYS: (keyof ProfileFields)[] = [
   'instructions',
   'pullRequest',
   'toolsOff',
+  'team',
   'target',
+  'cloud',
 ];
 
 function comparable(row: Partial<ProfileFields>, key: keyof ProfileFields): unknown {
@@ -261,6 +263,8 @@ function comparable(row: Partial<ProfileFields>, key: keyof ProfileFields): unkn
   if (key === 'pullRequest') return row.pullRequest ? `${row.pullRequest.base}:${row.pullRequest.merge}` : null;
   if (key === 'toolsOff') return [...(row.toolsOff ?? [])].sort().join('\n') || null;
   if (key === 'target') return row.target === 'cloud' ? 'cloud' : null;
+  if (key === 'team') return row.team?.on && row.team.roleIds.length ? [...row.team.roleIds].sort().join('\n') : null;
+  if (key === 'cloud') return row.target === 'cloud' ? JSON.stringify([row.cloud?.environment?.trim() || null, row.cloud?.base?.trim() || null, row.cloud?.pullRequest ?? null]) : null;
   return row[key] ?? null;
 }
 

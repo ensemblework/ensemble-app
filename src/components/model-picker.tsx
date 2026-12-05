@@ -103,7 +103,7 @@ export function ModelPickerSheet({ visible, agents, value, auto, subtitle, onPic
                   {agent.label}
                 </AppText>
                 {agent.note ? (
-                  <AppText variant="caption" numberOfLines={1} style={{ color: agent.ready ? colors.mu : colors.amber }}>
+                  <AppText variant="caption" numberOfLines={1} style={{ color: agent.ready ? colors.mu : colors.red }}>
                     {agent.note}
                   </AppText>
                 ) : null}

@@ -1,5 +1,4 @@
-import { mockAssignSettings } from '@/mocks/assign';
-import { mockSubscriptions } from '@/mocks/assign';
+import { mockAssignSettings, mockSubscriptions } from '@/mocks/assign';
 
 import { parseAgents, type SubscriptionComputer } from './models';
 import { agentOptions, choiceLabel, contextSizes, engineAssign, fitChoice, modelOf, modelSubtitle, sourceNote, tuningLabel } from './models-view';
