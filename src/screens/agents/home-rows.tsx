@@ -1,0 +1,233 @@
+import { Pressable, View } from 'react-native';
+
+import type { ThreadSummary } from '@/api/hub/threads';
+import { AppText } from '@/components/app-text';
+import { Icon } from '@/components/icon';
+import { colors, radius, size, space } from '@/theme';
+import { haptics } from '@/utils/haptics';
+import { relativeTime } from '@/utils/relative-time';
+
+import { AgentMark } from './agent-mark';
+import { binWords, rowStatus, rowSubtitle, type HomeFilter } from './thread-model';
+
+/**
+ * A thread on Agents home: the agent's logo with its status dot, the title,
+ * how it stands, and the time. A white dot marks a thread that finished
+ * since it was last opened. Long-press for its actions (rename, pin, move
+ * to a project, stop, delete). A thread its agent started sits under it,
+ * indented and smaller.
+ */
+export function ThreadRow({
+  thread,
+  unread,
+  withPlace,
+  child = false,
+  onPress,
+  onLongPress,
+}: {
+  thread: ThreadSummary;
+  unread: boolean;
+  withPlace: boolean;
+  child?: boolean;
+  onPress: () => void;
+  onLongPress: () => void;
+}) {
+  const subtitle = rowSubtitle(thread, withPlace);
+  const time = relativeTime(thread.updatedAt);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={[thread.title, unread ? 'unread' : null, subtitle, time].filter(Boolean).join(', ')}
+      accessibilityHint="Opens the thread. Long press for more"
+      accessibilityActions={[{ name: 'longpress', label: 'Thread actions' }]}
+      onAccessibilityAction={onLongPress}
+      onPress={onPress}
+      delayLongPress={350}
+      onLongPress={() => {
+        haptics.lift();
+        onLongPress();
+      }}
+      style={({ pressed }) => ({
+        minHeight: child ? 56 : size.listRow,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: child ? 12 : 14,
+        paddingLeft: child ? 36 : 4,
+        paddingRight: 4,
+        opacity: pressed ? 0.6 : 1,
+      })}>
+      {child ? <View style={{ position: 'absolute', left: 22, top: 0, bottom: '50%', width: 10, borderLeftWidth: 1.5, borderBottomWidth: 1.5, borderBottomLeftRadius: 8, borderColor: colors.s3 }} /> : null}
+      <AgentMark engine={thread.last?.engine} size={child ? 34 : 50} status={rowStatus(thread.last?.status)} />
+      <View style={{ flex: 1, gap: 2 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <AppText variant={child ? 'headline' : 'rowTitle'} numberOfLines={1} style={{ flex: 1 }}>
+            {thread.title}
+          </AppText>
+          {unread ? <View accessibilityElementsHidden style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: colors.tx }} /> : null}
+          <AppText variant="caption" color="mu2">
+            {time}
+          </AppText>
+        </View>
+        <AppText variant="rowPreview" numberOfLines={1} style={{ color: colors.mu }}>
+          {subtitle}
+        </AppText>
+      </View>
+    </Pressable>
+  );
+}
+
+/** A thread in the Bin: when it was deleted and when it goes. Tap for Restore or Delete for good. */
+export function BinRow({ thread, onPress }: { thread: ThreadSummary; onPress: () => void }) {
+  const words = binWords(thread);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${thread.title}, ${words}`}
+      accessibilityHint="Restore it, or delete it for good"
+      onPress={() => {
+        haptics.tap();
+        onPress();
+      }}
+      style={({ pressed }) => ({ minHeight: size.listRow, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 4, opacity: pressed ? 0.6 : 1 })}>
+      <View style={{ opacity: 0.55 }}>
+        <AgentMark engine={thread.last?.engine} size={50} />
+      </View>
+      <View style={{ flex: 1, gap: 2 }}>
+        <AppText variant="rowTitle" numberOfLines={1} style={{ color: colors.tx2 }}>
+          {thread.title}
+        </AppText>
+        <AppText variant="rowPreview" numberOfLines={1} style={{ color: colors.mu }}>
+          {words}
+        </AppText>
+      </View>
+      <Icon name="restore" size={18} color={colors.mu} />
+    </Pressable>
+  );
+}
+
+/** PINNED / a project / a folder / NO FOLDER, with the count; a folder's path under it. Needs you opens Needs me. */
+export function GroupHeader({ title, count, tone, detail, icon, onPress }: { title: string; count: number; tone: 'amber' | 'muted'; detail?: string | null; icon?: 'folder' | 'pin' | 'files' | null; onPress?: () => void }) {
+  const amber = tone === 'amber';
+  return (
+    <Pressable
+      accessibilityRole={onPress ? 'button' : 'header'}
+      accessibilityLabel={onPress ? `${title}, ${count}. Open Needs me` : `${title}${detail ? `, ${detail}` : ''}, ${count}`}
+      disabled={!onPress}
+      onPress={onPress}
+      style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: space.md, paddingTop: space.xxl, paddingBottom: space.xs, paddingHorizontal: 2 }}>
+      <View style={{ flex: 1, gap: 2 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          {icon ? <Icon name={icon} size={12} color={colors.mu} /> : null}
+          <AppText variant="section" numberOfLines={1} style={[{ flexShrink: 1 }, amber ? { color: colors.amber } : null]}>
+            {title}
+          </AppText>
+        </View>
+        {detail ? (
+          <AppText variant="caption" numberOfLines={1} style={{ color: colors.mu2 }}>
+            {detail}
+          </AppText>
+        ) : null}
+      </View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+        <AppText variant="callout" style={{ color: amber ? colors.amber : colors.mu2 }}>
+          {count}
+        </AppText>
+        {onPress ? <Icon name="chevronRight" size={13} color={colors.amber} /> : null}
+      </View>
+    </Pressable>
+  );
+}
+
+/** "Show 4 more" under a long group. */
+export function ShowMoreRow({ count, onPress }: { count: number; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => {
+        haptics.tap();
+        onPress();
+      }}
+      style={({ pressed }) => ({ height: 40, justifyContent: 'center', paddingLeft: 68, opacity: pressed ? 0.6 : 1 })}>
+      <AppText variant="callout" style={{ color: colors.mu }}>{`Show ${count} more`}</AppText>
+    </Pressable>
+  );
+}
+
+export type HomeView = HomeFilter | 'bin';
+
+const FILTERS: { key: HomeView; label: string }[] = [
+  { key: 'all', label: 'All' },
+  { key: 'working', label: 'Working' },
+  { key: 'unread', label: 'Unread' },
+  { key: 'bin', label: 'Bin' },
+];
+
+/** All · Working · Unread · Bin, under the title. */
+export function FilterPills({ selected, counts, onPick }: { selected: HomeView; counts: Partial<Record<HomeView, number>>; onPick: (view: HomeView) => void }) {
+  return (
+    <View accessibilityRole="tablist" style={{ flexDirection: 'row', gap: space.sm }}>
+      {FILTERS.map((filter) => {
+        const on = filter.key === selected;
+        const count = counts[filter.key];
+        return (
+          <Pressable
+            key={filter.key}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: on }}
+            accessibilityLabel={count ? `${filter.label}, ${count}` : filter.label}
+            onPress={() => {
+              if (!on) haptics.select();
+              onPick(filter.key);
+            }}
+            hitSlop={{ top: 6, bottom: 6 }}
+            style={{
+              height: 32,
+              paddingHorizontal: 13,
+              borderRadius: radius.md,
+              borderWidth: 1,
+              borderColor: on ? colors.buttonLight : colors.line,
+              backgroundColor: on ? colors.buttonLight : colors.s1,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 6,
+            }}>
+            <AppText variant="filterLabel" style={{ color: on ? colors.buttonLightText : colors.tx2 }}>
+              {filter.label}
+            </AppText>
+            {count ? (
+              <AppText variant="filterLabel" style={{ color: on ? colors.buttonLightText : colors.mu2 }}>
+                {count}
+              </AppText>
+            ) : null}
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** "Moved to the Bin. Undo", for a few seconds after a delete. */
+export function UndoBar({ text, bottom, onUndo }: { text: string; bottom: number; onUndo: () => void }) {
+  return (
+    <View pointerEvents="box-none" style={{ position: 'absolute', left: 14, right: 14, bottom }}>
+      <View
+        accessibilityLiveRegion="polite"
+        style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 48, paddingLeft: space.lg, paddingRight: 6, borderRadius: radius.capsule, backgroundColor: colors.s2, borderWidth: 1, borderColor: colors.glassLine, boxShadow: `0 10px 30px ${colors.shadow}` }}>
+        <AppText variant="callout" numberOfLines={1} style={{ flex: 1, color: colors.tx }}>
+          {text}
+        </AppText>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => {
+            haptics.tap();
+            onUndo();
+          }}
+          style={{ height: 36, paddingHorizontal: 14, borderRadius: radius.capsule, justifyContent: 'center', backgroundColor: colors.buttonLight }}>
+          <AppText variant="caption" style={{ color: colors.buttonLightText, fontWeight: '600' }}>
+            Undo
+          </AppText>
+        </Pressable>
+      </View>
+    </View>
+  );
+}

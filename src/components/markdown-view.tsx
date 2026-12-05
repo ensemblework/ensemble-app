@@ -308,7 +308,8 @@ function Table({ table, id }: { table: Tokens.Table; id: string }) {
 
 /**
  * A cell's words without their Markdown, to size its column. Code is set in a
- * wider (monospaced) face with padding, so it counts for a little more.
+ * monospaced face a little smaller than the text, with a space each side, so
+ * it counts for about two characters more.
  */
 function plainText(tokens: Token[] | undefined): string {
   if (!tokens) return '';
@@ -316,7 +317,7 @@ function plainText(tokens: Token[] | undefined): string {
     .map((token) => {
       if (token.type === 'codespan') {
         const code = (token as Tokens.Codespan).text;
-        return `${code}${'_'.repeat(Math.ceil(code.length * 0.2) + 2)}`;
+        return `${code}${'_'.repeat(Math.ceil(code.length * 0.04) + 2)}`;
       }
       if ('tokens' in token && Array.isArray(token.tokens) && token.tokens.length) return plainText(token.tokens as Token[]);
       return 'text' in token && typeof token.text === 'string' ? token.text : '';
@@ -330,13 +331,23 @@ function Link({ link, id }: { link: Tokens.Link; id: string }) {
   if (custom !== undefined) return <>{custom}</>;
   const record = recordOf(link.href, link.text, hosts);
   if (record) return <RecordText record={record} lookup={!streaming} />;
+  const words = link.tokens?.length ? renderInline(link.tokens, id) : link.text;
+  // A path on the agent's computer (`[apps/ide-shell/](apps/ide-shell/)`) opens nothing here: just its words.
+  if (!opensHere(link.href)) return <>{words}</>;
   // A short link in a Node chat keeps its chip; anything longer is underlined text, so it wraps.
   if (variant === 'chat' && link.text.length <= 24 && !/\s{2,}|\n/.test(link.text)) return <LinkChip label={link.text} onPress={() => open(link.href)} />;
+  // Code in a link keeps its chip, without a line under it.
+  const codeOnly = Boolean(link.tokens?.length) && link.tokens!.every((token) => token.type === 'codespan' || (token.type === 'text' && !(token as Tokens.Text).text.trim()));
   return (
-    <AppText accessibilityRole="link" onPress={() => open(link.href)} style={{ textDecorationLine: 'underline', textDecorationColor: colors.mu }}>
-      {link.tokens?.length ? renderInline(link.tokens, id) : link.text}
+    <AppText accessibilityRole="link" onPress={() => open(link.href)} style={codeOnly ? null : { textDecorationLine: 'underline', textDecorationColor: colors.mu }}>
+      {words}
     </AppText>
   );
+}
+
+/** Links the phone can open: the web, mail, a phone number. */
+function opensHere(href: string): boolean {
+  return /^(https?:|mailto:|tel:)/i.test(href.trim());
 }
 
 function InlineCode({ text }: { text: string }) {
