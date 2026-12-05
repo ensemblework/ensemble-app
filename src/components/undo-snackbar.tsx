@@ -51,10 +51,10 @@ export function UndoSnackbar() {
     return () => clearTimeout(timer);
   }, [current]);
 
-  if (!current) return null;
+  // The holder stays, so a card that goes can fade out.
   return (
     <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + size.tabBar + space.sm, alignItems: 'center' }}>
-      <SnackbarCard key={current.id} snack={current} />
+      {current ? <SnackbarCard key={current.id} snack={current} /> : null}
     </View>
   );
 }
