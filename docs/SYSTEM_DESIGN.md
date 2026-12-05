@@ -77,30 +77,50 @@ flowchart TB
 
 ## 3. Navigation
 
-Five native tabs, each with its own stack, plus screens that open over the tabs. This follows `design/README.md` ("Tab structure and navigation").
+Five native tabs, each with its own stack, plus screens that open over the tabs from the root Stack (`src/app/_layout.tsx`). This follows `design/README.md` ("Tab structure and navigation").
 
 ```mermaid
 flowchart LR
   Root["Root Stack (sign-in gate)"] --> Tabs
-  Root --> NM["needs-me (modal)"]
-  Root --> ST["settings (modal)"]
-  Root --> CR["create (modal): Node / Crew"]
-  Root --> AC["account (sheet)"]
-  Root --> NT["new-thread (sheet)"]
+  Root --> ST["settings (push) → appearance · notifications · agents (push)"]
+  Root --> NM["needs-me (push) → needs-me/[id] (push)"]
+  Root --> PC["pair-computer (push)"]
+  Root --> AC["account (sheet)"] --> SO["sign-out (sheet)"]
   Root --> FV["file/[id] (sheet, view only)"]
-  Tabs --> Today --> |banner| NM
+  Root --> NT["new-thread (sheet)"]
+  Root --> CR["create (modal): Node / Crew"]
+  Tabs --> Today --> |banner, bell| NM
   Tabs --> Agents --> Thread["agents/[threadId]"]
   Tabs --> Node --> Chat["node/[roomId]"] --> Profiles["node-profile · crew/[roomId]/…"]
   Tabs --> Pages --> Page["pages/[pageId]"] & Board["pages/board/[boardId]"]
   Tabs --> More --> Runs & Routines & Metrics & Recap & Files
 ```
 
-- **Needs me is not a tab.** It opens from the Agents badge / Needs you group and from Today's banner.
-- **Settings opens only from the account sheet** (the "A" avatar on Today, Agents and Node).
+### How screens open (the rules)
+
+The app moves like iPhone Settings. Every screen follows one of these, and no screen is left without a way out.
+
+| What it is | How it opens | The way out | Examples |
+| --- | --- | --- | --- |
+| **Drill-in**: going deeper into something (a row, a banner, Settings) | Slides in from the side (`presentation: 'card'`, the default push) | The native back button (chevron only, a glass circle on iOS 26) and the edge swipe | Settings and its pages, Needs me and a request, Pair a computer, a thread, a chat, a page, a profile, Runs, Files |
+| **Quick sheet**: a short look, a short form or a choice over the current screen | Comes up from the bottom (`formSheet`), grabber shown; as tall as its content (`sheetAllowedDetents: 'fitToContents'`) when it is short, a fixed height when it holds a form or a long document | A **Close** (x) or **Cancel** button in the sheet, as well as the grabber and a swipe down | Account sheet, Sign out (content height); New thread, the view-only file sheet, the profile edit sheets (fixed height) |
+| **Create**: several steps that end in something new | A modal (`presentation: 'modal'`) | **Close** or **Cancel** at the top; done ends it | Create (Node, Crew) |
+| **Action menu**: pick one of a few actions | The native action sheet (`showActionSheet`) or a context menu | **Cancel** (the system adds it) | Move a board card, file actions |
+
+- **Chevrons mean a push.** A row with a chevron slides a screen in. A row that opens the web shows the open-outside mark instead (`SettingRow external`); a choice in a list shows a tick (`SettingRow selected`); a row that only shows a value shows neither. Nothing that looks tappable does nothing.
+- **Drill-ins use the native back button.** Don't draw a custom back `GlassButton` in `headerLeft`: the native one comes with the edge swipe. A drill-in that opens over the tabs is a direct child of the root Stack (no nested `_layout.tsx`), so its first screen has the native back button too; `pushOptions` in `src/components/tab-stack-options.ts` sets its header.
+- **A sheet never leads to a drill-in inside it.** From the account sheet, Settings, Notifications and Pair a computer close the sheet and then push (`openFromSheet` in `src/screens/account/index.tsx`). A sheet may open a second sheet over it (Sign out over the account sheet).
+- **Header visibility is set in the layout, never from the screen.** `headerShown` goes in the `Stack.Screen` options of the `_layout.tsx` (`pushOptions`, `sheetOptions`); a screen may set its title, `headerLeft`/`headerRight` and toolbar items, but never toggles the header. Changing it from inside a modal remounts the screen and loses its state.
+- **Deep links and reloads still have a way back.** The root stack anchors on `index` (which redirects to Today), so a screen opened by a link has something under it; close and back buttons fall back to Today (`src/utils/go-back.ts`) if nothing is.
+
+### Tabs and links between areas
+
+- **Needs me is not a tab.** It opens from the Agents badge / Needs you group, Today's banner and bell, and a Node chat.
+- **Settings opens only from the account sheet** (the person's own avatar on Today, Agents, Node, Pages and More: their Ensemble picture, or their initials, `AccountButton`).
 - **Node has no new-chat page.** Tapping a row opens that chat; **+** opens Create (Node or Crew; no Room in v1).
 - Deep links use the `ensemble://` scheme. Ensemble already names records as `ensemble://task/<id>`; the app can route those later.
 
-The tab bar is Expo Router's **native tabs**: on iOS 26 the system draws the floating liquid-glass bar the designs show, with the amber badge on Agents. Android gets a Material bottom bar. As in the designs, only each tab's own screen and the board show it; a thread, a chat, a page, Runs, Routines, Metrics, Recap, Files, a profile and Search hide it (`src/app/(tabs)/_layout.tsx`). Each tab's stack anchors on its own screen (`unstable_settings.anchor`), and a link from another area passes `withAnchor: true`, so back from a screen opened from elsewhere (Today's Runs, Needs me's Open thread) reaches that tab's root. From a modal (Needs me), a link into a tab uses `router.dismissTo`, which closes the modal first; `navigate` would push a second copy of the tabs over it. The root stack anchors on `index` (which redirects to Today) and Needs me on its list, so a screen opened by a link or as the first screen (`/settings`, `/needs-me/:id`, a file) has something under it; close and back buttons on those screens fall back to Today (`src/utils/go-back.ts`) if nothing is. Something floating above the tab bar on a tab's root screen (the Agents composer, the Chats search capsule) uses `useAboveTabBar` (`src/components/tab-bar-inset.ts`): on iOS a native tab's bottom safe area already covers the tab bar, on Android the tab's content already ends above it. Headers are native stack headers: on iOS 26 their bar buttons are the 44 pt glass circles from the mockups. Chat and thread titles use a custom header capsule component as the header title.
+The tab bar is Expo Router's **native tabs**: on iOS 26 the system draws the floating liquid-glass bar the designs show, with the amber badge on Agents. Android gets a Material bottom bar. The Agents tab icon is Ensemble's own mark (a template image the bar tints, `scripts/export-agents-tab-icon.mjs`); the Node tab is the coral spark face. As in the designs, only each tab's own screen and the board show the bar; a thread, a chat, a page, Runs, Routines, Metrics, Recap, Files, a profile and Search hide it (`src/app/(tabs)/_layout.tsx`), and a drill-in over the tabs covers it. Each tab's stack anchors on its own screen (`unstable_settings.anchor`), and a link from another area passes `withAnchor: true`, so back from a screen opened from elsewhere (Today's Runs, Needs me's Open thread) reaches that tab's root. From a screen over the tabs (Needs me), a link into a tab uses `router.dismissTo`, which goes back to the tabs first; `navigate` would push a second copy of the tabs over it. Something floating above the tab bar on a tab's root screen (the Agents composer, the Chats search capsule) uses `useAboveTabBar` (`src/components/tab-bar-inset.ts`): on iOS a native tab's bottom safe area already covers the tab bar, on Android the tab's content already ends above it. Headers are native stack headers: on iOS 26 their bar buttons are the 44 pt glass circles from the mockups. Chat and thread titles use a custom header capsule component as the header title.
 
 ## 4. Authentication
 

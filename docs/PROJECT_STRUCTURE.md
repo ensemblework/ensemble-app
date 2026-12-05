@@ -20,14 +20,16 @@ ensemble-app/
 │
 ├── src/
 │   ├── app/                  # Expo Router: ROUTES ONLY. Every file is a screen or a layout
-│   │   ├── _layout.tsx       #   Root: providers, sign-in gate, modals and sheets
+│   │   ├── _layout.tsx       #   Root: providers, sign-in gate, screens over the tabs (SYSTEM_DESIGN.md §3)
 │   │   ├── index.tsx         #   Opens the Today tab
 │   │   ├── sign-in.tsx
-│   │   ├── account.tsx       #   Account sheet (the "A" avatar)
-│   │   ├── settings.tsx      #   Modal
+│   │   ├── account.tsx       #   Account sheet (the person's avatar)
+│   │   ├── sign-out.tsx      #   Sheet over the account sheet
+│   │   ├── settings/         #   Pushed: index, appearance, notifications, agents
+│   │   ├── pair-computer.tsx #   Pushed
 │   │   ├── new-thread.tsx    #   Sheet
 │   │   ├── file/[id].tsx     #   View-only sheet (Markdown, code)
-│   │   ├── needs-me/         #   Modal stack: list, detail
+│   │   ├── needs-me/         #   Pushed: list, detail (no layout of its own: native back)
 │   │   ├── create/           #   Modal stack: Create Node / Crew
 │   │   └── (tabs)/           #   The five tabs, each with its own Stack
 │   │       ├── _layout.tsx   #     Native tabs + Agents badge

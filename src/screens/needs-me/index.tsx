@@ -12,10 +12,8 @@ import type { DecisionView } from '@/api/hub/decisions-view';
 import { AppText } from '@/components/app-text';
 import { EmptyState } from '@/components/empty-state';
 import { ErrorState } from '@/components/error-state';
-import { GlassButton } from '@/components/glass-button';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
 import { colors, radius, space } from '@/theme';
-import { goBackOr } from '@/utils/go-back';
 
 import { ApplyCard, DecisionCard, NodeSessionCard, ObserveCard, WaitingCard } from './cards';
 import { useDrafts } from './drafts';
@@ -24,8 +22,8 @@ import { useNeedsMe } from './use-needs-me';
 
 /**
  * Needs me (design/03-needs-me/01-needs-me.png, 03-needs-me-clear.png; v3-n1, v3-n3).
- * A modal over the tabs, opened from Today's banner and the Agents badge and
- * "Needs you" group. Allow, Reply and Apply work from the list; a request opens
+ * Slides in over the tabs with the native back button, from Today's banner
+ * and bell, the Agents badge and "Needs you" group, and a Node chat. Allow, Reply and Apply work from the list; a request opens
  * its detail. Filters: All / Approvals / Replies / Apply (pills, and the filter
  * menu in the header on iOS).
  */
@@ -150,11 +148,6 @@ export function NeedsMeScreen() {
 
   return (
     <>
-      <Stack.Screen
-        options={{
-          headerLeft: () => <GlassButton icon="back" label="Close Needs me" onPress={() => goBackOr()} />,
-        }}
-      />
       {process.env.EXPO_OS === 'ios' && !clear && total > 0 ? (
         <Stack.Toolbar placement="right">
           <Stack.Toolbar.Menu icon="line.3.horizontal.decrease" accessibilityLabel="Filter">

@@ -274,6 +274,18 @@ export function GalleryScreen() {
         <ImageStack images={[{ key: 'a' }, { key: 'b' }]} caption="Photos" />
         <ImageStack images={[{ key: 'a' }]} label="1 image" caption="receipt.png" />
       </Section>
+
+      <Section id="person-avatars" title="Person avatars">
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 14 }}>
+          <Avatar kind="person" initial="AS" avatar="dots.3.teal.hills" size={56} />
+          <Avatar kind="person" initial="AS" avatar="dots.11.lilac.garden" size={40} />
+          <Avatar kind="person" initial="AS" avatar="dots.9.apricot.grove" size={40} />
+          <Avatar kind="person" initial="AS" avatar="engineer.m.3" size={40} />
+          <Avatar kind="person" initial="AS" avatar={null} size={40} />
+          <Avatar kind="person" initial="AS" avatar="unknown" size={40} />
+          <Avatar kind="person" initial="AS" avatar="dots.6.moss.valley" size={20} />
+        </View>
+      </Section>
     </ScrollView>
   );
 }

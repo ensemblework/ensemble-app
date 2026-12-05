@@ -1,61 +1,77 @@
-import { router } from 'expo-router';
-import { ScrollView, View } from 'react-native';
+import { router, type Href } from 'expo-router';
+import { View } from 'react-native';
 
 import { ApiError } from '@/api/client';
 import { useDevices } from '@/api/hub/devices';
 import { quietHoursLabel, useAccountSettings } from '@/api/hub/settings';
-import { useShell } from '@/api/hub/shell';
+import { useMe } from '@/api/hub/shell';
 import { AppText } from '@/components/app-text';
 import { Avatar } from '@/components/avatar';
+import { GlassButton } from '@/components/glass-button';
 import { RowGroup, SettingRow } from '@/screens/settings/rows';
-import { openLink, openWeb, WEB } from '@/screens/more/web';
+import { openLink } from '@/screens/more/web';
 import { colors, space } from '@/theme';
+import { goBackOr } from '@/utils/go-back';
+
+import { useSheetBottomPadding } from './sheet-padding';
 
 const HELP_URL = 'https://docs.ensemblework.com';
 
 /**
+ * Leave the sheet, then slide `href` in from the side over the tabs. Settings,
+ * its Notifications page and Pair a computer are places to drill into, so
+ * they push with a back button instead of stacking another sheet
+ * (docs/SYSTEM_DESIGN.md §3).
+ */
+function openFromSheet(href: Href) {
+  goBackOr();
+  router.push(href);
+}
+
+/**
  * Account sheet, from design/07-settings/01-avatar-sheet.png. Opened by the
- * "A" avatar on Today, Agents, Node and More: the only way into Settings.
- * The server has no plan field, so the line under the name is the email.
+ * avatar on Today, Agents, Node, Pages and More: the only way into Settings.
+ * The sheet is as tall as its rows (`fitToContents` in `src/app/_layout.tsx`)
+ * and has a Close button as well as the grabber. The server has no plan
+ * field, so the line under the name is the email.
  */
 export function AccountSheet() {
-  const shell = useShell();
+  const me = useMe();
   const devices = useDevices();
   const settings = useAccountSettings();
-  const user = shell.data?.user;
-  const initial = user?.name.trim().charAt(0).toUpperCase() || 'A';
+  const bottom = useSheetBottomPadding();
   // A pasted full key cannot list computers (403); then the count is left out.
   const paired = devices.data ? `${devices.data.length} paired` : undefined;
   const noDevices = devices.error instanceof ApiError && (devices.error.status === 401 || devices.error.status === 403);
 
   return (
-    <ScrollView style={{ backgroundColor: colors.sheet }} contentContainerStyle={{ paddingHorizontal: 18, paddingTop: space.xxl, paddingBottom: 40, gap: space.md }}>
+    <View style={{ backgroundColor: colors.sheet, paddingHorizontal: 18, paddingTop: space.xxl, paddingBottom: bottom, gap: space.md }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: space.sm, marginHorizontal: 2 }}>
-        <Avatar kind="person" initial={initial} size={56} />
+        <Avatar kind="person" initial={me?.initials ?? ''} avatar={me?.avatar} size={56} />
         <View style={{ flex: 1 }}>
           <AppText variant="sheetName" style={{ color: colors.tx }} numberOfLines={1}>
-            {user?.name ?? ' '}
+            {me?.name ?? ' '}
           </AppText>
           <AppText variant="small" style={{ color: colors.mu, marginTop: 2 }} numberOfLines={1}>
-            {user?.email ?? ' '}
+            {me?.email ?? ' '}
           </AppText>
         </View>
+        <GlassButton icon="close" label="Close" onPress={() => goBackOr()} />
       </View>
       <RowGroup>
-        <SettingRow icon="settings" label="Settings" onPress={() => router.push('/settings')} />
-        <SettingRow icon="computer" label="Pair a computer" value={noDevices ? undefined : paired} onPress={() => router.push('/pair-computer')} />
+        <SettingRow icon="settings" label="Settings" onPress={() => openFromSheet('/settings')} />
+        <SettingRow icon="computer" label="Pair a computer" value={noDevices ? undefined : paired} onPress={() => openFromSheet('/pair-computer')} />
         <SettingRow
           icon="bell"
           label="Notifications"
           value={settings.data ? quietHoursLabel(settings.data.settings.quietHours) : undefined}
-          accessibilityHint="Opens notification settings on the web"
-          onPress={() => openWeb(WEB.notifications)}
+          onPress={() => openFromSheet('/settings/notifications')}
         />
       </RowGroup>
       <RowGroup>
-        <SettingRow icon="help" label="Help & feedback" accessibilityHint="Opens the Ensemble docs" onPress={() => openLink(HELP_URL)} />
+        <SettingRow icon="help" label="Help & feedback" external accessibilityHint="Opens the Ensemble docs" onPress={() => openLink(HELP_URL)} />
         <SettingRow icon="signOut" label="Sign out" tone="danger" onPress={() => router.push('/sign-out')} />
       </RowGroup>
-    </ScrollView>
+    </View>
   );
 }

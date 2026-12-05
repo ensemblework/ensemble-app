@@ -1,4 +1,4 @@
-import { Link, Stack, router } from 'expo-router';
+import { Stack, router } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { Alert, Pressable, View, useWindowDimensions } from 'react-native';
@@ -10,7 +10,8 @@ import { labelColor, useBoardLabels } from '@/api/hub/labels';
 import { ENSEMBLE_BOARD_ID } from '@/api/hub/pages-tree';
 import { useShell } from '@/api/hub/shell';
 import { AppText } from '@/components/app-text';
-import { Avatar, type AgentKind } from '@/components/avatar';
+import { AccountButton } from '@/components/account-button';
+import type { AgentKind } from '@/components/avatar';
 import { BoardCard } from '@/components/board-card';
 import { ErrorState } from '@/components/error-state';
 import { GlassButton } from '@/components/glass-button';
@@ -156,13 +157,7 @@ export function BoardScreen({ boardId }: { boardId: string }) {
     <>
       <Stack.Screen
         options={{
-          headerLeft: () => (
-            <Link href="/account" asChild>
-              <Pressable accessibilityLabel="Account">
-                <Avatar kind="person" initial={initial} size={40} />
-              </Pressable>
-            </Link>
-          ),
+          headerLeft: () => <AccountButton />,
           headerRight: () => (
             <View style={{ flexDirection: 'row', gap: 10 }}>
               <GlassButton icon="filter" label={label ? `Filtered by ${label}` : 'Filter by label'} onPress={() => setMenu('filter')} />

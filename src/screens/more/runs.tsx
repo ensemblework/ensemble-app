@@ -1,7 +1,7 @@
 import { FlashList } from '@shopify/flash-list';
 import { router, Stack } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Pressable, RefreshControl, TextInput, View } from 'react-native';
+import { Pressable, RefreshControl, View } from 'react-native';
 
 import { useRoutines } from '@/api/hub/routines';
 import { useRuns } from '@/api/hub/runs';
@@ -11,7 +11,7 @@ import { EmptyState } from '@/components/empty-state';
 import { ErrorState } from '@/components/error-state';
 import { GlassButton } from '@/components/glass-button';
 import { LoadingRows } from '@/components/loading-skeleton';
-import { colors, space, type } from '@/theme';
+import { colors, space } from '@/theme';
 
 import { RUN_STATE_LABEL, RunStatusMark } from './run-status';
 import { FilterPills, ScreenTitle, SearchField, SectionLabel, StateBlock } from './ui';
@@ -66,18 +66,7 @@ export function RunsScreen() {
       <FilterPills options={FILTERS} value={filter} onChange={setFilter} />
       {searching ? (
         <View style={{ paddingHorizontal: space.screen }}>
-          <SearchField>
-            <TextInput
-              autoFocus
-              value={query}
-              onChangeText={setQuery}
-              placeholder="Search runs"
-              placeholderTextColor={colors.mu2}
-              accessibilityLabel="Search runs"
-              returnKeyType="search"
-              style={{ ...type.settingLabel, flex: 1 }}
-            />
-          </SearchField>
+          <SearchField autoFocus value={query} onChangeText={setQuery} placeholder="Search runs" />
         </View>
       ) : null}
     </View>
