@@ -104,6 +104,11 @@ Built (in `src/components/`):
 | `withHaptic` | `haptic-press.ts` | Wraps a press handler with a subtle haptic (`tap`, or `select` for a choice); undefined stays undefined |
 | `usePullRefresh` | `pull-refresh.ts` | Pull to refresh: the spinner only for the pull, a soft tick when the data is in. `refreshControl={<RefreshControl {...pull} />}` |
 | Stack options | `tab-stack-options.ts` | `stackDefaults` (empty title, so no screen ever shows a route name such as "[pageId]"), `tabStackScreenOptions` (every tab's Stack: the avatar on the tab's own screen, the native back button deeper), `pushOptions`, `sheetOptions` |
+| `ChoiceSheet`, `ChoiceRow` | `choice-sheet.tsx` | A card over the screen to pick or tune one thing (title, optional subtitle and header, Cancel or Done), and its rows (mark, title, detail, tick). Works on iOS, Android and the web preview |
+| `ModelPickerSheet`, `ModelField` | `model-picker.tsx` | Who does the work. Each agent once, as a header with its real logo, name and sign-in; under it its models titled by the model's own name, with the agent's name, context size, thinking levels and cost as the subtitle. Optional Auto row (the task's tier) and search. `ModelField` shows the choice (logo, model name, "Copilot · your plan · medium cost"). Rows come from `agentOptions` (`src/api/hub/models-view.ts`) |
+| `EffortPicker`, `EffortSheet`, `EffortField` | `effort-picker.tsx` | The model's thinking level (Auto and the levels it takes), context window ("200K", "922K") and fast mode, as the web's thinking picker; the field reads "Extra high · 922K". Nothing the model does not take is offered (`hasTuning`) |
+| `ModelChip` | `model-chip.tsx` | Read-only: the model a run used, with its thinking and context size ("Opus 5.5 · High · 1M"), named from what the computer reported. Props: `engine`, `model`, `effort`, `context`, `deviceId`, `logo` |
+| `FolderBrowserSheet` | `folder-browser.tsx` | Browse a paired computer's folders through the Code relay (places, path, sub-folders, New folder), trust a folder outside the workspace, start a git repository, or share it for runs (`share`). Falls back to the known folders on an older computer |
 
 ### Haptics
 

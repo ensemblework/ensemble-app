@@ -27,6 +27,7 @@ import { SegmentedControl } from '@/components/segmented-control';
 import { StepsSummary } from '@/components/steps-summary';
 import { ToolCallRow, UsedTools } from '@/components/tool-call-row';
 import { AppText } from '@/components/app-text';
+import { ModelGallery } from '@/screens/assign/gallery-section';
 import { colors, space } from '@/theme';
 
 const CODE = `export function greet(name: string) {
@@ -317,6 +318,10 @@ export function GalleryScreen() {
 
       <Section id="markdown-reply" title="Markdown reply">
         <MarkdownView source={REPLY} variant="reply" />
+      </Section>
+
+      <Section id="model-picker" title="Model picker, thinking and context">
+        <ModelGallery />
       </Section>
     </ScrollView>
   );
