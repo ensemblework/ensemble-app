@@ -1,11 +1,11 @@
 import { FlashList } from '@shopify/flash-list';
-import { Link, router, Stack } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, RefreshControl, View } from 'react-native';
 
 import { useNodeBootstrap, useNodeWaiting } from '@/api/node/bootstrap';
 import { AppText } from '@/components/app-text';
-import { Avatar } from '@/components/avatar';
+import { AccountButton } from '@/components/account-button';
 import { Badge } from '@/components/badge';
 import { ErrorState } from '@/components/error-state';
 import { GlassButton } from '@/components/glass-button';
@@ -33,7 +33,6 @@ export function ChatsScreen() {
   const waitingMap = useMemo(() => waiting.data ?? new Map<string, number>(), [waiting.data]);
   const rows = useMemo(() => chatRows(boot.data, waitingMap, filter), [boot.data, waitingMap, filter]);
   const unread = boot.data ? unreadConversations(boot.data.rooms) : 0;
-  const initial = boot.data?.me.name?.trim().charAt(0).toUpperCase() || 'A';
   // The search capsule floats just above the tab bar, as the Agents composer does.
   const floatBottom = useAboveTabBar();
 
@@ -46,13 +45,7 @@ export function ChatsScreen() {
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <Stack.Screen
         options={{
-          headerLeft: () => (
-            <Link href="/account" asChild>
-              <Pressable accessibilityRole="button" accessibilityLabel="Account">
-                <Avatar kind="person" initial={initial} size={size.iconButton} />
-              </Pressable>
-            </Link>
-          ),
+          headerLeft: () => <AccountButton size={size.iconButton} />,
           headerRight: () => <GlassButton icon="add" label="Create a node or crew" onPress={() => router.push('/create')} />,
         }}
       />

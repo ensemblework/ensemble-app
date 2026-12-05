@@ -1,4 +1,4 @@
-import { Link, router, Stack, type Href } from 'expo-router';
+import { router, Stack, type Href } from 'expo-router';
 import { useMemo } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 
@@ -6,10 +6,9 @@ import { useDocuments } from '@/api/hub/documents';
 import { isoWeek, useWeeklyRecap } from '@/api/hub/recap';
 import { useRoutines } from '@/api/hub/routines';
 import { useRuns } from '@/api/hub/runs';
-import { useShell } from '@/api/hub/shell';
 import { clockTime, routineRow, runRow, runsSummary } from '@/api/hub/runs-view';
 import { AppText } from '@/components/app-text';
-import { Avatar } from '@/components/avatar';
+import { AccountButton } from '@/components/account-button';
 import { Icon, type IconName } from '@/components/icon';
 import { colors, radius, space } from '@/theme';
 
@@ -21,12 +20,10 @@ import { Card, ScreenTitle, SectionLabel } from './ui';
  * the account sheet). Each subtitle is live when its data has loaded.
  */
 export function MoreScreen() {
-  const shell = useShell();
   const runs = useRuns();
   const routines = useRoutines();
   const files = useDocuments();
   const recap = useWeeklyRecap();
-  const initial = shell.data?.user.name.trim().charAt(0).toUpperCase() || 'A';
 
   const runsLine = useMemo(() => {
     if (!runs.data) return 'Agent runs';
@@ -53,13 +50,7 @@ export function MoreScreen() {
     <>
       <Stack.Screen
         options={{
-          headerLeft: () => (
-            <Link href="/account" asChild>
-              <Pressable accessibilityLabel="Account" accessibilityRole="button">
-                <Avatar kind="person" initial={initial} size={40} />
-              </Pressable>
-            </Link>
-          ),
+          headerLeft: () => <AccountButton />,
         }}
       />
       <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: colors.bg }} contentContainerStyle={{ paddingBottom: 120 }}>

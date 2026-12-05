@@ -67,7 +67,8 @@ Built (in `src/components/`):
 | `Icon` | `icon.tsx` | SF Symbol on iOS, Material icon on Android. The map holds every icon the mockups draw, grouped by area; add a missing one at the end of your area's group |
 | `GlassSurface` | `glass-surface.tsx` | Liquid glass on iOS 26, blur on older iOS, translucent fill on Android |
 | `GlassButton` | `glass-button.tsx` | 44 pt round glass icon button with haptics |
-| `Avatar` | `avatar.tsx` | Person ("A") or agent monogram, with status dot |
+| `Avatar` | `avatar.tsx` | A person: their Ensemble picture (`avatar` id, drawn by `PersonaAvatar`, `persona-avatar.tsx`), else their initials on orange ("AS", Ensemble's rule in `src/utils/person-avatar.ts`); or an agent monogram. Optional status dot |
+| `AccountButton` | `account-button.tsx` | The signed-in person's avatar at the top left of each tab's root screen (`useMe()`); opens the account sheet |
 | `Badge` | `badge.tsx` | Amber count / dot (Needs you) or orange (unread) |
 | `Chip` | `chip.tsx` | Glance chips and filter pills |
 | `SectionHeader` | `section-header.tsx` | Uppercase label + right link |

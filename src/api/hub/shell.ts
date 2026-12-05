@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { useAuth } from '@/auth/auth-store';
 import { mockNodeCards } from '@/mocks/needs-me';
 import { mockShell } from '@/mocks/today';
+import { personInitials } from '@/utils/person-avatar';
 
 import { apiFetch } from '../client';
 import { config } from '../config';
@@ -28,6 +29,8 @@ export const ShellSchema = z
         id: z.string(),
         email: z.string(),
         name: z.string(),
+        /** The picture avatar chosen in Ensemble (`dots.3.teal.hills`); null shows initials. */
+        avatar: z.string().nullable().optional(),
       })
       .loose(),
   })
@@ -50,4 +53,19 @@ export function useShell() {
     // Needs me also polls, in case the stream drops. The interval pauses in the background.
     refetchInterval: config.useMocks ? false : 30_000,
   });
+}
+
+/** Who is signed in, for the avatar: name, email, picture id and initials ("AS"). */
+export type Me = { name: string; email: string; avatar: string | null; initials: string };
+
+export function meOf(shell: Shell | undefined): Me | null {
+  if (!shell) return null;
+  const { name, email, avatar } = shell.user;
+  return { name, email, avatar: avatar ?? null, initials: personInitials(name, email) || 'A' };
+}
+
+/** The signed-in person from `GET /api/shell`; null until it loads. */
+export function useMe(): Me | null {
+  const { data } = useShell();
+  return meOf(data);
 }
