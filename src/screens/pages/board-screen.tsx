@@ -8,7 +8,7 @@ import { useLiveJobs, type LiveJob } from '@/api/hub/boards-jobs';
 import { ApiError } from '@/api/client';
 import { labelColor, useBoardLabels } from '@/api/hub/labels';
 import { ENSEMBLE_BOARD_ID } from '@/api/hub/pages-tree';
-import { useShell } from '@/api/hub/shell';
+import { useMe } from '@/api/hub/shell';
 import { AppText } from '@/components/app-text';
 import { AccountButton } from '@/components/account-button';
 import type { AgentKind } from '@/components/avatar';
@@ -45,9 +45,10 @@ const ENSEMBLE_EMPTY: Record<string, string> = {
  * place or column (VoiceOver has Move actions instead).
  */
 export function BoardScreen({ boardId }: { boardId: string }) {
-  const shell = useShell();
-  const name = shell.data?.user.name.trim() || 'You';
-  const initial = name.charAt(0).toUpperCase() || 'A';
+  const myself = useMe();
+  const name = myself?.name.trim() || 'You';
+  const initials = myself?.initials ?? '';
+  const picture = myself?.avatar ?? null;
   const board = useBoard(boardId);
   const boards = useBoards();
   const labels = useBoardLabels(boardId);
@@ -108,7 +109,7 @@ export function BoardScreen({ boardId }: { boardId: string }) {
     [move],
   );
 
-  const me = useMemo(() => ({ name, initial }), [name, initial]);
+  const me = useMemo((): Me => ({ name, initials, avatar: picture }), [name, initials, picture]);
   const renderCard = useCallback(
     (card: Card, column: BoardColumnView, lifted = false) => {
       const at = columns.findIndex((each) => each.id === column.id);
@@ -212,7 +213,7 @@ export function BoardScreen({ boardId }: { boardId: string }) {
   );
 }
 
-function CardView({ card, job, me, done, tone, lifted, actions, onAction }: { card: Card; job?: LiveJob; me: { name: string; initial: string }; done: boolean; tone?: ReturnType<typeof tagTone>; lifted: boolean; actions: { name: string; label: string }[]; onAction: (name: string) => void }) {
+function CardView({ card, job, me, done, tone, lifted, actions, onAction }: { card: Card; job?: LiveJob; me: Me; done: boolean; tone?: ReturnType<typeof tagTone>; lifted: boolean; actions: { name: string; label: string }[]; onAction: (name: string) => void }) {
   const due = card.due ? shortDueLabel(card.due) : undefined;
   const footer = cardFooter(card, me, job);
   return (
@@ -234,10 +235,17 @@ function CardView({ card, job, me, done, tone, lifted, actions, onAction }: { ca
   );
 }
 
-type Footer = { avatar?: { kind: 'person'; initial: string } | { kind: 'agent'; agent: AgentKind }; status?: string; live?: boolean };
+/** The signed-in person as a card footer draws them: their Ensemble picture, else their initials. */
+type Me = { name: string; initials: string; avatar: string | null };
 
-/** The card's footer: the agent at work on it, else who has it. */
-function cardFooter(card: Card, me: { name: string; initial: string }, job?: LiveJob): Footer | null {
+type Footer = { avatar?: { kind: 'person'; initial: string; avatar?: string | null } | { kind: 'agent'; agent: AgentKind }; status?: string; live?: boolean };
+
+/**
+ * The card's footer: the agent at work on it, else who has it. The tasks API names no other
+ * person on a card (owner is you, an agent, a node or no one), so only you get a face; a node or
+ * crew shows by name.
+ */
+function cardFooter(card: Card, me: Me, job?: LiveJob): Footer | null {
   if (job) {
     const agent = agentOf(`${job.provider ?? ''} ${job.model ?? ''}`);
     const who = agent?.name ?? 'An agent';
@@ -246,7 +254,7 @@ function cardFooter(card: Card, me: { name: string; initial: string }, job?: Liv
     if (job.status === 'waiting_approval') return { avatar, status: `${who} is waiting` };
     return { avatar, status: `${who} is working`, live: true };
   }
-  if (card.owner === 'me') return { avatar: { kind: 'person', initial: me.initial }, status: me.name };
+  if (card.owner === 'me') return { avatar: { kind: 'person', initial: me.initials, avatar: me.avatar }, status: me.name };
   if (card.owner === 'agent') return { status: 'With an agent' };
   if (card.owner === 'node') return { status: card.assignee ?? 'With a node' };
   return null;

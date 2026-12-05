@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { labelColor, type BoardLabel } from '@/api/hub/labels';
 import type { PageTarget } from '@/api/hub/pages';
 import type { Task, TaskRun } from '@/api/hub/pages-task';
-import { useShell } from '@/api/hub/shell';
+import { useMe } from '@/api/hub/shell';
 import { AppText } from '@/components/app-text';
 import { Avatar } from '@/components/avatar';
 import { PropertyRow } from '@/components/property-row';
@@ -48,12 +48,12 @@ export function PageProperties({ target, task, runs, pageLabels, boardLabels }: 
 }
 
 function Owner({ task, runs }: { task: Task; runs?: TaskRun[] }) {
-  const shell = useShell();
+  const me = useMe();
   if (task.owner === 'me') {
-    const name = shell.data?.user.name.trim() || 'You';
+    const name = me?.name.trim() || 'You';
     return (
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <Avatar kind="person" initial={name.charAt(0).toUpperCase()} size={20} />
+        <Avatar kind="person" initial={me?.initials ?? ''} avatar={me?.avatar} size={20} />
         <Value text={name} />
       </View>
     );
