@@ -7,7 +7,8 @@ import { Avatar, type AgentKind } from '@/components/avatar';
 import { Tag, type TagTone } from '@/components/tag';
 import { colors, radius } from '@/theme';
 
-type Who = { kind: 'person'; initial: string } | { kind: 'agent'; agent: AgentKind };
+/** A person shows their Ensemble picture when they have one (`avatar`), else their initials. */
+type Who = { kind: 'person'; initial: string; avatar?: string | null } | { kind: 'agent'; agent: AgentKind };
 
 type Props = {
   title: string;
