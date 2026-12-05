@@ -47,7 +47,7 @@ export function MenuSheet({ visible, title, items, onSelect, onClose }: Props) {
     picked.current = null;
     if (key !== null) latestSelect.current(key);
   }, []);
-  // In case `onDismiss` never comes (the sheet unmounted while closing): run it anyway.
+  // In case `onDismiss` never comes: run it once the fade is surely over.
   useEffect(() => {
     if (visible || picked.current === null) return;
     const timer = setTimeout(runPicked, 600);
