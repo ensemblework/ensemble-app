@@ -3,19 +3,22 @@ import { liveJobKeys } from '../hub/boards-jobs';
 import { labelKeys } from '../hub/labels';
 import { pageKeys } from '../hub/pages';
 import { taskKeys } from '../hub/pages-task';
+import { projectKeys } from '../hub/projects';
 import type { AreaEvents } from './types';
 
 /**
  * Pages and Boards. A `page` save from elsewhere refetches the open page: with no edits on the
  * phone it shows the newer version; with edits it keeps them, and the next save finds the conflict
- * (src/api/hub/pages-draft.ts). Board moves, new tasks and label changes refresh boards and the tree.
+ * (src/api/hub/pages-draft.ts). Board moves, new tasks and label changes refresh boards and the tree;
+ * a project changed elsewhere (`context`, kind `project`) refreshes Projects, and a task refreshes its project.
  */
 export const pagesEvents: AreaEvents = {
   hub: {
     page: [pageKeys.all, boardKeys.all],
     board: [boardKeys.all, pageKeys.directories()],
     labels: [labelKeys.all, boardKeys.all, pageKeys.all],
-    task: [boardKeys.all, taskKeys.all, pageKeys.directories()],
+    task: [boardKeys.all, taskKeys.all, pageKeys.directories(), projectKeys.all],
+    context: [projectKeys.all],
     // A run starting, finishing or pausing changes a card's "Codex is working" and the page's owner.
     workspace: [liveJobKeys.all, taskKeys.all],
     agent: [liveJobKeys.all, taskKeys.all],

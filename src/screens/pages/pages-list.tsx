@@ -1,43 +1,77 @@
 import { Stack, router } from 'expo-router';
 import { useMemo, useState, type ReactNode } from 'react';
-import { Pressable, RefreshControl, ScrollView, TextInput, View } from 'react-native';
+import { RefreshControl, ScrollView, TextInput, View } from 'react-native';
 
-import { useBoards, type Board } from '@/api/hub/boards';
-import { useCreatePage, usePageDirectory, type DirectoryPage } from '@/api/hub/pages';
-import { buildPageTree, ENSEMBLE_BOARD_ID, visibleRows, type PageTreeNode } from '@/api/hub/pages-tree';
+import { ENSEMBLE_BOARD_TITLE, useBoards, type Board } from '@/api/hub/boards';
+import { usePageDirectory, type DirectoryPage } from '@/api/hub/pages';
+import { buildPageTree, ENSEMBLE_BOARD_ID, PAGE_SORTS, searchStructure, type PageTree } from '@/api/hub/pages-tree';
+import { useProjects, type ProjectSummary } from '@/api/hub/projects';
 import { AppText } from '@/components/app-text';
 import { AccountButton } from '@/components/account-button';
 import { ErrorState } from '@/components/error-state';
 import { GlassButton } from '@/components/glass-button';
-import { Icon, type IconName } from '@/components/icon';
+import { Icon } from '@/components/icon';
 import { LoadingRows } from '@/components/loading-skeleton';
 import { SegmentedControl } from '@/components/segmented-control';
 import { colors, radius, space, type } from '@/theme';
+import { haptics } from '@/utils/haptics';
 
 import { useFavourites } from './favourites';
-import { pageIcon } from './format';
-import { boardHref, pageHref } from './links';
-import { useTreeOpen } from './tree-open';
+import { boardHref, pageHref, projectHref } from './links';
+import { MenuSheet } from './menu-sheet';
+import { PagesSnackbar } from './pages-snackbar';
+import { useStructureActions } from './structure-actions';
+import { AddRow, Muted, PageNodes, PageRow, SectionLabel, TreeRow, type PageRowHandlers } from './structure-rows';
+import { usePagesView, useTreeOpen } from './tree-open';
 
-const ROW = 44;
-const INDENT = 22;
+const TABS = ['Pages', 'Boards', 'Projects'] as const;
 
 /**
- * Pages & Boards: the page tree with favourites, or the list of boards
- * (design/05-pages-and-boards/01-pages-list.png). Pages on a board are grouped under it, the
- * Ensemble board first; pages nest under their parent page. Search filters titles here and asks
- * the server for pages whose text matches.
+ * Pages & Boards (design/05-pages-and-boards/01-pages-list.png), with the structure the web's
+ * Pages, Boards and Projects have: favourites (pages, boards and projects, kept on the phone),
+ * the page tree (pages on a board under their board, the Ensemble board first, then pages of their
+ * own, each under the page it sits in), the boards, and the projects. Search finds all three.
+ * + makes a page, a board or a project, named first; holding a row opens its menu (favourite,
+ * rename, a page inside, move, put on a board, delete with Undo).
  */
 export function PagesListScreen() {
-  const [tab, setTab] = useState(0);
+  const tab = usePagesView((state) => state.tab);
+  const setTab = usePagesView((state) => state.setTab);
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
-  const create = useCreatePage();
+  const actions = useStructureActions();
 
-  function newPage() {
-    if (create.isPending) return;
-    create.mutate(undefined, { onSuccess: (page) => router.push(pageHref({ kind: 'page', id: page.id })) });
+  function chooseTab(next: number) {
+    if (next === tab) return;
+    haptics.select();
+    setTab(next);
   }
+
+  const header = (
+    <View style={{ paddingHorizontal: space.screen, gap: space.lg }}>
+      <AppText variant="largeTitle" accessibilityRole="header">
+        Pages
+      </AppText>
+      {searching ? (
+        <View style={{ height: 40, flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.md, borderRadius: radius.sm, borderCurve: 'continuous', backgroundColor: colors.s1, borderWidth: 1, borderColor: colors.line }}>
+          <Icon name="search" size={16} color={colors.mu2} />
+          <TextInput
+            autoFocus
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Search pages, boards and projects"
+            placeholderTextColor={colors.mu2}
+            returnKeyType="search"
+            clearButtonMode="while-editing"
+            accessibilityLabel="Search pages, boards and projects"
+            style={[type.treeRow, { flex: 1, paddingVertical: 0 }]}
+          />
+        </View>
+      ) : (
+        <SegmentedControl values={TABS} selectedIndex={tab} onChange={chooseTab} />
+      )}
+    </View>
+  );
 
   return (
     <>
@@ -47,84 +81,50 @@ export function PagesListScreen() {
           headerRight: () => (
             <View style={{ flexDirection: 'row', gap: 10 }}>
               <GlassButton
-                icon="search"
-                label={searching ? 'Close search' : 'Search pages'}
+                icon={searching ? 'close' : 'search'}
+                label={searching ? 'Close search' : 'Search'}
                 onPress={() => {
+                  haptics.tap();
                   setSearching((open) => !open);
                   setQuery('');
-                  setTab(0);
                 }}
               />
-              <GlassButton icon="compose" label="New page" onPress={newPage} />
+              <GlassButton
+                icon="add"
+                label="New page, board or project"
+                onPress={() => {
+                  haptics.tap();
+                  actions.newMenu();
+                }}
+              />
             </View>
           ),
         }}
       />
-      {tab === 0 ? (
-        <PagesTab query={searching ? query : ''} header={<Header tab={tab} onTab={setTab} searching={searching} query={query} onQuery={setQuery} />} />
-      ) : (
-        <BoardsTab header={<Header tab={tab} onTab={setTab} searching={false} query="" onQuery={setQuery} />} />
-      )}
+      {searching ? <SearchResults query={query} header={header} actions={actions} /> : tab === 0 ? <PagesTab header={header} actions={actions} /> : tab === 1 ? <BoardsTab header={header} actions={actions} /> : <ProjectsTab header={header} actions={actions} />}
+      <PagesSnackbar />
+      {actions.element}
     </>
   );
 }
 
-function Header({ tab, onTab, searching, query, onQuery }: { tab: number; onTab: (tab: number) => void; searching: boolean; query: string; onQuery: (query: string) => void }) {
-  return (
-    <View style={{ paddingHorizontal: space.screen, gap: space.lg }}>
-      <AppText variant="largeTitle" accessibilityRole="header">
-        Pages
-      </AppText>
-      <SegmentedControl values={['Pages', 'Boards']} selectedIndex={tab} onChange={onTab} />
-      {searching ? (
-        <View style={{ height: 40, flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.md, borderRadius: radius.sm, borderCurve: 'continuous', backgroundColor: colors.s1, borderWidth: 1, borderColor: colors.line }}>
-          <Icon name="search" size={16} color={colors.mu2} />
-          <TextInput
-            autoFocus
-            value={query}
-            onChangeText={onQuery}
-            placeholder="Search pages"
-            placeholderTextColor={colors.mu2}
-            returnKeyType="search"
-            clearButtonMode="while-editing"
-            style={[type.treeRow, { flex: 1, paddingVertical: 0 }]}
-          />
-        </View>
-      ) : null}
-    </View>
+type Actions = ReturnType<typeof useStructureActions>;
+
+function usePageHandlers(actions: Actions): PageRowHandlers {
+  const favourites = useFavourites((state) => state.ids);
+  return useMemo(
+    () => ({
+      open: (page: DirectoryPage) => router.push(pageHref({ kind: page.kind, id: page.id })),
+      menu: actions.pageMenu,
+      isFavourite: (id: string) => favourites.includes(id),
+    }),
+    [actions.pageMenu, favourites],
   );
 }
 
-function PagesTab({ query, header }: { query: string; header: ReactNode }) {
-  const directory = usePageDirectory();
-  const words = query.trim();
-  // The server also matches the pages' text, from two letters on.
-  const found = usePageDirectory(words, words.length >= 2);
-  const favouriteIds = useFavourites((state) => state.ids);
-  // Boards start closed; what the person opens stays open while the app runs.
-  const expanded = useTreeOpen((state) => state.open);
-  const toggle = useTreeOpen((state) => state.toggle);
+/** A list that pulls to refresh, with the screen's header at its top. */
+function List({ header, refresh, children }: { header: ReactNode; refresh: () => Promise<unknown>; children: ReactNode }) {
   const [pulling, setPulling] = useState(false);
-
-  const pages = directory.data;
-  const tree = useMemo(() => (pages ? buildPageTree(pages) : null), [pages]);
-  const favourites = useMemo(() => {
-    const byId = new Map((pages ?? []).map((page) => [page.id, page]));
-    return favouriteIds.map((id) => byId.get(id)).filter((page): page is DirectoryPage => Boolean(page));
-  }, [pages, favouriteIds]);
-  const results = useMemo(() => {
-    if (!words) return null;
-    const lower = words.toLowerCase();
-    const byTitle = (pages ?? []).filter((page) => page.title.toLowerCase().includes(lower));
-    const seen = new Set(byTitle.map((page) => page.id));
-    return [...byTitle, ...(found.data ?? []).filter((page) => !seen.has(page.id))];
-  }, [words, pages, found.data]);
-
-  function pull() {
-    setPulling(true);
-    void directory.refetch().finally(() => setPulling(false));
-  }
-
   return (
     <ScrollView
       contentInsetAdjustmentBehavior="automatic"
@@ -132,189 +132,310 @@ function PagesTab({ query, header }: { query: string; header: ReactNode }) {
       keyboardDismissMode="on-drag"
       style={{ backgroundColor: colors.bg }}
       contentContainerStyle={{ paddingBottom: 140 }}
-      refreshControl={<RefreshControl refreshing={pulling} onRefresh={pull} tintColor={colors.tx2} />}>
+      refreshControl={
+        <RefreshControl
+          refreshing={pulling}
+          onRefresh={() => {
+            setPulling(true);
+            void refresh().finally(() => setPulling(false));
+          }}
+          tintColor={colors.tx2}
+        />
+      }>
       {header}
-      <View style={{ paddingHorizontal: space.screen }}>
-        {directory.isPending ? (
-          <View style={{ paddingTop: space.xxl }}>
-            <LoadingRows />
-          </View>
-        ) : directory.isError || !tree ? (
-          <View style={{ paddingTop: space.xxl }}>
-            <ErrorState title="Couldn't load your pages" onRetry={() => void directory.refetch()} />
-          </View>
-        ) : results ? (
-          <>
-            <SectionLabel title="Results" count={results.length} />
-            {results.length ? (
-              results.map((page) => <PageRow key={page.id} page={page} depth={0} subtitle={page.snippet ?? page.board?.title} />)
-            ) : (
-              <Muted>{found.isFetching ? 'Searching the pages’ text…' : 'No page title or text matches.'}</Muted>
-            )}
-          </>
-        ) : (
-          <>
-            {favourites.length ? (
-              <>
-                <SectionLabel title="Favourites" />
-                {favourites.map((page) => (
-                  <PageRow key={page.id} page={page} depth={0} />
-                ))}
-              </>
-            ) : null}
-            <SectionLabel title="Workspace" count={tree.total} />
-            {tree.total === 0 ? <Muted>No pages yet. Make one with the compose button.</Muted> : null}
-            {tree.boards.map((group) => {
-              const key = `board:${group.board.id}`;
-              const open = expanded.has(key);
-              return (
-                <View key={key}>
-                  <TreeRow
-                    icon="board"
-                    title={group.board.title}
-                    count={group.count}
-                    depth={0}
-                    twisty={open ? 'open' : 'closed'}
-                    onToggle={() => toggle(key)}
-                    onPress={() => router.push(boardHref(group.board.id))}
-                  />
-                  {open ? <Nodes nodes={group.nodes} depth={1} expanded={expanded} onToggle={toggle} /> : null}
-                </View>
-              );
-            })}
-            <Nodes nodes={tree.independent} depth={0} expanded={expanded} onToggle={toggle} />
-          </>
-        )}
-      </View>
+      <View style={{ paddingHorizontal: space.screen }}>{children}</View>
     </ScrollView>
   );
 }
 
-function Nodes({ nodes, depth, expanded, onToggle }: { nodes: readonly PageTreeNode[]; depth: number; expanded: ReadonlySet<string>; onToggle: (key: string) => void }) {
-  return visibleRows(nodes, expanded).map(({ node, depth: level, expanded: open }) => (
-    <PageRow key={node.page.id} page={node.page} depth={depth + level} count={node.count} twisty={node.children.length ? (open ? 'open' : 'closed') : 'none'} onToggle={() => onToggle(node.page.id)} />
-  ));
-}
-
-function PageRow({ page, depth, count, twisty = 'none', onToggle, subtitle }: { page: DirectoryPage; depth: number; count?: number; twisty?: Twisty; onToggle?: () => void; subtitle?: string }) {
+function Loading() {
   return (
-    <TreeRow
-      icon={pageIcon(page) ?? 'document'}
-      title={page.title || 'Untitled'}
-      subtitle={subtitle}
-      count={count}
-      depth={depth}
-      twisty={twisty}
-      onToggle={onToggle}
-      onPress={() => router.push(pageHref({ kind: page.kind, id: page.id }))}
-    />
-  );
-}
-
-type Twisty = 'open' | 'closed' | 'none';
-
-function TreeRow({ icon, title, subtitle, count, depth, twisty, onToggle, onPress }: { icon: IconName; title: string; subtitle?: string; count?: number; depth: number; twisty: Twisty; onToggle?: () => void; onPress: () => void }) {
-  return (
-    <View style={{ minHeight: ROW, flexDirection: 'row', alignItems: 'center', paddingLeft: 4 + depth * INDENT }}>
-      {/* The twisty and the row are separate buttons: one shows the pages inside, the other opens it.
-          The twisty is a full row high and 32 pt wide (44 pt with its slop), its chevron where the mockup draws it. */}
-      <Pressable
-        accessibilityRole={twisty === 'none' ? undefined : 'button'}
-        accessibilityLabel={twisty === 'none' ? undefined : twisty === 'open' ? `Hide pages in ${title}` : `Show pages in ${title}`}
-        accessibilityState={twisty === 'none' ? undefined : { expanded: twisty === 'open' }}
-        accessibilityElementsHidden={twisty === 'none'}
-        importantForAccessibility={twisty === 'none' ? 'no-hide-descendants' : 'auto'}
-        disabled={twisty === 'none'}
-        onPress={onToggle}
-        hitSlop={{ left: 8, right: 4 }}
-        style={({ pressed }) => ({ width: 32, height: ROW, marginLeft: -8, marginRight: 1, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm, backgroundColor: pressed ? colors.s1 : 'transparent' })}>
-        {twisty === 'none' ? null : <Icon name={twisty === 'open' ? 'chevronDown' : 'chevronRight'} size={13} color={colors.mu2} />}
-      </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={count ? `${title}, ${count} pages inside` : title}
-        onPress={onPress}
-        style={({ pressed }) => ({
-          flex: 1,
-          minHeight: ROW,
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 9,
-          paddingRight: 4,
-          borderRadius: radius.sm,
-          backgroundColor: pressed ? colors.s1 : 'transparent',
-        })}>
-        <View style={{ width: 24, alignItems: 'center' }}>
-          <Icon name={icon} size={19} color={colors.mu} />
-        </View>
-        <View style={{ flex: 1, paddingVertical: subtitle ? 6 : 0 }}>
-          <AppText variant="treeRow" numberOfLines={1}>
-            {title}
-          </AppText>
-          {subtitle ? (
-            <AppText variant="caption" numberOfLines={1}>
-              {subtitle}
-            </AppText>
-          ) : null}
-        </View>
-        {count ? <AppText variant="caption" style={{ color: colors.mu2 }}>{count}</AppText> : null}
-      </Pressable>
+    <View style={{ paddingTop: space.xxl }}>
+      <LoadingRows />
     </View>
   );
 }
 
-function BoardsTab({ header }: { header: ReactNode }) {
+/** Pages: favourites, then the tree. */
+function PagesTab({ header, actions }: { header: ReactNode; actions: Actions }) {
+  const directory = usePageDirectory();
+  const boards = useBoards();
+  const projects = useProjects();
+  const sort = usePagesView((state) => state.sort);
+  const setSort = usePagesView((state) => state.setSort);
+  const [sorting, setSorting] = useState(false);
+  // Boards start closed; what the person opens stays open while the app runs.
+  const expanded = useTreeOpen((state) => state.open);
+  const toggle = useTreeOpen((state) => state.toggle);
+  const handlers = usePageHandlers(actions);
+
+  const pages = directory.data;
+  const tree = useMemo(() => (pages ? buildPageTree(pages, sort) : null), [pages, sort]);
+
+  return (
+    <List header={header} refresh={() => Promise.allSettled([directory.refetch(), boards.refetch(), projects.refetch()])}>
+      {directory.isPending ? (
+        <Loading />
+      ) : directory.isError || !tree ? (
+        <View style={{ paddingTop: space.xxl }}>
+          <ErrorState title="Couldn't load your pages" onRetry={() => void directory.refetch()} />
+        </View>
+      ) : (
+        <>
+          <Favourites pages={pages ?? []} boards={boards.data} projects={projects.data} actions={actions} handlers={handlers} />
+          <SectionLabel
+            title="Workspace"
+            count={tree.total}
+            action={{ label: PAGE_SORTS.find((each) => each.id === sort)?.label ?? 'Sort', icon: 'chevronUpDown', accessibilityLabel: 'Sort pages', onPress: () => setSorting(true) }}
+          />
+          {tree.total === 0 ? <Muted>No pages yet. Make one below, or with +.</Muted> : null}
+          <BoardGroups tree={tree} expanded={expanded} toggle={toggle} actions={actions} handlers={handlers} boards={boards.data} />
+          <PageNodes nodes={tree.independent} depth={0} expanded={expanded} onToggle={toggle} handlers={handlers} />
+          <AddRow label="New page" onPress={() => actions.newPage(null)} />
+        </>
+      )}
+      <MenuSheet
+        visible={sorting}
+        title="Sort pages"
+        items={PAGE_SORTS.map((each) => ({ key: each.id, label: each.label, selected: each.id === sort }))}
+        onClose={() => setSorting(false)}
+        onSelect={(key) => {
+          haptics.select();
+          setSort(key as (typeof PAGE_SORTS)[number]['id']);
+        }}
+      />
+    </List>
+  );
+}
+
+function BoardGroups({ tree, expanded, toggle, actions, handlers, boards }: { tree: PageTree; expanded: ReadonlySet<string>; toggle: (key: string) => void; actions: Actions; handlers: PageRowHandlers; boards: Board[] | undefined }) {
+  const favouriteBoards = useFavourites((state) => state.boards);
+  return tree.boards.map((group) => {
+    const key = `board:${group.board.id}`;
+    const open = expanded.has(key);
+    const board = boards?.find((each) => each.id === group.board.id);
+    return (
+      <View key={key}>
+        <TreeRow
+          icon="board"
+          title={group.board.title}
+          count={group.count}
+          depth={0}
+          twisty={open ? 'open' : 'closed'}
+          starred={favouriteBoards.includes(group.board.id)}
+          onToggle={() => toggle(key)}
+          onPress={() => router.push(boardHref(group.board.id))}
+          onLongPress={() => actions.boardMenu(group.board.id, board)}
+        />
+        {open ? <PageNodes nodes={group.nodes} depth={1} expanded={expanded} onToggle={toggle} handlers={handlers} /> : null}
+      </View>
+    );
+  });
+}
+
+/** Favourite boards, projects and pages, in that order. Ones that are gone are left out. */
+function Favourites({ pages, boards, projects, actions, handlers }: { pages: DirectoryPage[]; boards: Board[] | undefined; projects: ProjectSummary[] | undefined; actions: Actions; handlers: PageRowHandlers }) {
+  const ids = useFavourites((state) => state.ids);
+  const boardIds = useFavourites((state) => state.boards);
+  const projectIds = useFavourites((state) => state.projects);
+  const pageRows = useMemo(() => {
+    const byId = new Map(pages.map((page) => [page.id, page]));
+    return ids.map((id) => byId.get(id)).filter((page): page is DirectoryPage => Boolean(page));
+  }, [pages, ids]);
+  const boardRows = boardIds.flatMap((id): { id: string; title: string; board?: Board }[] =>
+    id === ENSEMBLE_BOARD_ID ? [{ id, title: ENSEMBLE_BOARD_TITLE }] : (boards ?? []).filter((board) => board.id === id).map((board) => ({ id, title: board.title, board })),
+  );
+  const projectRows = projectIds.flatMap((id) => (projects ?? []).filter((project) => project.id === id));
+  if (!pageRows.length && !boardRows.length && !projectRows.length) return null;
+  return (
+    <>
+      <SectionLabel title="Favourites" />
+      {boardRows.map((row) => (
+        <TreeRow key={`b:${row.id}`} icon="board" title={row.title} depth={0} twisty="none" chevron onPress={() => router.push(boardHref(row.id))} onLongPress={() => actions.boardMenu(row.id, row.board)} />
+      ))}
+      {projectRows.map((project) => (
+        <TreeRow key={`p:${project.id}`} icon="project" title={project.name} depth={0} twisty="none" chevron dimmed={project.status === 'done'} onPress={() => router.push(projectHref(project.id))} onLongPress={() => actions.projectMenu(project)} />
+      ))}
+      {pageRows.map((page) => (
+        <PageRow key={page.id} page={page} depth={0} handlers={{ ...handlers, isFavourite: () => false }} />
+      ))}
+    </>
+  );
+}
+
+/** Boards: the Ensemble board, then the custom boards by name. */
+function BoardsTab({ header, actions }: { header: ReactNode; actions: Actions }) {
   const boards = useBoards();
   const directory = usePageDirectory();
-  const ensembleCount = useMemo(() => (directory.data ? buildPageTree(directory.data).boards.find((group) => group.board.id === ENSEMBLE_BOARD_ID)?.count ?? 0 : undefined), [directory.data]);
-  const [pulling, setPulling] = useState(false);
-
-  function pull() {
-    setPulling(true);
-    void Promise.allSettled([boards.refetch(), directory.refetch()]).finally(() => setPulling(false));
-  }
+  const favouriteBoards = useFavourites((state) => state.boards);
+  const counts = useMemo(() => {
+    const byBoard = new Map<string, number>();
+    for (const page of directory.data ?? []) if (page.board) byBoard.set(page.board.id, (byBoard.get(page.board.id) ?? 0) + 1);
+    return byBoard;
+  }, [directory.data]);
+  const sorted = useMemo(() => [...(boards.data ?? [])].sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true })), [boards.data]);
 
   return (
-    <ScrollView
-      contentInsetAdjustmentBehavior="automatic"
-      style={{ backgroundColor: colors.bg }}
-      contentContainerStyle={{ paddingBottom: 140 }}
-      refreshControl={<RefreshControl refreshing={pulling} onRefresh={pull} tintColor={colors.tx2} />}>
-      {header}
-      <View style={{ paddingHorizontal: space.screen }}>
-        <SectionLabel title="Boards" count={boards.data ? boards.data.length + 1 : undefined} />
-        <TreeRow icon="board" title="Ensemble board" count={ensembleCount} depth={0} twisty="none" onPress={() => router.push(boardHref(ENSEMBLE_BOARD_ID))} />
-        {boards.isPending ? (
-          <LoadingRows />
-        ) : boards.isError ? (
-          <ErrorState title="Couldn't load your boards" onRetry={() => void boards.refetch()} />
-        ) : (
-          boards.data.map((board: Board) => <TreeRow key={board.id} icon="board" title={board.title} count={board.pageCount} depth={0} twisty="none" onPress={() => router.push(boardHref(board.id))} />)
-        )}
-      </View>
-    </ScrollView>
+    <List header={header} refresh={() => Promise.allSettled([boards.refetch(), directory.refetch()])}>
+      <SectionLabel title="Boards" count={boards.data ? boards.data.length + 1 : undefined} />
+      <TreeRow
+        icon="board"
+        title={ENSEMBLE_BOARD_TITLE}
+        subtitle="Your tasks, by status"
+        count={directory.data ? counts.get(ENSEMBLE_BOARD_ID) : undefined}
+        countLabel="cards"
+        depth={0}
+        twisty="none"
+        chevron
+        starred={favouriteBoards.includes(ENSEMBLE_BOARD_ID)}
+        onPress={() => router.push(boardHref(ENSEMBLE_BOARD_ID))}
+        onLongPress={() => actions.boardMenu(ENSEMBLE_BOARD_ID)}
+      />
+      {boards.isPending ? (
+        <LoadingRows />
+      ) : boards.isError ? (
+        <ErrorState title="Couldn't load your boards" onRetry={() => void boards.refetch()} />
+      ) : (
+        sorted.map((board) => (
+          <TreeRow
+            key={board.id}
+            icon="board"
+            title={board.title}
+            subtitle={board.columns.map((column) => column.name).join(' · ')}
+            count={board.pageCount}
+            countLabel="cards"
+            depth={0}
+            twisty="none"
+            chevron
+            starred={favouriteBoards.includes(board.id)}
+            onPress={() => router.push(boardHref(board.id))}
+            onLongPress={() => actions.boardMenu(board.id, board)}
+          />
+        ))
+      )}
+      {boards.isSuccess && boards.data.length === 0 ? <Muted>Make a board for anything you track in columns: reading, hiring, a launch.</Muted> : null}
+      <AddRow label="New board" onPress={actions.newBoard} />
+    </List>
   );
 }
 
-function SectionLabel({ title, count }: { title: string; count?: number }) {
+/** Projects: the active ones, then the done ones (folded until opened). */
+function ProjectsTab({ header, actions }: { header: ReactNode; actions: Actions }) {
+  const projects = useProjects();
+  const favouriteProjects = useFavourites((state) => state.projects);
+  const [showDone, setShowDone] = useState(false);
+  const active = (projects.data ?? []).filter((project) => project.status === 'active');
+  const done = (projects.data ?? []).filter((project) => project.status === 'done');
+
+  const row = (project: ProjectSummary) => (
+    <TreeRow
+      key={project.id}
+      icon="project"
+      title={project.name}
+      subtitle={project.summary || plural(project.taskCount, 'task')}
+      count={project.taskCount || undefined}
+      countLabel="tasks"
+      depth={0}
+      twisty="none"
+      chevron
+      dimmed={project.status === 'done'}
+      starred={favouriteProjects.includes(project.id)}
+      onPress={() => router.push(projectHref(project.id))}
+      onLongPress={() => actions.projectMenu(project)}
+    />
+  );
+
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: space.xxl, marginBottom: 10, paddingHorizontal: 2 }}>
-      <AppText variant="section" accessibilityRole="header">
-        {title}
-      </AppText>
-      {count !== undefined ? (
-        <AppText variant="caption" style={{ color: colors.mu2, fontWeight: '500' }}>
-          {count}
-        </AppText>
-      ) : null}
-    </View>
+    <List header={header} refresh={() => projects.refetch()}>
+      {projects.isPending ? (
+        <Loading />
+      ) : projects.isError ? (
+        <View style={{ paddingTop: space.xxl }}>
+          <ErrorState title="Couldn't load your projects" onRetry={() => void projects.refetch()} />
+        </View>
+      ) : (
+        <>
+          <SectionLabel title="Active" count={active.length} />
+          {active.length === 0 ? <Muted>No active projects. A project holds its tasks, deliverables and people.</Muted> : active.map(row)}
+          <AddRow label="New project" onPress={actions.newProject} />
+          {done.length ? (
+            <>
+              <SectionLabel title="Done" count={done.length} action={{ label: showDone ? 'Hide' : 'Show', onPress: () => setShowDone((open) => !open) }} />
+              {showDone ? done.map(row) : null}
+            </>
+          ) : null}
+        </>
+      )}
+    </List>
   );
 }
 
-function Muted({ children }: { children: string }) {
-  return (
-    <AppText variant="callout" style={{ color: colors.mu, paddingVertical: space.md }}>
-      {children}
-    </AppText>
+/** Search: titles here at once; the server adds pages whose text matches, from two letters on. */
+function SearchResults({ query, header, actions }: { query: string; header: ReactNode; actions: Actions }) {
+  const directory = usePageDirectory();
+  const words = query.trim();
+  const found = usePageDirectory(words, words.length >= 2);
+  const boards = useBoards();
+  const projects = useProjects();
+  const handlers = usePageHandlers(actions);
+  const hits = useMemo(
+    () =>
+      searchStructure(
+        words,
+        directory.data ?? [],
+        found.data ?? [],
+        [{ id: ENSEMBLE_BOARD_ID, title: ENSEMBLE_BOARD_TITLE }, ...(boards.data ?? [])],
+        projects.data ?? [],
+      ),
+    [words, directory.data, found.data, boards.data, projects.data],
   );
+
+  return (
+    <List header={header} refresh={() => Promise.allSettled([directory.refetch(), found.refetch(), boards.refetch(), projects.refetch()])}>
+      {!words ? (
+        <Muted>Type to find a page, a board or a project. Page text is searched too.</Muted>
+      ) : (
+        <>
+          <SectionLabel title="Results" count={hits.length} />
+          {hits.map((hit) =>
+            hit.kind === 'page' ? (
+              <PageRow key={`pg:${hit.page.id}`} page={hit.page} depth={0} subtitle={hit.page.snippet ?? (hit.trail ? `In ${hit.trail}` : hit.page.board?.title)} handlers={handlers} />
+            ) : hit.kind === 'board' ? (
+              <TreeRow
+                key={`b:${hit.id}`}
+                icon="board"
+                title={hit.title}
+                subtitle="Board"
+                depth={0}
+                twisty="none"
+                chevron
+                onPress={() => router.push(boardHref(hit.id))}
+                onLongPress={() => actions.boardMenu(hit.id, boards.data?.find((board) => board.id === hit.id))}
+              />
+            ) : (
+              <TreeRow
+                key={`p:${hit.id}`}
+                icon="project"
+                title={hit.title}
+                subtitle={hit.summary || 'Project'}
+                depth={0}
+                twisty="none"
+                chevron
+                onPress={() => router.push(projectHref(hit.id))}
+                onLongPress={() => {
+                  const project = projects.data?.find((each) => each.id === hit.id);
+                  if (project) actions.projectMenu(project);
+                }}
+              />
+            ),
+          )}
+          {hits.length === 0 ? <Muted>{found.isFetching ? 'Searching the pages’ text…' : 'Nothing matches. Try another word.'}</Muted> : null}
+        </>
+      )}
+    </List>
+  );
+}
+
+function plural(count: number, word: string) {
+  return `${count} ${word}${count === 1 ? '' : 's'}`;
 }
