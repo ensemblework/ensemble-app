@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { queryOptions, useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
 
 import { mockTaskFor, mockTaskRuns } from '@/mocks/pages';
@@ -54,15 +54,18 @@ export const taskKeys = {
   runs: (id: string) => [...taskKeys.all, id, 'runs'] as const,
 };
 
-export function useTask(id: string, enabled = true) {
-  return useQuery({
+/** `GET /api/tasks/:id`, as a query: shared by `useTask` and `prefetchPage` (pages.ts). */
+export const taskQuery = (id: string) =>
+  queryOptions({
     queryKey: taskKeys.detail(id),
-    enabled,
     queryFn: ({ signal }) =>
       config.useMocks
         ? Promise.resolve(mockTaskFor(id))
         : apiFetch(`/api/tasks/${encodeURIComponent(id)}`, { schema: z.object({ task: TaskSchema }), signal }).then((r) => r.task),
   });
+
+export function useTask(id: string, enabled = true) {
+  return useQuery({ ...taskQuery(id), enabled });
 }
 
 export function useTaskRuns(id: string, enabled = true) {
