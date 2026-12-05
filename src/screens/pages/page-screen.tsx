@@ -29,6 +29,7 @@ import { pageIcon } from './format';
 import { HandOffSheet } from './hand-off-sheet';
 import { boardHref, pageHref } from './links';
 import { MenuSheet, type MenuItem } from './menu-sheet';
+import { PageSheet } from './page-sheet';
 import { EditorHost } from './page-editor-host';
 import { PageProperties } from './page-properties';
 import { insertRows, mentionRows, slashRows, type SuggestionRow } from './page-suggestions';
@@ -36,7 +37,10 @@ import { SuggestionList } from './suggestion-list';
 
 const SIDE = 22;
 const LEAVE_WAIT_MS = 6000;
-const EDITOR_INSET = { horizontal: SIDE };
+/** The bottom inset is the web view's own: a tap there writes at the end (only a tap inside it raises the keyboard). */
+const EDITOR_INSET = { horizontal: SIDE, bottom: 96 };
+/** A page's title, at most (`PATCH /api/pages/:id`). */
+const TITLE_MAX = 200;
 /** The floating bar's height while the keyboard is down. */
 const FLOAT_BAR = 48;
 
@@ -220,12 +224,13 @@ function PageBody({ target }: { target: PageTarget }) {
   useEffect(() => {
     metrics.current.keyboard = keyboardVisible ? keyboardHeight : 0;
   }, [keyboardVisible, keyboardHeight]);
-  // Until the page is first scrolled: on iOS it starts under the see-through header, inset by its height.
+  // On iOS the page sits under the see-through header, inset by its height (scroll events report
+  // the unadjusted inset, 0), and starts scrolled up by it.
   const headerHeight = useHeaderHeight();
   useEffect(() => {
-    if (metrics.current.scrolled || process.env.EXPO_OS !== 'ios') return;
+    if (process.env.EXPO_OS !== 'ios') return;
     metrics.current.insetTop = headerHeight;
-    metrics.current.scrollY = -headerHeight;
+    if (!metrics.current.scrolled) metrics.current.scrollY = -headerHeight;
   }, [headerHeight]);
 
   const keepCaretVisible = useCallback(() => {
@@ -236,7 +241,8 @@ function PageBody({ target }: { target: PageTarget }) {
     const bottom = m.editorTop + m.caret.bottom + space.md;
     const top = m.editorTop + m.caret.top - space.md;
     if (bottom > bottomEdge) scroll.current?.scrollTo({ y: m.scrollY + (bottom - bottomEdge), animated: true });
-    else if (top < topEdge) scroll.current?.scrollTo({ y: Math.max(-m.insetTop, top - m.insetTop), animated: true });
+    // (React Native's scrollTo stops at 0: the very top stays a manual scroll.)
+    else if (top < topEdge) scroll.current?.scrollTo({ y: Math.max(0, top - m.insetTop), animated: true });
   }, []);
 
   const onEditorState = useCallback(
@@ -324,9 +330,12 @@ function PageBody({ target }: { target: PageTarget }) {
     if (row.choice.type === 'block') command('insertBlock', row.choice.block);
   }
 
-  /** + and Aa while the keyboard is down: start writing (the keyboard comes up) with the panel open. */
+  /**
+   * + and Aa while the keyboard is down open as sheets: the keyboard cannot be raised from native
+   * (iOS shows it only for a tap inside the web view). A block goes after the caret's block, or at
+   * the end of a page not yet touched; a tap on it then starts writing.
+   */
   function openPanel(next: Exclude<ToolbarPanel, null>) {
-    command('focus');
     setPanel(next);
   }
 
@@ -378,17 +387,25 @@ function PageBody({ target }: { target: PageTarget }) {
     busyNow.current = busy;
     pendingNow.current = Boolean(ui?.pending);
   });
-  const waitForSaved = useCallback(async () => {
+  const unsavedNow = useRef(unsaved);
+  useEffect(() => {
+    unsavedNow.current = unsaved;
+  });
+  /** Saves the last edits first; says why not when they cannot be saved now. */
+  const waitForSaved = useCallback(async (): Promise<string | null> => {
     const waiting = pendingNow.current;
     command('flush');
     const start = Date.now();
     // The flushed edit comes back over the bridge before it shows as saving.
     if (waiting) await sleep(300);
-    while (busyNow.current && Date.now() - start < LEAVE_WAIT_MS) await sleep(150);
+    while (busyNow.current && !unsavedNow.current && Date.now() - start < LEAVE_WAIT_MS) await sleep(150);
+    if (unsavedNow.current) return "Your last edits aren't saved. Save them first, so the agent reads the page as it is.";
+    if (busyNow.current) return 'Still saving the page. Try again in a moment.';
+    return null;
   }, [command]);
 
   // Room under the text: for the bar while the keyboard is down, for the keyboard and its toolbar while typing.
-  const bottomSpace = editing ? keyboardHeight + overlayHeight + space.xl : FLOAT_BAR + insets.bottom + 120;
+  const bottomSpace = editing ? keyboardHeight + overlayHeight + space.xl : FLOAT_BAR + insets.bottom + space.lg;
   // Once that room is there, the caret's line can scroll up above the keyboard and the list on it.
   useEffect(() => {
     if (editing) keepCaretVisible();
@@ -405,7 +422,6 @@ function PageBody({ target }: { target: PageTarget }) {
         onScroll={(event: NativeSyntheticEvent<NativeScrollEvent>) => {
           metrics.current.scrolled = true;
           metrics.current.scrollY = event.nativeEvent.contentOffset.y;
-          metrics.current.insetTop = event.nativeEvent.contentInset?.top ?? 0;
         }}
         onLayout={(event) => {
           metrics.current.viewport = event.nativeEvent.layout.height;
@@ -423,7 +439,7 @@ function PageBody({ target }: { target: PageTarget }) {
             scrollEnabled={false}
             submitBehavior="blurAndSubmit"
             returnKeyType="done"
-            maxLength={500}
+            maxLength={TITLE_MAX}
             placeholder="Untitled"
             placeholderTextColor={colors.mu2}
             accessibilityLabel="Title"
@@ -459,8 +475,8 @@ function PageBody({ target }: { target: PageTarget }) {
             />
           ) : null}
         </View>
-        {/* Tapping below the text puts the caret at the end. */}
-        <Pressable accessibilityLabel="Write at the end" disabled={!editable} onPress={() => command('focus')} style={{ height: bottomSpace }} />
+        {/* Room to scroll the last line above the bar, or the keyboard and its toolbar. */}
+        <View style={{ height: bottomSpace }} />
       </ScrollView>
 
       {editing ? (
@@ -525,6 +541,13 @@ function PageBody({ target }: { target: PageTarget }) {
           </View>
         </View>
       )}
+
+      <PageSheet visible={!editing && panel === 'insert'} title="Add a block" subtitle="It goes after the line you were on. Tap it to write." onClose={() => setPanel(null)}>
+        <SuggestionList title="Blocks" rows={insertRows()} onPick={pickInsert} onClose={() => setPanel(null)} bare />
+      </PageSheet>
+      <PageSheet visible={!editing && panel === 'style'} title="Text style" subtitle="For the line you were on." onClose={() => setPanel(null)}>
+        <StylePanel ui={ui} onMark={(mark) => command('toggleMark', mark)} onBlock={(block) => command('setBlock', block)} />
+      </PageSheet>
 
       {isTask ? <HandOffSheet visible={handOffOpen} taskId={target.id} onClose={() => setHandOffOpen(false)} beforeSend={waitForSaved} /> : null}
     </View>

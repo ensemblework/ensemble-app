@@ -16,6 +16,9 @@ export const MENTION_KEY = new PluginKey('entityMention');
 export const SLASH_KEY = new PluginKey('slashCommand');
 
 type Kind = PageSuggestion['kind'];
+
+const MAX_MENTION_QUERY = 40;
+const MAX_MENTION_WORDS = 3;
 const KEYS: Record<Kind, PluginKey> = { mention: MENTION_KEY, slash: SLASH_KEY };
 
 type PluginState = { active: boolean; range: { from: number; to: number }; query: string | null };
@@ -42,8 +45,14 @@ function plugin(editor: Editor, kind: Kind, report: () => SuggestionReport): Ret
     pluginKey: KEYS[kind],
     char: kind === 'mention' ? '@' : '/',
     allowSpaces: kind === 'mention',
-    // Code keeps `@` and `/` as typed: paths, decorators and imports are common there.
-    allow: ({ state, range }) => state.doc.resolve(range.from).parent.type.name !== 'codeBlock',
+    allow: ({ state, range }) => {
+      // Code keeps `@` and `/` as typed: paths, decorators and imports are common there.
+      if (state.doc.resolve(range.from).parent.type.name === 'codeBlock') return false;
+      if (kind !== 'mention') return true;
+      // `@` takes spaces for names ("Mira Chen"); a few words on with no pick, the person is just writing.
+      const query = state.doc.textBetween(range.from, range.to).slice(1);
+      return query.length <= MAX_MENTION_QUERY && query.trim().split(/\s+/).length <= MAX_MENTION_WORDS;
+    },
     items: () => [],
     render: () => ({
       onStart: send,

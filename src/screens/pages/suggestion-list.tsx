@@ -13,6 +13,8 @@ type Props = {
   status?: string | null;
   onPick: (row: SuggestionRow) => void;
   onClose: () => void;
+  /** Inside a sheet that has its own title and close: no header of its own. */
+  bare?: boolean;
 };
 
 const ROW = 52;
@@ -24,7 +26,7 @@ const MAX_HEIGHT = ROW * 4.5;
  * keyboard, so it never covers the line being typed (the page scrolls that line above it).
  * Picking keeps the keyboard up.
  */
-export function SuggestionList({ title, rows, status, onPick, onClose }: Props) {
+export function SuggestionList({ title, rows, status, onPick, onClose, bare = false }: Props) {
   return (
     <View
       accessibilityRole="menu"
@@ -39,14 +41,16 @@ export function SuggestionList({ title, rows, status, onPick, onClose }: Props) 
         borderColor: colors.glassLine,
         overflow: 'hidden',
       }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: space.lg, paddingRight: space.xs, height: 36, borderBottomWidth: 1, borderBottomColor: colors.line }}>
-        <AppText variant="label" style={{ flex: 1 }}>
-          {title}
-        </AppText>
-        <Pressable accessibilityRole="button" accessibilityLabel={`Close ${title.toLowerCase()}`} hitSlop={6} onPress={onClose} style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}>
-          <Icon name="close" size={14} color={colors.mu} />
-        </Pressable>
-      </View>
+      {bare ? null : (
+        <View style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: space.lg, paddingRight: space.xs, height: 36, borderBottomWidth: 1, borderBottomColor: colors.line }}>
+          <AppText variant="label" style={{ flex: 1 }}>
+            {title}
+          </AppText>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Close ${title.toLowerCase()}`} hitSlop={6} onPress={onClose} style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name="close" size={14} color={colors.mu} />
+          </Pressable>
+        </View>
+      )}
       {status ? (
         <AppText variant="note" accessibilityLiveRegion="polite" style={{ paddingHorizontal: space.lg, paddingVertical: space.md }}>
           {status}

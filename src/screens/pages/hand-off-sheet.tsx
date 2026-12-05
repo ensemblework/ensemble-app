@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
 import { deviceAgents, useDevices, type Device } from '@/api/hub/devices';
@@ -17,8 +17,8 @@ type Props = {
   visible: boolean;
   taskId: string;
   onClose: () => void;
-  /** Resolves once the page's last edits are saved, so the agent reads the page as it is now. */
-  beforeSend: () => Promise<void>;
+  /** Saves the page's last edits, so the agent reads the page as it is now; says why not when it cannot. */
+  beforeSend: () => Promise<string | null>;
 };
 
 const MODE: Record<string, string> = { ask: 'Asks before each command', review: 'Review only', unattended: 'Runs unattended' };
@@ -35,6 +35,9 @@ export function HandOffSheet({ visible, taskId, onClose, beforeSend }: Props) {
   const [computerId, setComputerId] = useState<string | null>(null);
   const [engine, setEngine] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [saveProblem, setSaveProblem] = useState<string | null>(null);
+  // Closed while the page was still saving: nothing is sent.
+  const closed = useRef(false);
   const [done, setDone] = useState<{ result: HandOffResult; agent: string; computer: Device | null } | null>(null);
 
   const [shown, setShown] = useState(visible);
@@ -45,9 +48,15 @@ export function HandOffSheet({ visible, taskId, onClose, beforeSend }: Props) {
       setComputerId(null);
       setEngine(null);
       setDone(null);
-      handOff.reset();
+      setSaveProblem(null);
     }
   }
+  // And without the last attempt's error.
+  const resetHandOff = handOff.reset;
+  useEffect(() => {
+    closed.current = !visible;
+    if (visible) resetHandOff();
+  }, [visible, resetHandOff]);
 
   const loading = profiles.isPending || devices.isPending;
   const failed = profiles.isError || devices.isError;
@@ -64,11 +73,15 @@ export function HandOffSheet({ visible, taskId, onClose, beforeSend }: Props) {
   async function send() {
     if (!profile || problem || busy) return;
     setSaving(true);
+    setSaveProblem(null);
+    let unsaved: string | null;
     try {
-      await beforeSend();
+      unsaved = await beforeSend();
     } finally {
       setSaving(false);
     }
+    if (closed.current) return;
+    if (unsaved) return setSaveProblem(unsaved);
     const sentTo = computer;
     handOff.mutate(handOffInput(taskId, profile, { computer: sentTo, engine: chosenEngine }), {
       onSuccess: (result) => setDone({ result, agent, computer: sentTo }),
@@ -80,7 +93,7 @@ export function HandOffSheet({ visible, taskId, onClose, beforeSend }: Props) {
     return (
       <PageSheet visible={visible} title="Handed off" onClose={onClose}>
         <View style={{ alignItems: 'center', gap: space.md, paddingHorizontal: space.xl, paddingTop: space.md, paddingBottom: space.sm }} accessibilityLiveRegion="polite">
-          <View style={{ width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.greenSoft, borderWidth: 1, borderColor: colors.greenLine }}>
+          <View style={{ width: 56, height: 56, borderRadius: radius.capsule, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.greenSoft, borderWidth: 1, borderColor: colors.greenLine }}>
             <Icon name="check" size={26} color={colors.green} />
           </View>
           <AppText variant="callout" style={{ textAlign: 'center' }}>
@@ -155,11 +168,11 @@ export function HandOffSheet({ visible, taskId, onClose, beforeSend }: Props) {
           ) : (
             <PropertyRow icon="sparkle" label="Agent" trailing={<Choice text={agent} still />} />
           )}
-          {problem || handOff.error ? (
+          {problem || saveProblem || handOff.error ? (
             <View style={{ flexDirection: 'row', gap: space.sm, marginTop: space.sm, padding: space.md, borderRadius: radius.sm, backgroundColor: colors.redSoft }} accessibilityLiveRegion="polite">
               <Icon name="alert" size={16} color={colors.red} />
               <AppText variant="caption" style={{ flex: 1, color: colors.tx2 }}>
-                {problem ?? handOff.error?.message ?? 'Try again.'}
+                {problem ?? saveProblem ?? handOff.error?.message ?? 'Try again.'}
               </AppText>
             </View>
           ) : computer && !computer.online ? (
@@ -170,7 +183,13 @@ export function HandOffSheet({ visible, taskId, onClose, beforeSend }: Props) {
         </View>
       )}
       <View style={{ flexDirection: 'row', gap: space.sm, padding: space.lg }}>
-        <SheetButton label="Cancel" onPress={onClose} />
+        <SheetButton
+          label="Cancel"
+          onPress={() => {
+            closed.current = true;
+            onClose();
+          }}
+        />
         <SheetButton label={saving ? 'Saving the page…' : handOff.isPending ? 'Handing off…' : handOff.isError ? 'Try again' : 'Hand off'} primary disabled={loading || failed || !profile || Boolean(problem) || busy} onPress={() => void send()} />
       </View>
     </PageSheet>
@@ -181,7 +200,7 @@ export function HandOffSheet({ visible, taskId, onClose, beforeSend }: Props) {
 function Choice({ text, dot, still = false }: { text: string; dot?: string; still?: boolean }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, flexShrink: 1 }}>
-      {dot ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dot }} /> : null}
+      {dot ? <View style={{ width: 8, height: 8, borderRadius: radius.capsule, backgroundColor: dot }} /> : null}
       <AppText variant="property" numberOfLines={1} style={{ flexShrink: 1 }}>
         {text}
       </AppText>

@@ -81,6 +81,18 @@ describe('@ and /', () => {
     editor.destroy();
   });
 
+  it('keeps @ open for a name with spaces, and lets it go a few words on', async () => {
+    const editor = editorWith(doc(paragraph()));
+    editor.commands.focus('end');
+    type(editor, '@mira chen');
+    await tick();
+    expect(activeSuggestion(editor)).toMatchObject({ kind: 'mention', query: 'mira chen' });
+    type(editor, ' said we should');
+    await tick();
+    expect(activeSuggestion(editor)).toBeNull();
+    editor.destroy();
+  });
+
   it('leaves @ and / alone in code', async () => {
     const editor = editorWith(doc({ type: 'codeBlock', content: [{ type: 'text', text: 'cd ' }] }));
     editor.commands.focus('end');

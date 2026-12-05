@@ -79,7 +79,12 @@ function refreshTaskLists(client: ReturnType<typeof useQueryClient>) {
 export function useUpdateTask(taskId: string) {
   const client = useQueryClient();
   const key = taskKeys.detail(taskId);
+  const mutationKey = ['task-update', taskId];
+  // Several changes in a row (quick label taps): only the last one to finish writes the server's
+  // answer, so an earlier answer never undoes a later change still on its way.
+  const last = () => client.isMutating({ mutationKey }) <= 1;
   return useMutation({
+    mutationKey,
     mutationFn: async ({ patch }: TaskChange): Promise<{ answered: string | null; task?: Task }> => {
       if (config.useMocks) return { answered: null };
       const path = `/api/tasks/${encodeURIComponent(taskId)}`;
@@ -97,12 +102,13 @@ export function useUpdateTask(taskId: string) {
       return { previous };
     },
     onSuccess: (result) => {
-      if (result.task) client.setQueryData<Task>(key, result.task);
+      if (result.task && last()) client.setQueryData<Task>(key, result.task);
     },
     onError: (_error, _change, context) => {
       if (context?.previous) client.setQueryData<Task>(key, context.previous);
     },
     onSettled: () => {
+      if (!last()) return;
       // Mock mode keeps the change in the cache: a refetch would rebuild the fixture.
       if (!config.useMocks) void client.invalidateQueries({ queryKey: key });
       refreshTaskLists(client);
@@ -116,7 +122,10 @@ const PageLabelsSchema = z.object({ labels: z.array(z.string()) }).loose();
 export function useSetPageLabels(pageId: string) {
   const client = useQueryClient();
   const key = pageKeys.page({ kind: 'page', id: pageId });
+  const mutationKey = ['page-labels', pageId];
+  const last = () => client.isMutating({ mutationKey }) <= 1;
   return useMutation({
+    mutationKey,
     mutationFn: (labels: string[]) =>
       config.useMocks ? Promise.resolve({ labels }) : apiFetch(`/api/pages/${encodeURIComponent(pageId)}`, { method: 'PATCH', body: { labels }, schema: PageLabelsSchema }),
     onMutate: async (labels) => {
@@ -127,12 +136,14 @@ export function useSetPageLabels(pageId: string) {
     },
     onSuccess: (result) => {
       const current = client.getQueryData<Page>(key);
-      if (current) client.setQueryData<Page>(key, { ...current, labels: result.labels });
+      if (current && last()) client.setQueryData<Page>(key, { ...current, labels: result.labels });
     },
     onError: (_error, _labels, context) => {
       if (context?.previous) client.setQueryData<Page>(key, context.previous);
     },
-    onSettled: () => refreshTaskLists(client),
+    onSettled: () => {
+      if (last()) refreshTaskLists(client);
+    },
   });
 }
 

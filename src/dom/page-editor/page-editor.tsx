@@ -6,7 +6,7 @@ import { getSchema, type Editor } from '@tiptap/core';
 import type { Schema } from '@tiptap/pm/model';
 import { EditorContent, useEditor } from '@tiptap/react';
 import { IS_DOM, useDOMImperativeHandle, type DOMImperativeFactory, type DOMProps } from 'expo/dom';
-import { useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties, type Ref } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties, type MouseEvent, type Ref } from 'react';
 
 import { colors, radius } from '@/theme/tokens';
 
@@ -30,7 +30,7 @@ export type PageEditorProps = {
   contentKey: string;
   editable?: boolean;
   placeholder?: string;
-  /** Space around the text: the side margins, and room for the floating toolbar at the bottom. */
+  /** Space around the text: the side margins, and at the bottom an area where a tap writes at the end. */
   inset?: { top?: number; bottom?: number; horizontal?: number };
   /** The whole page, ready to save, after a pause in typing, on blur, and on `flush()`. */
   onChange?: (doc: PageDocument) => void | Promise<void>;
@@ -261,9 +261,11 @@ export default function PageEditor(props: PageEditorProps) {
     document.body.style.margin = '0';
   }, []);
 
+  // Expo's page lays the editor out in a flex row (`#root`), the web preview in a flex column: full
+  // width in both, so lines wrap, and never squeezed, so `onHeight` reports the content's own height.
   const style = {
     ...themeVars,
-    // On web the editor sits in the app's own flex layout: it keeps its content's height there too (`onHeight`).
+    width: '100%',
     flexShrink: 0,
     paddingTop: inset.top ?? 0,
     paddingBottom: inset.bottom ?? 0,
@@ -271,8 +273,17 @@ export default function PageEditor(props: PageEditorProps) {
     paddingRight: inset.horizontal ?? 22,
   } as CSSProperties;
 
+  // A tap below the text (the bottom inset) writes at the end. It has to be a tap inside the web
+  // view: iOS raises the keyboard only for focus that comes from a tap there, never from native.
+  const writeAtEnd = (event: MouseEvent<HTMLDivElement>) => {
+    const editor = current.current;
+    if (!editor || editor.isDestroyed || !editor.isEditable) return;
+    if ((event.target as HTMLElement).closest('.ProseMirror')) return;
+    editor.commands.focus('end');
+  };
+
   return (
-    <div ref={root} className="ens-page-editor" style={style}>
+    <div ref={root} className="ens-page-editor" style={style} onClick={writeAtEnd}>
       <EditorContent editor={editor} />
     </div>
   );

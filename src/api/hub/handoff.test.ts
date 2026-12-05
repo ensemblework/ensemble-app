@@ -20,6 +20,8 @@ describe('hand off to an agent', () => {
   it("goes to the profile's computer, else an online one", () => {
     expect(defaultComputer(quick, [mac, home])?.name).toBe('HomeServer');
     expect(defaultComputer(saved({ deviceId: mac.id }), [mac, home])?.name).toBe('MacBook');
+    // The profile's computer was unpaired: another one, which the person can change.
+    expect(defaultComputer(saved({ deviceId: 'gone' }), [mac, home])?.name).toBe('HomeServer');
     expect(defaultComputer(quick, [])).toBeNull();
   });
 
@@ -38,14 +40,18 @@ describe('hand off to an agent', () => {
     expect(picked).not.toHaveProperty('reasoningEffort');
   });
 
-  it("keeps the profile's folder only on its own computer", () => {
-    const profile = saved({ deviceId: home.id, place: { kind: 'folder', label: 'ensemble' } });
-    expect(handOffInput(TASK, profile, { computer: home })).toHaveProperty('place', { kind: 'folder', label: 'ensemble' });
-    expect(handOffInput(TASK, profile, { computer: mac })).not.toHaveProperty('place');
+  it("keeps the profile's folder and credentials only on its own computer", () => {
+    const profile = saved({ deviceId: home.id, place: { kind: 'folder', label: 'ensemble' }, useCredentials: true });
+    expect(handOffInput(TASK, profile, { computer: home })).toMatchObject({ place: { kind: 'folder', label: 'ensemble' }, useCredentials: true });
+    const elsewhere = handOffInput(TASK, profile, { computer: mac });
+    expect(elsewhere).not.toHaveProperty('place');
+    expect(elsewhere).toHaveProperty('useCredentials', false);
   });
 
   it('says why it cannot run', () => {
-    expect(handOffProblem(saved({ deviceId: 'gone' }), [home], home)).toMatch(/no longer paired/);
+    expect(handOffProblem(saved({ deviceId: 'gone' }), [], null)).toMatch(/no longer paired/);
+    expect(handOffProblem(saved({ deviceId: 'gone' }), [home], home)).toBeNull();
+    expect(handOffProblem(saved({ place: { kind: 'folder', label: 'ensemble', path: '/srv/ensemble' } }), [home], home)).toMatch(/not on a paired computer/);
     expect(handOffProblem(saved({ engine: 'codex' }), [], null)).toMatch(/Pair a computer/);
     expect(handOffProblem(saved({ deviceId: home.id, place: { kind: 'folder', label: 'other' } }), [home], home)).toMatch(/no longer shares/);
     expect(handOffProblem(quick, [home], home)).toBeNull();

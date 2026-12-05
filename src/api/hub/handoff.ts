@@ -110,10 +110,13 @@ export function defaultRunProfile(settings: RunProfileSettings): RunProfile {
   return list.find((row) => row.id === settings.defaultRunProfileId) ?? list[0]!;
 }
 
-/** The computer a hand-off goes to before the person picks: the profile's, else an online one, else the first. */
+/**
+ * The computer a hand-off goes to before the person picks: the profile's, else (none named, or
+ * no longer paired) an online one, else the first.
+ */
 export function defaultComputer(profile: RunProfile, devices: readonly Device[]): Device | null {
-  if (profile.deviceId) return devices.find((device) => device.id === profile.deviceId) ?? null;
-  return devices.find((device) => device.online) ?? devices[0] ?? null;
+  const own = profile.deviceId ? devices.find((device) => device.id === profile.deviceId) : undefined;
+  return own ?? devices.find((device) => device.online) ?? devices[0] ?? null;
 }
 
 /**
@@ -121,9 +124,11 @@ export function defaultComputer(profile: RunProfile, devices: readonly Device[])
  * A profile's saved folder belongs to its own computer.
  */
 export function handOffProblem(profile: RunProfile, devices: readonly Device[], computer: Device | null): string | null {
-  if (profile.deviceId && !devices.some((device) => device.id === profile.deviceId)) return "This profile's computer is no longer paired. Choose another computer.";
+  if (!computer && profile.deviceId && !devices.some((device) => device.id === profile.deviceId)) return "This profile's computer is no longer paired. Pair it again, or pick another profile on the web.";
   if (!computer && profile.engine !== 'ensemble') return 'Pair a computer to run your own coding agent: More → Settings → Pair a computer.';
   const place = profile.place;
+  // A saved folder with no computer is on the server's own computer, which the phone cannot hand off to.
+  if (place?.kind === 'folder' && !profile.deviceId) return "This profile works in a folder that is not on a paired computer. Choose the folder again on the computer where it runs, or hand off from the web.";
   if (place?.kind !== 'folder' || !computer || computer.id !== profile.deviceId) return null;
   if (!computer.online) return `${computer.name} is offline. Open Ensemble there before handing off.`;
   if (place.label && !(computer.folders ?? []).includes(place.label)) return `${computer.name} no longer shares “${place.label}”. Choose the folder again on the web.`;
@@ -157,15 +162,17 @@ export function handOffInput(taskId: string, profile: RunProfile, choice: HandOf
           ...(ownAgent && profile.fast ? { fast: true } : {}),
         };
   const computer = choice.computer;
+  const ownComputer = Boolean(computer && computer.id === profile.deviceId);
   // The profile's folder only on the profile's own computer: elsewhere the run gets its own checkout.
-  const place = profile.place && (!profile.deviceId || computer?.id === profile.deviceId) ? profile.place : undefined;
+  const place = profile.place && (!profile.deviceId || ownComputer) ? profile.place : undefined;
   return {
     taskId,
     ...agent,
     instructions: profile.instructions,
     markDone: profile.markDone,
     network: profile.network,
-    ...(computer ? { deviceId: computer.id, useCredentials: false } : { useCredentials: profile.useCredentials }),
+    // As the web: the profile's own choice on its own computer; none on a computer picked for it.
+    ...(computer ? { deviceId: computer.id, useCredentials: ownComputer ? profile.useCredentials : false } : { useCredentials: profile.useCredentials }),
     ...(place ? { place } : {}),
     ...(profile.maxMinutes ? { maxMinutes: profile.maxMinutes } : {}),
     ...(profile.maxToolCalls ? { maxToolCalls: profile.maxToolCalls } : {}),

@@ -34,11 +34,14 @@ export function LabelSheet({ visible, list, loading, failed, onRetry, value, onC
   const insets = useSafeAreaInsets();
   const create = useCreateLabel();
   const [draft, setDraft] = useState('');
-  // Taps before the last save comes back still add up.
+  // The labels as the taps leave them, taken from the page when the sheet opens: taps before a
+  // save comes back still add up, and a late answer never takes a tap back.
   const current = useRef(value);
   useEffect(() => {
-    current.current = value;
-  }, [value]);
+    if (visible) current.current = value;
+    // Only on opening: while open, the taps are the truth.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible]);
   const close = () => {
     setDraft('');
     onClose();
