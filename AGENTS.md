@@ -24,7 +24,7 @@ The backend is **not** here. The app is a client of the existing hub API (`ensem
 - **Build from the design.** Open the screen's PNG in `design/` and its HTML in `design/source/html/` for exact sizes (1 CSS px = 1 pt). When a generic skill and the mockup disagree, the mockup wins.
 - **Product rules** (DESIGN_SYSTEM.md): code and agent output are view-only; documents (PDF, Office, images) open only through the native share menu; terminal only behind its setting; one tag per board card; Node has no new-chat page; Create is Node and Crew only; orange is only send/stop; amber is only "Needs you". No emoji in the app's own UI (page icons, pinned tiles, list rows, headings, empty states): use a monochrome line icon from `Icon`, or no icon, also when the API sends an emoji icon. Emoji in Node chat messages and message reactions still render, because that is the person's content.
 - **Don't build what wasn't asked for.** Features marked later (Room, "Work here", push, voice) stay unbuilt and unlinked. Never link to a screen that isn't in SCREENS.md.
-- **Expo Go first.** Everything must keep running in Expo Go (the owner has no paid Apple account). Before adding a library with native code, check it is in Expo Go (`npx @expo/agent-cli status`). If it isn't, stop and say so in the PR.
+- **Expo Go first.** Everything must keep running in Expo Go (the owner has no paid Apple account). Before adding a library with native code, check it is in Expo Go. `expo-dev-client` is installed for the Android development build, so `npx @expo/agent-cli status` always reports "Expo Go: not compatible" for it; ignore those dev-client reasons. The real check: the library is in Expo Go's bundled modules for this SDK (`node_modules/expo/bundledNativeModules.json` and the Expo docs), and no app code imports a native module Expo Go lacks. If it isn't, stop and say so in the PR.
 - **No backend code here.** A needed server change is a separate PR to `ensemblework/ensemble`; list it in SYSTEM_DESIGN.md section 13.
 - **API calls only through `src/api`.** Screens never call `fetch`. Every endpoint gets a zod schema of the fields used, a fetcher, query keys and a hook, plus a mock in `src/mocks` (the `ensemble-app-api` skill).
 - **Tokens only.** No hard-coded colours, radii or font sizes in screens; use `src/theme`.
@@ -53,7 +53,7 @@ pnpm check                   # typecheck + lint + tests: run before every PR
 npx expo install <package>   # ALWAYS use this to add packages (SDK-compatible versions)
 npx expo install --fix       # fix incompatible versions
 pnpm doctor                  # expo-doctor
-npx @expo/agent-cli status   # Expo Go compatibility, devices, builds
+npx @expo/agent-cli status   # devices and builds (its Expo Go line flags expo-dev-client: expected)
 pnpm build:android           # EAS cloud build: installable Android APK
 pnpm build:android:dev       # EAS cloud build: Android development build (the owner's Android phone)
 pnpm skills:restore          # restore agent skills from skills-lock.json

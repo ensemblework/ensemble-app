@@ -61,7 +61,7 @@ Versions are pinned in `package.json`. Always add packages with `npx expo instal
 
 ## Rules that come from this stack
 
-- **Expo Go first.** Before adding any library with native code, check it is in Expo Go (`npx @expo/agent-cli status`). If it is not, it waits for a development build; say so in the PR.
+- **Expo Go first.** Before adding any library with native code, check it is in Expo Go. `expo-dev-client` is installed for the Android development build, so `npx @expo/agent-cli status` always reports "Expo Go: not compatible" for it; ignore those dev-client reasons. The real check: the library is in Expo Go's bundled modules for this SDK (`node_modules/expo/bundledNativeModules.json` and the Expo docs), and no app code imports a native module Expo Go lacks. If it is not, it waits for a development build; say so in the PR.
 - **`npx expo install`**, never a bare `pnpm add`, for anything React Native.
 - **Never create or edit `ios/` or `android/`.** They are generated (Continuous Native Generation). Native settings go in `app.json` or config plugins.
 - **Check the versioned Expo docs** for the SDK in `package.json` (`https://docs.expo.dev/versions/v58.0.0/`) instead of memory; Expo changes every SDK.
