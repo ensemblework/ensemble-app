@@ -1,14 +1,17 @@
 import type { Editor } from '@tiptap/core';
 import type { ResolvedPos } from '@tiptap/pm/model';
 
-import type { BlockKind, MarkKind, PageEditorState } from './commands';
+import type { BlockKind, MarkKind, PageEditorState, SuggestionChoice } from './commands';
 import type { PageNode } from './page-doc';
 
 /**
  * The toolbar's commands and state, run inside the editor's web view (`page-editor.tsx`).
- * Native sends `insertBlock` / `setBlock` / `toggleMark` through the editor's ref.
+ * Native sends `insertBlock` / `setBlock` / `toggleMark` / `indent` … through the editor's ref.
  */
 
+const cell = (type: 'tableHeader' | 'tableCell'): PageNode => ({ type, content: [{ type: 'paragraph' }] });
+
+/** Each kind as a fresh block, and where the caret goes in it (from the block's start). */
 const NEW_BLOCK: Record<BlockKind, { content: PageNode[]; caret: number }> = {
   paragraph: { content: [{ type: 'paragraph' }], caret: 1 },
   heading1: { content: [{ type: 'heading', attrs: { level: 1 } }], caret: 1 },
@@ -20,9 +23,27 @@ const NEW_BLOCK: Record<BlockKind, { content: PageNode[]; caret: number }> = {
   codeBlock: { content: [{ type: 'codeBlock' }], caret: 1 },
   blockquote: { content: [{ type: 'blockquote', content: [{ type: 'paragraph' }] }], caret: 2 },
   divider: { content: [{ type: 'horizontalRule' }, { type: 'paragraph' }], caret: 2 },
+  // As on the web: a header and one row of data, the smallest thing that still reads as a table.
+  table: {
+    content: [
+      {
+        type: 'table',
+        content: [
+          { type: 'tableRow', content: [cell('tableHeader'), cell('tableHeader')] },
+          { type: 'tableRow', content: [cell('tableCell'), cell('tableCell')] },
+        ],
+      },
+      { type: 'paragraph' },
+    ],
+    caret: 4,
+  },
+  toggle: { content: [{ type: 'toggleBlock', content: [{ type: 'paragraph' }] }], caret: 2 },
 };
 
 const LIST_ITEM: Partial<Record<BlockKind, string>> = { bulletList: 'listItem', orderedList: 'listItem', taskList: 'taskItem' };
+
+/** Kinds that turn the line itself (Aa); the rest are put in as new blocks. */
+const TEXT_STYLES = new Set<BlockKind>(['paragraph', 'heading1', 'heading2', 'heading3', 'bulletList', 'orderedList', 'taskList', 'codeBlock', 'blockquote']);
 
 /** Turns the block with the caret into `kind`, out of any list or quote it was in. */
 export function setBlock(editor: Editor, kind: BlockKind): boolean {
@@ -47,7 +68,16 @@ export function setBlock(editor: Editor, kind: BlockKind): boolean {
       return chain.clearNodes().setBlockquote().run();
     case 'divider':
       return chain.setHorizontalRule().run();
+    case 'table':
+    case 'toggle':
+      return insertBlock(editor, kind, true);
   }
+}
+
+/** The caret is on an empty line of its own (not inside a list, quote or table). */
+function onEmptyLine(editor: Editor): boolean {
+  const { $from, empty } = editor.state.selection;
+  return empty && $from.depth === 1 && $from.parent.type.name === 'paragraph' && $from.parent.content.size === 0;
 }
 
 /**
@@ -55,9 +85,17 @@ export function setBlock(editor: Editor, kind: BlockKind): boolean {
  * the line itself becomes the block. Before the page was ever touched, the block goes at the end.
  */
 export function insertBlock(editor: Editor, kind: BlockKind, touched: boolean): boolean {
-  const { $from, empty } = editor.state.selection;
-  if (touched && empty && $from.depth === 1 && $from.parent.type.name === 'paragraph' && $from.parent.content.size === 0) {
-    return setBlock(editor, kind);
+  const { $from } = editor.state.selection;
+  const block = NEW_BLOCK[kind];
+  if (touched && onEmptyLine(editor)) {
+    const start = $from.before(1);
+    return editor
+      .chain()
+      .insertContentAt({ from: start, to: $from.after(1) }, block.content)
+      .setTextSelection(start + block.caret)
+      .scrollIntoView()
+      .focus()
+      .run();
   }
   // In a list of the same kind, + adds an item after the one with the caret.
   const item = LIST_ITEM[kind];
@@ -65,7 +103,6 @@ export function insertBlock(editor: Editor, kind: BlockKind, touched: boolean): 
     return editor.chain().focus().setTextSelection($from.end()).splitListItem(item).scrollIntoView().run();
   }
   const at = touched && $from.depth >= 1 ? $from.after(1) : editor.state.doc.content.size;
-  const block = NEW_BLOCK[kind];
   return editor
     .chain()
     .insertContentAt(at, block.content)
@@ -77,6 +114,69 @@ export function insertBlock(editor: Editor, kind: BlockKind, touched: boolean): 
 
 export function toggleMark(editor: Editor, mark: MarkKind): boolean {
   return editor.chain().focus().toggleMark(mark).run();
+}
+
+/** The list item type the caret is in (`listItem` or `taskItem`), or null. */
+function listItemAt($pos: ResolvedPos): string | null {
+  for (let depth = $pos.depth; depth > 0; depth -= 1) {
+    const name = $pos.node(depth).type.name;
+    if (name === 'listItem' || name === 'taskItem') return name;
+  }
+  return null;
+}
+
+export function indent(editor: Editor): boolean {
+  const item = listItemAt(editor.state.selection.$from);
+  return item ? editor.chain().focus().sinkListItem(item).run() : false;
+}
+
+export function outdent(editor: Editor): boolean {
+  const item = listItemAt(editor.state.selection.$from);
+  return item ? editor.chain().focus().liftListItem(item).run() : false;
+}
+
+/** Types `@` at the caret, with a space before it when it would join a word (so the list opens). */
+export function startMention(editor: Editor): boolean {
+  const { $from } = editor.state.selection;
+  const before = $from.parent.textBetween(Math.max(0, $from.parentOffset - 1), $from.parentOffset, undefined, '￼');
+  const text = before && !/\s/.test(before) ? ' @' : '@';
+  return editor.chain().focus().insertContent(text).run();
+}
+
+/**
+ * The pick from the `@` or `/` list, in place of the typed range (the trigger and what follows
+ * it), as the web's suggestion commands do (`components/editor/extensions.ts`).
+ */
+export function applySuggestion(editor: Editor, range: { from: number; to: number }, choice: SuggestionChoice): boolean {
+  const chain = editor.chain().focus();
+  switch (choice.type) {
+    case 'mention':
+      return chain
+        .insertContentAt(range, [
+          { type: 'mention', attrs: { id: choice.id, label: choice.label, kind: choice.kind } },
+          { type: 'text', text: ' ' },
+        ])
+        .run();
+    case 'text':
+      return chain.insertContentAt(range, choice.text).run();
+    case 'pageLink':
+      return chain.deleteRange(range).run() && insertPageLink(editor, choice, true);
+    case 'block':
+      if (!chain.deleteRange(range).run()) return false;
+      if (TEXT_STYLES.has(choice.block)) return setBlock(editor, choice.block);
+      return insertBlock(editor, choice.block, true);
+  }
+}
+
+/** A link to a page, as its own block: on an empty line, the line; else after the caret's block. */
+export function insertPageLink(editor: Editor, link: { pageId: string; label: string }, touched: boolean): boolean {
+  const node = { type: 'pageLink', attrs: { pageId: link.pageId, label: link.label || 'Untitled' } };
+  const { $from } = editor.state.selection;
+  if (touched && onEmptyLine(editor)) {
+    return editor.chain().insertContentAt({ from: $from.before(1), to: $from.after(1) }, [node, { type: 'paragraph' }]).focus().run();
+  }
+  const at = touched && $from.depth >= 1 ? $from.after(1) : editor.state.doc.content.size;
+  return editor.chain().insertContentAt(at, node).focus().run();
 }
 
 /** The block kind at a position, as the text-style button names it. */
@@ -95,23 +195,32 @@ export function blockKind($pos: ResolvedPos): PageEditorState['block'] {
 
 const MARKS: MarkKind[] = ['bold', 'italic', 'underline', 'strike', 'code'];
 
-export function editorState(editor: Editor, focused: boolean, pending: boolean): PageEditorState {
+/**
+ * `root`: the editor's outer element. The caret is measured from its top, which is the web view's
+ * top on the phone and wherever the editor sits in the page in the web preview.
+ */
+export function editorState(editor: Editor, focused: boolean, pending: boolean, root?: Element | null): PageEditorState {
   const { selection } = editor.state;
   let caret: PageEditorState['caret'] = null;
   if (focused) {
     try {
       const coords = editor.view.coordsAtPos(selection.head);
-      caret = { top: Math.round(coords.top + window.scrollY), bottom: Math.round(coords.bottom + window.scrollY) };
+      const origin = root ? root.getBoundingClientRect().top : -window.scrollY;
+      caret = { top: Math.round(coords.top - origin), bottom: Math.round(coords.bottom - origin) };
     } catch {
       caret = null;
     }
   }
+  const item = listItemAt(selection.$from);
+  const can = editor.can();
   return {
     focused,
     block: blockKind(selection.$from),
     marks: Object.fromEntries(MARKS.map((mark) => [mark, editor.isActive(mark)])) as PageEditorState['marks'],
-    canUndo: editor.can().undo(),
-    canRedo: editor.can().redo(),
+    canUndo: can.undo(),
+    canRedo: can.redo(),
+    canIndent: item ? can.sinkListItem(item) : false,
+    canOutdent: item ? can.liftListItem(item) : false,
     pending,
     caret,
   };

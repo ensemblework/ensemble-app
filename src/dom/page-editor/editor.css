@@ -266,6 +266,11 @@
   color: var(--pe-mu);
 }
 
+/* `@…` or `/…` while its list is open above the keyboard. */
+.ens-page-editor .suggestion {
+  color: var(--pe-blue);
+}
+
 .ens-page-editor .pe-pagelink {
   display: flex;
   gap: 10px;

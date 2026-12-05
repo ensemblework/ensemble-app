@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 
 import { mockLabels } from '@/mocks/pages';
@@ -32,6 +32,7 @@ const BoardLabelListSchema = z.object({
   board: z.object({ id: z.string(), title: z.string() }),
   labels: z.array(BoardLabelSchema),
 });
+export type BoardLabelList = z.infer<typeof BoardLabelListSchema>;
 
 export const labelKeys = {
   all: ['labels'] as const,
@@ -51,14 +52,47 @@ export function useBoardLabels(boardId: string = ENSEMBLE_BOARD_ID) {
   });
 }
 
-/** The labels of the board an item is on (`GET /api/labels?page=` or `?task=`), for its label colours. */
+/**
+ * The labels of the board an item is on (`GET /api/labels?page=` or `?task=`): their colours,
+ * and the list the item's label picker offers. `board.id` is where a new label goes.
+ */
 export function useItemLabels(item: { kind: 'page' | 'task'; id: string }) {
   return useQuery({
     queryKey: labelKeys.item(item.kind, item.id),
-    queryFn: ({ signal }) =>
+    queryFn: ({ signal }): Promise<BoardLabelList> =>
       config.useMocks
-        ? Promise.resolve(mockLabels)
-        : apiFetch(`/api/labels?${item.kind}=${encodeURIComponent(item.id)}`, { schema: BoardLabelListSchema, signal }).then((r) => r.labels),
+        ? Promise.resolve({ board: { id: ENSEMBLE_BOARD_ID, title: 'Ensemble board' }, labels: mockLabels })
+        : apiFetch(`/api/labels?${item.kind}=${encodeURIComponent(item.id)}`, { schema: BoardLabelListSchema, signal }),
+  });
+}
+
+/** Most labels an item can have, and their longest name (`MAX_TASK_LABELS`, `MAX_TASK_LABEL_LENGTH` on the web). */
+export const MAX_ITEM_LABELS = 20;
+export const MAX_LABEL_LENGTH = 40;
+
+/** A label name as the web cleans it: one space between words, no leading `#`, at most 40 characters. */
+export function cleanLabel(value: string): string {
+  return value.replace(/^#/, '').replace(/\s+/g, ' ').trim().slice(0, MAX_LABEL_LENGTH).trim();
+}
+
+/**
+ * A new label on a board's list (`POST /api/labels { board, name }`), with the next free colour.
+ * A name the board already has comes back as it is.
+ */
+export function useCreateLabel() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ board, name }: { board: string; name: string }) =>
+      config.useMocks
+        ? Promise.resolve({ id: `label-${name}`, name, color: labelTone(name), count: 0 })
+        : apiFetch('/api/labels', { method: 'POST', body: { board, name }, schema: z.object({ label: BoardLabelSchema }) }).then((r) => r.label),
+    onSuccess: (label, { board }) => {
+      // Shown in the picker at once; the lists refresh behind it.
+      client.setQueriesData<BoardLabelList>({ queryKey: labelKeys.all }, (old) =>
+        old && typeof old === 'object' && 'board' in old && old.board.id === board && !old.labels.some((row) => row.id === label.id) ? { ...old, labels: [...old.labels, label] } : old,
+      );
+      void client.invalidateQueries({ queryKey: labelKeys.all });
+    },
   });
 }
 

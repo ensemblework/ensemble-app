@@ -6,15 +6,17 @@ import { TaskList } from '@tiptap/extension-task-list';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { StarterKit } from '@tiptap/starter-kit';
 
-import type { PageMentionTarget } from './commands';
+import type { PageMentionTarget, PageSuggestion } from './commands';
+import { pageSuggestions } from './suggestions';
 import { EXTRA_ATTR, OPAQUE_BLOCK, OPAQUE_INLINE, OPAQUE_MARK, PAGE_SCHEMA, type PageNode } from './page-doc';
 
 /**
  * The page editor's TipTap extensions. They build the same ProseMirror schema as the web editor
  * (`apps/hub-web/components/editor/extensions.ts` in ensemblework/ensemble): the same node and
  * mark names, content, attributes and defaults, in the same order (`extensions.test.ts` compares
- * it with `page-schema.json`). Rendering is the phone's own: no slash menu, comments, uploads or
- * live cards. Mentions, page links and images render; editing their targets happens on the web.
+ * it with `page-schema.json`). Rendering is the phone's own: no comments, uploads or live cards.
+ * Mentions, page links and images render; editing their targets happens on the web. `@` and `/`
+ * use the web's suggestion plugin, with the list drawn natively (`suggestions.ts`).
  *
  * Plus three stand-ins for what the web knows and this copy does not (see `page-doc.ts`), and an
  * `_extra` attribute on every node and mark for unknown attributes.
@@ -25,6 +27,8 @@ export type EditorHandlers = {
   openMention?: (target: PageMentionTarget) => void;
   openPage?: (pageId: string) => void;
   loadImage?: (fileId: string) => Promise<string>;
+  /** `@` or `/` being typed (or null once the caret leaves it). */
+  suggest?: (suggestion: PageSuggestion | null) => void;
 };
 type Handlers = () => EditorHandlers;
 
@@ -482,5 +486,6 @@ export function pageExtensions(options: { placeholder?: string; handlers?: Handl
     OpaqueMark,
     ExtraAttributes,
     TableRoles,
+    pageSuggestions(() => (suggestion) => handlers().suggest?.(suggestion)),
   ];
 }

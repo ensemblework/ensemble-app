@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
 
 import { mockTaskFor, mockTaskRuns } from '@/mocks/pages';
@@ -28,6 +28,8 @@ export const TaskSchema = z
     sourceUrl: z.string().nullable(),
     /** With owner `node`: the node or crew it is with. */
     nodeAssignee: z.object({ name: z.string() }).loose().nullable().optional(),
+    assigneeNodeId: z.string().nullable().optional(),
+    assigneeRoomId: z.string().nullable().optional(),
     /** `keep` when it is pinned to Today (`auto` or `hidden` otherwise). */
     todayFocus: z.string().optional(),
     updatedAt: z.string(),
@@ -71,24 +73,5 @@ export function useTaskRuns(id: string, enabled = true) {
       config.useMocks
         ? Promise.resolve(id === 't-board-columns' ? mockTaskRuns : [])
         : apiFetch(`/api/tasks/${encodeURIComponent(id)}/runs`, { schema: z.object({ runs: z.array(TaskRunSchema) }), signal }).then((r) => r.runs),
-  });
-}
-
-const HandOffSchema = z.object({ jobId: z.string(), threadId: z.string().optional() }).loose();
-export type HandOff = z.infer<typeof HandOffSchema>;
-
-/**
- * "Hand off to an agent": `POST /api/agent/assign { taskId }`, the web's Assign with the
- * server's defaults (it picks the agent and where it runs). The run then shows in Agents.
- * (`POST /api/agent/handoff` opens an app on the desktop runtime only, so the phone does not use it.)
- */
-export function useHandOff() {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: (taskId: string): Promise<HandOff> =>
-      config.useMocks
-        ? Promise.resolve({ jobId: 'job-mock' })
-        : apiFetch('/api/agent/assign', { method: 'POST', body: { taskId }, schema: HandOffSchema }),
-    onSettled: (_data, _error, taskId) => client.invalidateQueries({ queryKey: taskKeys.detail(taskId) }),
   });
 }

@@ -101,6 +101,23 @@ const ICONS = {
   paperPlane: { sf: 'paperplane', md: 'send' }, // page icon
   textFormat: { sf: 'textformat', md: 'text-fields' }, // page editor bottom bar: text style
   star: { sf: 'star', md: 'star-border' }, // page menu: Add to favourites
+  bold: { sf: 'bold', md: 'format-bold' }, // page editor Aa panel
+  italic: { sf: 'italic', md: 'format-italic' }, // page editor Aa panel
+  underline: { sf: 'underline', md: 'format-underlined' }, // page editor Aa panel
+  strikethrough: { sf: 'strikethrough', md: 'format-strikethrough' }, // page editor Aa panel
+  inlineCode: { sf: 'chevron.left.forwardslash.chevron.right', md: 'code' }, // page editor Aa panel and / Code
+  indent: { sf: 'increase.indent', md: 'format-indent-increase' }, // page editor keyboard toolbar
+  outdent: { sf: 'decrease.indent', md: 'format-indent-decrease' }, // page editor keyboard toolbar
+  undo: { sf: 'arrow.uturn.backward', md: 'undo' }, // page editor keyboard toolbar
+  redo: { sf: 'arrow.uturn.forward', md: 'redo' }, // page editor keyboard toolbar
+  keyboardDown: { sf: 'keyboard.chevron.compact.down', md: 'keyboard-hide' }, // page editor keyboard toolbar: done
+  at: { sf: 'at', md: 'alternate-email' }, // page editor keyboard toolbar: mention
+  checklist: { sf: 'checklist', md: 'checklist' }, // page editor: checklist block
+  numberedList: { sf: 'list.number', md: 'format-list-numbered' }, // page editor: numbered list block
+  quote: { sf: 'text.quote', md: 'format-quote' }, // page editor: quote block
+  divider: { sf: 'minus', md: 'horizontal-rule' }, // page editor: divider block
+  toggle: { sf: 'chevron.right.square', md: 'arrow-right' }, // page editor: collapsible block
+  diagram: { sf: 'point.3.connected.trianglepath.dotted', md: 'account-tree' }, // page editor @ list: diagrams
 
   // more-settings
   run: { sf: 'play', md: 'play-arrow' }, // More: Runs row; routine detail Run now
