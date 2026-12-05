@@ -226,7 +226,7 @@ Every screen has four states: loading, error (with retry), empty, content. Never
 - **Send:** optimistic. The message appears at once with a `clientId`; the server echo replaces it.
 - **Streaming:** `node.frame` deltas append to the in-progress reply; tool frames update the "Used N tools" row; the final `node.message` replaces the draft.
 - **Markdown:** Node bodies are a Markdown subset (`apps/node-web/lib/markdown.ts`). Render with `marked`'s lexer and our own React Native components, so links become the globe link chips, code becomes mono blocks, and lists match the design. Agent output in threads uses the same renderer.
-- **Message actions:** long-press opens the message menu drawn from the mockups (not `@expo/ui`'s context menu, whose per-bubble SwiftUI host broke the chat's layout while scrolling): React, Reply, Copy, Pin, Trace, and Delete on your own messages. Pinned messages are listed on the node or crew profile.
+- **Message actions:** long-press opens the message menu drawn from the mockups (`@expo/ui`'s context menu would put a SwiftUI host around every bubble of a virtualised list): React, Reply, Copy, Pin, Trace, and Delete on your own messages. Pinned messages are listed on the node or crew profile.
 - **Keyboard:** `react-native-keyboard-controller` keeps the composer above the keyboard.
 
 ## 10. Files and documents

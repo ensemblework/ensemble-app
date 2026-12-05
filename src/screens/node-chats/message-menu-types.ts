@@ -18,10 +18,16 @@ export type MessageMenuProps = {
   /** The eight reactions, and whether I already added each. */
   reactions: { emoji: string; mine: boolean }[];
   onReact: (emoji: string) => void;
-  /** What the menu shows of the message when it draws its own copy (Android, web). */
+  /** What the menu shows of the message above its actions. */
   preview: { text: string; mine: boolean };
   /** Messages still being sent, and deleted ones, have no menu. */
   disabled?: boolean;
   /** Where the bubble sits in its row. */
   align: 'left' | 'right';
+  /**
+   * The bubble holds buttons (links, files, a card's answers). Then it is
+   * not one accessible element, so VoiceOver and TalkBack reach each button,
+   * and the menu is a separate "Message actions" element.
+   */
+  interactive?: boolean;
 };

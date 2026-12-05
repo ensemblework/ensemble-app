@@ -1,4 +1,4 @@
-import { buildTimeline, draftItems, type NodeInfo } from './timeline';
+import { buildTimeline, draftItems, hasLinks, type NodeInfo } from './timeline';
 import { indexOfMessage, JUMP_AFTER, newestFirst, showsJump } from './chat-scroll';
 import type { ChatMessage } from '@/api/node/messages-schema';
 import type { NodeLiveMessage } from '@/api/node/frames';
@@ -34,4 +34,12 @@ test('the jump button shows only well away from the newest message', () => {
   expect(showsJump(0)).toBe(false);
   expect(showsJump(JUMP_AFTER)).toBe(false);
   expect(showsJump(JUMP_AFTER + 1)).toBe(true);
+});
+
+test('a reply with links is not read as one element', () => {
+  expect(hasLinks('See [the page](https://example.com).')).toBe(true);
+  expect(hasLinks('Open https://cleartrip.com now')).toBe(true);
+  expect(hasLinks('Fixed in #334.')).toBe(true);
+  expect(hasLinks('Plain words, ₹10,338 and 4 Dec.')).toBe(false);
+  expect(hasLinks('Track#3 is not an issue')).toBe(false);
 });

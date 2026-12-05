@@ -120,3 +120,8 @@ export function toolsSummary(tools: readonly Pick<MessageTool, 'name' | 'state'>
   const failed = tools.filter((tool) => tool.state === 'failed' || tool.state === 'error').length;
   return { count: tools.length, names: names.join(', '), failed };
 }
+
+/** Whether a reply's text holds links (Markdown links, web addresses, issue numbers): buttons VoiceOver must reach. */
+export function hasLinks(body: string): boolean {
+  return /\]\(|https?:\/\/|(^|\s)#\d+/.test(body);
+}

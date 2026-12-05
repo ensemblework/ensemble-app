@@ -1,7 +1,7 @@
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useHeaderHeight, useIsFocused } from 'expo-router/react-navigation';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from 'react';
 import { ActivityIndicator, Alert, FlatList, Linking, Pressable, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent, type TextInput } from 'react-native';
@@ -42,7 +42,7 @@ import { AttachmentRow, useAttachments } from './attachments';
 import { crewSubtitle } from './chat-list';
 import { FOLLOW_WITHIN, indexOfMessage, newestFirst, showsJump } from './chat-scroll';
 import { ChatFace } from './face';
-import { ChatContext, ReplyChip, TimelineRow, type ChatContextValue } from './message-items';
+import { ChatContext, ReplyChip, RowContext, TimelineRow, type ChatContextValue } from './message-items';
 import type { MenuAction } from './message-menu-types';
 import { buildTimeline, draftItems, type NodeInfo, type TimelineItem } from './timeline';
 
@@ -140,7 +140,9 @@ export function ChatScreen({ roomId }: { roomId: string }) {
   // Opened at a message (from Search, or a pin on the profile): the list scrolls there, then forgets it.
   // Only once this screen is in front again: a pin picked on the profile comes back to this chat.
   const inFront = useIsFocused();
-  const clearFocus = useCallback(() => router.setParams({ focus: undefined }), []);
+  // This screen's own params: by the time a scroll has run, another screen may be in front.
+  const navigation = useNavigation();
+  const clearFocus = useCallback(() => navigation.setParams({ focus: undefined } as never), [navigation]);
 
   const takeReady = attachments.takeReady;
   const readyCount = attachments.ready.length;
@@ -400,6 +402,9 @@ function ChatList({
 
   // Scroll to the message asked for. One not loaded yet is looked for a few pages back.
   const focused = useRef<string | null>(null);
+  /** The message being scrolled to, so a retry finds it again if rows arrived meanwhile. */
+  const target = useRef<string | null>(null);
+  const indexRetries = useRef(0);
   const pagesLooked = useRef(0);
   // Not cancelled by a new streamed word: a reply being written changes `items` many times a second.
   const focusTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -410,6 +415,8 @@ function ChatList({
   useEffect(() => () => clearTimeout(focusTimer.current), []);
   useEffect(() => {
     if (!focusId) {
+      // Left before the scroll ran: the param stays, so it runs when the chat is in front again.
+      clearTimeout(focusTimer.current);
       focused.current = null;
       pagesLooked.current = 0;
       return;
@@ -418,6 +425,8 @@ function ChatList({
     const index = indexOfMessage(items, focusId);
     if (index >= 0) {
       focused.current = focusId;
+      target.current = focusId;
+      indexRetries.current = 0;
       // After the screen's own transition (back from the profile, or in from Search) has settled.
       clearTimeout(focusTimer.current);
       focusTimer.current = setTimeout(() => {
@@ -432,11 +441,11 @@ function ChatList({
     } else {
       focused.current = focusId;
       onFocused();
+      Alert.alert("Couldn't show that message", 'It is further back in this chat than the phone loads, or it is not shown on the phone.');
     }
   }, [focusId, items, hasOlder, loadingOlder, onLoadOlder, onFocused, listRef]);
 
   // A row far from the window has not been measured: scroll near it, then to it.
-  const indexRetries = useRef(0);
   const onScrollToIndexFailed = useCallback(
     (info: { index: number; averageItemLength: number }) => {
       if (indexRetries.current >= 3) {
@@ -445,12 +454,46 @@ function ChatList({
       }
       indexRetries.current += 1;
       listRef.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: false });
-      setTimeout(() => listRef.current?.scrollToIndex({ index: info.index, animated: true, viewPosition: 0.5 }), 120);
+      setTimeout(() => {
+        const index = target.current ? indexOfMessage(latest.current, target.current) : info.index;
+        if (index >= 0) listRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0.5 });
+      }, 120);
     },
     [listRef],
   );
 
+  // Where the list is: its offset (inverted, the distance from the newest message) and its frame on screen.
+  const offset = useRef(0);
+  const viewport = useRef<ComponentRef<typeof View>>(null);
+  const frame = useRef({ top: 0, bottom: 0 });
+  const measureViewport = useCallback(() => {
+    viewport.current?.measureInWindow((_x, y, _width, height) => {
+      frame.current = { top: y, bottom: y + height };
+    });
+  }, []);
+
+  /**
+   * A row opened or closed in place ("Used N tools"). In an inverted list a
+   * row grows upwards, which would push what was tapped up, maybe off the
+   * screen. Put its top back where it was, or as low as still shows all of
+   * it, and never under the header.
+   */
+  const keepInView = useCallback(
+    (wasTop: number, nowTop: number, height: number) => {
+      const { top: viewTop, bottom: viewBottom } = frame.current;
+      if (viewBottom <= viewTop) return;
+      const wanted = Math.max(viewTop + top, Math.min(wasTop, viewBottom - height));
+      const move = wanted - nowTop;
+      if (Math.abs(move) < 1) return;
+      // Inverted: a larger offset moves the rows down.
+      listRef.current?.scrollToOffset({ offset: Math.max(0, offset.current + move), animated: false });
+    },
+    [listRef, top],
+  );
+  const rowContext = useMemo(() => ({ keepInView }), [keepInView]);
+
   const onScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    offset.current = event.nativeEvent.contentOffset.y;
     // Inverted: the offset is the distance from the newest message.
     const show = showsJump(event.nativeEvent.contentOffset.y);
     if (show === jumpShown.current) return;
@@ -461,7 +504,8 @@ function ChatList({
   if (!items.length) return <>{empty}</>;
 
   return (
-    <>
+    <RowContext.Provider value={rowContext}>
+      <View ref={viewport} onLayout={measureViewport} style={{ flex: 1 }}>
       <FlatList
         ref={listRef}
         inverted
@@ -499,7 +543,8 @@ function ChatList({
           </GlassSurface>
         </Pressable>
       ) : null}
-    </>
+      </View>
+    </RowContext.Provider>
   );
 }
 

@@ -25,7 +25,8 @@ export function PinnedRow({ roomId }: { roomId: string | undefined }) {
   const open = () => {
     const rows = pins.data ?? [];
     if (!rows.length) {
-      if (pins.isError) Alert.alert("Couldn't load the pinned messages", 'Try again in a moment.');
+      // Still loading: the row shows it is busy. Loaded with nothing, or failed: say so.
+      if (pins.isError || pins.data) Alert.alert("Couldn't load the pinned messages", 'Try again in a moment.');
       void pins.refetch();
       return;
     }
