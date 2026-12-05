@@ -32,8 +32,9 @@ export function MyMessage({ text, pending }: { text: string; pending: boolean })
 function StepRow({ icon, text, open, onPress, label, busy = false }: { icon: IconName; text: string; open: boolean; onPress?: () => void; label: string; busy?: boolean }) {
   return (
     <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ expanded: open, disabled: !onPress }}
+      // A row that opens nothing (no steps to show, the running step) is read as text, not as a dimmed button.
+      accessibilityRole={onPress ? 'button' : 'text'}
+      accessibilityState={onPress ? { expanded: open } : undefined}
       accessibilityLabel={label}
       disabled={!onPress}
       onPress={onPress}
@@ -153,7 +154,7 @@ function Caret() {
 export function AgentReply({ text, streaming }: { text: string; streaming: boolean }) {
   return (
     <View accessibilityLiveRegion={streaming ? 'polite' : 'none'} style={{ gap: space.sm }}>
-      <MarkdownView source={text} variant="reply" onLink={(href) => void WebBrowser.openBrowserAsync(href)} />
+      <MarkdownView source={text} variant="reply" streaming={streaming} onLink={(href) => void WebBrowser.openBrowserAsync(href)} />
       {streaming ? <Caret /> : (
         <View style={{ flexDirection: 'row', marginLeft: -4 }}>
           <CopyButton text={text} label="Copy the reply" showWord />

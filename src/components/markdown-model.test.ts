@@ -21,6 +21,9 @@ describe('recordOf', () => {
     expect(recordOf(url, url, HOSTS)?.label).toBeNull();
     expect(recordOf(url, `ensemble://task/${ID}`, HOSTS)?.label).toBeNull();
     expect(recordOf(url, '**Fix the board**', HOSTS)?.label).toBe('Fix the board');
+    expect(recordOf(url, '_Plan_', HOSTS)?.label).toBe('Plan');
+    expect(recordOf(url, '01_ARCHITECTURE_NOTES.md', HOSTS)?.label).toBe('01_ARCHITECTURE_NOTES.md');
+    expect(recordOf(url, 'the `board.tsx` file', HOSTS)?.label).toBe('the board.tsx file');
   });
 
   it('ignores other sites, screens and kinds it does not know', () => {
@@ -78,15 +81,21 @@ describe('recordsByBlock', () => {
 
 describe('onlyRecords', () => {
   const inline = (source: string) => (lexer(source)[0] as unknown as { tokens: ModelToken[] }).tokens;
+  const carded = new Set([`page:${ID}`, `task:${ID}`]);
 
-  it('is true for a line that is only addresses', () => {
-    expect(onlyRecords(inline(`https://app.ensemblework.com/pages/${ID}`), HOSTS)).toBe(true);
-    expect(onlyRecords(inline(`ensemble://task/${ID}, ensemble://page/${ID}`), HOSTS)).toBe(true);
+  it('is true for a line that is only addresses, each with its card', () => {
+    expect(onlyRecords(inline(`https://app.ensemblework.com/pages/${ID}`), HOSTS, carded)).toBe(true);
+    expect(onlyRecords(inline(`ensemble://task/${ID}, ensemble://page/${ID}`), HOSTS, carded)).toBe(true);
   });
 
   it('is false when there are words, or no records', () => {
-    expect(onlyRecords(inline(`Done: https://app.ensemblework.com/pages/${ID}`), HOSTS)).toBe(false);
-    expect(onlyRecords(inline('https://example.com'), HOSTS)).toBe(false);
+    expect(onlyRecords(inline(`Done: https://app.ensemblework.com/pages/${ID}`), HOSTS, carded)).toBe(false);
+    expect(onlyRecords(inline('https://example.com'), HOSTS, carded)).toBe(false);
+  });
+
+  it('keeps the line when a record has no card (past the eighth, or cards off)', () => {
+    expect(onlyRecords(inline(`ensemble://task/${ID}, ensemble://file/${ID}`), HOSTS, carded)).toBe(false);
+    expect(onlyRecords(inline(`https://app.ensemblework.com/pages/${ID}`), HOSTS, new Set())).toBe(false);
   });
 });
 

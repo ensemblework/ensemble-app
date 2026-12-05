@@ -254,7 +254,7 @@ describe('separateGluedMessages', () => {
   });
 
   it('leaves names, abbreviations, numbers and sentences that already have a space alone', () => {
-    for (const text of ['Use React.Component here.', 'See e.g.The docs.', 'Made in the U.S.A today.', 'Version 2.5 ships. Then 3.0.', 'It works. Then it stops.', 'Run it.']) {
+    for (const text of ['Use React.Component here.', 'See e.g.The docs.', 'Made in the U.S.A today.', 'Version 2.5 ships. Then 3.0.', 'It works. Then it stops.', 'Run it.', 'Load com.example.MyClass first.', 'Mail john.Smith@x.com today.', 'Use styles.MyButton.']) {
       expect(separateGluedMessages(text)).toBe(text);
     }
   });
@@ -263,6 +263,8 @@ describe('separateGluedMessages', () => {
     const text = [
       'Call `foo.Bar()` then [the page](https://example.com/a.B) or https://example.com/x.Y and ensemble://page/abc.Def.',
       '| one.Two | three |',
+      'api.ts | fixed.Tests pass',
+      'Read [see tests.I have](https://x.y) and ![shot.Png](https://x.y/a.png).',
       '```',
       'const done = x.Then;',
       'it("works.Now")',

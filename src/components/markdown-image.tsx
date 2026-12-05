@@ -1,4 +1,3 @@
-import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
@@ -6,7 +5,7 @@ import { useState } from 'react';
 import { Alert, Modal, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { fetchPageImage } from '@/api/hub/pages';
+import { useMarkdownImage } from '@/api/hub/threads-images';
 import { AppText } from '@/components/app-text';
 import { GlassButton } from '@/components/glass-button';
 import { Icon } from '@/components/icon';
@@ -18,13 +17,7 @@ const MAX_HEIGHT = 420;
 
 /** An image's address to draw: a web address as is, a file in Ensemble read with the signed-in key. */
 function useImageUri(source: ImageSource): { uri: string | null; failed: boolean } {
-  const file = useQuery({
-    queryKey: ['markdown-image', source.kind === 'file' ? source.id : ''],
-    enabled: source.kind === 'file',
-    queryFn: () => fetchPageImage(source.kind === 'file' ? source.id : ''),
-    staleTime: Number.POSITIVE_INFINITY,
-    retry: false,
-  });
+  const file = useMarkdownImage(source.kind === 'file' ? source.id : null);
   if (source.kind === 'uri') return { uri: source.uri, failed: false };
   if (source.kind === 'file') return { uri: file.data ?? null, failed: file.isError };
   return { uri: null, failed: false };

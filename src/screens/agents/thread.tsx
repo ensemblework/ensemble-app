@@ -315,18 +315,23 @@ function useWatchThread(threadId: string) {
   );
 }
 
+/**
+ * One chat row. Rows with their own state (open or not, an image's size) are
+ * keyed by their item: FlashList reuses rows, and a reused row must not keep
+ * the state of the item it showed before.
+ */
 function ChatRow({ item, agent, onOpenChanges, onAnswer }: { item: ChatItem; agent: string; onOpenChanges: () => void; onAnswer: (input: AskAnswer) => void }) {
   switch (item.type) {
     case 'me':
       return <MyMessage text={item.text} pending={item.pending} />;
     case 'thought':
-      return <ThoughtRow seconds={item.seconds} text={item.text} />;
+      return <ThoughtRow key={item.key} seconds={item.seconds} text={item.text} />;
     case 'steps':
-      return <StepsCard steps={item.steps} />;
+      return <StepsCard key={item.key} steps={item.steps} />;
     case 'worked':
-      return <WorkedRow text={item.text} runId={item.runId} />;
+      return <WorkedRow key={item.key} text={item.text} runId={item.runId} />;
     case 'reply':
-      return <AgentReply text={item.text} streaming={item.streaming} />;
+      return <AgentReply key={item.key} text={item.text} streaming={item.streaming} />;
     case 'note':
       return <NoteLine text={item.text} tone={item.tone} />;
     case 'artifacts':

@@ -9,7 +9,7 @@ import { CodeView } from '@/components/code-view';
 import { Icon } from '@/components/icon';
 import { LinkChip } from '@/components/link-chip';
 import { MarkdownImage } from '@/components/markdown-image';
-import { ensembleHosts, imageSource, onlyRecords, recordOf, recordsByBlock, splitHandles, type ModelToken } from '@/components/markdown-model';
+import { ensembleHosts, imageSource, onlyRecords, recordKey, recordOf, recordsByBlock, splitHandles, type ModelToken } from '@/components/markdown-model';
 import { MarkdownTable, type TableCell } from '@/components/markdown-table';
 import { RecordCard, RecordText } from '@/components/record-card';
 import { colors, fonts, type, type TypeVariant } from '@/theme';
@@ -34,6 +34,11 @@ type Props = {
   variant?: Variant;
   /** Cards for the Ensemble records the text links to (pages, tasks, files). On by default. */
   recordCards?: boolean;
+  /**
+   * The text is still arriving: no record cards and no title lookups yet, so a
+   * half-written id never shows a card or asks the server for a record.
+   */
+  streaming?: boolean;
 };
 
 type Style = {
@@ -62,6 +67,10 @@ type Context = {
   open: (href: string) => void;
   renderLink?: RenderLink;
   hosts: readonly string[];
+  /** Records that have a card in this document (`recordKey`). */
+  carded: ReadonlySet<string>;
+  /** Text still arriving: record titles are not looked up. */
+  streaming: boolean;
   /** Inside a quote: text is muted. */
   muted: boolean;
 };
@@ -87,10 +96,13 @@ const HOSTS = ensembleHosts(config.webUrl, config.apiUrl);
  * (full screen) and Ensemble records as cards. Text always wraps inside the
  * width it is given; only tables and code scroll sideways.
  */
-export function MarkdownView({ source, onLink, renderLink, gap, variant = 'document', recordCards = true }: Props) {
+export function MarkdownView({ source, onLink, renderLink, gap, variant = 'document', recordCards = true, streaming = false }: Props) {
   const tokens = useMemo(() => lexer(source), [source]);
-  const cards = useMemo(() => (recordCards ? recordsByBlock(tokens as unknown as ModelToken[], HOSTS) : []), [tokens, recordCards]);
-  const context = useMemo<Context>(() => ({ variant, style: STYLES[variant], open: onLink ?? openWeb, renderLink, hosts: HOSTS, muted: false }), [variant, onLink, renderLink]);
+  const cards = useMemo(() => (recordCards && !streaming ? recordsByBlock(tokens as unknown as ModelToken[], HOSTS) : []), [tokens, recordCards, streaming]);
+  const context = useMemo<Context>(
+    () => ({ variant, style: STYLES[variant], open: onLink ?? openWeb, renderLink, hosts: HOSTS, carded: new Set(cards.flat().map(recordKey)), streaming, muted: false }),
+    [variant, onLink, renderLink, cards, streaming],
+  );
   return (
     <Ctx.Provider value={context}>
       <View style={{ gap: gap ?? (variant === 'reply' ? 16 : 12), alignSelf: 'stretch' }}>
@@ -172,7 +184,8 @@ function Html({ raw }: { raw: string }) {
     <View style={{ gap: 10 }}>
       {text ? <Plain text={text} /> : null}
       {images.map((image, index) => (
-        <MarkdownImage key={index} source={imageSource(image.src, hosts)} alt={image.alt} />
+        // Keyed by its address: a recycled row never keeps another image's size or failure.
+        <MarkdownImage key={`${index}-${image.src}`} source={imageSource(image.src, hosts)} alt={image.alt} />
       ))}
     </View>
   );
@@ -193,13 +206,13 @@ function Heading({ depth, tokens, id, first }: { depth: number; tokens: Token[];
 
 /** A paragraph's words; the images in it below them, each as wide as the text. */
 function Paragraph({ tokens, id, topLevel }: { tokens: Token[] | undefined; id: string; topLevel: boolean }) {
-  const { style, variant, muted, hosts } = useMd();
+  const { style, variant, muted, hosts, carded } = useMd();
   const all = tokens ?? [];
   const images = all.filter((token): token is Tokens.Image => token.type === 'image');
   const words = images.length ? all.filter((token) => token.type !== 'image') : all;
   const hasWords = words.some((token) => token.type !== 'br' && !(token.type === 'text' && !(token as Tokens.Text).text.trim()));
   // An address (or handles) alone on a line: the card after this block shows it. In a list the item keeps its words.
-  const showWords = hasWords && !(topLevel && onlyRecords(words as unknown as ModelToken[], hosts));
+  const showWords = hasWords && !(topLevel && onlyRecords(words as unknown as ModelToken[], hosts, carded));
   const text = showWords ? (
     // In a chat, Copy is in the message's long-press menu: selection would fight that press.
     <AppText variant={style.body} selectable={variant !== 'chat'} style={{ color: muted ? colors.mu : style.color }}>
@@ -211,7 +224,8 @@ function Paragraph({ tokens, id, topLevel }: { tokens: Token[] | undefined; id: 
     <View style={{ gap: 10 }}>
       {text}
       {images.map((image, index) => (
-        <MarkdownImage key={`${id}-img${index}`} source={imageSource(image.href, hosts)} alt={image.text} />
+        // Keyed by its address: a recycled row never keeps another image's size or failure.
+        <MarkdownImage key={`${id}-img${index}-${image.href}`} source={imageSource(image.href, hosts)} alt={image.text} />
       ))}
     </View>
   );
@@ -236,7 +250,9 @@ function List({ list, id, depth }: { list: Tokens.List; id: string; depth: numbe
   const { style, muted } = useMd();
   const start = typeof list.start === 'number' ? list.start : 1;
   const digits = String(start + list.items.length - 1).length;
-  const indent = list.ordered ? 14 + digits * 8 : 20;
+  // Room for the widest number and its full stop at the text's size (tabular digits are about 0.62 em).
+  const size = type[style.body].fontSize;
+  const indent = list.ordered ? Math.ceil((digits * 0.62 + 0.4) * size) + 8 : 20;
   const color = muted ? colors.mu : style.color;
   return (
     <View style={{ gap: list.loose ? 10 : 6 }}>
@@ -250,7 +266,7 @@ function List({ list, id, depth }: { list: Tokens.List; id: string; depth: numbe
                   <Icon name={item.checked ? 'checkboxChecked' : 'checkbox'} size={16} color={item.checked ? colors.tx2 : colors.mu} />
                 </View>
               ) : list.ordered ? (
-                <AppText variant={style.body} style={{ color: colors.mu, fontVariant: ['tabular-nums'] }}>
+                <AppText variant={style.body} numberOfLines={1} style={{ color: colors.mu, fontVariant: ['tabular-nums'] }}>
                   {`${start + itemIndex}.`}
                 </AppText>
               ) : (
@@ -309,11 +325,11 @@ function plainText(tokens: Token[] | undefined): string {
 }
 
 function Link({ link, id }: { link: Tokens.Link; id: string }) {
-  const { renderLink, open, variant, hosts } = useMd();
+  const { renderLink, open, variant, hosts, streaming } = useMd();
   const custom = renderLink?.({ href: link.href, label: link.text, key: id });
   if (custom !== undefined) return <>{custom}</>;
   const record = recordOf(link.href, link.text, hosts);
-  if (record) return <RecordText record={record} />;
+  if (record) return <RecordText record={record} lookup={!streaming} />;
   // A short link in a Node chat keeps its chip; anything longer is underlined text, so it wraps.
   if (variant === 'chat' && link.text.length <= 24 && !/\s{2,}|\n/.test(link.text)) return <LinkChip label={link.text} onPress={() => open(link.href)} />;
   return (
@@ -331,14 +347,14 @@ function InlineCode({ text }: { text: string }) {
 
 /** Text with its bare `ensemble://` handles drawn as the records they name. */
 function TextWithHandles({ text, id }: { text: string; id: string }) {
-  const { hosts } = useMd();
+  const { hosts, streaming } = useMd();
   if (!text.includes('ensemble://')) return <>{text}</>;
   return (
     <>
       {splitHandles(text).map((part, index) => {
         if (part.type === 'text') return part.text;
         const record = recordOf(part.href, null, hosts);
-        return record ? <RecordText key={`${id}-h${index}`} record={record} /> : part.href;
+        return record ? <RecordText key={`${id}-h${index}`} record={record} lookup={!streaming} /> : part.href;
       })}
     </>
   );

@@ -103,8 +103,13 @@ export function isAddress(label: string | null | undefined): boolean {
   return /^(https?:\/\/|ensemble:\/\/|www\.)\S*$/i.test(text) || /^\/(files|pages|tasks|diagrams|plots|projects|meetings)\/\S*$/i.test(text);
 }
 
+/** A link's words without paired emphasis or code marks; underscores inside a name (`01_ARCHITECTURE.md`) stay. */
 function cleanLabel(label: string | null, href: string): string | null {
-  const text = label?.replace(/[*_`]/g, '').trim() ?? '';
+  const text =
+    label
+      ?.replace(/(\*\*|\*|`)(.+?)\1/g, '$2')
+      .replace(/^(__|_)(.+)\1$/, '$2')
+      .trim() ?? '';
   if (!text || text === href || isAddress(text)) return null;
   return text;
 }
@@ -245,20 +250,28 @@ export function recordsByBlock(tokens: readonly ModelToken[], hosts: readonly st
 
 /**
  * Whether a paragraph says nothing but its record links (an address on its
- * own line, a list of handles): its cards say it all, so the line is not drawn.
+ * own line, a list of handles) and every one of them has a card (`carded`,
+ * keys from `recordKey`): the cards say it all, so the line is not drawn. A
+ * record past the eighth card, or with cards turned off, keeps its line.
  */
-export function onlyRecords(tokens: readonly ModelToken[] | undefined, hosts: readonly string[]): boolean {
+export function onlyRecords(tokens: readonly ModelToken[] | undefined, hosts: readonly string[], carded: ReadonlySet<string>): boolean {
   let records = 0;
+  const has = (record: RecordLink | null) => {
+    if (!record || !carded.has(recordKey(record))) return false;
+    records += 1;
+    return true;
+  };
   for (const token of tokens ?? []) {
-    if (token.type === 'link' && token.href && recordOf(token.href, token.text ?? null, hosts)) {
-      records += 1;
-      continue;
+    if (token.type === 'link' && token.href) {
+      if (has(recordOf(token.href, token.text ?? null, hosts))) continue;
+      return false;
     }
     if (token.type === 'br') continue;
     if (token.type === 'text' && !token.tokens?.length) {
       for (const part of splitHandles(token.text ?? '')) {
-        if (part.type === 'handle' && recordOf(part.href, null, hosts)) records += 1;
-        else if (part.type === 'text' && /[^\s.,;:!?()[\]\-–—*_|]/.test(part.text)) return false;
+        if (part.type === 'handle') {
+          if (!has(recordOf(part.href, null, hosts))) return false;
+        } else if (/[^\s.,;:!?()[\]\-–—*_|]/.test(part.text)) return false;
       }
       continue;
     }

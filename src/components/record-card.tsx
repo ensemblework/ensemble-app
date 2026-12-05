@@ -46,11 +46,14 @@ export function openRecord(record: RecordLink) {
   else void WebBrowser.openBrowserAsync(`${config.webUrl}${record.path}`);
 }
 
-/** The record's title: the link's own words, else read from Ensemble (pages and tasks), else its kind. */
-function useRecordInfo(record: RecordLink): { title: string; detail: string | null } {
+/**
+ * The record's title: the link's own words, else read from Ensemble (pages and
+ * tasks), else its kind. `lookup: false` (text still arriving) reads nothing.
+ */
+function useRecordInfo(record: RecordLink, lookup = true): { title: string; detail: string | null } {
   const need = !record.label;
-  const page = usePage(record.id, need && record.kind === 'page');
-  const task = useTask(record.id, record.kind === 'task');
+  const page = usePage(record.id, lookup && need && record.kind === 'page');
+  const task = useTask(record.id, lookup && record.kind === 'task');
   const fetched = record.kind === 'page' ? page.data?.title : record.kind === 'task' ? task.data?.title : undefined;
   const title = record.label ?? fetched?.trim() ?? RECORD_KIND_LABEL[record.kind];
   const status = record.kind === 'task' && task.data ? (TASK_STATUS[task.data.status] ?? null) : null;
@@ -58,8 +61,8 @@ function useRecordInfo(record: RecordLink): { title: string; detail: string | nu
 }
 
 /** A record named inside a sentence: its title as a link, never the address. */
-export function RecordText({ record, style }: { record: RecordLink; style?: TextStyle }) {
-  const { title } = useRecordInfo(record);
+export function RecordText({ record, style, lookup = true }: { record: RecordLink; style?: TextStyle; lookup?: boolean }) {
+  const { title } = useRecordInfo(record, lookup);
   return (
     <AppText accessibilityRole="link" onPress={() => openRecord(record)} style={[{ color: colors.tx, fontWeight: '500', textDecorationLine: 'underline', textDecorationColor: colors.mu }, style]}>
       {title}

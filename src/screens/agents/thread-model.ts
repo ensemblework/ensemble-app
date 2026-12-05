@@ -365,20 +365,26 @@ export function askView(ask: Ask): AskView {
 const LOWER = 'a-z\u00df-\u00ff';
 const UPPER = 'A-Z\u00c0-\u00de';
 /**
- * A full stop (or ? or !) that runs straight into a capital: "…and tests.I have…".
- * The word before it starts lower case and has two or more letters, so
- * "e.g.The", "U.S.A" and "React.Component" are left alone.
+ * A full stop (or ? or !) that runs straight into a capitalised word: "…and
+ * tests.I have…". The word before it starts lower case, has two or more
+ * letters and follows a space or the start of the line (not a dot or a slash:
+ * `com.example`); the capitalised word ends at a space or punctuation (not
+ * `MyClass`). So "e.g.The", "U.S.A", "React.Component" and "com.example.MyClass"
+ * are left alone.
  */
-const GLUE = new RegExp(`(^|[^${LOWER}${UPPER}0-9])([${LOWER}0-9][${LOWER}${UPPER}0-9]+[)\\]"'\u2019\u201d*_]*[.!?\u2026]+[)\\]"'\u2019\u201d*_]*)(?=[${UPPER}](?:[${LOWER}'\u2019]|\\s|$))`, 'g');
-/** Inline code, link targets, autolinks and addresses: never split inside them. */
-const PROTECTED = /(`+[^`]*`+|\]\([^)]*\)|<[^>\s]+>|\bhttps?:\/\/\S+|\bensemble:\/\/\S+|\bwww\.\S+)/;
+const GLUE = new RegExp(
+  `(^|[\\s([{"'\u201c\u2018*_>\u2014-])([${LOWER}0-9][${LOWER}${UPPER}0-9]+[)\\]"'\u2019\u201d*_]*[.!?\u2026]+[)\\]"'\u2019\u201d*_]*)(?=[${UPPER}][${LOWER}'\u2019]*(?:[\\s,;:!?\u2026"'\u201d)\\]]|$))`,
+  'g',
+);
+/** Inline code, whole links and images, autolinks, addresses and emails: never split inside them. Bounded, so long text stays fast. */
+const PROTECTED = /(`+[^`\n]{0,500}`+|!?\[[^\]\n]{0,300}\]\([^)\s]{0,500}\)|<[^>\s]{1,300}>|\bhttps?:\/\/\S+|\bensemble:\/\/\S+|\bwww\.\S+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+)/;
 
 /**
  * Some agents send their reply as several messages (between tool calls), and
  * their engine on the computer joins them end to end with no space:
  * "…entry points and tests.I have the high-level map…". Each such join
- * becomes a new paragraph. Code (fenced, indented or inline), links and table
- * rows are left as they are.
+ * becomes a new paragraph. Code (fenced, indented or inline), links, emails
+ * and any line with a pipe (a table row) are left as they are.
  */
 export function separateGluedMessages(text: string): string {
   let fence: string | null = null;
@@ -394,7 +400,7 @@ export function separateGluedMessages(text: string): string {
         fence = marker;
         return line;
       }
-      if (/^\s*\|/.test(line) || /^( {4}|\t)/.test(line)) return line;
+      if (line.includes('|') || /^( {4}|\t)/.test(line)) return line;
       return line
         .split(PROTECTED)
         .map((part, index) => (index % 2 === 1 ? part : part.replace(GLUE, '$1$2\n\n')))

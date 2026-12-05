@@ -23,9 +23,9 @@ import { PickerSheet } from './picker-sheet';
  * orange send (Start thread does the same). Starts on the computer picked on
  * Agents home. Images go up as files attached to the thread.
  *
- * It opens as a page sheet (`presentation: 'modal'`): an iOS form sheet
- * resizes the first scroll view inside it to the sheet's frame, which drew
- * this screen empty on the iPhone. The scroll view and the Start thread bar
+ * It opens as a page sheet (`presentation: 'modal'`): in a form sheet it
+ * drew empty on the iPhone (react-native-screens resizes a form sheet's first
+ * scroll view to the sheet's frame). The scroll view and the Start thread bar
  * stack in a plain column, so neither depends on the sheet's size.
  *
  * Not built: the Advanced row (branch, worktree, cloud run).
