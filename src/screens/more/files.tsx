@@ -1,6 +1,6 @@
 import { Stack } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, View } from 'react-native';
 
 import { useDocuments, type FileRecord } from '@/api/hub/documents';
 import { fileBadge, fileMeta, groupFiles, matchesFile, type BadgeTone, type FileFilter } from '@/api/hub/documents-view';
@@ -10,7 +10,7 @@ import { ErrorState } from '@/components/error-state';
 import { GlassButton } from '@/components/glass-button';
 import { Icon } from '@/components/icon';
 import { LoadingRows } from '@/components/loading-skeleton';
-import { colors, space, type } from '@/theme';
+import { colors, space } from '@/theme';
 
 import { useOpenFile } from './open-file';
 import { FilterPills, ScreenTitle, SearchField, SectionLabel, StateBlock } from './ui';
@@ -88,18 +88,7 @@ export function FilesScreen() {
         }>
         <ScreenTitle title="Files" />
         <View style={{ paddingHorizontal: space.screen, paddingTop: space.xl }}>
-          <SearchField>
-            <TextInput
-              value={query}
-              onChangeText={setQuery}
-              placeholder="Search files"
-              placeholderTextColor={colors.mu2}
-              accessibilityLabel="Search files"
-              returnKeyType="search"
-              autoCorrect={false}
-              style={{ ...type.settingLabel, flex: 1 }}
-            />
-          </SearchField>
+          <SearchField value={query} onChangeText={setQuery} placeholder="Search files" />
         </View>
         <View style={{ paddingTop: 14 }}>
           <FilterPills options={FILTERS} value={filter} onChange={setFilter} />

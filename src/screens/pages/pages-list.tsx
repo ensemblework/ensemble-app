@@ -1,13 +1,12 @@
-import { Link, Stack, router } from 'expo-router';
+import { Stack, router } from 'expo-router';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Pressable, RefreshControl, ScrollView, TextInput, View } from 'react-native';
 
 import { useBoards, type Board } from '@/api/hub/boards';
 import { useCreatePage, usePageDirectory, type DirectoryPage } from '@/api/hub/pages';
 import { buildPageTree, ENSEMBLE_BOARD_ID, visibleRows, type PageTreeNode } from '@/api/hub/pages-tree';
-import { useShell } from '@/api/hub/shell';
 import { AppText } from '@/components/app-text';
-import { Avatar } from '@/components/avatar';
+import { AccountButton } from '@/components/account-button';
 import { ErrorState } from '@/components/error-state';
 import { GlassButton } from '@/components/glass-button';
 import { Icon, type IconName } from '@/components/icon';
@@ -30,8 +29,6 @@ const ENSEMBLE_GROUP = `board:${ENSEMBLE_BOARD_ID}`;
  * the server for pages whose text matches.
  */
 export function PagesListScreen() {
-  const shell = useShell();
-  const initial = shell.data?.user.name.trim().charAt(0).toUpperCase() || 'A';
   const [tab, setTab] = useState(0);
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
@@ -46,13 +43,7 @@ export function PagesListScreen() {
     <>
       <Stack.Screen
         options={{
-          headerLeft: () => (
-            <Link href="/account" asChild>
-              <Pressable accessibilityLabel="Account">
-                <Avatar kind="person" initial={initial} size={40} />
-              </Pressable>
-            </Link>
-          ),
+          headerLeft: () => <AccountButton />,
           headerRight: () => (
             <View style={{ flexDirection: 'row', gap: 10 }}>
               <GlassButton

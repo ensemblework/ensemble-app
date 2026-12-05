@@ -13,7 +13,6 @@ import { AppText } from '@/components/app-text';
 import { Avatar } from '@/components/avatar';
 import { EmptyState } from '@/components/empty-state';
 import { ErrorState } from '@/components/error-state';
-import { GlassButton } from '@/components/glass-button';
 import { GlassSurface } from '@/components/glass-surface';
 import { Icon } from '@/components/icon';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
@@ -65,7 +64,6 @@ export function NeedsMeDetailScreen() {
   const header = (
     <Stack.Screen
       options={{
-        headerLeft: () => <GlassButton icon="back" label="Back" onPress={() => goBackOr('/needs-me')} />,
         headerTitle: () => (view ? <NeedsYouCapsule position={position} /> : null),
         headerTitleAlign: 'center',
       }}
@@ -213,8 +211,9 @@ export function NeedsMeDetailScreen() {
 }
 
 /**
- * Close Needs me and open the thread in the Agents tab. `navigate` from this modal
- * would push a second copy of the tabs over it. The anchor keeps Agents home under
+ * Leave Needs me and open the thread in the Agents tab. Needs me sits over the
+ * tabs in the root stack, so `navigate` would push a second copy of the tabs over
+ * it; `dismissTo` goes back to the tabs first. The anchor keeps Agents home under
  * the thread when the Agents tab has not been opened yet.
  */
 function openThread(router: ReturnType<typeof useRouter>, threadId: string) {

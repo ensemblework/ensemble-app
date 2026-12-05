@@ -11,9 +11,11 @@ import { colors } from '@/theme';
  * Native tabs: iOS 26 draws the floating liquid-glass bar from the designs;
  * Android draws a Material bottom bar. Each tab nests its own Stack.
  *
- * The Node tab uses the coral spark face, exported to
- * `assets/images/node-tab.png`. The amber attention dot stays a badge,
- * not part of the icon.
+ * The Agents tab uses Ensemble's own mark as a template image, tinted like
+ * the system icons (`assets/images/agents-tab.png`, from
+ * `scripts/export-agents-tab-icon.mjs`). The Node tab uses the coral spark
+ * face, exported to `assets/images/node-tab.png`. The amber attention dot
+ * stays a badge, not part of the icon.
  */
 export default function TabsLayout() {
   const { data: shell } = useShell();
@@ -40,7 +42,7 @@ export default function TabsLayout() {
 
       <NativeTabs.Trigger name="agents">
         <NativeTabs.Trigger.Label>Agents</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon sf="apple.terminal" md="terminal" />
+        <NativeTabs.Trigger.Icon src={require('../../../assets/images/agents-tab.png')} renderingMode="template" />
         {needsMe > 0 ? <NativeTabs.Trigger.Badge>{String(needsMe)}</NativeTabs.Trigger.Badge> : null}
       </NativeTabs.Trigger>
 

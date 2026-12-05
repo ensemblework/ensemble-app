@@ -1,10 +1,10 @@
 import * as Haptics from 'expo-haptics';
 import type { ReactNode } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, View, type StyleProp, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, TextInput, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { AppText } from '@/components/app-text';
 import { Icon, type IconName } from '@/components/icon';
-import { colors, radius, space } from '@/theme';
+import { colors, radius, space, type } from '@/theme';
 
 /**
  * Small pieces the More, Settings, account and sign-in screens share, drawn
@@ -159,8 +159,13 @@ export function SectionLabel({ title, note, tone, style }: { title: string; note
   );
 }
 
-/** A search field (`.searchf`). */
-export function SearchField({ children }: { children: ReactNode }) {
+/**
+ * The rounded search field (`.search`): the magnifier, then a text input
+ * that fills the whole 40 pt bar. The input is as tall as the bar, with no padding
+ * of its own, so iOS centres the text and never clips the placeholder (a
+ * short input inside a centred row cut the letters off at larger text sizes).
+ */
+export function SearchField({ value, onChangeText, placeholder, autoFocus }: { value: string; onChangeText: (text: string) => void; placeholder: string; autoFocus?: boolean }) {
   return (
     <View
       style={{
@@ -175,7 +180,20 @@ export function SearchField({ children }: { children: ReactNode }) {
         paddingHorizontal: space.md,
       }}>
       <Icon name="search" size={17} color={colors.mu2} />
-      {children}
+      <TextInput
+        value={value}
+        onChangeText={onChangeText}
+        placeholder={placeholder}
+        placeholderTextColor={colors.mu2}
+        accessibilityLabel={placeholder}
+        autoFocus={autoFocus}
+        autoCorrect={false}
+        autoCapitalize="none"
+        returnKeyType="search"
+        clearButtonMode="while-editing"
+        maxFontSizeMultiplier={1.4}
+        style={{ ...type.settingLabel, flex: 1, alignSelf: 'stretch', paddingVertical: 0, includeFontPadding: false }}
+      />
     </View>
   );
 }

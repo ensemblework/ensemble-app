@@ -9,7 +9,7 @@ import { useMorningBrief, usePinToday, useTodayHome } from '@/api/hub/today';
 import { pinCandidates, todayView, type TodayView } from '@/api/hub/today-view';
 import { workKeys } from '@/api/hub/today-work';
 import { AppText } from '@/components/app-text';
-import { Avatar } from '@/components/avatar';
+import { AccountButton } from '@/components/account-button';
 import { Chip } from '@/components/chip';
 import { ErrorState } from '@/components/error-state';
 import { GlanceCard } from '@/components/glance-card';
@@ -32,9 +32,10 @@ import { AgentsAtWorkSection, RemindersSection, TriageSection, YourWeekSection }
  * `GET /api/today/home` and `GET /api/brief/today`; the banner and "Need you"
  * read `GET /api/shell`; Agents at work reads `GET /api/workspace?live=1`.
  * Mock mode draws `mockToday`. Pinned tiles use a line icon when there is one
- * (the mock has them; the API sends none) and never an emoji. The banner opens
- * Needs me; Runs and Recap open More's screens. A pinned tile or a Focus row
- * opens the task's page in Pages; "Pin to Today" offers the open tasks to pin
+ * (the mock has them; the API sends none) and never an emoji. The banner and
+ * the bell open Needs me; the avatar opens the account sheet; Runs and Recap
+ * open More's screens. A pinned tile or a Focus row opens the task's page in
+ * Pages; "Pin to Today" offers the open tasks to pin
  * (`todayFocus: "keep"`, as the web's task page does).
  */
 export function TodayScreen() {
@@ -43,7 +44,6 @@ export function TodayScreen() {
   const home = useTodayHome();
   const brief = useMorningBrief();
   const waiting = shell.data?.needsMe ?? 0;
-  const initial = shell.data?.user.name.trim().charAt(0).toUpperCase() || 'A';
   const view = useMemo(() => (!home.data ? null : config.useMocks ? mockTodayView(home.data) : todayView(home.data, brief.data ?? null)), [home.data, brief.data]);
   const loading = !view && home.isPending;
   const failed = !view && home.isError;
@@ -76,14 +76,9 @@ export function TodayScreen() {
     <>
       <Stack.Screen
         options={{
-          headerLeft: () => (
-            <Link href="/account" asChild>
-              <Pressable accessibilityLabel="Account">
-                <Avatar kind="person" initial={initial} size={40} />
-              </Pressable>
-            </Link>
-          ),
-          headerRight: () => <GlassButton icon="bell" label="Notifications" />,
+          headerLeft: () => <AccountButton />,
+          // The bell is Needs me, as on the web: it opens the same list as the banner.
+          headerRight: () => <GlassButton icon="bell" label={waiting > 0 ? `Needs me, ${waiting} waiting` : 'Needs me'} onPress={() => router.push('/needs-me')} />,
         }}
       />
       <ScrollView

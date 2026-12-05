@@ -10,12 +10,13 @@ import { useLiveEvents } from '@/api/live-events';
 import { queryClient } from '@/api/query-client';
 import { useAuth } from '@/auth/auth-store';
 import { useForgetDataOnSignOut } from '@/auth/sign-out';
+import { pushOptions, sheetOptions } from '@/components/tab-stack-options';
 import { colors } from '@/theme';
 
 void SplashScreen.preventAutoHideAsync();
 
 /**
- * A screen opened by a link or as the first screen (`/settings`, `/needs-me`,
+ * A screen opened by a link or as the first screen (`/settings`, `/needs-me/:id`,
  * a file) gets `index` under it, so back and close land on Today: `index`
  * redirects there once it is shown again.
  */
@@ -27,8 +28,12 @@ const theme = {
 };
 
 /**
- * Root: providers, the sign-in gate, and the screens that open over the tabs
- * (Needs me, Settings, the account sheet, New thread, Create, the file viewer).
+ * Root: providers, the sign-in gate, and the screens that open over the tabs.
+ * How each one opens follows the navigation rules in docs/SYSTEM_DESIGN.md §3:
+ * drill-ins push from the side with the native back button (Settings and its
+ * pages, Needs me and a request, Pair a computer); quick sheets come up from
+ * the bottom with a grabber and a Close or Cancel (account, Sign out, a file);
+ * multi-step create is a modal with its own Close (Create, New thread).
  */
 export default function RootLayout() {
   const status = useAuth((s) => s.status);
@@ -55,13 +60,21 @@ export default function RootLayout() {
               <Stack.Protected guard={signedIn}>
                 <Stack.Screen name="index" />
                 <Stack.Screen name="(tabs)" />
-                <Stack.Screen name="needs-me" options={{ presentation: 'modal' }} />
-                <Stack.Screen name="settings" options={{ presentation: 'modal' }} />
+                {/* Drill-ins: slide in from the side, native back (docs/SYSTEM_DESIGN.md §3). */}
+                <Stack.Screen name="settings/index" options={pushOptions} />
+                <Stack.Screen name="settings/appearance" options={pushOptions} />
+                <Stack.Screen name="settings/notifications" options={pushOptions} />
+                <Stack.Screen name="settings/agents" options={pushOptions} />
+                <Stack.Screen name="needs-me/index" options={pushOptions} />
+                <Stack.Screen name="needs-me/[id]" options={pushOptions} />
+                <Stack.Screen name="pair-computer" options={pushOptions} />
+                {/* Quick sheets: grabber, as tall as their content, and a Close or Cancel button. */}
+                <Stack.Screen name="account" options={sheetOptions} />
+                <Stack.Screen name="sign-out" options={sheetOptions} />
+                {/* Create: a multi-step modal with its own Close. */}
                 <Stack.Screen name="create" options={{ presentation: 'modal' }} />
-                <Stack.Screen name="account" options={{ presentation: 'formSheet', sheetAllowedDetents: [0.66], sheetGrabberVisible: true, contentStyle: { backgroundColor: colors.sheet } }} />
-                <Stack.Screen name="sign-out" options={{ presentation: 'formSheet', sheetAllowedDetents: [0.6, 0.92], sheetGrabberVisible: true, contentStyle: { backgroundColor: colors.sheet } }} />
-                <Stack.Screen name="pair-computer" options={{ presentation: 'modal' }} />
                 <Stack.Screen name="new-thread" options={{ presentation: 'formSheet', sheetAllowedDetents: [0.9], sheetGrabberVisible: true }} />
+                {/* The view-only file sheet draws its own Close and Share. */}
                 <Stack.Screen name="file/[id]" options={{ presentation: 'formSheet', sheetAllowedDetents: [0.92], sheetGrabberVisible: true, contentStyle: { backgroundColor: colors.sheet } }} />
                 <Stack.Screen name="dev" />
               </Stack.Protected>

@@ -1,6 +1,5 @@
-import { router } from 'expo-router';
 import { useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { View } from 'react-native';
 
 import { ApiError } from '@/api/client';
 import { useDevices, type Device } from '@/api/hub/devices';
@@ -12,6 +11,9 @@ import { PillButton, SectionLabel } from '@/screens/more/ui';
 import { openWeb, WEB } from '@/screens/more/web';
 import { RowGroup, SettingRow } from '@/screens/settings/rows';
 import { colors, radius, space } from '@/theme';
+import { goBackOr } from '@/utils/go-back';
+
+import { useSheetBottomPadding } from './sheet-padding';
 
 const PLATFORM: Record<string, string> = { darwin: 'Mac', mac: 'Mac', macos: 'Mac', linux: 'Linux', win32: 'Windows', windows: 'Windows' };
 
@@ -26,7 +28,8 @@ export function platformName(platform: string | null | undefined): string {
  * account sheet. It lists every paired computer (the server does not say
  * which phone paired one), each opening Connected computers on the web,
  * where unpairing happens. Sign out revokes this phone's key on the server,
- * then forgets it here. Computers keep their own keys.
+ * then forgets it here. Computers keep their own keys. The sheet is as tall
+ * as its content (`fitToContents`), with Cancel as the way out.
  */
 export function SignOutSheet() {
   const devices = useDevices();
@@ -34,6 +37,7 @@ export function SignOutSheet() {
   const [failed, setFailed] = useState<string | null>(null);
   const pasted = useAuth((s) => s.kind === 'pasted');
   const cannotList = devices.error instanceof ApiError && (devices.error.status === 401 || devices.error.status === 403);
+  const bottom = useSheetBottomPadding();
 
   async function signOut() {
     setBusy(true);
@@ -47,7 +51,7 @@ export function SignOutSheet() {
   }
 
   return (
-    <ScrollView style={{ backgroundColor: colors.sheet }} contentContainerStyle={{ paddingHorizontal: space.screen, paddingTop: space.xxl, paddingBottom: 40 }}>
+    <View style={{ backgroundColor: colors.sheet, paddingHorizontal: space.screen, paddingTop: space.xxl, paddingBottom: bottom }}>
       <AppText variant="title" style={{ color: colors.tx, marginHorizontal: 2 }} accessibilityRole="header">
         Sign out?
       </AppText>
@@ -79,6 +83,7 @@ export function SignOutSheet() {
                 icon="computer"
                 label={device.name}
                 subtitle={`${platformName(device.platform)} · Unpair on the web`}
+                external
                 accessibilityHint="Opens Connected computers on the web"
                 onPress={() => openWeb(WEB.computers)}
               />
@@ -105,8 +110,8 @@ export function SignOutSheet() {
 
       <View style={{ gap: 10, marginTop: 28 }}>
         <PillButton label={busy ? 'Signing out…' : 'Sign out'} tone="danger" size="lg" busy={busy} onPress={() => void signOut()} />
-        <PillButton label="Cancel" tone="light" size="lg" disabled={busy} onPress={() => router.back()} />
+        <PillButton label="Cancel" tone="light" size="lg" disabled={busy} onPress={() => goBackOr()} />
       </View>
-    </ScrollView>
+    </View>
   );
 }

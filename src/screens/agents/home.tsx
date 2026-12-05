@@ -1,5 +1,5 @@
 import { FlashList } from '@shopify/flash-list';
-import { Link, Stack, router } from 'expo-router';
+import { Stack, router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Alert, Pressable, RefreshControl, TextInput, View } from 'react-native';
 
@@ -7,9 +7,9 @@ import { ApiError } from '@/api/client';
 import { useDecide, usePendingDecisions } from '@/api/hub/decisions';
 import { applySummary, useApply, useApplyQueue, type ApplyItem } from '@/api/hub/decisions-apply';
 import { useDevices } from '@/api/hub/devices';
-import { useShell } from '@/api/hub/shell';
 import { useThreads, type ThreadSummary } from '@/api/hub/threads';
 import { AppText } from '@/components/app-text';
+import { AccountButton } from '@/components/account-button';
 import { Avatar } from '@/components/avatar';
 import { ErrorState } from '@/components/error-state';
 import { GlassButton } from '@/components/glass-button';
@@ -45,7 +45,6 @@ type Item =
 
 export function AgentsHomeScreen() {
   const composerBottom = useAboveTabBar();
-  const shell = useShell();
   const threads = useThreads();
   const decisions = usePendingDecisions();
   const decide = useDecide();
@@ -60,7 +59,6 @@ export function AgentsHomeScreen() {
   const [query, setQuery] = useState('');
   const [pulling, setPulling] = useState(false);
   const [answered, setAnswered] = useState<ReadonlySet<string>>(new Set());
-  const initial = shell.data?.user.name.trim().charAt(0).toUpperCase() || 'A';
 
   const groups = useMemo(() => {
     // Threads on the picked computer; a thread with no computer recorded shows everywhere.
@@ -138,13 +136,7 @@ export function AgentsHomeScreen() {
     <>
       <Stack.Screen
         options={{
-          headerLeft: () => (
-            <Link href="/account" asChild>
-              <Pressable accessibilityRole="button" accessibilityLabel="Account">
-                <Avatar kind="person" initial={initial} size={40} />
-              </Pressable>
-            </Link>
-          ),
+          headerLeft: () => <AccountButton />,
           headerRight: () => (
             <View style={{ flexDirection: 'row', gap: 10 }}>
               <GlassButton

@@ -15,6 +15,7 @@ import { Icon } from '@/components/icon';
 import { CodeCard } from '@/screens/account/code-card';
 import { PillButton, TextButton } from '@/screens/more/ui';
 import { colors, radius, space, type } from '@/theme';
+import { personInitials } from '@/utils/person-avatar';
 
 /**
  * Sign in, from design/07-settings/05 to 10: the phone sign-in (device flow
@@ -61,6 +62,7 @@ export function SignInScreen() {
             reset();
             setPasting(true);
           }}
+          onCancel={reset}
         />
       )}
     </KeyboardAwareScrollView>
@@ -100,7 +102,7 @@ function Mark({ ok }: { ok: boolean }) {
   );
 }
 
-function DeviceFlow({ step, onStart, onPaste }: { step: SignInStep; onStart: () => void; onPaste: () => void }) {
+function DeviceFlow({ step, onStart, onPaste, onCancel }: { step: SignInStep; onStart: () => void; onPaste: () => void; onCancel: () => void }) {
   switch (step.kind) {
     case 'start':
     case 'starting':
@@ -152,6 +154,8 @@ function DeviceFlow({ step, onStart, onPaste }: { step: SignInStep; onStart: () 
             This code lasts {minutes} {minutes === 1 ? 'minute' : 'minutes'}.
           </AppText>
           <TextButton label="Paste a key instead" onPress={onPaste} />
+          {/* Every step has a way back: this one stops waiting and returns to the start. */}
+          <TextButton label="Cancel" onPress={onCancel} />
         </View>
       );
     }
@@ -175,7 +179,7 @@ function DeviceFlow({ step, onStart, onPaste }: { step: SignInStep; onStart: () 
               paddingHorizontal: space.lg,
               paddingVertical: 14,
             }}>
-            <Avatar kind="person" initial={step.account.name.trim().charAt(0).toUpperCase() || 'A'} size={52} />
+            <Avatar kind="person" initial={personInitials(step.account.name, step.account.email) || 'A'} size={52} />
             <View style={{ flex: 1 }}>
               <AppText variant="headline" style={{ color: colors.tx }} numberOfLines={1}>
                 {step.account.name}
