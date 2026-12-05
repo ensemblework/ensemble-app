@@ -20,6 +20,8 @@ export const TILT_CAP = 6;
 export const TILT_SPRING = { stiffness: 320, damping: 19 } as const;
 /** A small resting tilt, so a lifted card that is held still still looks picked up. */
 export const TILT_REST = 1.5;
+/** How far the finger moves from where the card lifted before the board's sides and ends react. */
+export const ARM_DISTANCE = 16;
 /** Points from the top or bottom of a column where it scrolls by itself, and its top speed. */
 export const AUTOSCROLL_EDGE = 56;
 export const AUTOSCROLL_SPEED = 900;

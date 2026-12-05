@@ -232,15 +232,37 @@ export function movedBoard(view: BoardView, { card, to, index }: MoveCardInput):
 }
 
 /**
+ * The board with one card put back where it was in `before` (between the same neighbours, with
+ * its old status), leaving every other change alone: a refused move undoes only itself.
+ */
+export function restoredCard(view: BoardView, before: BoardView, cardId: string): BoardView {
+  for (const column of before.columns) {
+    const index = column.cards.findIndex((each) => each.id === cardId);
+    if (index < 0) continue;
+    const card = column.cards[index]!;
+    const beforeId = column.cards[index - 1]?.id ?? null;
+    const afterId = column.cards[index + 1]?.id ?? null;
+    const columns = view.columns.map((each) => ({ ...each, cards: each.cards.filter((other) => other.id !== cardId) }));
+    const target = columns.find((each) => each.id === column.id);
+    if (!target) return view;
+    const after = beforeId ? target.cards.findIndex((each) => each.id === beforeId) : -1;
+    const ahead = afterId ? target.cards.findIndex((each) => each.id === afterId) : -1;
+    target.cards.splice(after >= 0 ? after + 1 : ahead >= 0 ? ahead : beforeId ? target.cards.length : 0, 0, card);
+    return { ...view, columns };
+  }
+  return view;
+}
+
+/**
  * Moves a card to another column (or another place in its own). On the Ensemble board the
  * column is the task's status; on a custom board it is the page's column. The board shows the
- * move at once and goes back if the server refuses it (`onError` says why).
+ * move at once; if the server refuses, that card goes back and `onError` says why.
  */
-export function useMoveCard(boardId: string) {
+export function useMoveCard(boardId: string, { onError }: { onError?: (error: Error) => void } = {}) {
   const client = useQueryClient();
   const key = useMemo(() => boardKeys.detail(boardId), [boardId]);
   const mutation = useMutation({
-    mutationFn: async ({ card, to, index }: MoveCardInput & { previous?: BoardView }) => {
+    mutationFn: async ({ card, to, index }: MoveCardInput & { before?: BoardView }) => {
       if (config.useMocks) return;
       const neighbours = moveNeighbours(to, card.id, index);
       if (boardId === ENSEMBLE_BOARD_ID) {
@@ -252,8 +274,11 @@ export function useMoveCard(boardId: string) {
         });
       }
     },
-    onError: (_error, { previous }) => {
-      if (previous) client.setQueryData(key, previous);
+    // Here rather than per call: every refused move is undone and reported, also when another
+    // move started since.
+    onError: (error, { card, before }) => {
+      if (before) client.setQueryData<BoardView>(key, (view) => (view ? restoredCard(view, before, card.id) : view));
+      onError?.(error);
     },
     onSettled: () => {
       if (config.useMocks) return;
@@ -264,14 +289,13 @@ export function useMoveCard(boardId: string) {
   });
   const { mutate } = mutation;
 
-  // The board changes in the same render as the drop: the card never jumps back while the
-  // server answers.
+  // The board changes in the same tick as the drop.
   const move = useCallback(
-    (input: MoveCardInput, onError?: (error: Error) => void) => {
+    (input: MoveCardInput) => {
       void client.cancelQueries({ queryKey: key });
-      const previous = client.getQueryData<BoardView>(key);
-      if (previous) client.setQueryData(key, movedBoard(previous, input));
-      mutate({ ...input, previous }, { onError: (error) => onError?.(error) });
+      const before = client.getQueryData<BoardView>(key);
+      if (before) client.setQueryData(key, movedBoard(before, input));
+      mutate({ ...input, before });
     },
     [client, mutate, key],
   );

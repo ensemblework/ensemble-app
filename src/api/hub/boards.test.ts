@@ -1,6 +1,6 @@
 import { mockEnsembleTasks, mockLabels } from '@/mocks/pages';
 
-import { customBoardView, ensembleBoardView, ensembleStatusFor, moveNeighbours, movedBoard, type Board, type BoardTask } from './boards';
+import { customBoardView, ensembleBoardView, ensembleStatusFor, moveNeighbours, movedBoard, restoredCard, type Board, type BoardTask } from './boards';
 import { labelColor, labelTone } from './labels';
 
 const task = (id: string, status: string, boardOrder: number, labels: string[] = []): BoardTask => ({
@@ -94,4 +94,19 @@ test('a moved card lands between the neighbours it was dropped between, also whe
   expect(back.columns[2]!.cards[0]!.status).toBe('in_progress');
   const kept = movedBoard(view, { card, to: inProgress!, index: 0 });
   expect(kept.columns[2]!.cards[0]!.status).toBe('waiting_approval');
+});
+
+test('a refused move puts back only its own card, between its old neighbours, with its old status', () => {
+  const before = ensembleBoardView([task('a', 'todo', 1), task('b', 'todo', 2), task('c', 'todo', 3), task('w', 'waiting_approval', 1)]);
+  // w moved to To do after a (refused later); meanwhile c moved to Done (accepted).
+  const first = movedBoard(before, { card: before.columns[2]!.cards[0]!, to: before.columns[1]!, index: 1 });
+  const second = movedBoard(first, { card: first.columns[1]!.cards.find((card) => card.id === 'c')!, to: first.columns[3]!, index: 0 });
+  const undone = restoredCard(second, before, 'w');
+  expect(undone.columns.map((column) => column.cards.map((card) => card.id))).toEqual([[], ['a', 'b'], ['w'], ['c']]);
+  expect(undone.columns[2]!.cards[0]!.status).toBe('waiting_approval');
+  // Its old neighbour gone too: it goes back by the other one, or to the top.
+  const lone = ensembleBoardView([task('x', 'todo', 1), task('y', 'todo', 2)]);
+  const moved = movedBoard(lone, { card: lone.columns[1]!.cards[1]!, to: lone.columns[3]!, index: 0 });
+  const gone = { ...moved, columns: moved.columns.map((column) => ({ ...column, cards: column.cards.filter((card) => card.id !== 'x') })) };
+  expect(restoredCard(gone, lone, 'y').columns[1]!.cards.map((card) => card.id)).toEqual(['y']);
 });

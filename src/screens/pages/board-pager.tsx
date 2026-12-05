@@ -24,6 +24,7 @@ import { AppText } from '@/components/app-text';
 import { colors, radius, space } from '@/theme';
 
 import {
+  ARM_DISTANCE,
   AUTOSCROLL_EDGE,
   AUTOSCROLL_SPEED,
   columnAt,
@@ -60,7 +61,7 @@ export type BoardPagerHandle = {
 };
 
 type Held = { card: BoardCard; from: { column: number; index: number }; height: number };
-type Drag = { id: string; height: number; grabX: number; grabY: number };
+type Drag = { id: string; height: number; grabX: number; grabY: number; from: { column: number; index: number } };
 
 type Props = {
   ref?: Ref<BoardPagerHandle>;
@@ -96,6 +97,9 @@ export function BoardPager({ ref, columns, columnWidth, gap, initial, onCurrent,
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [held, setHeld] = useState<Held | null>(null);
   const [slot, setSlot] = useState<{ column: number; index: number } | null>(null);
+  // A dropped card waits, still held, until the board shows it in its new place (the query cache
+  // tells React a tick after the move): it never flashes back to where it was.
+  const [arriving, setArriving] = useState<{ id: string; column: number; index: number } | null>(null);
   // The card just dropped: it takes its new place without sliding there from its old one.
   const [landed, setLanded] = useState<string | null>(null);
 
@@ -114,6 +118,10 @@ export function BoardPager({ ref, columns, columnWidth, gap, initial, onCurrent,
   const drag = useSharedValue<Drag | null>(null);
   const dropping = useSharedValue(false);
   const finger = useSharedValue({ x: 0, y: 0 });
+  // Where the card lifted, and whether the finger has moved off since: only then do the sides
+  // and ends of the board start turning or scrolling it (a card held still never runs off).
+  const liftedAt = useSharedValue({ x: 0, y: 0 });
+  const armed = useSharedValue(false);
   const target = useSharedValue({ column: -1, index: -1 });
   const floatX = useSharedValue(0);
   const floatY = useSharedValue(0);
@@ -200,18 +208,43 @@ export function BoardPager({ ref, columns, columnWidth, gap, initial, onCurrent,
   const moveSlot = useCallback((column: number, index: number) => setSlot({ column, index }), []);
   const turnTick = useCallback(() => void Haptics.selectionAsync(), []);
   const dropTick = useCallback(() => void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light), []);
-  const land = useCallback(
-    (column: number, index: number) => {
-      const { columns: now, held: lifted, onMove: move } = latest.current;
-      if (lifted && (column !== lifted.from.column || index !== lifted.from.index) && now[column]) move(lifted.card, now[column]!, index);
-      if (lifted) setLanded(lifted.card.id);
+  const finish = useCallback(
+    (id: string | null) => {
       setHeld(null);
       setSlot(null);
+      setArriving(null);
+      if (id) setLanded(id);
       drag.set(null);
       dropping.set(false);
     },
     [drag, dropping],
   );
+  const land = useCallback(
+    (column: number, index: number) => {
+      const { columns: now, held: lifted, onMove: move } = latest.current;
+      if (lifted && (column !== lifted.from.column || index !== lifted.from.index) && now[column]) {
+        move(lifted.card, now[column]!, index);
+        setArriving({ id: lifted.card.id, column, index });
+        return;
+      }
+      finish(lifted?.card.id ?? null);
+    },
+    [finish],
+  );
+  // The board shows the card in its new place: let go of it in this same render.
+  const arrived = arriving ? placeOf(columns, arriving.id) : null;
+  if (arriving && arrived && arrived.column === arriving.column && arrived.index === arriving.index) {
+    setArriving(null);
+    setHeld(null);
+    setSlot(null);
+    setLanded(arriving.id);
+  }
+  // The move never showed (the server said no, or another change came first): let go anyway.
+  useEffect(() => {
+    if (!arriving) return;
+    const wait = setTimeout(() => finish(arriving.id), 800);
+    return () => clearTimeout(wait);
+  }, [arriving, finish]);
 
   const frame = useFrameCallback((info) => {
     'worklet';
@@ -232,7 +265,7 @@ export function BoardPager({ ref, columns, columnWidth, gap, initial, onCurrent,
     const count = order.get().length;
 
     // Resting at a side turns the board to the next column, then again after a longer wait.
-    const side = sideOf(at.x, width, SIDE_EDGE);
+    const side = armed.get() ? sideOf(at.x, width, SIDE_EDGE) : 0;
     const next = page.get() + side;
     if (side !== 0 && next >= 0 && next < count) {
       dwell.set(dwell.get() + dt * 1000);
@@ -249,7 +282,7 @@ export function BoardPager({ ref, columns, columnWidth, gap, initial, onCurrent,
 
     // Near the top or bottom, the column under the card scrolls by itself.
     const column = page.get();
-    const ySpeed = edgeSpeed(at.y, 0, height - bottomInset, AUTOSCROLL_EDGE, AUTOSCROLL_SPEED);
+    const ySpeed = armed.get() ? edgeSpeed(at.y, 0, height - bottomInset, AUTOSCROLL_EDGE, AUTOSCROLL_SPEED) : 0;
     if (ySpeed !== 0) {
       const from = scrolls.get()[column] ?? 0;
       const to = Math.max(0, Math.min(maxScrolls.get()[column] ?? 0, from + ySpeed * dt));
@@ -280,21 +313,36 @@ export function BoardPager({ ref, columns, columnWidth, gap, initial, onCurrent,
   const heldId = held?.card.id;
   useEffect(() => {
     if (!heldId) return;
-    lift.set(reduced ? withTiming(1, { duration: 120 }) : withSpring(1, LIFT_SPRING));
     frame.setActive(true);
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    return () => frame.setActive(false);
-  }, [heldId, reduced, lift, frame]);
+    // Let go before React caught up: the drop is already on its way, don't lift again.
+    if (!dropping.get()) {
+      lift.set(reduced ? withTiming(1, { duration: 120 }) : withSpring(1, LIFT_SPRING));
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    }
+    return () => {
+      frame.setActive(false);
+      // Let go (here or by `finish`): the UI thread may take the next card.
+      drag.set(null);
+      dropping.set(false);
+    };
+  }, [heldId, reduced, lift, frame, dropping, drag]);
 
-  // Let go: the copy flies to the gap and settles, then the board takes the move.
-  const release = () => {
+  // Let go: the copy flies to the gap and settles, then the board takes the move. Cancelled by the
+  // system (a call, Control Centre), the card goes back where it was instead.
+  const release = (canceled: boolean) => {
     'worklet';
     const active = drag.get();
     if (!active || dropping.get()) return;
     dropping.set(true);
+    if (canceled) {
+      target.set(active.from);
+      scheduleOnRN(moveSlot, active.from.column, active.from.index);
+    }
     const { column, index } = target.get();
     const { gapY } = stackColumn(order.get()[column] ?? [], heights.get(), active.id, index, active.height, LIST_TOP, CARD_GAP);
-    const toX = PAD + column * step - pagerX.get();
+    // Aim at where the board will rest if it is still turning to this column.
+    const turning = turningTo.get();
+    const toX = PAD + column * step - (turning >= 0 ? turning * step : pagerX.get());
     const toY = gapY - (scrolls.get()[column] ?? 0);
     const settle = (finished?: boolean) => {
       'worklet';
@@ -310,7 +358,7 @@ export function BoardPager({ ref, columns, columnWidth, gap, initial, onCurrent,
       floatY.set(withSpring(toY, DROP_SPRING, settle));
       lift.set(withSpring(0, DROP_SPRING));
     }
-    scheduleOnRN(dropTick);
+    if (!canceled) scheduleOnRN(dropTick);
   };
 
   const pan = usePanGesture({
@@ -331,11 +379,14 @@ export function BoardPager({ ref, columns, columnWidth, gap, initial, onCurrent,
       const id = box.id;
       const grabX = x - PAD - column * step;
       const grabY = y - box.y;
-      drag.set({ id, height: box.h, grabX, grabY });
+      const from = { column, index: (lists[column] ?? []).indexOf(id) };
+      drag.set({ id, height: box.h, grabX, grabY, from });
       finger.set({ x: event.x, y: event.y });
+      liftedAt.set({ x: event.x, y: event.y });
+      armed.set(false);
       floatX.set(event.x - grabX);
       floatY.set(event.y - grabY);
-      target.set({ column, index: (lists[column] ?? []).indexOf(id) });
+      target.set(from);
       tilt.set({ x: 0, v: 0 });
       speed.set(0);
       dwell.set(0);
@@ -347,18 +398,22 @@ export function BoardPager({ ref, columns, columnWidth, gap, initial, onCurrent,
       const active = drag.get();
       if (!active || dropping.get()) return;
       finger.set({ x: event.x, y: event.y });
+      if (!armed.get()) {
+        const start = liftedAt.get();
+        if (Math.hypot(event.x - start.x, event.y - start.y) > ARM_DISTANCE) armed.set(true);
+      }
       floatX.set(event.x - active.grabX);
       floatY.set(event.y - active.grabY);
       speed.set(event.velocityX);
       speedAge.set(0);
     },
-    onDeactivate: () => {
+    onDeactivate: (event) => {
       'worklet';
-      release();
+      release(event.canceled);
     },
-    onFinalize: () => {
+    onFinalize: (event) => {
       'worklet';
-      release();
+      release(event.canceled);
     },
   });
 

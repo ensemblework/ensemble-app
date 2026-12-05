@@ -50,7 +50,9 @@ export function BoardScreen({ boardId }: { boardId: string }) {
   const board = useBoard(boardId);
   const boards = useBoards();
   const labels = useBoardLabels(boardId);
-  const { move } = useMoveCard(boardId);
+  const { move } = useMoveCard(boardId, {
+    onError: (error) => Alert.alert("Couldn't move the card", error instanceof ApiError ? error.message : 'Check the connection and try again.'),
+  });
   const jobs = useLiveJobs();
   const create = useCreateCard(boardId);
   const headerHeight = useHeaderHeight();
@@ -85,10 +87,12 @@ export function BoardScreen({ boardId }: { boardId: string }) {
     pager.current?.show(index);
   }
 
+  const refetchBoard = board.refetch;
+  const refetchLabels = labels.refetch;
   const pull = useCallback(() => {
     setPulling(true);
-    void Promise.allSettled([board.refetch(), labels.refetch()]).finally(() => setPulling(false));
-  }, [board, labels]);
+    void Promise.allSettled([refetchBoard(), refetchLabels()]).finally(() => setPulling(false));
+  }, [refetchBoard, refetchLabels]);
 
   function newCard() {
     const column = columns[page];
@@ -98,7 +102,7 @@ export function BoardScreen({ boardId }: { boardId: string }) {
 
   const moveCard = useCallback(
     (card: Card, to: BoardColumnView, index: number) => {
-      move({ card, to, index }, (error) => Alert.alert("Couldn't move the card", error instanceof ApiError ? error.message : 'Check the connection and try again.'));
+      move({ card, to, index });
     },
     [move],
   );
