@@ -12,6 +12,7 @@ import { AppText } from '@/components/app-text';
 import { Icon } from '@/components/icon';
 import { SegmentedControl } from '@/components/segmented-control';
 import { colors, radius, space, type } from '@/theme';
+import { goBackOr } from '@/utils/go-back';
 
 import { AgentMark, engineLabel } from './agent-mark';
 import { chosenComputer, useComputerChoice } from './computer-store';
@@ -139,7 +140,7 @@ export function NewThreadScreen() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Close"
-            onPress={() => router.back()}
+            onPress={() => goBackOr('/agents')}
             hitSlop={8}
             style={{ width: 36, height: 36, borderRadius: radius.capsule, backgroundColor: colors.s2, borderWidth: 1, borderColor: colors.glassLine, alignItems: 'center', justifyContent: 'center' }}>
             <Icon name="close" size={16} />
