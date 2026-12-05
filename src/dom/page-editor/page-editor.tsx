@@ -10,10 +10,11 @@ import { useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties, type R
 
 import { colors, radius } from '@/theme/tokens';
 
-import type { PageEditorHandle, PageEditorState, PageMentionTarget } from './commands';
-import { editorState, insertBlock, setBlock, toggleMark } from './editor-commands';
+import type { PageEditorHandle, PageEditorState, PageMentionTarget, PageSuggestion } from './commands';
+import { applySuggestion, editorState, indent, insertBlock, insertPageLink, outdent, setBlock, startMention, toggleMark } from './editor-commands';
 import { pageExtensions, type EditorHandlers } from './extensions';
 import { rememberOriginals, toEditorDoc, toPageDoc, type Originals, type PageDocument, type PageNode } from './page-doc';
+import { activeSuggestion } from './suggestions';
 
 /** How long typing pauses before `onChange` sends the page. */
 const CHANGE_PAUSE_MS = 600;
@@ -43,6 +44,8 @@ export type PageEditorProps = {
   onReady?: (contentKey: string) => void | Promise<void>;
   /** The content's height, when it changes (for a page that scrolls natively). */
   onHeight?: (height: number) => void | Promise<void>;
+  /** `@` or `/` is being typed: list the matches, and send the pick with `applySuggestion`. Null once it ends. */
+  onSuggest?: (suggestion: PageSuggestion | null) => void | Promise<void>;
   onOpenMention?: (target: PageMentionTarget) => void | Promise<void>;
   onOpenPage?: (pageId: string) => void | Promise<void>;
   /** An image kept in Files, as a data URI: native fetches it with the signed-in key. */
@@ -96,11 +99,18 @@ export default function PageEditor(props: PageEditorProps) {
     latest.current = callbacks;
   });
 
+  const lastSuggestion = useRef('null');
   const extensions = useMemo(() => {
     const handlers: EditorHandlers = {
       openMention: (target) => void latest.current.onOpenMention?.(target),
       openPage: (pageId) => void latest.current.onOpenPage?.(pageId),
       loadImage: (fileId) => latest.current.loadImage?.(fileId) ?? Promise.reject(new Error('No image loader.')),
+      suggest: (suggestion) => {
+        const key = JSON.stringify(suggestion);
+        if (key === lastSuggestion.current) return;
+        lastSuggestion.current = key;
+        void latest.current.onSuggest?.(suggestion);
+      },
     };
     return pageExtensions({ placeholder, handlers: () => handlers });
     // The placeholder is fixed per page; a new one would rebuild the editor.
@@ -116,6 +126,7 @@ export default function PageEditor(props: PageEditorProps) {
   );
 
   const current = useRef<Editor | null>(null);
+  const root = useRef<HTMLDivElement>(null);
   const originals = useRef<Originals>(new Map());
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const touched = useRef(false);
@@ -136,7 +147,7 @@ export default function PageEditor(props: PageEditorProps) {
   const emitState = () => {
     const editor = current.current;
     if (!editor || editor.isDestroyed || !latest.current.onStateChange) return;
-    const state = editorState(editor, focused.current, timer.current !== undefined);
+    const state = editorState(editor, focused.current, timer.current !== undefined, root.current);
     const key = JSON.stringify(state);
     if (key === lastState.current) return;
     lastState.current = key;
@@ -204,6 +215,18 @@ export default function PageEditor(props: PageEditorProps) {
         insertBlock: (kind) => run((editor) => insertBlock(editor, kind, touched.current))(),
         setBlock: (kind) => run((editor) => setBlock(editor, kind))(),
         toggleMark: (mark) => run((editor) => toggleMark(editor, mark))(),
+        indent: run((editor) => indent(editor)),
+        outdent: run((editor) => outdent(editor)),
+        startMention: run((editor) => startMention(editor)),
+        applySuggestion: (choice) =>
+          run((editor) => {
+            // The range as it is now: what was typed after the list last updated goes too.
+            const active = activeSuggestion(editor);
+            if (active) applySuggestion(editor, active.range, choice);
+            // A page made from `/` while the caret moved on: its link still goes in, at the caret.
+            else if (choice.type === 'pageLink') insertPageLink(editor, choice, touched.current);
+          })(),
+        insertPageLink: (link) => run((editor) => insertPageLink(editor, link, touched.current))(),
         undo: run((editor) => editor.chain().focus().undo().run()),
         redo: run((editor) => editor.chain().focus().redo().run()),
         focus: run((editor) => editor.commands.focus(touched.current ? undefined : 'end')),
@@ -216,7 +239,6 @@ export default function PageEditor(props: PageEditorProps) {
     [],
   );
 
-  const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const element = root.current;
     if (!element || typeof ResizeObserver === 'undefined') return;
@@ -241,6 +263,8 @@ export default function PageEditor(props: PageEditorProps) {
 
   const style = {
     ...themeVars,
+    // On web the editor sits in the app's own flex layout: it keeps its content's height there too (`onHeight`).
+    flexShrink: 0,
     paddingTop: inset.top ?? 0,
     paddingBottom: inset.bottom ?? 0,
     paddingLeft: inset.horizontal ?? 22,

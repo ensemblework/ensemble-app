@@ -161,6 +161,30 @@ export async function savePage(target: PageTarget, body: { revision: number; con
 
 export const isSaveConflict = (error: unknown) => error instanceof ApiError && error.status === 409;
 
+/**
+ * Where a mention opens on the web app (`mentionHref` in shared-types), for the kinds the phone
+ * has no screen for. Null for a date, which opens nothing.
+ */
+export function mentionWebUrl(mention: { kind: string; id: string; label: string }): string | null {
+  const id = encodeURIComponent(mention.id);
+  const label = encodeURIComponent(mention.label);
+  const path: Record<string, string> = {
+    task: `/tasks/${id}`,
+    project: `/projects/${id}`,
+    people: `/context?tab=people&search=${label}`,
+    repo: `/context?tab=repos&search=${label}`,
+    skill: `/skills?skill=${id}`,
+    diagram: `/diagrams/${id}`,
+    plot: mention.id.includes('/') ? `/plots?space=${encodeURIComponent(mention.id.split('/')[0]!)}&tile=${mention.id.split('/')[1]}` : `/plots/${id}`,
+    dataset: '/plots',
+    file: `/files/${id}`,
+    deliverable: `/today?deliverable=${id}`,
+    page: `/pages/${id}`,
+    meeting: `/meetings?session=${id}`,
+  };
+  return path[mention.kind] ? `${config.webUrl}${path[mention.kind]}` : null;
+}
+
 /** The page on the web app, for Share and "Open on the web". */
 export function pageWebUrl(target: PageTarget) {
   return `${config.webUrl}/${target.kind === 'page' ? 'pages' : 'tasks'}/${encodeURIComponent(target.id)}`;
@@ -168,13 +192,17 @@ export function pageWebUrl(target: PageTarget) {
 
 const CreatedPageSchema = z.object({ page: z.object({ id: z.string(), title: z.string() }).loose() });
 
-/** `POST /api/pages`: a new, empty page of its own (the Pages header's compose button). */
+/**
+ * `POST /api/pages`: a new, empty page of its own (the Pages header's compose button), or one
+ * inside a page or a task's page (`/` Page in the editor; the server refuses one nested too deep).
+ */
 export function useCreatePage() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: async () => {
+    mutationFn: async (parent?: PageTarget) => {
       if (config.useMocks) return { id: `pg-new-${Date.now().toString(36)}`, title: 'Untitled' };
-      const { page } = await apiFetch('/api/pages', { method: 'POST', body: {}, schema: CreatedPageSchema });
+      const body = parent ? (parent.kind === 'page' ? { parentId: parent.id } : { parentTaskId: parent.id }) : {};
+      const { page } = await apiFetch('/api/pages', { method: 'POST', body, schema: CreatedPageSchema });
       return page;
     },
     onSettled: () => client.invalidateQueries({ queryKey: pageKeys.directories() }),
