@@ -54,8 +54,8 @@ Type scale (`type` in `src/theme/typography.ts`, used through `<AppText variant=
 
 | Area | Follows | Signature pieces |
 | --- | --- | --- |
-| Node and Crew | Grok Bot iPhone app | Floating glass round buttons, floating header capsule (avatar + name + @handle), rounded bubbles (peach for you), file chips, capsule composer with + / mic / orange send, floating search capsule |
-| Agents | Cursor (list, Changes diff, review actions), Orca (grouped lists, new-thread sheet, glance cards), and the Claude and Codex iPhone apps (replies) | Minimal rows with the agent's logo + status dot, Chat / Changes segmented control, Allow card, replies on the whole canvas (no bubble) with "Thought for" / "Used N tools" rows |
+| Node and Crew | Grok Bot iPhone app | Floating glass round buttons, floating header capsule (avatar + name + @handle), rounded bubbles (peach for you), file chips, capsule composer with + / mic / orange send, search as a round button in the top bar (the owner moved it from the mockup's floating capsule) |
+| Agents | Cursor (list), Orca (grouped lists, new-thread sheet, glance cards), the web Code tab (projects and folders, Bin), and the Claude and ChatGPT iPhone apps (everything in the chat: replies on the whole canvas, trace rows and the trace sheet) | Minimal rows with the agent's logo + status dot, Allow card, replies on the whole canvas (no bubble) with one short trace row per run of thinking and tool calls ("Worked for 2m 38s ›") |
 | Pages & Boards | Notion iOS app | Page tree with monochrome line icons, property rows, one board column per swipe |
 | Today, More, Settings | Ensemble web, laid out for a phone | Glance chips, amber banner, grouped lists |
 
@@ -83,8 +83,12 @@ Built (in `src/components/`):
 | `ListRow` | `list-row.tsx` | Avatar, title, subtitle, trailing time, badge or action. `badgeTone="accent"` for Node unread counts |
 | `SegmentedControl` | `segmented-control.tsx` | Glass (36 pt) and solid (44 pt), matched to the mockup rather than the system control |
 | `OwnBubble`, `NodeBubble`, `AgentBubble` | `chat-bubble.tsx` | Peach own bubble, node bubble, agent thread bubbles |
-| `ToolCallRow`, `UsedTools` | `tool-call-row.tsx` | One tool line with the paperclip glyph, and "Used N tools" |
-| `StepsSummary` | `steps-summary.tsx` | List glyph, step count, detail, disclosure chevron, and the step still running |
+| `ToolCallRow`, `UsedTools` | `tool-call-row.tsx` | One tool line with the paperclip glyph, and "Used N tools" (in the gallery only: chats use `TraceRow`) |
+| `StepsSummary` | `steps-summary.tsx` | List glyph, step count, detail, disclosure chevron, and the step still running (in the gallery only: chats use `TraceRow`) |
+| `TraceRow` | `trace-row.tsx` | One short row per run of thinking and tool calls, as the Claude iPhone app: a fitting line icon (a spinner while it runs), muted words ("Read 5 files", "Searched the web", "Worked for 2m 38s"), a red failed count, a chevron. Agents threads and Node chats |
+| `TraceSheet` | `trace-sheet.tsx` | The run as a vertical timeline in a page sheet with Close: thoughts as bullet lines, each tool call as icon + short title + one line of detail (tap a long one to read it all), notes, a footer line. Loading, error, empty |
+| `trace-model` | `trace-model.ts` | Pure: raw tool names and inputs from every agent and Node's own tools in plain words (`describeTool`), a row's words (`traceLabel`), the sheet's rows (`traceRows`), and an agent program's own lines ("Info: …") taken out of a reply (`splitSystemLines`). Unit tested |
+| `KeyboardRoom` | `keyboard-room.tsx` | A full-screen chat's body kept above the keyboard frame by frame (`react-native-keyboard-controller`'s animation); what `KeyboardAvoidingView` did, without its Reanimated warning |
 | `AllowCard` | `allow-card.tsx` | Command, working directory, Don't allow / Allow |
 | `FileChip` | `file-chip.tsx` | File and PDF chips. Opens through the system share sheet, not in the app |
 | `LinkChip` | `link-chip.tsx` | Inline link |
@@ -96,7 +100,7 @@ Built (in `src/components/`):
 | `EmptyState` | `empty-state.tsx` | Clear state, with a line icon |
 | `ErrorState` | `error-state.tsx` | Couldn't load, with Try again |
 | `LoadingSkeleton`, `LoadingRows` | `loading-skeleton.tsx` | Pulsing blocks |
-| `MarkdownView` | `markdown-view.tsx` | `marked` lexer to components: headings, paragraphs, lists (ordered, nested, tasks; the marker sits in the item's padding so text wraps like a paragraph), quotes, rules, code (`CodeView` with its language and Copy, scrolls sideways), tables (`markdown-table.tsx`: columns sized to their text, sideways scroll, Copy, full screen), images (`markdown-image.tsx`: inline at their shape, full screen with pinch to zoom and Share; a path on the agent's computer says so), and Ensemble records (`record-card.tsx`: a page, task or file link shows its title, never its address, and a card after the block; pages and tasks open in Pages, files in the file viewer). Text, links and inline code always wrap. View only. `variant`: `document`, `chat` (the node bubble's size; short links keep the link chip) or `reply` (an agent's answer on the whole canvas). `renderLink` draws a link another way (Node chats: @mention chips, underlined issue numbers); `recordCards={false}` turns the cards off; `streaming` (text still arriving) shows no cards and looks up no titles until it is complete. Pure parts in `markdown-model.ts` |
+| `MarkdownView` | `markdown-view.tsx` | `marked` lexer to components: headings, paragraphs, lists (ordered, nested, tasks; the marker sits in the item's padding so text wraps like a paragraph), quotes, rules, code (`CodeView` with its language and Copy, scrolls sideways), tables (`markdown-table.tsx`: columns sized to their text and fitted to the width when their words fit, cells wrap, otherwise sideways scroll; Copy, full screen), images (`markdown-image.tsx`: inline at their shape, full screen with pinch to zoom and Share; a path on the agent's computer says so), and Ensemble records (`record-card.tsx`: a page, task or file link shows its title, never its address, and a card after the block; pages and tasks open in Pages, files in the file viewer). Text, links and inline code always wrap. View only. `variant`: `document`, `chat` (the node bubble's size; short links keep the link chip) or `reply` (an agent's answer on the whole canvas). `renderLink` draws a link another way (Node chats: @mention chips, underlined issue numbers); `recordCards={false}` turns the cards off; `streaming` (text still arriving) shows no cards and looks up no titles until it is complete. Pure parts in `markdown-model.ts` |
 | `CodeView` | `code-view.tsx` | `prism-react-renderer`. View only. Shell and diff have no grammar and show as plain mono. Optional `header` (language and Copy), `lineNumbers={false}` and `overflow="scroll"` (lines stay whole and scroll sideways), as a code block in a reply. A whole file needs a virtualised list of lines |
 | `MemberCluster` | `member-cluster.tsx` | A crew's avatar: up to four member faces in the corners of a square (58/39 in Chats, 40/24 in the crew chat header, 120/68 on the crew profile) |
 | `ImageStack` | `image-stack.tsx` | Photos in a chat or thread: up to three cards fanned out, the count and a caption beside them. A card without a picture draws a placeholder. Tapping hands the pictures to the system, never an in-app viewer |
@@ -116,7 +120,7 @@ Subtle haptics come from `haptics` in `src/utils/haptics.ts`, and the shared pie
 
 The development gallery (`src/app/dev/gallery.tsx`, hidden in a release build) shows each of these.
 
-The **diff view** is built for Changes review in `src/screens/agents/diff-view.tsx` (numbered lines, red and green bands, "N unmodified lines" folds, view only); it moves here when a second screen needs it. The **context menu** is used directly in each screen, not a wrapper here. Node chats draws the mockup's message menu on every platform (`src/screens/node-chats/message-menu.tsx`, over a blur on the iPhone). A `Host` or `RNHostView` with `matchContents` gets its height from SwiftUI a few frames after layout, so never put one around a row of a virtualised list (FlashList, FlatList), whose rows are placed by their measured heights: use a drawn menu there. A fixed-size trigger (a 44 pt ••• button) or a row in a plain `ScrollView` is fine. The segmented control is custom: `@expo/ui`'s system control does not match the glass sizes in the mockups.
+The **context menu** is used directly in each screen, not a wrapper here. Node chats draws the mockup's message menu on every platform (`src/screens/node-chats/message-menu.tsx`, over a blur on the iPhone). A `Host` or `RNHostView` with `matchContents` gets its height from SwiftUI a few frames after layout, so never put one around a row of a virtualised list (FlashList, FlatList), whose rows are placed by their measured heights: use a drawn menu there. A fixed-size trigger (a 44 pt ••• button) or a row in a plain `ScrollView` is fine. The segmented control is custom: `@expo/ui`'s system control does not match the glass sizes in the mockups.
 
 Put a component in `src/components/` only when two screens use it. A piece used by one screen lives next to that screen in `src/screens/<area>/`.
 
@@ -128,7 +132,7 @@ Put a component in `src/components/` only when two screens use it. A piece used 
 4. **Board cards show exactly one tag.**
 5. **Node has no generic new-chat / node-picker home.** Tap a row to chat; **+** opens Create.
 6. **Create offers Node and Crew only.** Room is out of v1.
-7. In **Changes**, Accept, Reject and Commit & push are review actions, not editing.
+7. A thread shows what a turn changed, view only (the owner asked for everything in the chat, with no Changes review): reviewing, accepting and committing changes happen on the computer or the web.
 8. **Metrics** shows each connected agent's limits, usage, reset times and one or two small charts, not the full web Metrics page.
 9. **Files** is in v1, under More.
 10. **No emoji in the app's own UI.** Page icons, pinned tiles, list rows, headings and empty states use a monochrome line icon from `Icon`, or no icon, as the mockups now show. That includes emoji icons the API sends (a page icon, a pinned card). Emoji typed in a Node chat message, and message reactions, still render: that is the person's content, not the app's chrome.

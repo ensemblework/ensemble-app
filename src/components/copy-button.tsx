@@ -1,11 +1,11 @@
 import * as Clipboard from 'expo-clipboard';
-import * as Haptics from 'expo-haptics';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable } from 'react-native';
 
 import { AppText } from '@/components/app-text';
 import { Icon } from '@/components/icon';
 import { colors } from '@/theme';
+import { haptics } from '@/utils/haptics';
 
 /** Copy text, with a light tap and "Copied" for a moment. */
 export function useCopy(): { copied: boolean; copy: (text: string) => void } {
@@ -18,7 +18,7 @@ export function useCopy(): { copied: boolean; copy: (text: string) => void } {
     copied,
     copy: (text: string) => {
       void Clipboard.setStringAsync(text);
-      if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
+      haptics.success();
       setCopied(true);
       if (timer.current) clearTimeout(timer.current);
       timer.current = setTimeout(() => setCopied(false), 1600);

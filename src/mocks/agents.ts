@@ -1,12 +1,11 @@
-import type { FileDiff, Repo, ReviewSource, TerminalOutput } from '@/api/hub/code';
+import type { Repo, TerminalOutput } from '@/api/hub/code';
 import type { Device } from '@/api/hub/devices';
 import { mockPendingDecisions, useMockNeedsMe } from '@/api/hub/decisions-mock';
 import type { Ask, ThreadDetail, ThreadSummary, Turn, TurnFile, TurnRun } from '@/api/hub/threads';
-import { parseUnifiedDiff } from '@/screens/agents/diff';
 
 /**
  * Mock-mode fixtures (`EXPO_PUBLIC_USE_MOCKS=1`) for Agents: Agents home, a live
- * and a finished thread, Changes review, the terminal and New thread. Content
+ * and a finished thread, the terminal and New thread. Content
  * is copied from design/02-agents (agent names, titles, diffs and numbers there
  * are mock data too). The live thread streams: its reply grows a few words at
  * each read, as a real turn's steps do while the screen polls them.
@@ -52,6 +51,14 @@ export const mockDevices: Device[] = [
 ];
 
 const HOME = { deviceId: 'dev-home', deviceName: "Akash's-HomeServer", folder: '~/code/ensemble' };
+const TRELLIS = { deviceId: 'dev-home', deviceName: "Akash's-HomeServer", folder: '~/code/trellis' };
+
+/** The Code tab's projects (`GET /api/agent/projects`). */
+const projects = [
+  { id: 'p-phone', name: 'Phone app', folder: '~/code/ensemble-app', threads: 2 },
+  { id: 'p-node', name: 'Node brain', folder: '~/code/ensemble-node', threads: 0 },
+];
+const PHONE = { id: 'p-phone', name: 'Phone app' };
 
 const LIVE_ID = 't-summarise';
 const FINISHED_ID = 't-board-columns';
@@ -63,14 +70,28 @@ const EXPLAIN_ID = 't-explain';
  */
 const threads: ThreadSummary[] = [
   { id: LIVE_ID, title: 'Summarise repo', updatedAt: ago(0), turns: 1, last: { id: 'j-summarise', status: 'running', engine: 'codex', model: 'gpt-6.1-sol' }, place: HOME },
+  { id: 't-summarise-docs', parentId: LIVE_ID, title: 'Read the docs folder', updatedAt: ago(MIN), turns: 1, last: { id: 'j-summarise-docs', status: 'succeeded', engine: 'claude-code', model: 'sonnet' }, place: HOME },
   { id: 'thread-1', title: 'Test reply working', updatedAt: ago(2 * MIN), turns: 2, last: { id: 'job-1', status: 'waiting_approval', engine: 'claude-code', model: 'opus' }, place: HOME },
   { id: 'thread-2', title: "Agent's own cloud", updatedAt: ago(3 * MIN), turns: 1, last: { id: 'job-2', status: 'waiting_approval', engine: 'codex', model: 'gpt-6.1-sol' }, place: HOME },
-  { id: 't-peek', title: 'Peek tap feedback', updatedAt: ago(4 * MIN), turns: 2, last: { id: 'j-peek', status: 'running', engine: 'cursor-agent', model: 'auto' }, place: HOME },
-  { id: EXPLAIN_ID, title: 'Explain repository layout', updatedAt: ago(20 * MIN), turns: 1, last: { id: 'j-explain', status: 'succeeded', engine: 'copilot-cli', model: 'mai-code-2' }, place: HOME },
-  { id: FINISHED_ID, title: 'Board columns swipe', updatedAt: ago(60 * MIN), turns: 1, last: { id: 'j-board', status: 'succeeded', engine: 'codex', model: 'gpt-6.1-sol' }, place: HOME },
-  { id: 't-settings', title: 'Settings grouped list', updatedAt: ago(3 * 60 * MIN), turns: 3, last: { id: 'j-settings', status: 'succeeded', engine: 'copilot-cli', model: 'mai-code-2' }, place: HOME },
-  { id: 't-sync', title: 'Retry calendar sync', updatedAt: ago(26 * 60 * MIN), turns: 1, last: { id: 'j-sync', status: 'failed', engine: 'claude-code', model: 'opus' }, place: HOME },
+  { id: 't-peek', title: 'Peek tap feedback', updatedAt: ago(4 * MIN), turns: 2, last: { id: 'j-peek', status: 'running', engine: 'cursor-agent', model: 'auto' }, place: HOME, project: PHONE },
+  { id: EXPLAIN_ID, title: 'Explain repository layout', updatedAt: ago(20 * MIN), turns: 1, last: { id: 'j-explain', status: 'succeeded', engine: 'copilot-cli', model: 'mai-code-2' }, place: TRELLIS },
+  { id: FINISHED_ID, title: 'Board columns swipe', updatedAt: ago(60 * MIN), turns: 1, last: { id: 'j-board', status: 'succeeded', engine: 'codex', model: 'gpt-6.1-sol' }, place: HOME, project: PHONE },
+  { id: 't-settings', title: 'Settings grouped list', updatedAt: ago(3 * 60 * MIN), turns: 3, last: { id: 'j-settings', status: 'succeeded', engine: 'copilot-cli', model: 'mai-code-2' }, place: HOME, project: PHONE },
+  { id: 't-sync', title: 'Retry calendar sync', updatedAt: ago(26 * 60 * MIN), turns: 1, last: { id: 'j-sync', status: 'failed', engine: 'claude-code', model: 'opus' }, place: TRELLIS },
+  { id: 't-lint', title: 'Fix lint warnings', updatedAt: ago(30 * 60 * MIN), turns: 1, last: { id: 'j-lint', status: 'succeeded', engine: 'gemini-cli', model: null }, place: { deviceId: 'dev-home', deviceName: "Akash's-HomeServer", folder: null } },
 ];
+
+/** Already in the Bin. */
+const binned = new Map<string, ThreadSummary>([
+  ['t-old', { id: 't-old', title: 'Try the old sync worker', updatedAt: ago(2 * 24 * 60 * MIN), turns: 1, last: { id: 'j-old', status: 'cancelled', engine: 'codex', model: null }, place: HOME, deletedAt: ago(24 * 60 * MIN), purgeAt: new Date(started + 6 * 24 * 60 * MIN).toISOString() }],
+]);
+const renamed = new Map<string, string>();
+const moved = new Map<string, { id: string; name: string } | null>();
+
+/** This session's renames and moves on a row. */
+function withEdits(thread: ThreadSummary): ThreadSummary {
+  return { ...thread, title: renamed.get(thread.id) ?? thread.title, ...(moved.has(thread.id) ? { project: moved.get(thread.id) } : {}) };
+}
 
 /** Pinned on this phone, as drawn: Summarise repo and Board columns swipe. */
 const pinned = [LIVE_ID, FINISHED_ID];
@@ -104,39 +125,45 @@ function turn(fields: Partial<Turn> & Pick<Turn, 'id' | 'status' | 'instructions
 const LIVE_REPLY =
   '**Ensemble** is an AI notes app and workspace for tasks, pages and files. It runs your coding agents on a paired computer. Threads live in the `Code` tab, one per folder, and each turn continues the agent session before it.';
 
+/** The live turn reads files for its first few seconds, then writes its answer. */
+const READING_MS = 8000;
+
 /** How much of the live reply has "arrived": a few more words at each read. */
 function streamedReply(): string {
   const words = LIVE_REPLY.split(' ');
-  const shown = Math.min(words.length, 4 + Math.floor((Date.now() - started) / 450));
+  const shown = Math.min(words.length, 4 + Math.floor(Math.max(0, Date.now() - started - READING_MS) / 450));
   return words.slice(0, shown).join(' ');
 }
 
 const call = (name: string, path: string, ok: boolean | null = true) => ({ name, args: JSON.stringify({ path }), summary: path, ...(ok === null ? {} : { ok }) });
 
 function liveRun(): TurnRun {
+  const reading = Date.now() - started < READING_MS;
   return {
     id: 'r-summarise',
     startedAt: ago(90_000),
     endedAt: null,
     steps: [
       { id: 's1', index: 0, title: 'Thinking', status: 'done', reasoning: 'Read the overview and the Code tab doc first, then search for how Needs me is wired before summarising.', startedAt: ago(90_000), endedAt: ago(86_000) },
+      { id: 's2', index: 1, title: 'Message', status: 'done', output: 'I’ll read the overview and the Code tab doc, then check how Needs me is wired.', startedAt: ago(86_000), endedAt: ago(86_000) },
       {
-        id: 's2',
-        index: 1,
+        id: 's3',
+        index: 2,
         title: 'Tools',
-        status: 'running',
+        status: 'done',
         startedAt: ago(86_000),
+        endedAt: ago(40_000),
         toolCalls: [
           call('Read', 'docs/00_PROJECT_OVERVIEW.md'),
           call('Read', 'docs/01_ARCHITECTURE.md'),
-          call('Grep', '"Needs me"'),
+          { name: 'Grep', args: JSON.stringify({ pattern: 'Needs me', path: 'apps' }), summary: 'Grep "Needs me"', ok: true },
           call('Read', 'apps/hub-api/src/routes/decisions.ts'),
-          call('Glob', 'apps/*/package.json'),
+          { name: 'Glob', args: JSON.stringify({ pattern: 'apps/*/package.json' }), summary: 'Glob apps/*/package.json', ok: true },
           call('Read', 'README.md'),
-          call('Read', 'docs/16_CODE_TAB.md', null),
         ],
       },
-      { id: 's3', index: 2, title: 'Message', status: 'running', output: streamedReply(), startedAt: ago(10_000) },
+      { id: 's4', index: 3, title: 'Tools', status: reading ? 'running' : 'done', startedAt: ago(40_000), toolCalls: [call('Read', 'docs/16_CODE_TAB.md', reading ? null : true)] },
+      ...(reading ? [] : [{ id: 's5', index: 4, title: 'Message', status: 'running', output: streamedReply(), startedAt: ago(10_000) }]),
     ],
   };
 }
@@ -239,7 +266,13 @@ const turnFiles: TurnFile[] = [
  * as the owner saw on the iPhone: the thread splits them into paragraphs.
  */
 const EXPLAIN_REPLY = [
-  'I’ll map the top-level structure, read the repository guidance, and trace the main entry points and tests.I have the high-level map; I’m tracing the startup, state, and lesson execution paths so the explanation reflects how pieces communicate.Trellis is a pnpm monorepo for an Electron-based AI tutoring IDE.',
+  'Info: Remote index: queued ensemblework/trellis for indexingI’ll read the project docs, map the main folders, and check the entry points before summarising.I have the high-level map; I’m tracing the startup, state, and lesson execution paths so the explanation reflects how pieces communicate.**Trellis is a TypeScript/Electron desktop IDE with an AI teacher.** It separates UI, teaching logic and shared utilities, but builds as one desktop application.',
+  '',
+  '| Folder | Responsibility |',
+  '| --- | --- |',
+  '| [`apps/ide-shell/`](apps/ide-shell/) | Application entry point: manages windows, native services, `preload/` (the typed bridge) and `renderer/` (the React workbench, state and the teacher stage). |',
+  '| [`apps/agent-server/`](apps/agent-server/) | Lesson labs, curated packs, the model runtime and safety checks. |',
+  '| `packages/lesson-engine/` | The shared lesson state machine and grading. |',
   '',
   '## Top level',
   '',
@@ -308,24 +341,30 @@ const explainRun: TurnRun = {
   startedAt: ago(23 * MIN),
   endedAt: ago(20 * MIN),
   steps: [
-    { id: 'e1', index: 0, title: 'Thinking', status: 'done', reasoning: 'Start from the README and the workspace file, then follow each app’s entry point.', startedAt: ago(23 * MIN), endedAt: ago(23 * MIN - 5000) },
+    { id: 'e0', index: 0, title: 'Message', status: 'done', output: 'Info: Remote index: queued ensemblework/trellis for indexing', startedAt: ago(23 * MIN), endedAt: ago(23 * MIN) },
+    { id: 'e1', index: 1, title: 'Thinking', status: 'done', reasoning: '**Reading the guidance first**\n\nStart from the README and the workspace file, then follow each app’s entry point.', startedAt: ago(23 * MIN), endedAt: ago(23 * MIN - 5000) },
+    { id: 'e2', index: 2, title: 'Message', status: 'done', output: 'I’ll read the project docs, map the main folders, and check the entry points before summarising.', startedAt: ago(23 * MIN - 5000), endedAt: ago(23 * MIN - 5000) },
     {
-      id: 'e2',
-      index: 1,
+      id: 'e3',
+      index: 3,
       title: 'Tools',
       status: 'done',
       startedAt: ago(23 * MIN - 5000),
-      endedAt: ago(20 * MIN),
+      endedAt: ago(21 * MIN),
       toolCalls: [
-        call('Read', 'README.md'),
-        call('Read', 'pnpm-workspace.yaml'),
-        call('Glob', 'apps/*/package.json'),
-        call('Read', 'apps/ide-shell/src/main.ts'),
-        call('Read', 'apps/agent-server/src/index.ts'),
-        call('Grep', 'startAgentServer'),
-        { name: 'Bash', args: JSON.stringify({ command: 'pnpm test --filter lesson-engine' }), summary: 'pnpm test --filter lesson-engine', ok: false },
+        call('read', 'README.md'),
+        call('read', 'pnpm-workspace.yaml'),
+        { name: 'search', args: JSON.stringify({ pattern: 'apps/*/package.json' }), summary: 'Glob apps/*/package.json', ok: true },
+        call('read', 'apps/ide-shell/src/main.ts'),
+        call('read', 'apps/agent-server/src/index.ts'),
+        { name: 'search', args: JSON.stringify({ pattern: 'startAgentServer', path: 'apps' }), summary: 'Grep startAgentServer', ok: true },
+        { name: 'execute', args: JSON.stringify({ command: 'pnpm test --filter lesson-engine', description: 'Run the lesson engine tests' }), summary: 'pnpm test --filter lesson-engine', ok: false },
       ],
     },
+    { id: 'e4', index: 4, title: 'Message', status: 'done', output: 'I have the high-level map; I’m tracing the startup, state, and lesson execution paths so the explanation reflects how pieces communicate.', startedAt: ago(21 * MIN), endedAt: ago(21 * MIN) },
+    { id: 'e5', index: 5, title: 'Thinking', status: 'done', reasoning: 'The shell starts the server as a child process; the chat panel streams over a WebSocket.', startedAt: ago(21 * MIN), endedAt: ago(21 * MIN - 3000) },
+    { id: 'e6', index: 6, title: 'Tools', status: 'done', startedAt: ago(21 * MIN), endedAt: ago(20 * MIN), toolCalls: [{ name: 'fetch', args: JSON.stringify({ url: 'https://www.electronjs.org/docs/latest/tutorial/ipc' }), summary: 'Electron IPC docs', ok: true }] },
+    { id: 'e7', index: 7, title: 'Message', status: 'done', output: '**Trellis is a TypeScript/Electron desktop IDE with an AI teacher.** It separates UI, teaching logic and shared utilities, but builds as one desktop application.', startedAt: ago(20 * MIN), endedAt: ago(20 * MIN) },
   ],
 };
 
@@ -380,64 +419,6 @@ function simpleThread(summary: ThreadSummary): ThreadDetail {
   };
 }
 
-// ---------- Changes review (design/02-agents/04-changes-review.png) ----------
-
-const reviewSource: ReviewSource = {
-  review: { id: 'rev-board', completedAt: null, runBranch: true, canPush: true },
-  repo: '~/code/ensemble',
-  branch: 'feat/board-columns',
-  title: 'Board columns swipe',
-  files: BOARD_FILES.map((file) => ({ ...file, status: file.path.includes('useColumnSnap') || file.path.includes('.test.') ? 'A' : 'M', binary: false })),
-  decisions: [],
-};
-
-const COLUMN_DIFF = `--- a/components/board/BoardColumn.tsx
-+++ b/components/board/BoardColumn.tsx
-@@ -34,5 +34,6 @@
- export function BoardColumn({ cards }) {
--  return <div style={{ width: 280 }}>
-+  const ref = useColumnSnap()
-+  return <section ref={ref} className={s.col}>
-     {cards.map(renderCard)}
--  </div>
-+    <ColumnFooter n={cards.length} />
-+  </section>
-@@ -75,3 +76,3 @@
- }
--export default BoardColumn
-+export default memo(BoardColumn)
-`;
-
-const GENERIC_DIFF = (path: string) => `--- a/${path}
-+++ b/${path}
-@@ -1,4 +1,5 @@
- import { useRef } from 'react'
--const WIDTH = 280
-+const WIDTH = 'calc(100vw - 32px)'
-+const SNAP = 'x mandatory'
- export const board = { WIDTH }
--// old layout
-+export const snap = { SNAP }
-`;
-
-function fileDiff(path: string): FileDiff {
-  const [parsed] = parseUnifiedDiff(path.endsWith('BoardColumn.tsx') ? COLUMN_DIFF : GENERIC_DIFF(path));
-  return {
-    diff: {
-      path,
-      isNew: false,
-      binary: false,
-      hunks: (parsed?.hunks ?? []).map((hunk, index) => ({
-        key: `${path}#${index}`,
-        oldStart: hunk.oldStart,
-        newStart: hunk.newStart,
-        lines: hunk.lines.map((line) => ({ type: line.kind, text: line.text, oldNo: line.oldNo, newNo: line.newNo })),
-      })),
-    },
-    decisions: [],
-  };
-}
-
 // ---------- New thread and terminal ----------
 
 const repos: Repo[] = [
@@ -482,7 +463,8 @@ function withActions(detail: ThreadDetail): ThreadDetail {
     return row;
   });
   const answered = useMockNeedsMe.getState().answered;
-  return { ...detail, turns, asks: detail.asks.filter((ask) => !answered.includes(ask.id)) };
+  const thread = { ...detail.thread, title: renamed.get(detail.thread.id) ?? detail.thread.title };
+  return { ...detail, thread, turns, asks: detail.asks.filter((ask) => !answered.includes(ask.id)) };
 }
 
 export const mockAgents = {
@@ -490,9 +472,33 @@ export const mockAgents = {
   finishedThreadId: FINISHED_ID,
   threads,
   pinned,
+  /** Finished since you last looked (Agents home's Unread filter). */
+  unread: [EXPLAIN_ID],
   /** `GET /api/agent/threads` with this session's answers. */
   threadsNow(): ThreadSummary[] {
-    return threads.map(withAnswers);
+    return threads.filter((row) => !binned.has(row.id)).map(withAnswers).map(withEdits);
+  },
+  binNow(): ThreadSummary[] {
+    return [...binned.values()].map(withEdits).sort((a, b) => (b.deletedAt ?? '').localeCompare(a.deletedAt ?? ''));
+  },
+  projects,
+  rename(id: string, title: string) {
+    renamed.set(id, title);
+  },
+  move(id: string, project: { id: string; name: string } | null) {
+    moved.set(id, project);
+  },
+  remove(id: string) {
+    const row = threads.find((thread) => thread.id === id);
+    if (row) binned.set(id, { ...row, deletedAt: new Date().toISOString(), purgeAt: new Date(Date.now() + 7 * 24 * 60 * MIN).toISOString() });
+  },
+  restore(id: string) {
+    binned.delete(id);
+  },
+  purge(id: string) {
+    binned.delete(id);
+    const index = threads.findIndex((thread) => thread.id === id);
+    if (index >= 0) threads.splice(index, 1);
   },
   thread(id: string): Promise<ThreadDetail> {
     if (id === LIVE_ID) return Promise.resolve(withActions(liveThread()));
@@ -521,8 +527,6 @@ export const mockAgents = {
     return Promise.resolve({ id: runId, startedAt: ago(MIN), endedAt: null, steps: [] });
   },
   turnFiles,
-  reviewSource,
-  fileDiff,
   repos,
   log,
   terminalOutput,

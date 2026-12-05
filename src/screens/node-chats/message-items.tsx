@@ -1,4 +1,4 @@
-import { createContext, memo, useContext, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { createContext, memo, useContext, useMemo, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { chatApprovalAnswers, useSettleApproval } from '@/api/node/approvals';
@@ -12,7 +12,7 @@ import { FileChip } from '@/components/file-chip';
 import { Icon } from '@/components/icon';
 import { ImageStack } from '@/components/image-stack';
 import { MarkdownView, type RenderLink } from '@/components/markdown-view';
-import { ToolCallRow } from '@/components/tool-call-row';
+import { TraceRow } from '@/components/trace-row';
 import { ErrorText } from '@/screens/needs-me/cards';
 import { PillButton } from '@/screens/needs-me/pill-button';
 import { colors, radius, space } from '@/theme';
@@ -20,13 +20,17 @@ import { colors, radius, space } from '@/theme';
 import { ChatFace } from './face';
 import { MessageMenu } from './message-menu';
 import type { MenuAction } from './message-menu-types';
-import { clockTime, hasLinks, toolsSummary, type ApprovalCardItem, type NodeInfo, type TimelineItem } from './timeline';
+import { clockTime, hasLinks, type ApprovalCardItem, type NodeInfo, type TimelineItem } from './timeline';
+import { toolsLabel } from './trace';
 
 /** What the message pieces need from the chat: who I am, the room's nodes, and the actions. */
 export type ChatContextValue = {
   meId: string;
   nodesByHandle: ReadonlyMap<string, NodeInfo>;
-  menuFor: (message: ChatMessage) => { actions: MenuAction[]; reactions: { emoji: string; mine: boolean }[]; disabled: boolean };
+  /** The long-press menu of a message: worked out when it opens. */
+  menuFor: (message: ChatMessage) => { actions: MenuAction[]; reactions: { emoji: string; mine: boolean }[] };
+  /** Opens the trace sheet with a reply's tools; `draftId`: a reply still being written, which the sheet follows. */
+  onOpenTrace: (message: ChatMessage | null, tools: readonly MessageTool[], live: boolean, draftId?: string) => void;
   onReact: (message: ChatMessage, emoji: string) => void;
   onOpenFile: (message: ChatMessage, file: MessageFile) => void;
   onOpenImages: (message: ChatMessage, files: MessageFile[]) => void;
@@ -38,20 +42,18 @@ export type ChatContextValue = {
 
 export const ChatContext = createContext<ChatContextValue | null>(null);
 
-/**
- * What a row that opens in place needs from the list: after it opened or
- * closed, its top before and now and its height (window coordinates), so
- * the list can keep it in view.
- */
-export const RowContext = createContext<{ keepInView: (wasTop: number, nowTop: number, height: number) => void } | null>(null);
-
 function useChat(): ChatContextValue {
   const value = useContext(ChatContext);
   if (!value) throw new Error('Message pieces need a ChatContext.');
   return value;
 }
 
-/** One list item of the conversation. Rows whose item did not change are not drawn again. */
+/**
+ * One list item of the conversation. A row is drawn again only when what it
+ * shows changed: the list rebuilds its items whenever a message arrives, but
+ * a message that did not change keeps the same object (React Query's
+ * structural sharing), so most rows are skipped.
+ */
 export const TimelineRow = memo(function TimelineRow({ item }: { item: TimelineItem }) {
   switch (item.type) {
     case 'day':
@@ -79,13 +81,49 @@ export const TimelineRow = memo(function TimelineRow({ item }: { item: TimelineI
     case 'draft':
       return <DraftMessage draft={item.draft} node={item.node} />;
   }
-});
+}, sameRow);
+
+/** Whether two items draw the same row. */
+export function sameRow(a: { item: TimelineItem }, b: { item: TimelineItem }): boolean {
+  const x = a.item;
+  const y = b.item;
+  if (x === y) return true;
+  if (x.type !== y.type || x.key !== y.key) return false;
+  switch (x.type) {
+    case 'day':
+      return x.label === (y as typeof x).label;
+    case 'own': {
+      const other = y as typeof x;
+      return x.message === other.message && x.showTime === other.showTime;
+    }
+    case 'node': {
+      const other = y as typeof x;
+      return (
+        x.message === other.message &&
+        x.node === other.node &&
+        x.showHeader === other.showHeader &&
+        x.tail === other.tail &&
+        x.cards.length === other.cards.length &&
+        x.cards.every((card, index) => card.message === other.cards[index]!.message && card.state === other.cards[index]!.state)
+      );
+    }
+    case 'approval': {
+      const other = y as typeof x;
+      return x.message === other.message && x.node === other.node && x.state === other.state;
+    }
+    case 'system':
+      return x.message === (y as typeof x).message;
+    case 'draft': {
+      const other = y as typeof x;
+      return x.draft === other.draft && x.node === other.node;
+    }
+  }
+}
 
 // ── Your messages ────────────────────────────────────────────────────────────
 
 function OwnMessage({ message, showTime }: { message: ChatMessage; showTime: boolean }) {
   const chat = useChat();
-  const menu = chat.menuFor(message);
   const deleted = isDeleted(message);
   const reply = replyOf(message);
   const files = messageFiles(message);
@@ -94,7 +132,7 @@ function OwnMessage({ message, showTime }: { message: ChatMessage; showTime: boo
       {deleted ? (
         <DeletedLine />
       ) : (
-        <MessageMenu {...menu} onReact={(emoji) => chat.onReact(message, emoji)} preview={{ text: message.body, mine: true }} align="right">
+        <MessageMenu items={() => chat.menuFor(message)} disabled={Boolean(message.local)} onReact={(emoji) => chat.onReact(message, emoji)} preview={{ text: message.body, mine: true }} align="right">
           <View
             style={{
               alignSelf: 'flex-end',
@@ -215,7 +253,6 @@ function NodeHeader({ name, time }: { name: string; time: string }) {
 function NodeMessage({ message, node, showHeader, tail, tools, cards }: { message: ChatMessage; node: NodeInfo | null; showHeader: boolean; tail: boolean; tools: MessageTool[]; cards: ApprovalCardItem[] }) {
   const chat = useChat();
   const renderLink = useRenderLink();
-  const menu = chat.menuFor(message);
   const deleted = isDeleted(message);
   const files = deleted ? [] : messageFiles(message);
   const reply = replyOf(message);
@@ -227,7 +264,8 @@ function NodeMessage({ message, node, showHeader, tail, tools, cards }: { messag
         <DeletedLine />
       ) : (
         <MessageMenu
-          {...menu}
+          items={() => chat.menuFor(message)}
+          disabled={Boolean(message.local)}
           onReact={(emoji) => chat.onReact(message, emoji)}
           preview={{ text: messagePreview(message), mine: false }}
           align="left"
@@ -243,7 +281,7 @@ function NodeMessage({ message, node, showHeader, tail, tools, cards }: { messag
         </MessageMenu>
       )}
       <Reactions message={message} align="left" />
-      {tools.length ? <ToolsRow tools={tools} face={tail ? node?.face : undefined} /> : tail ? <TailFace face={node?.face} /> : null}
+      {tools.length ? <ToolsTrace message={message} tools={tools} face={tail ? node?.face : undefined} /> : tail ? <TailFace face={node?.face} /> : null}
     </View>
   );
 }
@@ -273,75 +311,19 @@ function TailFace({ face }: { face?: NodeInfo['face'] }) {
 }
 
 /**
- * "Used 16 tools · Deep research, Search papers ⌄", and the tools one per
- * line when open. Opening or closing asks the list to keep the row in view
- * (in an inverted list a row grows upwards).
+ * The tools a reply used, as one trace row ("Searched papers 7 times, saved
+ * 6 files and 3 more ›") beside the node's face. Tapping it opens each tool
+ * in the trace sheet.
  */
-function ToolsRow({ tools, face, live }: { tools: readonly MessageTool[]; face?: NodeInfo['face']; live?: boolean }) {
-  const [open, setOpen] = useState(false);
-  const row = useContext(RowContext);
-  const box = useRef<ComponentRef<typeof View>>(null);
-  const wasTop = useRef<number | null>(null);
-  const summary = toolsSummary(tools);
-  const noun = summary.count === 1 ? 'tool' : 'tools';
-
-  function toggle() {
-    if (!row || !box.current) {
-      setOpen((value) => !value);
-      return;
-    }
-    box.current.measureInWindow((_x, y) => {
-      wasTop.current = y;
-      setOpen((value) => !value);
-    });
-  }
-
-  function onLayout() {
-    const before = wasTop.current;
-    if (before === null || !row) return;
-    wasTop.current = null;
-    box.current?.measureInWindow((_x, y, _width, height) => row.keepInView(before, y, height));
-  }
-
-  const header = (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ expanded: open }}
-      accessibilityLabel={`${live ? 'Using' : 'Used'} ${summary.count} ${noun}: ${summary.names}${summary.failed ? `, ${summary.failed} failed` : ''}`}
-      onPress={toggle}
-      hitSlop={{ top: 10, bottom: 10 }}
-      style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-      <Icon name="paperclip" size={14} color={colors.mu} />
-      <AppText variant="caption" style={{ color: colors.tx2, fontWeight: '600' }}>
-        {`${live ? 'Using' : 'Used'} ${summary.count} ${noun}`}
-      </AppText>
-      <AppText variant="caption" numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>
-        {`· ${summary.names}`}
-      </AppText>
-      {summary.failed ? (
-        <AppText variant="caption" style={{ color: colors.red, fontWeight: '600' }}>
-          {`· ${summary.failed} failed`}
-        </AppText>
-      ) : null}
-      <Icon name={open ? 'chevronUp' : 'chevronDown'} size={13} color={colors.mu} />
-    </Pressable>
-  );
+function ToolsTrace({ message, tools, face, live = false, draftId }: { message: ChatMessage | null; tools: readonly MessageTool[]; face?: NodeInfo['face']; live?: boolean; draftId?: string }) {
+  const chat = useChat();
+  const label = useMemo(() => toolsLabel(tools, live), [tools, live]);
   return (
-    <View ref={box} onLayout={onLayout} style={{ marginTop: 12 }}>
-      {open ? (
-        <View style={{ gap: 5 }}>
-          <View style={{ flexDirection: 'row', marginLeft: 4, marginBottom: 3 }}>{header}</View>
-          {tools.map((tool, index) => (
-            <ToolCallRow key={`${tool.id}-${index}`} title={tool.name} detail={tool.summary ? `· ${tool.summary}` : tool.state === 'failed' ? '· Failed' : undefined} />
-          ))}
-          {face ? <TailFace face={face} /> : null}
-        </View>
-      ) : (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginLeft: 4, minHeight: 36 }}>
-          {face ? <ChatFace appearance={face} size={36} /> : null}
-          {header}
-        </View>
-      )}
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 10, marginLeft: 4, minHeight: 36 }}>
+      {face ? <ChatFace appearance={face} size={36} state={live ? 'thinking' : 'idle'} animated={live} /> : null}
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <TraceRow label={label} onPress={() => chat.onOpenTrace(message, tools, live, draftId)} />
+      </View>
     </View>
   );
 }
@@ -523,29 +505,28 @@ function Reactions({ message, align }: { message: ChatMessage; align: 'left' | '
 function DraftMessage({ draft, node }: { draft: NodeLiveMessage; node: NodeInfo | null }) {
   const chat = useChat();
   const renderLink = useRenderLink();
-  const tools: MessageTool[] = draft.tools.map((tool) => ({ id: tool.id, name: tool.name, state: tool.state || 'ok', summary: tool.summary ?? null }));
+  const tools: MessageTool[] = useMemo(() => draft.tools.map((tool) => ({ id: tool.id, name: tool.name, state: tool.state, summary: tool.summary ?? null })), [draft.tools]);
   const writing = draft.endedAt === undefined;
   return (
     <View>
       <NodeHeader name={node?.name ?? 'Node'} time={writing ? 'writing…' : 'now'} />
       {draft.text ? (
         <View style={nodeBubble}>
-          <MarkdownView source={`${withMentions(draft.text, chat.nodesByHandle)}${writing ? ' ▍' : ''}`} variant="chat" gap={10} onLink={chat.onLink} renderLink={renderLink} />
-        </View>
-      ) : (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginLeft: 4 }}>
-          <ChatFace appearance={node?.face} size={36} state="thinking" animated />
-          <AppText variant="callout" style={{ color: colors.mu }}>
-            {draft.status ?? (tools.length ? `Using ${tools[tools.length - 1]!.name}…` : 'Thinking…')}
-          </AppText>
-        </View>
-      )}
-      {draft.text && tools.length ? <ToolsRow tools={tools} face={node?.face} live={writing} /> : null}
-      {draft.text && !tools.length ? (
-        <View style={{ marginTop: 10, marginLeft: 4 }}>
-          <ChatFace appearance={node?.face} size={36} state={writing ? 'thinking' : 'idle'} animated={writing} />
+          <MarkdownView source={`${withMentions(draft.text, chat.nodesByHandle)}${writing ? ' ▍' : ''}`} variant="chat" gap={10} onLink={chat.onLink} renderLink={renderLink} streaming={writing} />
         </View>
       ) : null}
+      {tools.length ? (
+        <ToolsTrace message={null} tools={tools} face={node?.face} live={writing} draftId={draft.id} />
+      ) : (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: draft.text ? 10 : 0, marginLeft: 4 }}>
+          <ChatFace appearance={node?.face} size={36} state={writing ? 'thinking' : 'idle'} animated={writing} />
+          {!draft.text ? (
+            <AppText variant="callout" style={{ color: colors.mu }}>
+              {draft.status ?? 'Thinking…'}
+            </AppText>
+          ) : null}
+        </View>
+      )}
     </View>
   );
 }

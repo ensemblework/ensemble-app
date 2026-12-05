@@ -14,9 +14,11 @@ export type MenuAction = {
 export type MessageMenuProps = {
   /** The bubble the menu opens on. */
   children: ReactNode;
-  actions: MenuAction[];
-  /** The eight reactions, and whether I already added each. */
-  reactions: { emoji: string; mine: boolean }[];
+  /**
+   * The menu's actions and the eight reactions (and whether I already added
+   * each). Worked out when the menu opens, not for every row on screen.
+   */
+  items: () => { actions: MenuAction[]; reactions: { emoji: string; mine: boolean }[] };
   onReact: (emoji: string) => void;
   /** What the menu shows of the message above its actions. */
   preview: { text: string; mine: boolean };

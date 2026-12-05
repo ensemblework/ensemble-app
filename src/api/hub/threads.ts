@@ -43,11 +43,17 @@ export const ThreadSummarySchema = z
       .loose()
       .nullable(),
     place: PlaceSchema,
+    /** The project the thread is filed under on the web's Code tab, if any. */
+    project: z.object({ id: z.string(), name: z.string() }).loose().nullable().optional(),
+    createdAt: z.string().optional(),
+    /** In the Bin (`?bin=1` only): when it was deleted, and when it goes for good. */
+    deletedAt: z.string().nullable().optional(),
+    purgeAt: z.string().nullable().optional(),
   })
   .loose();
 export type ThreadSummary = z.infer<typeof ThreadSummarySchema>;
 
-const ThreadListSchema = z.object({ threads: z.array(ThreadSummarySchema) }).loose();
+export const ThreadListSchema = z.object({ threads: z.array(ThreadSummarySchema) }).loose();
 
 export const ChangedFileSchema = z.object({ path: z.string(), added: z.number(), removed: z.number() }).loose();
 export type ChangedFile = z.infer<typeof ChangedFileSchema>;
@@ -146,6 +152,8 @@ const TurnFilesSchema = z.object({ files: z.array(TurnFileSchema) }).loose();
 export const threadKeys = {
   all: ['threads'] as const,
   list: () => [...threadKeys.all, 'list'] as const,
+  bin: () => [...threadKeys.all, 'bin'] as const,
+  projects: () => [...threadKeys.all, 'projects'] as const,
   details: () => [...threadKeys.all, 'detail'] as const,
   detail: (id: string) => [...threadKeys.details(), id] as const,
   run: (runId: string) => [...threadKeys.all, 'run', runId] as const,

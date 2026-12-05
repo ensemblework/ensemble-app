@@ -166,31 +166,59 @@ const CHAR_WIDTH = 7.6;
 /** Cell padding on both sides together. */
 const CELL_PADDING = 24;
 
+/** A column of prose is never narrower than this when the table has to scroll anyway. */
+const PROSE_MIN = 168;
+/** A table whose words need at most this much more than its width is narrowed to fit rather than scrolled. */
+const NEAR_FIT = 1.3;
+
 /**
- * A width for each column: wide enough for its longest line, between `min`
- * and `max` (longer text wraps inside the cell). Wide tables scroll sideways;
- * `fill` stretches a narrow table to the width it has.
+ * A width for each column, as a browser lays out a table: each column wants
+ * its longest line and needs at least its longest word (between `min` and
+ * `max`). When everything fits in `fill` (the width the table has), the spare
+ * width is shared out in proportion. When the lines do not fit but the words
+ * do, each column gets its longest word and the rest goes to the columns with
+ * the most text, so cells wrap and the table fits the screen. Only when even
+ * the words do not fit does the table scroll sideways, with prose columns
+ * kept wide enough to read.
  */
 export function tableColumnWidths(header: readonly string[], rows: readonly (readonly string[])[], { min = 76, max = 240, fill = 0 }: { min?: number; max?: number; fill?: number } = {}): number[] {
   const columns = header.length;
-  const widths = Array.from({ length: columns }, (_, column) => {
-    const longest = Math.max(
-      ...[header[column] ?? '', ...rows.map((row) => row[column] ?? '')].map((cell) =>
-        Math.max(0, ...cell.split('\n').map((line) => line.length)),
-      ),
-    );
+  const cellsOf = (column: number) => [header[column] ?? '', ...rows.map((row) => row[column] ?? '')];
+  const clamp = (width: number) => Math.round(Math.min(max, Math.max(min, width)));
+  const natural = Array.from({ length: columns }, (_, column) => {
+    const longest = Math.max(0, ...cellsOf(column).map((cell) => Math.max(0, ...cell.split('\n').map((line) => line.length))));
     // A header is bold: a little wider per character.
     const headerExtra = (header[column]?.length ?? 0) >= longest ? 1.06 : 1;
-    return Math.round(Math.min(max, Math.max(min, longest * CHAR_WIDTH * headerExtra + CELL_PADDING)));
+    return clamp(longest * CHAR_WIDTH * headerExtra + CELL_PADDING);
   });
-  const total = widths.reduce((sum, width) => sum + width, 0);
-  if (fill > total && total > 0) {
-    // Share the spare width out in proportion, rounding so the columns add up exactly.
-    const scaled = widths.map((width) => Math.floor((width * fill) / total));
-    scaled[scaled.length - 1]! += fill - scaled.reduce((sum, width) => sum + width, 0);
-    return scaled;
+  if (!fill) return natural;
+  const needed = Array.from({ length: columns }, (_, column) => {
+    const longestWord = (cell: string) => Math.max(0, ...cell.split(/\s+/).map((part) => part.length));
+    // A header's word is bold: a little wider per character.
+    const word = Math.max(longestWord(header[column] ?? '') * 1.06, ...rows.map((row) => longestWord(row[column] ?? '')));
+    return Math.min(natural[column]!, clamp(word * CHAR_WIDTH + CELL_PADDING));
+  });
+  const total = (widths: readonly number[]) => widths.reduce((sum, width) => sum + width, 0);
+  const share = (base: number[], weights: readonly number[], spare: number) => {
+    const weight = total(weights);
+    if (spare <= 0 || weight <= 0) return base;
+    const shared = base.map((width, column) => Math.floor(width + (spare * weights[column]!) / weight));
+    shared[shared.length - 1]! += fill - total(shared);
+    return shared;
+  };
+  if (total(natural) <= fill) return share([...natural], natural, fill - total(natural));
+  if (total(needed) <= fill) {
+    const room = natural.map((width, column) => width - needed[column]!);
+    return share([...needed], room, fill - total(needed));
   }
-  return widths;
+  // Nearly fits word by word: share the width by how much text each column has, and a long path breaks inside its cell.
+  if (total(needed) <= fill * NEAR_FIT) {
+    const scaled = natural.map((width) => Math.max(min, Math.floor((width * fill) / total(natural))));
+    scaled[scaled.length - 1]! += fill - total(scaled);
+    if (scaled[scaled.length - 1]! >= min) return scaled;
+  }
+  // Too wide even word by word: it scrolls; columns of prose stay readable.
+  return needed.map((width, column) => Math.max(width, Math.min(natural[column]!, PROSE_MIN)));
 }
 
 // ---------- Records in a parsed document ----------

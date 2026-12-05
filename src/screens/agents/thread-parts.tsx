@@ -2,136 +2,35 @@ import * as WebBrowser from 'expo-web-browser';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { router } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, View } from 'react-native';
+import { useEffect } from 'react';
+import { Alert, Linking, Pressable, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 
-import { turnFileText, useTurnRun, type TurnFile } from '@/api/hub/threads';
+import { turnFileText, type ChangedFile, type TurnFile } from '@/api/hub/threads';
 import { AllowCard } from '@/components/allow-card';
 import { AgentBubble } from '@/components/chat-bubble';
 import { CopyButton } from '@/components/copy-button';
 import { AppText } from '@/components/app-text';
 import { FileChip } from '@/components/file-chip';
-import { Icon, type IconName } from '@/components/icon';
+import { Icon } from '@/components/icon';
 import { MarkdownView } from '@/components/markdown-view';
 import { colors, radius, space } from '@/theme';
+import { haptics } from '@/utils/haptics';
 
 import { engineLabel } from './agent-mark';
-import { imagesCaption, turnSteps, type Artifact, type AskView, type TurnSteps } from './thread-model';
+import { changesWords, imagesCaption, type Artifact, type AskView } from './thread-model';
+
+/** A web link in the in-app browser; mail and phone links in their own apps. */
+function openLink(href: string) {
+  if (/^https?:/i.test(href)) void WebBrowser.openBrowserAsync(href);
+  else void Linking.openURL(href).catch(() => undefined);
+}
 
 /** Your message, on the right in grey. A message still on its way is dimmed. */
 export function MyMessage({ text, pending }: { text: string; pending: boolean }) {
   return (
     <View style={{ opacity: pending ? 0.6 : 1 }} accessibilityLabel={pending ? `You, sending: ${text}` : `You: ${text}`}>
       <AgentBubble mine>{text}</AgentBubble>
-    </View>
-  );
-}
-
-/** A Claude-style row over a reply: a line icon, muted words and a chevron that opens what is under it. */
-function StepRow({ icon, text, open, onPress, label, busy = false }: { icon: IconName; text: string; open: boolean; onPress?: () => void; label: string; busy?: boolean }) {
-  return (
-    <Pressable
-      // A row that opens nothing (no steps to show, the running step) is read as text, not as a dimmed button.
-      accessibilityRole={onPress ? 'button' : 'text'}
-      accessibilityState={onPress ? { expanded: open } : undefined}
-      accessibilityLabel={label}
-      disabled={!onPress}
-      onPress={onPress}
-      hitSlop={6}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 34, alignSelf: 'flex-start', maxWidth: '100%', opacity: pressed ? 0.6 : 1 })}>
-      {busy ? <ActivityIndicator size="small" color={colors.mu} style={{ width: 18 }} /> : <Icon name={icon} size={17} color={colors.mu} />}
-      <AppText variant="stepRow" numberOfLines={1} style={{ flexShrink: 1 }}>
-        {text}
-      </AppText>
-      {onPress ? <Icon name={open ? 'chevronDown' : 'chevronRight'} size={12} color={colors.mu} /> : null}
-    </Pressable>
-  );
-}
-
-/** What the agent thought, under its row: muted, with a hairline down the left. */
-function ThoughtText({ text }: { text: string }) {
-  return (
-    <AppText variant="callout" selectable style={{ color: colors.mu, borderLeftWidth: 2, borderLeftColor: colors.line, paddingLeft: space.md, marginLeft: 8 }}>
-      {text}
-    </AppText>
-  );
-}
-
-/** Each tool call as a line: done, failed or still running. */
-function StepLines({ lines }: { lines: TurnSteps['lines'] }) {
-  return (
-    <View style={{ gap: 2, paddingLeft: 8, borderLeftWidth: 2, borderLeftColor: colors.line, marginLeft: 8 }}>
-      {lines.map((line) => (
-        <View key={line.key} style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingLeft: 6, paddingVertical: 4 }}>
-          <Icon name={line.ok === false ? 'failed' : line.ok === null ? 'circle' : 'check'} size={12} color={line.ok === false ? colors.red : line.ok === null ? colors.blue : colors.mu2} />
-          <AppText variant="caption" numberOfLines={1} style={{ flex: 1, color: colors.tx2 }}>
-            {line.text}
-          </AppText>
-        </View>
-      ))}
-    </View>
-  );
-}
-
-/** "Thought for 4s ›": opens what the agent thought. */
-export function ThoughtRow({ seconds, text }: { seconds: number; text: string }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <View style={{ gap: space.xs }}>
-      <StepRow
-        icon="thought"
-        text={`Thought for ${seconds}s`}
-        open={open}
-        onPress={text ? () => setOpen((value) => !value) : undefined}
-        label={`Thought for ${seconds} seconds.${text ? ` ${open ? 'Hide' : 'Show'} thinking` : ''}`}
-      />
-      {open ? <ThoughtText text={text} /> : null}
-    </View>
-  );
-}
-
-/** "Used 6 tools · Read 5 files ›" while the turn works, and the step still running under it. */
-export function StepsCard({ steps }: { steps: TurnSteps }) {
-  const [open, setOpen] = useState(false);
-  const noun = steps.count === 1 ? 'tool' : 'tools';
-  const text = `Used ${steps.count} ${noun}${steps.detail ? ` · ${steps.detail}` : ''}`;
-  return (
-    <View style={{ gap: space.xs }}>
-      {steps.count ? (
-        <StepRow
-          icon="tools"
-          text={text}
-          open={open}
-          onPress={steps.lines.length ? () => setOpen((value) => !value) : undefined}
-          label={`${text}${steps.current ? `. Now: ${steps.current}` : ''}. ${open ? 'Hide' : 'Show'} steps`}
-        />
-      ) : null}
-      {open ? <StepLines lines={steps.lines} /> : null}
-      {steps.current ? <StepRow icon="tools" busy text={steps.current} open={false} label={`Now: ${steps.current}`} /> : null}
-    </View>
-  );
-}
-
-/**
- * "Worked for 3m · 12 tool calls ›" over a finished reply. Opening it reads
- * the turn's steps once: what it thought and each tool it used.
- */
-export function WorkedRow({ text, runId }: { text: string; runId: string | null }) {
-  const [open, setOpen] = useState(false);
-  const run = useTurnRun(open ? runId : null, false);
-  const steps = useMemo(() => (run.data ? turnSteps(run.data, false) : null), [run.data]);
-  return (
-    <View style={{ gap: space.xs }}>
-      <StepRow icon="tools" text={text} open={open} busy={open && run.isLoading} onPress={runId ? () => setOpen((value) => !value) : undefined} label={`${text}.${runId ? ` ${open ? 'Hide' : 'Show'} steps` : ''}`} />
-      {open && run.isError ? <NoteLine text="Couldn't read the steps." tone="muted" /> : null}
-      {open && steps ? (
-        <View style={{ gap: space.sm }}>
-          {steps.thought?.text ? <ThoughtText text={steps.thought.text} /> : null}
-          {steps.lines.length ? <StepLines lines={steps.lines} /> : null}
-          {!steps.thought?.text && !steps.lines.length ? <NoteLine text="No steps were recorded." tone="muted" /> : null}
-        </View>
-      ) : null}
     </View>
   );
 }
@@ -147,19 +46,20 @@ function Caret() {
 }
 
 /**
- * The agent's answer on the whole canvas, as the Claude and Codex iPhone
- * apps draw it: no bubble, Markdown with tables, code, images and Ensemble
- * pages as cards. View only; Copy under a finished answer.
+ * The agent's words on the whole canvas, as the Claude and Codex iPhone
+ * apps draw them: no bubble, Markdown with tables, code, images and Ensemble
+ * pages as cards. View only; Copy under the end of a finished answer.
  */
-export function AgentReply({ text, streaming }: { text: string; streaming: boolean }) {
+export function AgentReply({ text, streaming, last }: { text: string; streaming: boolean; last: boolean }) {
   return (
     <View accessibilityLiveRegion={streaming ? 'polite' : 'none'} style={{ gap: space.sm }}>
-      <MarkdownView source={text} variant="reply" streaming={streaming} onLink={(href) => void WebBrowser.openBrowserAsync(href)} />
-      {streaming ? <Caret /> : (
+      <MarkdownView source={text} variant="reply" streaming={streaming} onLink={openLink} />
+      {streaming ? <Caret /> : null}
+      {last ? (
         <View style={{ flexDirection: 'row', marginLeft: -4 }}>
           <CopyButton text={text} label="Copy the reply" showWord />
         </View>
-      )}
+      ) : null}
     </View>
   );
 }
@@ -263,38 +163,46 @@ function ImageStack({ count, caption }: { count: number; caption: string }) {
 }
 
 /**
- * "Changes 5 · +312 −48 · review only" and View PR. The card opens Changes
- * review; View PR sits beside the card's button, not inside it, so screen
- * readers reach both.
+ * What a turn changed, as one row: "Changed 5 files +312 −48 ›" opens the
+ * files in the trace sheet (view only: the diff is on the computer and the
+ * web). View PR sits beside the row's button, not inside it.
  */
-export function ChangesCard({ count, added, removed, prUrl, onOpen }: { count: number; added: number; removed: number; prUrl: string | null; onOpen: () => void }) {
+export function ChangesRow({ files, added, removed, prUrl, onOpen }: { files: readonly ChangedFile[]; added: number; removed: number; prUrl: string | null; onOpen: () => void }) {
+  const words = changesWords(files);
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingRight: 16, borderRadius: radius.xl, backgroundColor: colors.stepsBg, borderWidth: 1, borderColor: colors.line, borderCurve: 'continuous' }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`Changes, ${count} files, ${added} lines added, ${removed} removed. Review only. Open Changes`}
-        onPress={onOpen}
-        style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 13, paddingLeft: 16 }}>
-        <View style={{ width: 36, height: 36, borderRadius: radius.iconBox, backgroundColor: colors.s2, alignItems: 'center', justifyContent: 'center' }}>
-          <Icon name="pullRequest" size={17} color={colors.tx2} />
+        accessibilityLabel={`${words.text}, ${added} lines added, ${removed} removed`}
+        accessibilityHint="Shows the files"
+        onPress={() => {
+          haptics.tap();
+          onOpen();
+        }}
+        hitSlop={6}
+        style={({ pressed }) => ({ flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 34, opacity: pressed ? 0.55 : 1 })}>
+        <View style={{ width: 18, alignItems: 'center' }}>
+          <Icon name="pencil" size={16} color={colors.mu} />
         </View>
-        <View style={{ flex: 1, gap: 2 }}>
-          <AppText variant="field" style={{ fontWeight: '600' }}>
-            Changes <AppText variant="field" style={{ fontWeight: '600', color: colors.mu }}>{count}</AppText>
-          </AppText>
-          <AppText variant="meta" numberOfLines={1}>
-            <AppText variant="meta" style={{ color: colors.green }}>{`+${added}`}</AppText> <AppText variant="meta" style={{ color: colors.red }}>{`−${removed}`}</AppText> · review only
-          </AppText>
-        </View>
+        <AppText variant="stepRow" numberOfLines={1} style={{ flexShrink: 1 }}>
+          {words.text}
+        </AppText>
+        <AppText variant="stepRow" style={{ color: colors.green }}>{`+${added}`}</AppText>
+        <AppText variant="stepRow" style={{ color: colors.red }}>{`−${removed}`}</AppText>
+        <Icon name="chevronRight" size={12} color={colors.mu} />
       </Pressable>
       {prUrl ? (
         <Pressable
           accessibilityRole="link"
           accessibilityLabel="View pull request"
-          onPress={() => void WebBrowser.openBrowserAsync(prUrl)}
+          onPress={() => {
+            haptics.tap();
+            void WebBrowser.openBrowserAsync(prUrl);
+          }}
           hitSlop={8}
-          style={{ height: 32, paddingHorizontal: 14, borderRadius: radius.capsule, backgroundColor: colors.buttonLight, alignItems: 'center', justifyContent: 'center' }}>
-          <AppText variant="buttonSmall" style={{ color: colors.buttonLightText }}>
+          style={{ height: 30, paddingHorizontal: 13, borderRadius: radius.capsule, backgroundColor: colors.s2, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Icon name="pullRequest" size={13} color={colors.tx2} />
+          <AppText variant="buttonSmall" style={{ color: colors.tx2 }}>
             View PR
           </AppText>
         </Pressable>

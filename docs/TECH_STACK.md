@@ -37,7 +37,6 @@ Versions are pinned in `package.json`. Always add packages with `npx expo instal
 | Markdown | `marked` (lexer only) + our own renderer | yes (JS) | Full control to match the design (link chips, code blocks); add when building chats |
 | Code view | `prism-react-renderer` | yes (JS) | Highlighted, read-only code in the file sheet; add when building it |
 | Page editor | **TipTap inside an Expo DOM component** (`'use dom'`, runs in `@expo/dom-webview`) | yes | Ensemble pages are TipTap / ProseMirror JSON; reuse the same editor and schema as the web instead of rebuilding one |
-| Diff view | Small unified-diff parser + FlashList rows | yes | Read-only Changes review |
 | Tests | **Jest** (`jest-expo`) + React Native Testing Library | — | Logic and component tests next to the code |
 | End-to-end (later) | Maestro on an Android build | — | Scripted flows on a real build |
 | Lint / types | ESLint (`eslint-config-expo`), `tsc --noEmit`, `expo-doctor` | — | `pnpm check` runs them all |
