@@ -12,12 +12,12 @@ import { undoDelete, useDeletePageOrTask } from '@/api/hub/pages-delete';
 import type { Task } from '@/api/hub/pages-task';
 import { ENSEMBLE_BOARD_ID } from '@/api/hub/pages-tree';
 import { usePinToday } from '@/api/hub/today';
-import { showSnackbar, showUndo } from '@/components/undo-snackbar';
 import { haptics } from '@/utils/haptics';
 
 import { useFavourites } from './favourites';
 import { pageHref } from './links';
 import { MenuSheet, type MenuItem } from './menu-sheet';
+import { showPagesSnackbar } from './pages-snackbar';
 
 type Props = {
   target: PageTarget;
@@ -64,7 +64,7 @@ export function PageMenu({ target, task, visible, onClose, waitForSaved, onDelet
   async function copyLink() {
     await Clipboard.setStringAsync(pageWebUrl(target));
     haptics.success();
-    showSnackbar({ text: 'Link copied.' });
+    showPagesSnackbar('Link copied.');
   }
 
   async function makeCopy() {
@@ -96,17 +96,21 @@ export function PageMenu({ target, task, visible, onClose, waitForSaved, onDelet
             remove.mutate(target, {
               onSuccess: ({ undoEntryId }) => {
                 haptics.success();
-                onDeleted();
-                showUndo({
-                  text: 'Moved to Trash.',
-                  onUndo: undoEntryId
-                    ? () =>
-                        void undoDelete(undoEntryId).then(
-                          () => client.invalidateQueries(),
-                          (error: Error) => Alert.alert("Couldn't undo it", error.message || 'Restore it from Trash on the web.'),
-                        )
+                // Shown by the screen this one goes back to (the Pages screens draw the snackbar).
+                showPagesSnackbar(
+                  'Moved to Trash.',
+                  undoEntryId
+                    ? {
+                        label: 'Undo',
+                        run: () =>
+                          void undoDelete(undoEntryId).then(
+                            () => client.invalidateQueries(),
+                            (error: Error) => Alert.alert("Couldn't undo it", error.message || 'Restore it from Trash on the web.'),
+                          ),
+                      }
                     : undefined,
-                });
+                );
+                onDeleted();
               },
               onError: (error) => {
                 haptics.error();
@@ -144,7 +148,7 @@ export function PageMenu({ target, task, visible, onClose, waitForSaved, onDelet
             move.mutate(place, {
               onSuccess: () => {
                 haptics.success();
-                showSnackbar({ text: boardTitle ? `Moved to ${boardTitle}.` : isTask ? 'Now only on the Ensemble board.' : 'Taken off its board.' });
+                showPagesSnackbar(boardTitle ? `Moved to ${boardTitle}.` : isTask ? 'Now only on the Ensemble board.' : 'Taken off its board.');
               },
               onError: (error) => {
                 haptics.error();

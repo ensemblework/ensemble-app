@@ -11,7 +11,6 @@ import { queryClient } from '@/api/query-client';
 import { useAuth } from '@/auth/auth-store';
 import { useForgetDataOnSignOut } from '@/auth/sign-out';
 import { pushOptions, sheetOptions } from '@/components/tab-stack-options';
-import { UndoSnackbar } from '@/components/undo-snackbar';
 import { colors } from '@/theme';
 
 void SplashScreen.preventAutoHideAsync();
@@ -86,8 +85,6 @@ export default function RootLayout() {
                 <Stack.Screen name="sign-in" />
               </Stack.Protected>
             </Stack>
-            {/* "Moved to Trash. Undo" and other notes after an action, above every screen. */}
-            <UndoSnackbar />
           </ThemeProvider>
         </QueryClientProvider>
       </KeyboardProvider>

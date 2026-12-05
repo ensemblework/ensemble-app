@@ -32,6 +32,7 @@ import { PageMenu } from './page-menu';
 import { PageSheet } from './page-sheet';
 import { EditorHost, EditorSkeleton } from './page-editor-host';
 import { PageProperties } from './page-properties';
+import { PagesSnackbar } from './pages-snackbar';
 import { insertRows, mentionRows, slashRows, type SuggestionRow } from './page-suggestions';
 import { SuggestionList } from './suggestion-list';
 
@@ -557,6 +558,11 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
       </PageSheet>
 
       <PageMenu target={target} task={task.data} visible={menu} onClose={() => setMenu(false)} waitForSaved={waitForSaved} onDeleted={leaveDeleted} />
+
+      {/* "Link copied.", "Moved to Reading.": just above the buttons at the bottom right. */}
+      <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, height: 120, bottom: insets.bottom + 10 + FLOAT_BAR + space.sm - space.xl }}>
+        <PagesSnackbar tabBar={false} />
+      </View>
     </View>
   );
 }
