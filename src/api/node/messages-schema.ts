@@ -93,13 +93,23 @@ const WAITING = new Set(['pending', 'needs_code', 'working', 'saving', 'applying
 /** Card statuses where the owner said yes (the web's checkpoint states: applied, posted, released…). */
 const SAID_YES = new Set(['approved', 'allowed', 'done', 'applied', 'partial', 'posted', 'released', 'saved', 'signed_in', 'passed']);
 
-/** An approval card's state: waiting for its owner, allowed, or not allowed (discarded, declined, expired). */
+/**
+ * An approval card's state: waiting for its owner, allowed, or not allowed (discarded, declined,
+ * expired, closed). A run's question says `answered` either way: its `decision` tells which.
+ */
 export function approvalState(message: Pick<NodeMessage, 'kind' | 'data'>): 'pending' | 'allowed' | 'denied' | null {
   if (message.kind !== 'approval') return null;
   const status = typeof message.data.status === 'string' ? message.data.status : 'pending';
   if (WAITING.has(status)) return 'pending';
   if (SAID_YES.has(status)) return 'allowed';
+  if (status === 'answered' || status === 'decided') return message.data.decision === 'deny' ? 'denied' : 'allowed';
   return 'denied';
+}
+
+/** How a two-answer card reads once answered: approved cards say what came of them (applied, posted…), others discarded or declined. */
+export function settledStatus(type: unknown, decision: 'approve' | 'discard'): string {
+  if (decision === 'discard') return type === 'disclosure' ? 'declined' : 'discarded';
+  return type === 'post' ? 'posted' : type === 'plan_decision' || type === 'crew_add' || type === 'disclosure' ? 'approved' : 'applied';
 }
 
 /** The one line a chat list shows for a message. */

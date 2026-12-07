@@ -429,11 +429,17 @@ export function askRules(ask: { detail?: unknown }): { confirm: boolean; approve
 
 export type AskView =
   | { kind: 'permission'; ask: Ask; command: string; cwd: string | null; confirm: boolean; approveOn: string | null }
-  | { kind: 'question'; ask: Ask; question: string; options: string[]; approveOn: string | null };
+  /** `typed`: a typed answer is taken (a computer's question only when it says so; a run's unless it says not). */
+  | { kind: 'question'; ask: Ask; question: string; options: string[]; typed: boolean; approveOn: string | null };
 
 export function askView(ask: Ask): AskView {
   const rules = askRules(ask);
-  if (ask.event === 'question') return { kind: 'question', ask, question: ask.title, options: askOptions(ask), approveOn: rules.approveOn };
+  if (ask.event === 'question') {
+    const allowCustom = ask.detail && typeof ask.detail === 'object' ? (ask.detail as { allowCustom?: unknown }).allowCustom : undefined;
+    const options = askOptions(ask);
+    const typed = (rules.fromComputer ? allowCustom === true : allowCustom !== false) || options.length === 0;
+    return { kind: 'question', ask, question: ask.title, options, typed, approveOn: rules.approveOn };
+  }
   return { kind: 'permission', ask, command: askCommand(ask) ?? ask.title, cwd: ask.cwd, confirm: rules.confirm, approveOn: rules.approveOn };
 }
 

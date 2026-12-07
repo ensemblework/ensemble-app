@@ -2,8 +2,8 @@ import * as WebBrowser from 'expo-web-browser';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { router } from 'expo-router';
-import { useEffect } from 'react';
-import { Alert, Linking, Pressable, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Alert, Linking, Pressable, TextInput, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 
 import { turnFileText, type ChangedFile, type TurnFile } from '@/api/hub/threads';
@@ -14,7 +14,7 @@ import { AppText } from '@/components/app-text';
 import { FileChip } from '@/components/file-chip';
 import { Icon } from '@/components/icon';
 import { MarkdownView } from '@/components/markdown-view';
-import { colors, radius, space } from '@/theme';
+import { colors, radius, space, type } from '@/theme';
 import { haptics } from '@/utils/haptics';
 
 import { engineLabel } from './agent-mark';
@@ -220,8 +220,9 @@ export function CiLine({ text }: { text: string }) {
 }
 
 /**
- * An ask in the thread: the Allow card for a command, or a question with its
- * options. A typed reply opens the ask in Needs me.
+ * An ask in the thread, answered here: the Allow card for a command, or a
+ * question with its options and, when the agent takes one, a typed answer.
+ * While the thread is in front it waits here a minute before Needs me.
  */
 export type AskAnswer = { decision: 'allow' | 'deny'; scope?: 'once' | 'session'; reason?: string; confirmed?: boolean };
 
@@ -272,6 +273,7 @@ export function AskCard({ view, agent, onAnswer }: { view: AskView; agent: strin
       <AppText variant="body" selectable>
         {view.question}
       </AppText>
+      {view.options.length ? (
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {view.options.map((option) => (
           <Pressable
@@ -285,16 +287,62 @@ export function AskCard({ view, agent, onAnswer }: { view: AskView; agent: strin
             </AppText>
           </Pressable>
         ))}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Reply in Needs me"
-          onPress={() => router.push({ pathname: '/needs-me/[id]', params: { id: view.ask.id } })}
-          style={{ height: 40, paddingHorizontal: 16, borderRadius: radius.capsule, backgroundColor: colors.buttonLight, alignItems: 'center', justifyContent: 'center' }}>
-          <AppText variant="callout" style={{ color: colors.buttonLightText, fontWeight: '600' }}>
-            Reply
-          </AppText>
-        </Pressable>
       </View>
+      ) : null}
+      {view.typed ? <TypedAnswer placeholder={view.options.length ? 'Or type your answer' : 'Type your answer'} onSend={(text) => onAnswer({ decision: 'allow', reason: text })} /> : null}
+      <Pressable accessibilityRole="button" onPress={() => onAnswer({ decision: 'deny' })} hitSlop={8} style={{ alignSelf: 'flex-start', minHeight: 32, justifyContent: 'center' }}>
+        <AppText variant="meta" style={{ color: colors.tx2 }}>
+          Skip, let the agent decide
+        </AppText>
+      </Pressable>
+    </View>
+  );
+}
+
+/** A typed answer to the agent's question, with the orange send button. */
+function TypedAnswer({ placeholder, onSend }: { placeholder: string; onSend: (text: string) => void }) {
+  const [text, setText] = useState('');
+  const answer = text.trim();
+  const send = () => {
+    if (!answer) return;
+    onSend(answer);
+    setText('');
+  };
+  return (
+    <View
+      style={{
+        minHeight: 44,
+        paddingVertical: 5,
+        borderRadius: radius.capsule,
+        backgroundColor: colors.segment,
+        borderWidth: 1,
+        borderColor: colors.line,
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingLeft: space.lg,
+        paddingRight: 5,
+      }}>
+      <TextInput
+        value={text}
+        onChangeText={setText}
+        placeholder={placeholder}
+        placeholderTextColor={colors.mu2}
+        accessibilityLabel="Your answer"
+        returnKeyType="send"
+        onSubmitEditing={send}
+        maxLength={500}
+        style={{ flex: 1, fontSize: type.callout.fontSize, color: colors.tx, paddingVertical: 0 }}
+      />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Send the answer"
+        accessibilityState={{ disabled: !answer }}
+        disabled={!answer}
+        onPress={send}
+        hitSlop={6}
+        style={({ pressed }) => ({ width: 34, height: 34, borderRadius: radius.capsule, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center', opacity: !answer ? 0.5 : pressed ? 0.75 : 1 })}>
+        <Icon name="send" size={17} color={colors.bg} />
+      </Pressable>
     </View>
   );
 }

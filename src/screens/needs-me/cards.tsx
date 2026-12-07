@@ -3,14 +3,17 @@ import { AccessibilityInfo, Pressable, TextInput, View } from 'react-native';
 
 import { applyArea, applyError, applySummary, type ApplyItem } from '@/api/hub/decisions-apply-view';
 import { agentKindOf, type DecisionView } from '@/api/hub/decisions-view';
-import { nodeCardAsk, type NodeCard } from '@/api/hub/decisions-node';
+import { nodeCardAnswers, nodeCardAsk, type NodeCard } from '@/api/hub/decisions-node';
 import { blockedQuestion, type WaitingTask } from '@/api/hub/decisions-waiting';
+import { webReason } from '@/api/node/approvals';
+import { faceOf, useNodeBootstrap } from '@/api/node/bootstrap';
 import { AppText } from '@/components/app-text';
 import { Avatar, type AgentKind } from '@/components/avatar';
 import { withHaptic } from '@/components/haptic-press';
 import { Icon, type IconName } from '@/components/icon';
 import { colors, radius, space, type } from '@/theme';
 import { relativeTime } from '@/utils/relative-time';
+import { ChatFace } from '@/screens/node-chats/face';
 
 import { useDrafts } from './drafts';
 import { PillButton } from './pill-button';
@@ -18,8 +21,10 @@ import type { Answer } from './use-answer';
 
 /**
  * Needs me cards (design/03-needs-me/01-needs-me.png, v3-n1-needs-me.html `.nmc`):
- * a request to allow, a question to reply to, a routine's change to apply, a
- * Node run's card, a blocked task, and a request only someone else answers.
+ * a request to allow, a question to reply to, a node's computer question, a
+ * routine's change to apply, a card a node waits on, a blocked task, and a
+ * request only someone else answers. What a node asks names the node (its
+ * face) and opens its chat in the app.
  */
 
 function CardShell({ children, amber = true }: { children: ReactNode; amber?: boolean }) {
@@ -48,6 +53,14 @@ export function AgentMark({ agent, icon = 'sparkle', size = 40 }: { agent: Agent
       <Icon name={icon} size={size * 0.45} color={colors.tx2} />
     </View>
   );
+}
+
+/** A node's face, from its stored avatar or, by its handle, from Ensemble Node's start-up data. */
+export function NodeMark({ slug, avatar, size = 40 }: { slug?: string; avatar?: unknown; size?: number }) {
+  const boot = useNodeBootstrap();
+  const stored = avatar ?? boot.data?.nodes.find((node) => node.slug === slug)?.avatar;
+  if (!stored) return <AgentMark agent={null} size={size} />;
+  return <ChatFace appearance={faceOf(stored)} size={size} />;
 }
 
 function CardHead({ mark, title, meta, onPress, label }: { mark: ReactNode; title: string; meta: string; onPress?: () => void; label?: string }) {
@@ -80,18 +93,20 @@ function Ask({ children }: { children: string }) {
   );
 }
 
-/** A command as the agent will run it. View only. */
-export function CommandWell({ command, style }: { command: string; style?: object }) {
+/** A command as the agent will run it (`plain`: what a node tried, as it said it, with no prompt). View only. */
+export function CommandWell({ command, style, plain = false }: { command: string; style?: object; plain?: boolean }) {
   return (
     <View
       style={[
         { marginTop: 10, backgroundColor: colors.codeWell, borderWidth: 1, borderColor: colors.line, borderRadius: radius.well, paddingVertical: 11, paddingHorizontal: 13, borderCurve: 'continuous' },
         style,
       ]}>
-      <AppText variant="code" selectable accessibilityLabel={`Command: ${command}`}>
-        <AppText variant="code" style={{ color: colors.mu2 }}>
-          ${' '}
-        </AppText>
+      <AppText variant="code" selectable accessibilityLabel={`${plain ? 'What it tried' : 'Command'}: ${command}`}>
+        {plain ? null : (
+          <AppText variant="code" style={{ color: colors.mu2 }}>
+            ${' '}
+          </AppText>
+        )}
         {command}
       </AppText>
     </View>
@@ -122,6 +137,7 @@ export function metaLine(parts: readonly (string | null | undefined)[]): string 
 
 /** Deny / Allow, and "Allow for this session" when the request may be allowed for its session. */
 export function ApprovalButtons({ view, onAnswer, size = 'md' }: { view: DecisionView; onAnswer: (input: Answer) => void; size?: 'md' | 'lg' }) {
+  if (view.computerAsk) return <ComputerButtons view={view} onAnswer={onAnswer} size={size} />;
   if (view.onComputer) {
     return (
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: 13 }}>
@@ -151,6 +167,69 @@ export function ApprovalButtons({ view, onAnswer, size = 'md' }: { view: Decisio
         </Pressable>
       ) : null}
     </>
+  );
+}
+
+/**
+ * A node's computer question: Don't allow, and its lasting answer (Ensemble
+ * Node's first, "Allow in this folder from now on", stacked above Don't allow
+ * when it is too long to share the row); its other answers ("Only this
+ * mission", "Just once") under them, as "Allow for this session" is for a
+ * command. Each allow sends its option as the reason.
+ */
+function ComputerButtons({ view, onAnswer, size }: { view: DecisionView; onAnswer: (input: Answer) => void; size: 'md' | 'lg' }) {
+  const [first, ...others] = view.computerAsk?.choices ?? [];
+  const allow = (option: string) => onAnswer({ decision: 'allow', scope: 'once', reason: option });
+  // "Allow in this folder from now on" does not fit half a card: the two buttons stack, the lasting answer on top.
+  const stacked = (first?.label.length ?? 0) > 18;
+  const deny = <PillButton grow={!stacked} size={size} label="Don't allow" accessibilityLabel={`Don't allow: ${view.ask}`} onPress={() => onAnswer({ decision: 'deny', scope: 'once' })} />;
+  const lasting = first ? <PillButton grow={!stacked} size={size} tone="light" label={first.label} accessibilityLabel={`${first.label}: ${view.ask}`} onPress={() => allow(first.option)} /> : null;
+  return (
+    <>
+      {stacked ? (
+        <View style={{ gap: space.sm, marginTop: 13 }}>
+          {lasting}
+          {deny}
+        </View>
+      ) : (
+        <View style={{ flexDirection: 'row', gap: space.sm, marginTop: 13 }}>
+          {deny}
+          {lasting}
+        </View>
+      )}
+      {others.length ? (
+        <View style={{ flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', columnGap: space.xl, paddingTop: size === 'lg' ? 8 : 4 }}>
+          {others.map((choice) => (
+            <Pressable
+              key={choice.option}
+              accessibilityRole="button"
+              accessibilityLabel={`${choice.label}: ${view.ask}`}
+              hitSlop={8}
+              onPress={() => allow(choice.option)}
+              style={{ alignItems: 'center', justifyContent: 'center', minHeight: 36 }}>
+              <AppText variant={size === 'lg' ? 'rowPreview' : 'meta'}>{choice.label}</AppText>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+    </>
+  );
+}
+
+/** "Open chat ›": a node's request in its chat in the app, where its card is. */
+export function OpenChatLink({ name, onOpenChat }: { name: string; onOpenChat: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="link"
+      accessibilityLabel={`Open the chat with ${name}`}
+      onPress={withHaptic(onOpenChat)}
+      hitSlop={8}
+      style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, minHeight: 36, marginTop: 4 }}>
+      <AppText variant="meta" style={{ color: colors.tx2, fontWeight: '500' }}>
+        Open chat
+      </AppText>
+      <Icon name="chevronRight" size={12} color={colors.tx2} />
+    </Pressable>
   );
 }
 
@@ -232,11 +311,11 @@ export function ReplyBox({ view, onAnswer }: { view: DecisionView; onAnswer: (in
   );
 }
 
-export function DecisionCard({ view, onAnswer, onOpen }: { view: DecisionView; onAnswer: (input: Answer) => void; onOpen: () => void }) {
+export function DecisionCard({ view, onAnswer, onOpen, onOpenChat }: { view: DecisionView; onAnswer: (input: Answer) => void; onOpen: () => void; onOpenChat: () => void }) {
   return (
     <CardShell>
       <CardHead
-        mark={<AgentMark agent={view.agent} />}
+        mark={view.node && !view.agent ? <NodeMark slug={view.node.slug} /> : <AgentMark agent={view.agent} />}
         title={view.headline}
         meta={metaLine([...view.metaParts, relativeTime(view.requestedAt)])}
         onPress={onOpen}
@@ -245,12 +324,14 @@ export function DecisionCard({ view, onAnswer, onOpen }: { view: DecisionView; o
       {view.kind === 'approval' ? (
         <>
           {view.command ? <CommandWell command={view.command} /> : null}
+          {view.computerAsk?.call ? <CommandWell command={view.computerAsk.call} plain /> : null}
           <ApprovalButtons view={view} onAnswer={onAnswer} />
         </>
       ) : (
         <ReplyBox view={view} onAnswer={onAnswer} />
       )}
       <ErrorLine id={view.id} />
+      {view.node ? <OpenChatLink name={view.node.name} onOpenChat={onOpenChat} /> : null}
     </CardShell>
   );
 }
@@ -287,29 +368,57 @@ export function ApplyCard({ item, error, onApply, onDismiss }: { item: ApplyItem
   );
 }
 
-/** A Node run's card. It is answered in Ensemble Node on the web, where a sign-in is sealed for the computer. */
-export function NodeSessionCard({ card, url, onOpen }: { card: NodeCard; url: string | null; onOpen: (url: string) => void }) {
-  const agent = card.origin?.agent ?? null;
+/**
+ * A card a node waits on: its node, what it asks, its own words. Two answers
+ * (tools, a post, a session…) are given here; anything else opens the chat in
+ * the app, at the card, and says when the card itself needs the web.
+ */
+export function NodeCardRow({ card, onSettle, onOpenChat }: { card: NodeCard; onSettle: (decision: 'approve' | 'discard') => void; onOpenChat: () => void }) {
+  const node = card.node ?? null;
+  const answers = nodeCardAnswers(card);
+  const room = card.room?.title ?? null;
+  const title = node?.name ?? card.origin?.agent ?? 'Your node';
+  const body = (card.body ?? '').trim();
+  const ask = nodeCardAsk(card);
+  const web = !answers && WEB_ONLY.has(card.data?.type ?? '');
   return (
     <CardShell>
       <CardHead
-        mark={<AgentMark agent={agentKindOf(agent)} />}
-        title={agent ?? 'Your agent'}
-        meta={metaLine([card.origin?.folder, card.origin?.computer, card.createdAt ? relativeTime(card.createdAt) : null])}
+        mark={node ? <NodeMark avatar={node.avatar ?? {}} slug={node.slug} /> : <AgentMark agent={agentKindOf(card.origin?.agent)} />}
+        title={title}
+        meta={metaLine([room && room !== title ? room : null, card.origin?.computer, card.createdAt ? relativeTime(card.createdAt) : null])}
       />
-      <Ask>{nodeCardAsk(card)}</Ask>
-      {url ? (
-        <View style={{ flexDirection: 'row', marginTop: 13 }}>
-          <PillButton grow tone="light" label="Open in Ensemble Node" onPress={() => onOpen(url)} />
+      <Ask>{ask}</Ask>
+      {body && body !== ask ? (
+        <AppText variant="rowPreview" numberOfLines={3} style={{ marginTop: 6 }}>
+          {body}
+        </AppText>
+      ) : null}
+      {answers ? (
+        <View style={{ flexDirection: 'row', gap: space.sm, marginTop: 13 }}>
+          <PillButton grow label={answers.discard} accessibilityLabel={`${answers.discard}: ${ask}`} onPress={() => onSettle('discard')} />
+          <PillButton grow tone="light" label={answers.approve} accessibilityLabel={`${answers.approve}: ${ask}`} onPress={() => onSettle('approve')} />
         </View>
       ) : (
-        <AppText variant="caption" style={{ marginTop: space.md }}>
-          Answer it in Ensemble Node on the web.
-        </AppText>
+        <>
+          {web ? (
+            <AppText variant="caption" style={{ marginTop: space.md }}>
+              {webReason(card.data ?? {})}
+            </AppText>
+          ) : null}
+          <View style={{ flexDirection: 'row', marginTop: 13 }}>
+            <PillButton grow tone="light" label="Open chat" accessibilityLabel={`Open the chat with ${title}`} onPress={onOpenChat} />
+          </View>
+        </>
       )}
+      <ErrorLine id={card.id} />
+      {answers ? <OpenChatLink name={title} onOpenChat={onOpenChat} /> : null}
     </CardShell>
   );
 }
+
+/** Cards answered on Ensemble Node's web: their chat in the app says why and opens them there. */
+const WEB_ONLY = new Set(['secret', 'login', 'sudo', 'media_preview', 'post', 'peer_request', 'device_code', 'live']);
 
 /** A board task that is blocked on the person. It is answered on the board. */
 export function WaitingCard({ task }: { task: WaitingTask }) {

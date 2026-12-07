@@ -4,8 +4,9 @@ import { z } from 'zod';
 
 import { apiFetch, ApiError } from '../client';
 import { config } from '../config';
+import { withMockAnswers } from './approvals-mock';
 import { nodeKeys, type Bootstrap } from './bootstrap';
-import { applyNodeStreamEvent, pruneDrafts, settleDrafts, ENDED_DRAFT_MS, type NodeLiveMessage } from './frames';
+import { applyNodeStreamEvent, pruneDrafts, pruneStatuses, settleDrafts, statusList, ENDED_DRAFT_MS, type NodeLiveMessage, type NodeLiveStatus } from './frames';
 import {
   appendLocal,
   mergeLatestPage,
@@ -47,7 +48,12 @@ export function useRoomMessages(roomId: string) {
     queryFn: async ({ signal }) => {
       const cached = client.getQueryData<MessagePage>(key);
       // Mock mode keeps what this session sent: the fixture is only the start.
-      if (config.useMocks) return cached ?? { messages: mockMessages(roomId), hasOlder: false };
+      if (config.useMocks) {
+        // Needs me's answers this session show on the cards, as the server would update them.
+        const page = cached ?? { messages: mockMessages(roomId), hasOlder: false };
+        const messages = withMockAnswers(page.messages);
+        return messages === page.messages ? page : { ...page, messages };
+      }
       const fetched = await fetchMessages(roomId, {}, signal);
       const draftsKey = nodeKeys.drafts(roomId);
       const drafts = client.getQueryData<readonly NodeLiveMessage[]>(draftsKey);
@@ -111,6 +117,39 @@ export function useRoomDrafts(roomId: string): readonly NodeLiveMessage[] {
   }, [client, roomId, ended]);
   return drafts;
 }
+
+/**
+ * What each node is doing in this room (`node.status`): thinking, or waiting
+ * for an answer on a card. Kept on the phone only; a thinking status nothing
+ * renewed for a while is dropped (`pruneStatuses`).
+ */
+export function useRoomStatuses(roomId: string): readonly NodeLiveStatus[] {
+  const client = useQueryClient();
+  const key = nodeKeys.live(roomId);
+  const { data } = useQuery({
+    queryKey: key,
+    queryFn: () => statusList(client.getQueryData(key)),
+    initialData: () => statusList(client.getQueryData(key)),
+    staleTime: Infinity,
+    gcTime: 10 * 60_000,
+  });
+  const statuses = data ?? EMPTY_STATUSES;
+  const thinking = statuses.some((row) => row.state === 'thinking');
+  useEffect(() => {
+    if (!thinking) return;
+    const timer = setInterval(() => {
+      const current = statusList(client.getQueryData(key));
+      const next = pruneStatuses(current, Date.now());
+      if (next !== current) client.setQueryData(key, next);
+    }, 60_000);
+    return () => clearInterval(timer);
+    // `key` is derived from roomId.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [client, roomId, thinking]);
+  return statuses;
+}
+
+const EMPTY_STATUSES: readonly NodeLiveStatus[] = [];
 
 // ── Sending ──────────────────────────────────────────────────────────────────
 
@@ -350,7 +389,10 @@ async function streamMockReply(client: QueryClient, roomId: string, reply: { nod
   const turnId = `mock-turn-${Date.now()}`;
   const frame = (payload: object) => applyNodeStreamEvent(client, 'node.frame', { roomId, nodeId: reply.nodeId, turnId, frame: payload });
   const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-  await wait(500);
+  await wait(300);
+  // The node starts working before its first words, as `node.status` says on the server.
+  applyNodeStreamEvent(client, 'node.status', { roomId, nodeId: reply.nodeId, state: 'thinking' });
+  await wait(1800);
   for (const [index, tool] of reply.tools.entries()) {
     frame({ type: 'tool', call: { id: `${turnId}-t${index}`, name: tool.name, state: 'ok', summary: tool.summary } });
     await wait(450);

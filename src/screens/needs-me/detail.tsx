@@ -21,8 +21,9 @@ import { haptics } from '@/utils/haptics';
 import { goBackOr } from '@/utils/go-back';
 import { relativeTime } from '@/utils/relative-time';
 
-import { AgentMark, ApprovalButtons, CommandWell, ErrorText, ReplyBox, metaLine } from './cards';
+import { AgentMark, ApprovalButtons, CommandWell, ErrorText, NodeMark, ReplyBox, metaLine } from './cards';
 import { useDrafts } from './drafts';
+import { openNodeChat } from './open-chat';
 import { useAnswer, type Answer } from './use-answer';
 import { useNeedsMe } from './use-needs-me';
 
@@ -94,9 +95,12 @@ export function NeedsMeDetailScreen() {
 
   const left = timeLeft(view.expiresAt);
   const approval = view.kind === 'approval';
+  const node = view.node;
   const details = [
     { label: 'Tool', value: view.tool },
-    { label: 'Agent', value: view.agentName },
+    node ? { label: 'Node', value: `${node.name} (@${node.slug})` } : null,
+    node && view.agentName !== `@${node.slug}` ? { label: 'Agent', value: view.agentName } : node ? null : { label: 'Agent', value: view.agentName },
+    node?.room && node.room !== node.name ? { label: 'Chat', value: node.room } : null,
     view.path || view.folder ? { label: 'Folder', value: view.path ?? view.folder!, mono: true } : null,
     view.computer ? { label: 'Computer', value: view.computer } : null,
     left ? { label: 'Time left', value: left } : null,
@@ -106,11 +110,12 @@ export function NeedsMeDetailScreen() {
   return (
     <>
       {header}
-      {process.env.EXPO_OS === 'ios' && (view.command || threadId) ? (
+      {process.env.EXPO_OS === 'ios' && (view.command || threadId || node) ? (
         <Stack.Toolbar placement="right">
           <Stack.Toolbar.Menu icon="ellipsis" accessibilityLabel="More">
             {view.command ? <Stack.Toolbar.MenuAction onPress={() => void Clipboard.setStringAsync(view.command ?? '')}>Copy command</Stack.Toolbar.MenuAction> : null}
             {threadId ? <Stack.Toolbar.MenuAction onPress={() => openThread(router, threadId)}>Open thread</Stack.Toolbar.MenuAction> : null}
+            {node ? <Stack.Toolbar.MenuAction onPress={() => openNodeChat(router, node.roomId, node.cardId)}>Open chat</Stack.Toolbar.MenuAction> : null}
           </Stack.Toolbar.Menu>
         </Stack.Toolbar>
       ) : null}
@@ -118,9 +123,9 @@ export function NeedsMeDetailScreen() {
         <KeyboardAwareScrollView
           contentInsetAdjustmentBehavior="automatic"
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ paddingHorizontal: space.screen, paddingTop: space.sm, paddingBottom: approval ? 200 : 60 }}>
+          contentContainerStyle={{ paddingHorizontal: space.screen, paddingTop: space.sm, paddingBottom: approval ? (view.computerAsk ? 240 : 200) : 60 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-            {view.agent ? <Avatar kind="agent" agent={view.agent} size={56} status="needs-you" /> : <AgentMark agent={null} size={56} />}
+            {view.agent ? <Avatar kind="agent" agent={view.agent} size={56} status="needs-you" /> : node ? <NodeMark slug={node.slug} size={56} /> : <AgentMark agent={null} size={56} />}
             <View style={{ flex: 1 }}>
               <AppText variant="askTitle" accessibilityRole="header">
                 {view.ask}
@@ -130,6 +135,15 @@ export function NeedsMeDetailScreen() {
               </AppText>
             </View>
           </View>
+
+          {view.computerAsk?.call ? (
+            <>
+              <Label>What it tried</Label>
+              <View style={{ padding: 14, borderRadius: radius.pin, backgroundColor: colors.stepsBg, borderWidth: 1, borderColor: colors.line, borderCurve: 'continuous' }}>
+                <CommandWell command={view.computerAsk.call} plain style={{ marginTop: 0, backgroundColor: colors.codeWell }} />
+              </View>
+            </>
+          ) : null}
 
           {view.command ? (
             <>
@@ -173,7 +187,22 @@ export function NeedsMeDetailScreen() {
             ))}
           </View>
 
-          {threadId ? (
+          {node ? (
+            <Pressable
+              accessibilityRole="link"
+              accessibilityLabel={`Open the chat with ${node.name}`}
+              onPress={() => {
+                haptics.tap();
+                openNodeChat(router, node.roomId, node.cardId);
+              }}
+              style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 18, minHeight: 44 }}>
+              <AppText variant="rowPreview" style={{ fontWeight: '500', color: colors.tx2 }}>
+                Open chat
+              </AppText>
+              <Icon name="chevronRight" size={13} color={colors.tx2} />
+            </Pressable>
+          ) : null}
+          {threadId && !node ? (
             <Pressable
               accessibilityRole="link"
               onPress={() => {

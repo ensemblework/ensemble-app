@@ -1,13 +1,13 @@
 import { FlashList } from '@shopify/flash-list';
-import * as Linking from 'expo-linking';
 import { Stack, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
+import { ApiError } from '@/api/client';
 import { useApply, useDismissedApply } from '@/api/hub/decisions-apply';
 import type { NeedsMeCounts, NeedsMeFilter, NeedsMeItem } from '@/api/hub/decisions-list';
-import { nodeCardUrl } from '@/api/hub/decisions-node';
+import { useSettleNodeCard } from '@/api/hub/decisions-node';
 import type { DecisionView } from '@/api/hub/decisions-view';
 import { AppText } from '@/components/app-text';
 import { EmptyState } from '@/components/empty-state';
@@ -17,8 +17,9 @@ import { usePullRefresh } from '@/components/pull-refresh';
 import { colors, radius, space } from '@/theme';
 import { haptics } from '@/utils/haptics';
 
-import { ApplyCard, DecisionCard, NodeSessionCard, ObserveCard, WaitingCard } from './cards';
+import { ApplyCard, DecisionCard, NodeCardRow, ObserveCard, WaitingCard } from './cards';
 import { useDrafts } from './drafts';
+import { openNodeChat } from './open-chat';
 import { useAnswer } from './use-answer';
 import { useNeedsMe } from './use-needs-me';
 
@@ -26,8 +27,9 @@ import { useNeedsMe } from './use-needs-me';
  * Needs me (design/03-needs-me/01-needs-me.png, 03-needs-me-clear.png; v3-n1, v3-n3).
  * Slides in over the tabs with the native back button, from Today's banner
  * and bell, the Agents badge and "Needs you" group, and a Node chat. Allow, Reply and Apply work from the list; a request opens
- * its detail. Filters: All / Approvals / Replies / Apply (pills, and the filter
- * menu in the header on iOS).
+ * its detail. What a node asks (a computer question, a card in its chat) is
+ * answered here too, or opens its chat in the app. Filters: All / Approvals /
+ * Replies / Apply (pills, and the filter menu in the header on iOS).
  */
 
 const FILTERS: { key: NeedsMeFilter; label: string }[] = [
@@ -49,8 +51,10 @@ type Row = NeedsMeItem | { type: 'observe-header'; key: string } | { type: 'obse
 export function NeedsMeScreen() {
   const router = useRouter();
   const [filter, setFilter] = useState<NeedsMeFilter>('all');
-  const { list, nodeUrl, ready, failed, decisionsFailed, refresh } = useNeedsMe(filter);
+  const { list, ready, failed, decisionsFailed, refresh } = useNeedsMe(filter);
   const { answer } = useAnswer();
+  const settle = useSettleNodeCard();
+  const setError = useDrafts((s) => s.setError);
   const apply = useApply();
   const dismiss = useDismissedApply((s) => s.dismiss);
   const notice = useDrafts((s) => s.notice);
@@ -78,6 +82,7 @@ export function NeedsMeScreen() {
             view={item.view}
             onAnswer={(input) => answer(item.view, input)}
             onOpen={() => router.push({ pathname: '/needs-me/[id]', params: { id: item.view.id } })}
+            onOpenChat={() => item.view.node && openNodeChat(router, item.view.node.roomId, item.view.node.cardId)}
           />
         );
       case 'apply':
@@ -96,8 +101,25 @@ export function NeedsMeScreen() {
           />
         );
       case 'node':
-        // The phone's browser, where the person is signed in to Ensemble Node.
-        return <NodeSessionCard card={item.card} url={nodeCardUrl(item.card, nodeUrl)} onOpen={(url) => void Linking.openURL(url)} />;
+        return (
+          <NodeCardRow
+            card={item.card}
+            onOpenChat={() => openNodeChat(router, item.card.roomId, item.card.id)}
+            onSettle={(decision) => {
+              setError(item.card.id, null);
+              setNotice(null);
+              settle.mutateAsync({ card: item.card, decision }).then(haptics.success, (error: unknown) => {
+                if (error instanceof ApiError && error.status === 409) {
+                  haptics.warning();
+                  setNotice(error.message || 'That was already answered somewhere else.');
+                  return;
+                }
+                haptics.error();
+                setError(item.card.id, (error as Error).message || "Couldn't send that. Try again.");
+              });
+            }}
+          />
+        );
       case 'waiting':
         return <WaitingCard task={item.task} />;
       case 'observe-header':

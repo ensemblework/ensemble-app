@@ -1,8 +1,8 @@
 import { mockActivity } from '@/mocks/node';
 
-import { chatApprovalAnswers } from './approvals';
+import { chatApprovalAnswers, webReason } from './approvals';
 import { mockActivityNow, mockSettle } from './approvals-mock';
-import { approvalState, type NodeMessage } from './messages-schema';
+import { approvalState, settledStatus, type NodeMessage } from './messages-schema';
 
 const card = (data: Record<string, unknown>, kind = 'approval'): NodeMessage => ({
   id: 'm1',
@@ -73,4 +73,32 @@ test('mock mode: an answered card leaves what waits for you', () => {
   expect(approvalState(answered)).toBe('allowed');
   expect(mockActivityNow().approvals.map((row) => row.id)).not.toContain(waiting.id);
   expect(approvalState(mockSettle(card({ type: 'post', status: 'pending' }), 'discard'))).toBe('denied');
+});
+
+test('a run’s question says answered either way: its decision tells which', () => {
+  expect(approvalState(card({ type: 'run_decision', status: 'answered', decision: 'allow' }))).toBe('allowed');
+  expect(approvalState(card({ type: 'run_decision', status: 'answered', decision: 'deny' }))).toBe('denied');
+  expect(approvalState(card({ type: 'run_decision', status: 'closed' }))).toBe('denied');
+  expect(approvalState(card({ type: 'computer', status: 'allowed' }))).toBe('allowed');
+  expect(approvalState(card({ type: 'computer', status: 'denied' }))).toBe('denied');
+});
+
+test('a card answered on the web says why', () => {
+  expect(webReason({ type: 'secret' })).toBe('A secret is typed on the web and sealed for your computer.');
+  expect(webReason({ type: 'login' })).toBe('You sign in on the web, sealed for your computer.');
+  expect(webReason({ type: 'login', purpose: 'human_check' })).toBe('The human check opens on the web.');
+  expect(webReason({ type: 'sudo' })).toContain('administrator password');
+  expect(webReason({ type: 'media_preview' })).toContain('captures');
+  expect(webReason({ type: 'post', request: {} })).toContain('change the request');
+  for (const type of ['secret', 'login', 'sudo', 'media_preview', 'post', 'peer_request', 'device_code', 'live', 'other']) {
+    expect(webReason({ type })).not.toMatch(/—|--/);
+  }
+});
+
+test('a settled card says what came of it', () => {
+  expect(settledStatus('tools', 'approve')).toBe('applied');
+  expect(settledStatus('post', 'approve')).toBe('posted');
+  expect(settledStatus('crew_add', 'approve')).toBe('approved');
+  expect(settledStatus('disclosure', 'discard')).toBe('declined');
+  expect(settledStatus('session', 'discard')).toBe('discarded');
 });

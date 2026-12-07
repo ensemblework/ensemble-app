@@ -1,14 +1,15 @@
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import * as ImagePicker from 'expo-image-picker';
-import { Stack, useFocusEffect, useIsFocused, useLocalSearchParams } from 'expo-router';
+import { Stack, useIsFocused, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, AppState, Pressable, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, Pressable, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import Animated, { interpolate, useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ApiError } from '@/api/client';
+import { usePresence } from '@/api/presence';
 import { isLive, useAnswerAsk, useAttachImages, useSendMessage, useStopTurn, useThread, useTurnFiles, useTurnRun, watchThread, type ChangedFile } from '@/api/hub/threads';
 import { useDeleteThread, useRenameThread } from '@/api/hub/threads-actions';
 import { AppText } from '@/components/app-text';
@@ -87,7 +88,8 @@ export function ThreadScreen() {
   // Under the keyboard the home-indicator inset is covered already: the composer drops it as the keyboard opens.
   const composerPad = useAnimatedStyle(() => ({ paddingBottom: interpolate(keyboard.progress.value, [0, 1], [insets.bottom + space.xs, space.xs]) }));
 
-  useWatchThread(threadId);
+  // While the thread is in front and the app is active, its agent's asks wait here a minute before Needs me.
+  usePresence(threadId, watchThread);
 
   // Read: the latest turn has been seen here (Agents home's Unread filter).
   const lastId = last?.id;
@@ -316,38 +318,6 @@ const JUMP_AFTER = 600;
 /** The gap between chat rows (a stable component, so rows do not remount on each poll). */
 function RowGap() {
   return <View style={{ height: 14 }} />;
-}
-
-/** How often the "this thread is open" mark is renewed: the server keeps it 40 s (the web renews every 15 s). */
-const WATCH_RENEW_MS = 15_000;
-
-/**
- * While the thread is in front and the app is open, its agent's asks wait
- * here before going to Needs me. Leaving the screen or the app lets them go.
- */
-function useWatchThread(threadId: string) {
-  useFocusEffect(
-    useCallback(() => {
-      let timer: ReturnType<typeof setInterval> | null = null;
-      const start = () => {
-        if (timer) return;
-        watchThread(threadId, true);
-        timer = setInterval(() => watchThread(threadId, true), WATCH_RENEW_MS);
-      };
-      const end = () => {
-        if (!timer) return;
-        clearInterval(timer);
-        timer = null;
-        watchThread(threadId, false);
-      };
-      if (AppState.currentState !== 'background') start();
-      const sub = AppState.addEventListener('change', (state) => (state === 'background' ? end() : start()));
-      return () => {
-        sub.remove();
-        end();
-      };
-    }, [threadId]),
-  );
 }
 
 /**

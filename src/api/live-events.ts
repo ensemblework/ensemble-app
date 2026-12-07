@@ -15,7 +15,7 @@ import { nodeCreateEvents } from './events/node-create';
 import { pagesEvents } from './events/pages';
 import { todayNeedsMeEvents } from './events/today-needs-me';
 import type { AreaEvents, EventMap } from './events/types';
-import { applyNodeStreamEvent } from './node/frames';
+import { applyNodeStreamEvent, forgetStatuses } from './node/frames';
 import type { StreamEvent } from './stream-reconnect';
 
 /**
@@ -128,7 +128,17 @@ export function useLiveEvents() {
         onReconnect: refetch,
         signal: controller.signal,
       });
-      void openEventStream({ path: '/api/node/events', onEvent, onReconnect: refetch, signal: controller.signal });
+      // What nodes were doing may have changed while the stream was shut: each opening forgets it.
+      forgetStatuses(queryClient);
+      void openEventStream({
+        path: '/api/node/events',
+        onEvent,
+        onReconnect: () => {
+          forgetStatuses(queryClient);
+          refetch();
+        },
+        signal: controller.signal,
+      });
     });
     return () => controller.abort();
   }, [signedIn, active]);
