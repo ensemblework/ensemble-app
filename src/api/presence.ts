@@ -18,9 +18,10 @@ import { config } from './config';
  * Marks are per client (`client`, made once per app launch), so the phone
  * closing a chat never clears the web's mark for it, and the reverse. One
  * client's opens and closes for a conversation reach the server in order:
- * each waits for the one before (given up after 10 s), except the close when
- * the app leaves the front (`inactive` on the way to the background), which
- * goes at once and is sent again after an open that was already on its way.
+ * each waits for the one before (given up after 10 s). The close when the app
+ * leaves the front (`inactive` on the way to the background) drops the opens
+ * still waiting and stops the one on its way, so it goes out at once, and an
+ * open after it (a quick return) waits for it.
  */
 
 const CLIENT_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789';
@@ -45,9 +46,9 @@ type Line = {
   tail: Promise<void>;
   /** Requests in line or on their way. */
   pending: number;
-  /** The request on its way, to stop when the app leaves. */
+  /** The request on its way, stopped when the app leaves. */
   current: AbortController | null;
-  /** Raised by a close that skips the line: what waited before it is dropped. */
+  /** Raised by the close when the app leaves: requests that waited before it are dropped. */
   generation: number;
 };
 
@@ -56,10 +57,13 @@ type Line = {
  * starts once the one before it for that conversation has finished, failed,
  * or been given up after `timeoutMs`.
  *
- * `now` (the close when the app leaves the front) skips the line: it goes at
- * once, what waited is dropped, the request on its way is stopped, and the
- * close is sent again once that one has settled, so an open already on its
- * way can never land after the close.
+ * `now` (the close when the app leaves the front) still goes in line, as the
+ * line's last request, but it does not wait behind what is queued: opens that
+ * have not started are dropped, and the request on its way is stopped, so the
+ * close goes out as soon as that one has settled. An open sent after it (a
+ * quick return from Control Centre) waits for the close, so the two never
+ * race. Stopping a request does not undo it if the server already received
+ * it; the close, sent after it, then takes its place.
  */
 export function orderedSender(post: Post, timeoutMs = WATCH_TIMEOUT_MS) {
   const lines = new Map<string, Line>();
@@ -72,10 +76,10 @@ export function orderedSender(post: Post, timeoutMs = WATCH_TIMEOUT_MS) {
     return line;
   };
 
-  function run(key: string, open: boolean, line: Line | null): Promise<void> {
+  function run(key: string, open: boolean, line: Line): Promise<void> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
-    if (line) line.current = controller;
+    line.current = controller;
     return post(key, open, controller.signal)
       .then(
         () => undefined,
@@ -83,7 +87,7 @@ export function orderedSender(post: Post, timeoutMs = WATCH_TIMEOUT_MS) {
       )
       .finally(() => {
         clearTimeout(timer);
-        if (line?.current === controller) line.current = null;
+        if (line.current === controller) line.current = null;
       });
   }
 
@@ -98,12 +102,10 @@ export function orderedSender(post: Post, timeoutMs = WATCH_TIMEOUT_MS) {
   return (key: string, open: boolean, now = false): void => {
     const line = lineOf(key);
     if (now) {
-      const busy = line.pending > 0;
+      // Opens still waiting are dropped; the one on its way is stopped; the close is the line's last request.
       line.generation += 1;
       line.current?.abort();
-      void run(key, open, null);
-      // Whatever was on its way may still reach the server after this: say it again once it has settled.
-      if (busy) queue(key, line, () => run(key, open, line));
+      queue(key, line, () => run(key, open, line));
       return;
     }
     const generation = line.generation;
@@ -145,7 +147,7 @@ const realTimers: Timers = {
 /**
  * The heartbeat for one conversation: `look(true)` sends `open: true` at
  * once and every 15 s; `look(false)` stops it and sends `open: false` once
- * (`now`: the app left the front, the close skips the line).
+ * (`now`: the app left the front, the close does not wait behind queued opens).
  * Saying the same thing twice sends nothing.
  */
 export function presenceLoop(send: (open: boolean, now: boolean) => void, timers: Timers = realTimers) {

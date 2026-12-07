@@ -126,7 +126,7 @@ describe('marks for a conversation reach the server in order', () => {
     expect(WATCH_TIMEOUT_MS).toBe(10_000);
   });
 
-  test('leaving the front: the close goes at once, what waited is dropped, and an open on its way cannot land after it', async () => {
+  test('leaving the front: opens still waiting are dropped, the one on its way stopped, and the close goes next', async () => {
     const { calls, post } = deferredPost();
     const send = orderedSender(post);
     send('room-1', true);
@@ -134,17 +134,36 @@ describe('marks for a conversation reach the server in order', () => {
     // A renewal waits behind the open on its way.
     send('room-1', true);
     send('room-1', false, true);
-    expect(said(calls)).toEqual(['room-1 open', 'room-1 close']);
-    // The open on its way is stopped, the renewal dropped, and the close said again once the open settled.
     expect(calls[0]!.signal.aborted).toBe(true);
     await flush();
     await flush();
-    expect(said(calls)).toEqual(['room-1 open', 'room-1 close', 'room-1 close']);
-    // Back in front: the next open goes after that.
-    calls[2]!.done();
+    // The renewal is dropped; the close goes once, as soon as the stopped open settled.
+    expect(said(calls)).toEqual(['room-1 open', 'room-1 close']);
+  });
+
+  test('a quick return waits for the close, so the two never race', async () => {
+    const { calls, post } = deferredPost();
+    const send = orderedSender(post);
+    // Control Centre pulled down and back up: the close, then at once the open.
+    send('room-1', false, true);
     send('room-1', true);
     await flush();
-    expect(said(calls).at(-1)).toBe('room-1 open');
+    expect(said(calls)).toEqual(['room-1 close']);
+    calls[0]!.done();
+    await flush();
+    expect(said(calls)).toEqual(['room-1 close', 'room-1 open']);
+  });
+
+  test('the close is still given up after the cap, so the line goes on', async () => {
+    const { calls, post } = deferredPost();
+    const send = orderedSender(post, 20);
+    send('room-1', false, true);
+    send('room-1', true);
+    await flush();
+    expect(said(calls)).toEqual(['room-1 close']);
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(calls[0]!.signal.aborted).toBe(true);
+    expect(said(calls)).toEqual(['room-1 close', 'room-1 open']);
   });
 
   test('another conversation does not wait', async () => {
