@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import { ApiError, apiFetch } from '../client';
 import { config } from '../config';
+import { sendWatch } from '../presence';
 import { decideKey, decisionKeys, takeOutOfNeedsMe, type Decision } from './decisions';
 import { shellKeys } from './shell';
 import { mockAgents } from '@/mocks/agents';
@@ -231,11 +232,11 @@ export function turnFileText(jobId: string, path: string): Promise<string | null
 /**
  * The thread is open on the phone (`usePresence` renews it every 15 s): what
  * its agent asks meanwhile waits here a minute before it goes to Needs me;
- * closed, those asks go there after a short grace. Best effort.
+ * closed, those asks go there after a short grace. `{ open, client }`: this
+ * launch's mark only, in order (`sendWatch`). Best effort.
  */
-export function watchThread(threadId: string, open: boolean): void {
-  if (config.useMocks) return;
-  void apiFetch(`/api/agent/threads/${threadId}/watch`, { method: 'POST', body: { open } }).catch(() => undefined);
+export function watchThread(threadId: string, open: boolean, now = false): void {
+  sendWatch(`/api/agent/threads/${encodeURIComponent(threadId)}/watch`, open, now);
 }
 
 /** Pictures for the thread's next message: files tagged with the thread go to the computer with its turns. */
