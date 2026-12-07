@@ -206,6 +206,17 @@ const flightMessages: NodeMessage[] = [
   fromNode(NODES.flight, ROOM.flight, '2026-11-30T17:53:00', 'Hold a seat on IndiGo 6E 2131 with your saved details', { type: 'tools', status: 'pending' }, 'approval'),
 ];
 
+const amazonLogin = (): NodeMessage =>
+  message(ROOM.amazon, '2026-11-22T11:12:00', {
+    id: 'card-amazon-login',
+    authorKind: 'node',
+    authorNodeId: NODES.amazon.id,
+    kind: 'approval',
+    body: '@browse-amazon needs you to sign in to amazon.in',
+    data: { type: 'login', status: 'pending', origin: 'https://www.amazon.in/ap/signin', computer: 'Akash’s-HomeServer' },
+    private: true,
+  });
+
 const amazonMessages: NodeMessage[] = [
   fromMe(ROOM.amazon, '2026-11-22T11:02:00', 'Compare the print editions of the three papers on Amazon and send me screenshots.'),
   fromNode(NODES.amazon, ROOM.amazon, '2026-11-22T11:05:00', 'Open amazon.in and read the product pages', { type: 'tools', status: 'approved' }, 'approval'),
@@ -218,6 +229,7 @@ const amazonMessages: NodeMessage[] = [
       { id: 'img-4', name: 'amazon-cart.png', kind: 'image', size: 190_000 },
     ],
   }),
+  amazonLogin(),
 ];
 
 const crewMessages: NodeMessage[] = [
@@ -249,7 +261,54 @@ const crewMessages: NodeMessage[] = [
   message(ROOM.crew, '2026-11-26T14:44:05', { authorKind: 'system', kind: 'status', body: 'Stopped 4 plans. What was already done stays.', private: true }),
 ];
 
+/**
+ * What waits on you in the chats, matching Needs me's fixtures (`src/mocks/needs-me.ts`): SWE-1's computer
+ * question (decision `d4`), a run's permission in SWE-2's chat (decision `d5`), and a sign-in the web answers.
+ */
+export const MOCK_CARDS = { computer: 'card-swe1-computer', run: 'card-swe2-run', login: 'card-amazon-login' } as const;
+
+const card = (id: string, node: MockNode, roomId: string, at: string, body: string, data: Record<string, unknown>): NodeMessage =>
+  message(roomId, at, { id, authorKind: 'node', authorNodeId: node.id, kind: 'approval', body, data, private: true });
+
+const swe1Messages: NodeMessage[] = [
+  fromMe(ROOM.swe1, '2026-11-21T09:58:00', 'Fix the flaky import test in ensemble and open a PR.'),
+  fromNode(NODES.swe1, ROOM.swe1, '2026-11-21T09:59:00', 'On it. I need to run the import tests on your computer first.', { turnId: 'turn-s1' }),
+  card(MOCK_CARDS.computer, NODES.swe1, ROOM.swe1, '2026-11-21T09:59:30', '@swe-1 wants to run commands in ensemble on Akash’s-HomeServer', {
+    type: 'computer',
+    status: 'pending',
+    decisionId: 'd4',
+    capability: 'run',
+    label: 'ensemble',
+    scope: 'folder',
+    deviceName: 'Akash’s-HomeServer',
+    call: 'Run: pnpm test --filter import',
+    options: ['Once', 'This mission', 'Always for this folder'],
+  }),
+];
+
+const swe2Messages: NodeMessage[] = [
+  fromMe(ROOM.swe2, '2026-11-21T09:40:00', 'Start a Copilot run to update the lockfile on the release branch.'),
+  fromNode(NODES.swe2, ROOM.swe2, '2026-11-21T09:41:00', 'Started a Copilot run on Akash’s-HomeServer. It will ask before it installs anything.', { turnId: 'turn-s2' }),
+  card(MOCK_CARDS.run, NODES.swe2, ROOM.swe2, '2026-11-21T09:46:00', 'GitHub Copilot wants to run a command', {
+    type: 'run_decision',
+    status: 'pending',
+    decisionId: 'd5',
+    jobId: 'job-5',
+    event: 'permission',
+    title: 'Run pnpm install --frozen-lockfile',
+    command: 'pnpm install --frozen-lockfile',
+    cwd: '~/code/ensemble',
+    runTitle: 'Update the lockfile',
+    options: [],
+    allowCustom: false,
+    agent: 'GitHub Copilot',
+    computer: 'Akash’s-HomeServer',
+  }),
+];
+
 const MESSAGES: Record<string, NodeMessage[]> = {
+  [ROOM.swe1]: swe1Messages,
+  [ROOM.swe2]: swe2Messages,
   [ROOM.researcher]: researcherMessages,
   [ROOM.steam]: steamMessages,
   [ROOM.flight]: [...flightEarlier, ...flightMessages],
@@ -315,9 +374,17 @@ export const mockBootstrap: Bootstrap = {
   limits: { reactions: ['👍', '❤️', '😂', '🎉', '👀', '✅', '🙏', '🔥'] },
 };
 
-/** Flight-booking waits for an answer: its approval card. */
+/** Flight-booking's tools card (answered in Needs me too). */
+export const mockFlightCard = flightMessages[2]!;
+
+/** What waits for an answer: Flight-booking's tools, SWE-1's computer, SWE-2's run, browse-amazon's sign-in. */
 export const mockActivity: NodeActivity = {
-  approvals: [{ id: flightMessages[2]!.id, roomId: ROOM.flight, createdAt: flightMessages[2]!.createdAt, data: { type: 'tools' } }],
+  approvals: [
+    { id: mockFlightCard.id, roomId: ROOM.flight, createdAt: mockFlightCard.createdAt, data: { type: 'tools' } },
+    { id: MOCK_CARDS.computer, roomId: ROOM.swe1, createdAt: swe1Messages[2]!.createdAt, data: { type: 'computer', decisionId: 'd4' } },
+    { id: MOCK_CARDS.run, roomId: ROOM.swe2, createdAt: swe2Messages[2]!.createdAt, data: { type: 'run_decision', decisionId: 'd5', jobId: 'job-5' } },
+    { id: MOCK_CARDS.login, roomId: ROOM.amazon, createdAt: '2026-11-22T11:12:00', data: { type: 'login' } },
+  ],
   runs: [],
 };
 

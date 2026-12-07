@@ -49,7 +49,7 @@ export function useShell() {
     queryKey: shellKeys.all,
     enabled: config.useMocks || signedIn,
     queryFn: ({ signal }) => (config.useMocks ? Promise.resolve(mockShell) : apiFetch('/api/shell', { schema: ShellSchema, signal })),
-    select: config.useMocks ? (shell: Shell): Shell => ({ ...shell, needsMe: mockNeedsMeCount(answered, hidden), nodeApprovals: mockNodeCards.approvals.length }) : undefined,
+    select: config.useMocks ? (shell: Shell): Shell => ({ ...shell, needsMe: mockNeedsMeCount(answered, hidden), nodeApprovals: mockNodeCards.approvals.filter((card) => !answered.includes(card.id)).length }) : undefined,
     // Needs me also polls, in case the stream drops. The interval pauses in the background.
     refetchInterval: config.useMocks ? false : 30_000,
   });

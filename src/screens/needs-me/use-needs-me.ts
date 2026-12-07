@@ -9,8 +9,8 @@ import { useWaitingTasks } from '@/api/hub/decisions-waiting';
 import { shellKeys } from '@/api/hub/shell';
 
 /**
- * Everything Needs me lists, from its four reads: requests (`/api/decisions`),
- * Node run cards (`/api/node/approvals`), routine changes waiting for Apply
+ * Everything Needs me lists, from its four reads: requests (`/api/decisions`,
+ * with a node's computer questions), cards nodes wait on (`/api/node/approvals`), routine changes waiting for Apply
  * (`/api/routines` + conversations) and blocked tasks (`/api/tasks?needsMe=true`).
  * `ready` once every read has answered, so "All clear" never shows early.
  * `failed`: some read failed. `decisionsFailed`: the requests themselves did,
@@ -45,5 +45,5 @@ export function useNeedsMe(filter: NeedsMeFilter = 'all') {
     ]);
   }
 
-  return { list, nodeUrl: node.data?.nodeUrl ?? null, decisions: decisions.data ?? [], ready, failed, decisionsFailed, refresh };
+  return { list, decisions: decisions.data ?? [], ready, failed, decisionsFailed, refresh };
 }

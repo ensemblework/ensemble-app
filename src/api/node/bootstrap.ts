@@ -92,6 +92,9 @@ export const nodeKeys = {
   messages: (roomId: string) => [...nodeKeys.all, 'messages', roomId] as const,
   /** Replies still streaming in a room (`node.frame`), apart from the messages so a refetch cannot drop them. */
   drafts: (roomId: string) => [...nodeKeys.all, 'drafts', roomId] as const,
+  /** What each node is doing in a room (`node.status`): thinking, or waiting for an answer on a card. Kept on the phone only. */
+  liveAll: () => [...nodeKeys.all, 'live'] as const,
+  live: (roomId: string) => [...nodeKeys.liveAll(), roomId] as const,
   pinsAll: () => [...nodeKeys.all, 'pins'] as const,
   pins: (roomId: string) => [...nodeKeys.pinsAll(), roomId] as const,
   search: (query: string, author: string) => [...nodeKeys.all, 'search', author, query] as const,

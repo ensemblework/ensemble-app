@@ -8,9 +8,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { nodeCardsQuery, nodeCardUrl } from '@/api/hub/decisions-node';
 import { DEFAULT_REACTIONS, faceOf, useNodeBootstrap, type NodeRoom } from '@/api/node/bootstrap';
+import { useLocalAnswers, withLocalAnswer } from '@/api/node/approvals-decide';
 import { newClientId } from '@/api/node/messages-cache';
+import { useWatchRoom } from '@/api/node/presence';
 import { fileRecordFrom } from '@/api/node/messages-files';
-import { messagePreview, messageTools, reactionsOf, turnOf, type ChatMessage, type MessageFile, type MessageTool, type ReplyTo } from '@/api/node/messages-schema';
+import { approvalState, messagePreview, messageTools, reactionsOf, turnOf, type ChatMessage, type MessageFile, type MessageTool, type ReplyTo } from '@/api/node/messages-schema';
 import {
   retryInput,
   useDeleteMessage,
@@ -19,6 +21,7 @@ import {
   useReact,
   useRoomDrafts,
   useRoomMessages,
+  useRoomStatuses,
   useSendMessage,
   useStopRoom,
 } from '@/api/node/messages';
@@ -42,9 +45,10 @@ import { AttachmentRow, useAttachments } from './attachments';
 import { crewSubtitle } from './chat-list';
 import { FOLLOW_WITHIN, indexOfMessage, newestFirst, showsJump } from './chat-scroll';
 import { ChatFace } from './face';
-import { ChatContext, ReplyChip, TimelineRow, type ChatContextValue } from './message-items';
+import { ChatContext, type ChatContextValue } from './chat-context';
+import { ReplyChip, TimelineRow } from './message-items';
 import type { MenuAction } from './message-menu-types';
-import { buildTimeline, draftItems, type NodeInfo, type TimelineItem } from './timeline';
+import { buildTimeline, cardsIn, liveItems, type NodeInfo, type TimelineItem } from './timeline';
 import { NodeTraceSheet, toolSteps, toolsLabel, type NodeTrace } from './trace';
 
 /** What a new direct chat or crew offers to say first (the web's suggestions). */
@@ -54,20 +58,15 @@ const SUGGESTIONS = {
 } as const;
 
 /**
- * A card waiting for you that the phone does not answer in place (the card's
- * own buttons do that: `chatApprovalAnswers`). Needs me lists only what a
- * node's runs ask for their agents; the rest (a secret, a sign-in, a computer
- * request) opens in the Node chat on the web, at that card.
+ * A card waiting for you that only the web answers (a secret, a sign-in, an
+ * administrator password, captures to look at): the Node chat on the web,
+ * at that card. Every other card is answered in place.
  */
 async function openApproval(client: QueryClient, message: ChatMessage) {
-  const cards = await client.fetchQuery({ ...nodeCardsQuery(), staleTime: 30_000 }).catch(() => null);
-  if (cards?.approvals.some((card) => card.id === message.id)) {
-    router.push('/needs-me');
-    return;
-  }
+  const cards = await client.fetchQuery({ ...nodeCardsQuery(), staleTime: 5 * 60_000 }).catch(() => null);
   const url = nodeCardUrl({ id: message.id, roomId: message.roomId }, cards?.nodeUrl);
   if (url) void Linking.openURL(url).catch(() => undefined);
-  else Alert.alert('Answer it in Ensemble Node', 'Open this chat in Ensemble Node on the web to allow it or not.');
+  else Alert.alert('Answer it in Ensemble Node', 'Open this chat in Ensemble Node on the web to answer it.');
 }
 
 function nodeInfos(members: NodeRoom['members'] | undefined): Map<string, NodeInfo> {
@@ -101,6 +100,8 @@ export function ChatScreen({ roomId }: { roomId: string }) {
   const reactionSet = useMemo(() => (limits?.reactions?.length ? limits.reactions : [...DEFAULT_REACTIONS]), [limits]);
 
   const messages = useRoomMessages(roomId);
+  // While this chat is in front and the app is active, what its nodes ask waits here a minute before Needs me.
+  useWatchRoom(roomId);
   const send = useSendMessage(roomId);
   const markRead = useMarkRead(roomId);
   const react = useReact(roomId);
@@ -276,8 +277,10 @@ export function ChatScreen({ roomId }: { roomId: string }) {
       },
       onLink: (href) => void Linking.openURL(href).catch(() => undefined),
       onOpenApproval: (message) => void openApproval(client, message),
+      // The list scrolls to it as it does for a message opened from Search.
+      onShowMessage: (messageId) => navigation.setParams({ focus: messageId } as never),
     }),
-    [client, meId, menuFor, nodesByHandle, openFile, openTrace, reactTo, sendMessage, showSheet],
+    [client, meId, menuFor, navigation, nodesByHandle, openFile, openTrace, reactTo, sendMessage, showSheet],
   );
 
   function openProfile() {
@@ -419,7 +422,17 @@ function ChatList({
   empty: ReactNode;
 }) {
   const drafts = useRoomDrafts(roomId);
-  const items = useMemo(() => newestFirst(messageItems, draftItems(drafts, nodes)), [messageItems, drafts, nodes]);
+  const statuses = useRoomStatuses(roomId);
+  const localAnswers = useLocalAnswers((s) => s.byCard);
+  const cards = useMemo(() => cardsIn(messageItems), [messageItems]);
+  const items = useMemo(() => {
+    // A card answered (here or anywhere) frees the node waiting on it, before the server says it works again.
+    const cardOpen = (cardId: string) => {
+      const card = cards.get(cardId);
+      return !card || approvalState({ kind: card.kind, data: withLocalAnswer(card.data, localAnswers[cardId]) }) === 'pending';
+    };
+    return newestFirst(messageItems, liveItems(drafts, statuses, nodes, cardOpen));
+  }, [messageItems, drafts, statuses, nodes, cards, localAnswers]);
   const [showJump, setShowJump] = useState(false);
   const jumpShown = useRef(false);
 
@@ -575,8 +588,9 @@ function ChatComposer({
   onAttach: () => void;
 }) {
   const drafts = useRoomDrafts(roomId);
+  const statuses = useRoomStatuses(roomId);
   const stop = useStopRoom(roomId);
-  const running = drafts.some((draft) => draft.endedAt === undefined);
+  const running = drafts.some((draft) => draft.endedAt === undefined) || statuses.some((status) => status.state === 'thinking');
   return (
     <Composer
       placeholder={placeholder}

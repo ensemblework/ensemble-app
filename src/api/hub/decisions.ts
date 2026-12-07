@@ -1,4 +1,4 @@
-import { useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useMutationState, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 
 import { useAuth } from '@/auth/auth-store';
@@ -30,6 +30,16 @@ const OriginSchema = z
     task: z.object({ id: z.string(), title: z.string() }).loose().nullable().optional(),
     /** A team role's run: its lead's thread, where the team's asks are answered. */
     lead: z.object({ id: z.string(), title: z.string() }).loose().nullable().optional(),
+    /**
+     * The node it is for (a node's computer question, a run a node started): its chat, where the
+     * card is (`url` opens it on the web, `#m-<cardId>`).
+     */
+    node: z
+      .object({ slug: z.string(), name: z.string(), roomId: z.string(), room: z.string().nullable().optional(), url: z.string().nullable().optional() })
+      .loose()
+      .nullable()
+      .optional()
+      .catch(null),
   })
   .loose();
 export type DecisionOrigin = z.infer<typeof OriginSchema>;
@@ -73,8 +83,11 @@ export function fetchPendingDecisions(signal?: AbortSignal) {
   return apiFetch('/api/decisions?surface=hub', { schema: DecisionListSchema, signal }).then((r) => r.decisions);
 }
 
-/** Answers being sent: their cards stay hidden, even when a poll brings them back first. */
-const decideKey = ['decide'] as const;
+/**
+ * Answers being sent: their cards stay hidden, even when a poll brings them back first.
+ * A Node chat's card answers its decision under the same key (`useAnswerCard`), so it leaves Needs me at once too.
+ */
+export const decideKey = ['decide'] as const;
 
 export function usePendingDecisions() {
   const signedIn = useAuth((s) => s.status === 'signed-in');
@@ -93,15 +106,34 @@ export function usePendingDecisions() {
   });
 }
 
-export type DecideInput = {
-  id: string;
+/** The body of `POST /api/decisions/:id/decide`. */
+export type DecideBody = {
   decision: 'allow' | 'deny';
   scope?: 'once' | 'session' | 'always';
-  /** For a question, the picked option or the typed reply. */
+  /** For a question, the picked option or the typed reply; for a computer's question, the option picked. */
   reason?: string;
   /** A paired computer asked to confirm a risky allow: pressing Allow is the confirmation. */
   confirmed?: boolean;
 };
+
+export type DecideInput = DecideBody & { id: string };
+
+/** Answer one request on the server, wherever it is shown (Needs me, an Agents thread, a Node chat's card). */
+export function postDecision(id: string, body: DecideBody) {
+  return apiFetch(`/api/decisions/${encodeURIComponent(id)}/decide`, { method: 'POST', body: { scope: 'once', ...body } });
+}
+
+/**
+ * A request answered somewhere on this phone leaves the Needs me count at once,
+ * when Needs me lists it (a request still held in its chat is not counted yet).
+ * Returns whether it was counted, to put back if the answer fails.
+ */
+export function takeOutOfNeedsMe(client: QueryClient, id: string): boolean {
+  const answered = client.getQueryData<Decision[]>(decisionKeys.pending())?.find((row) => row.id === id);
+  const counted = Boolean(answered) && answered!.canAnswer !== false;
+  if (counted) shiftNeedsMe(client, -1);
+  return counted;
+}
 
 type DecideContext = { counted: boolean };
 
@@ -123,14 +155,11 @@ export function useDecide() {
         useMockNeedsMe.getState().answer(id);
         return Promise.resolve({});
       }
-      return apiFetch(`/api/decisions/${encodeURIComponent(id)}/decide`, { method: 'POST', body: { scope: 'once', ...body } });
+      return postDecision(id, body);
     },
     onMutate: async ({ id }) => {
       await client.cancelQueries({ queryKey: decisionKeys.pending() });
-      const answered = client.getQueryData<Decision[]>(decisionKeys.pending())?.find((row) => row.id === id);
-      const counted = answered?.canAnswer !== false;
-      if (counted) shiftNeedsMe(client, -1);
-      return { counted };
+      return { counted: takeOutOfNeedsMe(client, id) };
     },
     onSuccess: (_result, { id }) => removeDecision(client, id),
     onError: (error, { id }, context) => {
@@ -138,21 +167,27 @@ export function useDecide() {
       else if (context?.counted) shiftNeedsMe(client, 1);
     },
     onSettled: () => {
-      // Mock mode: the threads read the same store, so a thread that waited on this works on
-      // (`threadKeys.all`; threads.ts imports this file).
-      if (config.useMocks) void client.invalidateQueries({ queryKey: ['threads'] });
-      if (config.useMocks || client.isMutating({ mutationKey: decideKey }) > 1) return;
+      // An Agents thread that waited on this shows its agent working again, and a Node chat's card
+      // shows the answer (`threadKeys.details()`, `nodeKeys.messages`; those modules import this file).
+      // Mock mode: they read the same store.
+      void client.invalidateQueries({ queryKey: ['threads', 'detail'] });
+      if (config.useMocks) {
+        void client.invalidateQueries({ queryKey: ['threads'] });
+        void client.invalidateQueries({ queryKey: ['node', 'messages'] });
+        return;
+      }
+      if (client.isMutating({ mutationKey: decideKey }) > 1) return;
       void client.invalidateQueries({ queryKey: decisionKeys.all });
       void client.invalidateQueries({ queryKey: shellKeys.all });
     },
   });
 }
 
-function removeDecision(client: ReturnType<typeof useQueryClient>, id: string) {
+function removeDecision(client: QueryClient, id: string) {
   client.setQueryData<Decision[]>(decisionKeys.pending(), (rows) => rows?.filter((row) => row.id !== id));
 }
 
-function shiftNeedsMe(client: ReturnType<typeof useQueryClient>, by: number) {
+function shiftNeedsMe(client: QueryClient, by: number) {
   client.setQueryData<Shell>(shellKeys.all, (shell) => (shell ? { ...shell, needsMe: Math.max(0, shell.needsMe + by) } : shell));
 }
 

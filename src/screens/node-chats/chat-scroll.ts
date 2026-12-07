@@ -26,7 +26,7 @@ export function newestFirst(messageItems: readonly TimelineItem[], draftItems: r
 /** Where a message is drawn in the list, or -1 when it is not loaded (or drawn inside another reply). */
 export function indexOfMessage(items: readonly TimelineItem[], messageId: string): number {
   return items.findIndex((item) => {
-    if (item.type === 'day' || item.type === 'draft') return false;
+    if (item.type === 'day' || item.type === 'draft' || item.type === 'working' || item.type === 'waiting') return false;
     if (item.message.id === messageId) return true;
     return item.type === 'node' && item.cards.some((card) => card.message.id === messageId);
   });

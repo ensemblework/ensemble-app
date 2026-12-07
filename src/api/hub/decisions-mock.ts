@@ -44,5 +44,6 @@ export function mockHeldItem(conversationId: string, answered: readonly string[]
 export function mockNeedsMeCount(answered: readonly string[], hidden: readonly string[]): number {
   const decisions = mockPendingDecisions(answered).filter((row) => row.canAnswer).length;
   const apply = mockApplyQueue.filter((item) => !answered.includes(item.id) && !hidden.includes(item.id)).length;
-  return decisions + apply + mockNodeCards.approvals.length + mockWaitingTasks.length;
+  const nodeCards = mockNodeCards.approvals.filter((card) => !answered.includes(card.id)).length;
+  return decisions + apply + nodeCards + mockWaitingTasks.length;
 }

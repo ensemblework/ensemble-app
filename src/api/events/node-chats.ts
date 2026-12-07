@@ -7,11 +7,17 @@ import type { AreaEvents } from './types';
  * hands them to `src/api/node/frames.ts`, which merges them into the room's
  * loaded messages, so they refresh only the list and the waiting marks here.
  * Pins change with `node.room` (the server sends it when a pin changes).
- * `node.status` ends a streaming draft there too. `node.frame` is in no map
- * on purpose: it merges into the room's drafts.
+ * `node.status` (thinking, waiting on a card, idle) is applied there too: the
+ * working and waiting rows, and the end of a streaming draft. `node.frame` is
+ * in no map on purpose: it merges into the room's drafts.
+ * On the hub stream, `decision` and `approval` (an ask answered or surfaced
+ * anywhere) change what waits for me in the chats.
  */
 export const nodeChatsEvents: AreaEvents = {
-  hub: {},
+  hub: {
+    decision: [nodeKeys.activity()],
+    approval: [nodeKeys.activity()],
+  },
   node: {
     'node.message': [nodeKeys.bootstrap(), nodeKeys.activity()],
     // An update (a reaction, a card answered, a run card moving on) changes no row of the list; an answered card changes what waits.

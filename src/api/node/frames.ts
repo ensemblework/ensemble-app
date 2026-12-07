@@ -1,4 +1,4 @@
-import type { QueryKey } from '@tanstack/react-query';
+import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import { z } from 'zod';
 
 import { nodeKeys } from './bootstrap';
@@ -21,6 +21,14 @@ import { NodeMessageSchema, turnOf, type NodeMessage } from './messages-schema';
  * merged into the room's loaded messages here, so a reply appears without a
  * refetch. The event maps (`src/api/events/node-chats.ts`) still refresh the
  * chats list.
+ *
+ * What each node is doing in a room (`node.status`) is kept beside the drafts
+ * (`nodeKeys.live(roomId)`): `thinking` shows a working row for the node at
+ * once, before its first words; `waiting` (with `cardId`) shows that it
+ * waits for the owner's answer on a card, until its status changes or the card
+ * is answered (a frame meanwhile does not end the wait). A frame otherwise
+ * means it is thinking; its reply landing or `idle` ends it. Ensemble Node
+ * does the same (`live.ts`).
  */
 export type NodeToolCall = { id: string; name: string; state: string; summary?: string };
 
@@ -65,7 +73,50 @@ const FrameSchema = z
   })
   .loose();
 
-const StatusSchema = z.object({ roomId: z.string(), nodeId: z.string(), state: z.string() }).loose();
+const StatusSchema = z.object({ roomId: z.string(), nodeId: z.string(), state: z.string(), cardId: z.string().nullable().optional().catch(null) }).loose();
+
+/** A node thinking in a room, or waiting for its owner's answer on a card (`cardId`). `at`: when it last said so. */
+export type NodeLiveStatus = { nodeId: string; state: 'thinking' | 'waiting'; cardId: string | null; at: number };
+
+/**
+ * A status no event has renewed for this long is dropped: an `idle` missed
+ * while the phone was away must not leave a node working for ever. A node
+ * waits for an answer as long as its card is open (the chat checks the card).
+ */
+export const STALE_STATUS_MS = 10 * 60_000;
+
+/** What `node.status` says about one node, applied to the room's statuses. Anything but thinking or waiting is idle. */
+export function applyNodeStatus(list: readonly NodeLiveStatus[], status: { nodeId: string; state: string; cardId?: string | null }, now: number): readonly NodeLiveStatus[] {
+  const rest = list.filter((row) => row.nodeId !== status.nodeId);
+  if (status.state === 'thinking') return [...rest, { nodeId: status.nodeId, state: 'thinking', cardId: null, at: now }];
+  if (status.state === 'waiting') return [...rest, { nodeId: status.nodeId, state: 'waiting', cardId: status.cardId ?? null, at: now }];
+  return rest.length === list.length ? list : rest;
+}
+
+/**
+ * A frame from a node: it is thinking (writing, or using a tool). A node that
+ * waits on a card still waits (a parallel tool call can finish meanwhile), as
+ * on Ensemble Node's web: only its next status, or the card answered, ends that.
+ */
+export function touchStatus(list: readonly NodeLiveStatus[], nodeId: string, now: number): readonly NodeLiveStatus[] {
+  const current = list.find((row) => row.nodeId === nodeId);
+  if (current?.state === 'waiting') return list;
+  if (current?.state === 'thinking' && now - current.at < 1000) return list;
+  return applyNodeStatus(list, { nodeId, state: 'thinking' }, now);
+}
+
+/** A node's reply landed: it is no longer thinking (it may still wait on a card). */
+export function statusAfterMessage(list: readonly NodeLiveStatus[], message: Pick<NodeMessage, 'authorNodeId' | 'kind'>): readonly NodeLiveStatus[] {
+  if (!message.authorNodeId || message.kind !== 'text') return list;
+  const next = list.filter((row) => !(row.nodeId === message.authorNodeId && row.state === 'thinking'));
+  return next.length === list.length ? list : next;
+}
+
+/** Statuses nothing renewed for `STALE_STATUS_MS` (thinking), or whose wait is over. */
+export function pruneStatuses(list: readonly NodeLiveStatus[], now: number, after = STALE_STATUS_MS): readonly NodeLiveStatus[] {
+  const next = list.filter((row) => row.state === 'waiting' || now - row.at < after);
+  return next.length === list.length ? list : next;
+}
 
 function isRecord(value: unknown): value is { id?: unknown; roomId?: unknown; pending?: unknown; text?: unknown; tools?: unknown } {
   return Boolean(value) && typeof value === 'object';
@@ -155,7 +206,27 @@ export interface StreamCache {
   setQueryData(key: QueryKey, data: unknown): unknown;
 }
 
+/**
+ * The Node stream opened again after a gap: what nodes were doing may have
+ * changed unseen, so every room forgets it. The next frame or status brings
+ * a working row back.
+ */
+export function forgetStatuses(client: Pick<QueryClient, 'setQueriesData'>): void {
+  client.setQueriesData({ queryKey: nodeKeys.liveAll() }, (value: unknown) => (Array.isArray(value) && value.length ? [] : value));
+}
+
 const draftList = (value: unknown): readonly NodeLiveMessage[] => (Array.isArray(value) ? value.filter(isDraft) : []);
+
+const isStatus = (value: unknown): value is NodeLiveStatus =>
+  Boolean(value) && typeof value === 'object' && typeof (value as NodeLiveStatus).nodeId === 'string' && ((value as NodeLiveStatus).state === 'thinking' || (value as NodeLiveStatus).state === 'waiting');
+export const statusList = (value: unknown): readonly NodeLiveStatus[] => (Array.isArray(value) ? value.filter(isStatus) : []);
+
+function setStatuses(client: StreamCache, roomId: string, change: (list: readonly NodeLiveStatus[]) => readonly NodeLiveStatus[]) {
+  const key = nodeKeys.live(roomId);
+  const current = statusList(client.getQueryData(key));
+  const next = change(current);
+  if (next !== current) client.setQueryData(key, next);
+}
 
 /**
  * The Node stream's message events, applied to the caches. Returns true when
@@ -170,6 +241,8 @@ export function applyNodeStreamEvent(client: StreamCache, event: string, data: u
     const current = draftList(client.getQueryData(key));
     const next = mergeNodeFrame(current, data);
     if (next !== current) client.setQueryData(key, next);
+    const nodeId = isRecord(data) && typeof (data as { nodeId?: unknown }).nodeId === 'string' ? (data as { nodeId: string }).nodeId : null;
+    if (nodeId && next !== current) setStatuses(client, roomId, (list) => touchStatus(list, nodeId, now));
     return true;
   }
   if (event === 'node.message' || event === 'node.message.updated') {
@@ -184,14 +257,19 @@ export function applyNodeStreamEvent(client: StreamCache, event: string, data: u
     const drafts = draftList(client.getQueryData(draftsKey));
     const kept = dropDraftsFor(drafts, message);
     if (kept !== drafts) client.setQueryData(draftsKey, kept);
+    if (event === 'node.message') setStatuses(client, message.roomId, (list) => statusAfterMessage(list, message));
     return false;
   }
   if (event === 'node.status') {
     const parsed = StatusSchema.safeParse(data);
-    if (!parsed.success || parsed.data.state === 'thinking') return false;
-    const key = nodeKeys.drafts(parsed.data.roomId);
+    if (!parsed.success) return false;
+    const { roomId, nodeId, state, cardId } = parsed.data;
+    setStatuses(client, roomId, (list) => applyNodeStatus(list, { nodeId, state, cardId }, now));
+    // Thinking, or waiting on its owner's answer (its words so far stay): the drafts go on. Idle ends them.
+    if (state === 'thinking' || state === 'waiting') return false;
+    const key = nodeKeys.drafts(roomId);
     const drafts = draftList(client.getQueryData(key));
-    const ended = endDrafts(drafts, parsed.data.nodeId, now);
+    const ended = endDrafts(drafts, nodeId, now);
     if (ended !== drafts) client.setQueryData(key, ended);
     return false;
   }

@@ -1,7 +1,6 @@
-import { createContext, memo, useContext, useMemo, type ReactNode } from 'react';
-import { Pressable, View } from 'react-native';
+import { memo, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { AccessibilityInfo, Pressable, View } from 'react-native';
 
-import { chatApprovalAnswers, useSettleApproval } from '@/api/node/approvals';
 import type { NodeLiveMessage } from '@/api/node/frames';
 import { authHeaders, originalUrl } from '@/api/node/messages-files';
 import { fileMeta, isDeleted, isImage, isPdf, messageFiles, messagePreview, reactionsOf, replyOf, type ChatMessage, type MessageFile, type MessageTool } from '@/api/node/messages-schema';
@@ -13,40 +12,16 @@ import { Icon } from '@/components/icon';
 import { ImageStack } from '@/components/image-stack';
 import { MarkdownView, type RenderLink } from '@/components/markdown-view';
 import { TraceRow } from '@/components/trace-row';
-import { ErrorText } from '@/screens/needs-me/cards';
-import { PillButton } from '@/screens/needs-me/pill-button';
 import { colors, radius, space } from '@/theme';
+import { haptics } from '@/utils/haptics';
 
+import { ApprovalCard } from './approval-card';
+import { useChat } from './chat-context';
 import { ChatFace } from './face';
+import { MentionChip } from './mention-chip';
 import { MessageMenu } from './message-menu';
-import type { MenuAction } from './message-menu-types';
-import { clockTime, hasLinks, type ApprovalCardItem, type NodeInfo, type TimelineItem } from './timeline';
+import { clockTime, hasLinks, WORKING_PHRASE_MS, WORKING_PHRASES, type ApprovalCardItem, type NodeInfo, type TimelineItem } from './timeline';
 import { toolsLabel } from './trace';
-
-/** What the message pieces need from the chat: who I am, the room's nodes, and the actions. */
-export type ChatContextValue = {
-  meId: string;
-  nodesByHandle: ReadonlyMap<string, NodeInfo>;
-  /** The long-press menu of a message: worked out when it opens. */
-  menuFor: (message: ChatMessage) => { actions: MenuAction[]; reactions: { emoji: string; mine: boolean }[] };
-  /** Opens the trace sheet with a reply's tools; `draftId`: a reply still being written, which the sheet follows. */
-  onOpenTrace: (message: ChatMessage | null, tools: readonly MessageTool[], live: boolean, draftId?: string) => void;
-  onReact: (message: ChatMessage, emoji: string) => void;
-  onOpenFile: (message: ChatMessage, file: MessageFile) => void;
-  onOpenImages: (message: ChatMessage, files: MessageFile[]) => void;
-  onRetry: (message: ChatMessage) => void;
-  onLink: (href: string) => void;
-  /** A card waiting for you that needs more than its two answers: Needs me when it lists it, otherwise the chat on Ensemble Node's web. */
-  onOpenApproval: (message: ChatMessage) => void;
-};
-
-export const ChatContext = createContext<ChatContextValue | null>(null);
-
-function useChat(): ChatContextValue {
-  const value = useContext(ChatContext);
-  if (!value) throw new Error('Message pieces need a ChatContext.');
-  return value;
-}
 
 /**
  * One list item of the conversation. A row is drawn again only when what it
@@ -79,7 +54,11 @@ export const TimelineRow = memo(function TimelineRow({ item }: { item: TimelineI
         </AppText>
       );
     case 'draft':
-      return <DraftMessage draft={item.draft} node={item.node} />;
+      return <DraftMessage draft={item.draft} node={item.node} waiting={item.waiting} />;
+    case 'working':
+      return <WorkingRow node={item.node} />;
+    case 'waiting':
+      return <WaitingRow node={item.node} cardId={item.cardId} />;
   }
 }, sameRow);
 
@@ -115,7 +94,13 @@ export function sameRow(a: { item: TimelineItem }, b: { item: TimelineItem }): b
       return x.message === (y as typeof x).message;
     case 'draft': {
       const other = y as typeof x;
-      return x.draft === other.draft && x.node === other.node;
+      return x.draft === other.draft && x.node === other.node && x.waiting === other.waiting;
+    }
+    case 'working':
+      return x.node === (y as typeof x).node;
+    case 'waiting': {
+      const other = y as typeof x;
+      return x.node === other.node && x.cardId === other.cardId;
     }
   }
 }
@@ -221,22 +206,6 @@ function useRenderLink(): RenderLink {
   };
 }
 
-/** A mention chip sits inside a line of text, where it cannot wrap: a long handle is cut short instead. */
-const MENTION_MAX = 200;
-
-function MentionChip({ handle, face }: { handle: string; face?: NodeInfo['face'] }) {
-  return (
-    <View
-      accessibilityLabel={`@${handle}`}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', maxWidth: MENTION_MAX, backgroundColor: colors.inlineChip, borderRadius: radius.link, paddingLeft: 3, paddingRight: 8, paddingVertical: 1, transform: [{ translateY: 3 }] }}>
-      <ChatFace appearance={face} size={16} />
-      <AppText variant="chipTitle" numberOfLines={1} style={{ flexShrink: 1 }}>
-        {handle}
-      </AppText>
-    </View>
-  );
-}
-
 function NodeHeader({ name, time }: { name: string; time: string }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6, marginTop: 16, marginBottom: 6, marginLeft: 4, marginRight: space.xl }}>
@@ -330,126 +299,6 @@ function ToolsTrace({ message, tools, face, live = false, draftId }: { message: 
 
 // ── Cards, files, reactions ──────────────────────────────────────────────────
 
-/**
- * Whether Ensemble's Needs me lists this card: only what a node's run asks for
- * its agent (a sign-in or captures carrying the run's `jobId`). A node's own
- * requests are answered in its Node chat (hub-api `node/needs-me.ts`).
- */
-function inNeedsMe(message: ChatMessage): boolean {
-  const type = message.data.type;
-  return (type === 'login' || type === 'media_preview') && typeof message.data.jobId === 'string';
-}
-
-function ApprovalCard({ card, node }: { card: ApprovalCardItem; node: NodeInfo | null }) {
-  const chat = useChat();
-  const settle = useSettleApproval(card.message.roomId);
-  const handle = node?.handle;
-  const data = card.message.data;
-  const type = typeof data.type === 'string' ? data.type : 'tools';
-  const tool = Array.isArray(data.calls) ? (data.calls[0] as { name?: unknown } | undefined)?.name : undefined;
-  const body = card.message.body;
-  const named = typeof tool === 'string' && body.startsWith(tool) ? [tool, body.slice(tool.length)] : null;
-  const text = named ? (
-    <>
-      <AppText style={{ color: colors.tx, fontWeight: '600' }}>{named[0]}</AppText>
-      {named[1]}
-    </>
-  ) : (
-    body
-  );
-  const pending = card.state === 'pending';
-  const allowed = card.state === 'allowed';
-  // Answered here when the server takes the answer from the phone; only the card's owner may.
-  const answers = card.message.authorAccountId === chat.meId && !card.message.local ? chatApprovalAnswers(card.message) : null;
-  const working = pending && !answers && data.status === 'applying';
-  const opensElsewhere = pending && !answers && !working;
-  // A failed answer, or the server's reason when the work did not go through (the card waits again).
-  const error = settle.error?.message ?? (pending && typeof data.error === 'string' && data.error ? data.error : null);
-  const tools = type === 'tools';
-  // Settled: tools say Allowed / Not allowed, as in the crew mockup; other cards say what came of them.
-  const closed = data.status === 'expired' || data.status === 'ended';
-  const settledAs = allowed ? (tools ? 'Allowed' : 'Approved') : tools ? 'Not allowed' : closed ? 'Closed' : 'Not approved';
-  const prefix = pending ? '' : allowed && tools ? 'Allowed ' : `${settledAs}: `;
-
-  function answer(decision: 'approve' | 'discard') {
-    settle.mutate({ message: card.message, decision });
-  }
-
-  const content = (
-    <>
-      <View style={{ width: 22, height: 22, borderRadius: radius.capsule, marginTop: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: allowed ? colors.green : pending ? colors.amber : colors.s3 }}>
-        <Icon name={allowed ? 'check' : pending ? 'clock' : 'close'} size={13} color={allowed || pending ? colors.bg : colors.tx2} />
-      </View>
-      <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
-        <AppText variant="rowPreview" style={{ color: colors.tx2, lineHeight: 19 }}>
-          {prefix}
-          {handle && allowed && tools ? <MentionChip handle={handle} face={node?.face} /> : null}
-          {allowed && tools ? ' to use ' : pending ? `${node?.name ?? 'A node'} asks: ` : ''}
-          {text}
-        </AppText>
-        {pending ? (
-          <AppText variant="caption" style={{ color: working ? colors.mu : colors.amber, fontWeight: '600' }}>
-            {working ? 'Working on it…' : answers ? 'Needs you' : inNeedsMe(card.message) ? 'Needs you · Open Needs me' : 'Needs you · Answer in Ensemble Node'}
-          </AppText>
-        ) : null}
-        {answers ? (
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: 4 }}>
-            <PillButton
-              size="sm"
-              tone="light"
-              label={answers.approve}
-              accessibilityLabel={`${answers.approve}: ${body}`}
-              disabled={settle.isPending}
-              onPress={() => answer('approve')}
-            />
-            <PillButton size="sm" label={answers.discard} accessibilityLabel={`${answers.discard}: ${body}`} disabled={settle.isPending} onPress={() => answer('discard')} />
-          </View>
-        ) : null}
-        {answers ? <ErrorText error={error} /> : null}
-      </View>
-      {!pending ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 }}>
-          {card.message.private ? <Icon name="lock" size={13} color={colors.mu} /> : null}
-        </View>
-      ) : null}
-    </>
-  );
-
-  const frame = {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 8,
-    padding: 10,
-    paddingVertical: 8,
-    borderRadius: radius.md,
-    borderCurve: 'continuous',
-    borderWidth: 1,
-    backgroundColor: allowed ? colors.approvalBg : pending && !working ? colors.amberGlow : colors.s1,
-    borderColor: allowed ? colors.approvalLine : pending && !working ? colors.amberLine : colors.line,
-  } as const;
-
-  // A card answered here holds its own buttons; one answered elsewhere opens there when tapped.
-  if (answers) return <View style={frame}>{content}</View>;
-  if (!opensElsewhere) {
-    const state = working ? 'Working on it' : settledAs;
-    return (
-      <View accessible accessibilityLabel={`${state}: ${handle ? `@${handle} ` : ''}${body}`} style={frame}>
-        {content}
-      </View>
-    );
-  }
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`Needs you: ${handle ? `@${handle} ` : ''}${body}`}
-      accessibilityHint={inNeedsMe(card.message) ? 'Opens Needs me' : 'Opens this chat in Ensemble Node on the web'}
-      onPress={() => chat.onOpenApproval(card.message)}
-      style={frame}>
-      {content}
-    </Pressable>
-  );
-}
-
 function MessageFiles({ message, files, align }: { message: ChatMessage; files: MessageFile[]; align: 'left' | 'right' }) {
   const chat = useChat();
   const images = files.filter(isImage);
@@ -502,11 +351,12 @@ function Reactions({ message, align }: { message: ChatMessage; align: 'left' | '
 
 // ── A reply still being written ──────────────────────────────────────────────
 
-function DraftMessage({ draft, node }: { draft: NodeLiveMessage; node: NodeInfo | null }) {
+function DraftMessage({ draft, node, waiting }: { draft: NodeLiveMessage; node: NodeInfo | null; waiting: boolean }) {
   const chat = useChat();
   const renderLink = useRenderLink();
   const tools: MessageTool[] = useMemo(() => draft.tools.map((tool) => ({ id: tool.id, name: tool.name, state: tool.state, summary: tool.summary ?? null })), [draft.tools]);
-  const writing = draft.endedAt === undefined;
+  // Waiting on your answer, it is not writing: its face rests and the waiting row says why.
+  const writing = draft.endedAt === undefined && !waiting;
   return (
     <View>
       <NodeHeader name={node?.name ?? 'Node'} time={writing ? 'writing…' : 'now'} />
@@ -520,11 +370,93 @@ function DraftMessage({ draft, node }: { draft: NodeLiveMessage; node: NodeInfo 
       ) : (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: draft.text ? 10 : 0, marginLeft: 4 }}>
           <ChatFace appearance={node?.face} size={36} state={writing ? 'thinking' : 'idle'} animated={writing} />
-          {!draft.text ? (
+          {!draft.text && writing ? draft.status ? (
             <AppText variant="callout" style={{ color: colors.mu }}>
-              {draft.status ?? 'Thinking…'}
+              {draft.status}
             </AppText>
+          ) : (
+            <WorkingPhrase />
           ) : null}
+        </View>
+      )}
+    </View>
+  );
+}
+
+/**
+ * "Thinking it through…": what a node working on your request shows until
+ * its first words, a new phrase every few seconds (Ensemble Node's
+ * `WorkingStatus`). The first phrase stays when Reduce Motion is on.
+ */
+function WorkingPhrase() {
+  const [index, setIndex] = useState(0);
+  useEffect(() => {
+    let timer: ReturnType<typeof setInterval> | null = null;
+    let cancelled = false;
+    void AccessibilityInfo.isReduceMotionEnabled().then((reduce) => {
+      if (cancelled || reduce) return;
+      timer = setInterval(() => setIndex((current) => (current + 1) % WORKING_PHRASES.length), WORKING_PHRASE_MS);
+    });
+    return () => {
+      cancelled = true;
+      if (timer) clearInterval(timer);
+    };
+  }, []);
+  return (
+    <AppText variant="callout" accessibilityLabel="Working on your request" accessibilityLiveRegion="polite" style={{ color: colors.mu, flexShrink: 1 }}>
+      {`${WORKING_PHRASES[index]}…`}
+    </AppText>
+  );
+}
+
+/** A node is working on your request and has not written yet: its face, moving, and a working phrase. */
+function WorkingRow({ node }: { node: NodeInfo | null }) {
+  return (
+    <View>
+      <NodeHeader name={node?.name ?? 'Node'} time="now" />
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginLeft: 4 }}>
+        <ChatFace appearance={node?.face} size={36} state="thinking" animated />
+        <WorkingPhrase />
+      </View>
+    </View>
+  );
+}
+
+/** A node waits for your answer on a card, then goes on by itself. Tapping it shows the card. Amber: it needs you. */
+function WaitingRow({ node, cardId }: { node: NodeInfo | null; cardId: string | null }) {
+  const chat = useChat();
+  const content = (
+    <>
+      <ChatFace appearance={node?.face} size={36} />
+      <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <View style={{ width: 7, height: 7, borderRadius: radius.capsule, backgroundColor: colors.amber }} />
+          <AppText variant="callout" style={{ color: colors.amber, fontWeight: '600' }}>
+            Waiting for your answer
+          </AppText>
+        </View>
+        <AppText variant="caption">{cardId ? 'Then it goes on. Tap to see the question.' : 'Then it goes on by itself.'}</AppText>
+      </View>
+    </>
+  );
+  return (
+    <View>
+      <NodeHeader name={node?.name ?? 'Node'} time="now" />
+      {cardId ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${node?.name ?? 'The node'} is waiting for your answer`}
+          accessibilityHint="Shows the question"
+          onPress={() => {
+            haptics.tap();
+            chat.onShowMessage(cardId);
+          }}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginLeft: 4, minHeight: 44 }}>
+          {content}
+        </Pressable>
+      ) : (
+        <View accessible accessibilityLabel={`${node?.name ?? 'The node'} is waiting for your answer`} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginLeft: 4, minHeight: 44 }}>
+          {content}
         </View>
       )}
     </View>

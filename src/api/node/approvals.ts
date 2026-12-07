@@ -3,10 +3,13 @@ import { z } from 'zod';
 
 import { apiFetch, ApiError } from '../client';
 import { config } from '../config';
+import { decisionKeys } from '../hub/decisions';
+import { shellKeys } from '../hub/shell';
 import { mockSettle } from './approvals-mock';
+import { useLocalAnswers } from './approvals-decide';
 import { nodeKeys } from './bootstrap';
 import { upsertMessage, type MessagePage } from './messages-cache';
-import { NodeMessageSchema, type NodeMessage } from './messages-schema';
+import { NodeMessageSchema, settledStatus, type NodeMessage } from './messages-schema';
 
 /**
  * Approval cards answered in the Node chat, where they are:
@@ -17,11 +20,12 @@ import { NodeMessageSchema, type NodeMessage } from './messages-schema';
  * was answered first. A card whose work then fails comes back `pending` with
  * `data.error`, and can be answered again.
  *
- * Cards that need the web keep the link there: a secret is sealed for the
- * computer in the browser, a sign-in and a human check use the card's own
- * buttons, a computer or administrator request and a run's question are
- * answered as their Ensemble decision, captures are looked at first, and a
- * request between people's crews can be edited before it is sent.
+ * A computer's question and a run's question are answered in the chat too,
+ * as their Ensemble decision (`approvals-decide.ts`). Cards that truly need
+ * the web keep the link there, and say why (`webReason`): a secret or an
+ * administrator password is sealed for the computer in the browser, a
+ * sign-in and a human check happen there, captures are looked at first, and
+ * a request to someone else's crew can be edited before it is sent.
  */
 
 export type ChatApprovalAnswers = { approve: string; discard: string };
@@ -60,6 +64,37 @@ export function chatApprovalAnswers(message: Pick<NodeMessage, 'kind' | 'data'>)
   }
 }
 
+/** Why a card waiting for you is answered on Ensemble Node's web, in a line under it. */
+export function webReason(data: Record<string, unknown>): string {
+  switch (data.type) {
+    case 'secret':
+      return 'A secret is typed on the web and sealed for your computer.';
+    case 'sudo':
+      return 'The administrator password is typed on the web and sealed for your computer.';
+    case 'login':
+      if (data.purpose === 'human_check') return 'The human check opens on the web.';
+      if (data.status === 'needs_code') return 'The code the site asks for is typed on the web.';
+      return 'You sign in on the web, sealed for your computer.';
+    case 'media_preview':
+      return 'Look at the captures on the web before they are sent.';
+    case 'post':
+      return 'You can change the request on the web before it is sent.';
+    case 'peer_request':
+      return 'Their request is answered on the web.';
+    case 'device_code':
+      return 'The sign-in code is on the web.';
+    case 'live':
+      return 'The live session opens on the web.';
+    default:
+      return 'This one is answered in Ensemble Node on the web.';
+  }
+}
+
+/** Settle a card on the server (the chat's buttons and Needs me's). */
+export function postSettle(messageId: string, decision: 'approve' | 'discard') {
+  return apiFetch(`/api/node/approvals/${encodeURIComponent(messageId)}`, { method: 'POST', body: { decision }, schema: SettledSchema }).then((result) => result.message);
+}
+
 const SettledSchema = z.object({ message: NodeMessageSchema }).loose();
 
 /**
@@ -74,13 +109,23 @@ export function useSettleApproval(roomId: string) {
   return useMutation<NodeMessage, Error, { message: NodeMessage; decision: 'approve' | 'discard' }>({
     mutationFn: async ({ message, decision }) => {
       if (config.useMocks) return mockSettle(message, decision);
-      const result = await apiFetch(`/api/node/approvals/${encodeURIComponent(message.id)}`, { method: 'POST', body: { decision }, schema: SettledSchema });
-      return result.message;
+      return postSettle(message.id, decision);
     },
-    onSuccess: (message) => client.setQueryData<MessagePage>(key, (page) => upsertMessage(page, message) ?? page),
-    onError: (error) => {
+    // The card reads as answered at once (approved: working on it); the server's copy replaces it.
+    onMutate: ({ message, decision }) => useLocalAnswers.getState().set(message.id, { status: decision === 'approve' ? 'applying' : settledStatus(message.data.type, decision), answeredAt: new Date().toISOString() }),
+    onSuccess: (message) => {
+      useLocalAnswers.getState().clear(message.id);
+      client.setQueryData<MessagePage>(key, (page) => upsertMessage(page, message) ?? page);
+    },
+    onError: (error, { message }) => {
       if (error instanceof ApiError && error.status === 409) void client.invalidateQueries({ queryKey: key });
+      else useLocalAnswers.getState().clear(message.id);
     },
-    onSettled: () => client.invalidateQueries({ queryKey: nodeKeys.activity() }),
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: nodeKeys.activity() });
+      // Needs me lists every card now: one answered here leaves it.
+      void client.invalidateQueries({ queryKey: decisionKeys.all });
+      void client.invalidateQueries({ queryKey: shellKeys.all });
+    },
   });
 }

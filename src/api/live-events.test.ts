@@ -27,10 +27,11 @@ test('every live event in the design has a map entry', () => {
 });
 
 test('events invalidate the queries that show that data', () => {
-  expect(queriesForEvent('decision')).toEqual([decisionKeys.all, shellKeys.all, threadKeys.details()]);
+  // An ask answered or surfaced anywhere: Needs me, its count, the thread that shows it, what waits in the Node chats.
+  expect(queriesForEvent('decision')).toEqual([decisionKeys.all, shellKeys.all, threadKeys.details(), nodeKeys.activity()]);
   expect(queriesForEvent('permission')).toEqual([decisionKeys.all, shellKeys.all]);
   expect(queriesForEvent('question')).toEqual([decisionKeys.all, shellKeys.all]);
-  expect(queriesForEvent('approval')).toEqual([decisionKeys.all, shellKeys.all]);
+  expect(queriesForEvent('approval')).toEqual([decisionKeys.all, shellKeys.all, nodeKeys.activity()]);
   // Other areas add their own queries to shared events: check each area's are there.
   expect(queriesForEvent('task')).toEqual(expect.arrayContaining([todayKeys.all, waitingKeys.all, shellKeys.all, threadKeys.list()]));
   expect(queriesForEvent('workspace')).toEqual(expect.arrayContaining([threadKeys.list(), threadKeys.details()]));
@@ -55,7 +56,7 @@ test('applyLiveEvent invalidates from the map and does not invalidate a frame', 
     },
   } as unknown as QueryClient;
   applyLiveEvent(client, 'decision', {});
-  expect(invalidated).toEqual([decisionKeys.all, shellKeys.all, threadKeys.details()]);
+  expect(invalidated).toEqual([decisionKeys.all, shellKeys.all, threadKeys.details(), nodeKeys.activity()]);
 
   invalidated.length = 0;
   applyLiveEvent(client, 'node.frame', {

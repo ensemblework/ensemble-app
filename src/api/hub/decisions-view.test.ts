@@ -1,5 +1,5 @@
 import type { Decision } from './decisions';
-import { decisionView, folderName, inputFields, timeLeft, toolVerb } from './decisions-view';
+import { cardIdOf, decisionView, folderName, inputFields, timeLeft, toolVerb } from './decisions-view';
 
 function decision(partial: Partial<Decision> = {}): Decision {
   return {
@@ -112,4 +112,57 @@ test('folder names and time left', () => {
   expect(timeLeft('2026-12-04T18:40:00.000Z', now)).toBe('40 min');
   expect(timeLeft('2026-12-08T18:00:00.000Z', now)).toBe('4 d');
   expect(timeLeft('2026-12-04T17:00:00.000Z', now)).toBeNull();
+});
+
+describe('what a node asks', () => {
+  const node = { slug: 'notes-app', name: 'notes-app', roomId: 'room-9', room: 'notes-app', url: 'https://node.example.com/r/room-9#m-card-7' };
+
+  test('a computer question is a permission with its options, the node named, its chat opened in the app', () => {
+    const view = decisionView(
+      decision({
+        source: 'ensemble',
+        event: 'question',
+        toolName: 'Computer tools',
+        title: '@notes-app wants to use hub_github_repo from ensemble-hub_github_repo on Akash’s-HomeServer',
+        detail: {
+          options: ['Once', 'This mission', 'Always for this folder'],
+          allowCustom: false,
+          command: 'use: hub_github_repo',
+          nodeTool: { capability: 'run', label: 'ensemble', scope: 'folder', deviceName: 'Akash’s-HomeServer' },
+        },
+        cwd: 'ensemble',
+        sessionId: null,
+        origin: { agent: null, folder: null, computer: 'Akash’s-HomeServer', node },
+      }),
+    );
+    expect(view.kind).toBe('approval');
+    expect(view.headline).toBe('notes-app');
+    expect(view.ask).toBe('@notes-app wants to use hub_github_repo from ensemble-hub_github_repo on Akash’s-HomeServer');
+    expect(view.metaParts).toEqual(['Akash’s-HomeServer']);
+    expect(view.computerAsk).toEqual({
+      choices: [
+        { option: 'Always for this folder', label: 'Allow in this folder from now on' },
+        { option: 'This mission', label: 'Only this mission' },
+        { option: 'Once', label: 'Just once' },
+      ],
+      call: 'use: hub_github_repo',
+    });
+    expect(view.node).toEqual({ slug: 'notes-app', name: 'notes-app', roomId: 'room-9', room: 'notes-app', cardId: 'card-7' });
+    // Not a reply: no options to pick as words, no typed answer, no "for this session".
+    expect([view.options, view.typed, view.yesNo, view.sessionAllow, view.threadId]).toEqual([[], false, false, false, null]);
+  });
+
+  test('a run a node started names the node and opens its chat; other requests have no node', () => {
+    const view = decisionView(decision({ source: 'ensemble', origin: { agent: 'GitHub Copilot', folder: 'ensemble', computer: 'Studio', node } }));
+    expect(view.node?.cardId).toBe('card-7');
+    expect(view.computerAsk).toBeNull();
+    expect(view.agentName).toBe('GitHub Copilot');
+    expect(decisionView(decision()).node).toBeNull();
+  });
+
+  test('the card a request opens', () => {
+    expect(cardIdOf('https://node.example.com/r/room-9#m-card-7')).toBe('card-7');
+    expect(cardIdOf('https://node.example.com/r/room-9')).toBeNull();
+    expect(cardIdOf(null)).toBeNull();
+  });
 });

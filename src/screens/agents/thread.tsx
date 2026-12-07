@@ -1,14 +1,15 @@
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import * as ImagePicker from 'expo-image-picker';
-import { Stack, useFocusEffect, useIsFocused, useLocalSearchParams } from 'expo-router';
+import { Stack, useIsFocused, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, AppState, Pressable, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, Pressable, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import Animated, { interpolate, useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ApiError } from '@/api/client';
+import { usePresence } from '@/api/presence';
 import { isLive, useAnswerAsk, useAttachImages, useSendMessage, useStopTurn, useThread, useTurnFiles, useTurnRun, watchThread, type ChangedFile } from '@/api/hub/threads';
 import { useDeleteThread, useRenameThread } from '@/api/hub/threads-actions';
 import { AppText } from '@/components/app-text';
@@ -23,6 +24,7 @@ import { KeyboardRoom } from '@/components/keyboard-room';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
 import { TraceRow } from '@/components/trace-row';
 import { useSheetState } from '@/components/use-sheet-state';
+import { useDrafts } from '@/screens/needs-me/drafts';
 import { usePhoneSettings } from '@/stores/phone-settings';
 import { colors, radius, size, space } from '@/theme';
 import { goBackOr } from '@/utils/go-back';
@@ -71,6 +73,7 @@ export function ThreadScreen() {
   const send = useSendMessage(threadId);
   const stop = useStopTurn(threadId);
   const answer = useAnswerAsk(threadId);
+  const clearReply = useDrafts((s) => s.clear);
   const attach = useAttachImages(threadId);
   const rename = useRenameThread();
   const remove = useDeleteThread();
@@ -87,7 +90,8 @@ export function ThreadScreen() {
   // Under the keyboard the home-indicator inset is covered already: the composer drops it as the keyboard opens.
   const composerPad = useAnimatedStyle(() => ({ paddingBottom: interpolate(keyboard.progress.value, [0, 1], [insets.bottom + space.xs, space.xs]) }));
 
-  useWatchThread(threadId);
+  // While the thread is in front and the app is active, its agent's asks wait here a minute before Needs me.
+  usePresence(threadId, watchThread);
 
   // Read: the latest turn has been seen here (Agents home's Unread filter).
   const lastId = last?.id;
@@ -183,8 +187,13 @@ export function ThreadScreen() {
     answer.mutate(
       { id, ...input },
       {
+        // A typed answer stays in its box until it went through (or was answered elsewhere).
+        onSuccess: () => clearReply(id),
         onError: (error) => {
-          if (error instanceof ApiError && error.status === 409) return;
+          if (error instanceof ApiError && error.status === 409) {
+            clearReply(id);
+            return;
+          }
           haptics.error();
           Alert.alert("Couldn't answer", error instanceof Error ? error.message : 'Try again.');
         },
@@ -318,38 +327,6 @@ function RowGap() {
   return <View style={{ height: 14 }} />;
 }
 
-/** How often the "this thread is open" mark is renewed: the server keeps it 40 s (the web renews every 15 s). */
-const WATCH_RENEW_MS = 15_000;
-
-/**
- * While the thread is in front and the app is open, its agent's asks wait
- * here before going to Needs me. Leaving the screen or the app lets them go.
- */
-function useWatchThread(threadId: string) {
-  useFocusEffect(
-    useCallback(() => {
-      let timer: ReturnType<typeof setInterval> | null = null;
-      const start = () => {
-        if (timer) return;
-        watchThread(threadId, true);
-        timer = setInterval(() => watchThread(threadId, true), WATCH_RENEW_MS);
-      };
-      const end = () => {
-        if (!timer) return;
-        clearInterval(timer);
-        timer = null;
-        watchThread(threadId, false);
-      };
-      if (AppState.currentState !== 'background') start();
-      const sub = AppState.addEventListener('change', (state) => (state === 'background' ? end() : start()));
-      return () => {
-        sub.remove();
-        end();
-      };
-    }, [threadId]),
-  );
-}
-
 /**
  * One chat row. Rows with their own state (an image's size) are keyed by
  * their item: FlashList reuses rows, and a reused row must not keep the
@@ -386,7 +363,7 @@ function ChatRow({
     case 'ci':
       return <CiLine text={item.text} />;
     case 'ask':
-      return <AskCard view={item.view} agent={agent} onAnswer={(input) => onAnswer(item.view.ask.id, input)} />;
+      return <AskCard key={item.view.ask.id} view={item.view} agent={agent} onAnswer={(input) => onAnswer(item.view.ask.id, input)} />;
   }
 }
 

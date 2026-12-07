@@ -12,6 +12,12 @@ import type { AreaEvents } from './types';
  * changes waiting for Apply. `approval`, `assistant.acted` and `undo.changed`
  * are events the hub publishes for the same data. `decisionKeys.all` covers
  * every Needs me list (requests, Node cards, Apply, blocked tasks).
+ *
+ * An ask answered anywhere (a chat on the web or the phone, the CLI) leaves
+ * Needs me at once, and one a chat held for a minute arrives: `decision`
+ * (`{id, status}`: pending, held, answered), `approval` (`{source: "node"}`:
+ * a node's card surfaced or answered) and `node.needs` (on the Node stream,
+ * which is open with the hub stream whenever the app is in front).
  */
 export const todayNeedsMeEvents: AreaEvents = {
   hub: {

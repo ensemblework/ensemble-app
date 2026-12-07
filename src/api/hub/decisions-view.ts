@@ -1,5 +1,6 @@
 import type { AgentKind } from '@/components/avatar';
 
+import { computerChoices, type ComputerChoice } from '../node/card-answers';
 import type { Decision } from './decisions';
 
 /**
@@ -16,7 +17,17 @@ import type { Decision } from './decisions';
  *   only when it says which session asked.
  * - A question is answered with one of its options or, unless it says
  *   `allowCustom: false` (a computer's: unless `allowCustom: true`), a typed reply.
+ * - A node's computer question (`toolName: "Computer tools"`) is a permission:
+ *   its options in Ensemble Node's words (`computerChoices`), each sent as the
+ *   `reason` of an allow once, or Don't allow. It names the node and opens its
+ *   chat, where the same question waits as a card.
  */
+
+/** The `toolName` of a node's question about its owner's computer (hub-api `node/device-tool-decisions.ts`). */
+export const COMPUTER_TOOLS = 'Computer tools';
+
+/** The node a request is for, and the card in its chat. */
+export type DecisionNode = { slug: string; name: string; roomId: string; room: string | null; cardId: string | null };
 
 export type DecisionKind = 'approval' | 'reply';
 
@@ -63,6 +74,10 @@ export type DecisionView = {
    * A run started from a board task has no thread: check it with `useThreadExists` before linking.
    */
   threadId: string | null;
+  /** The node it is for: its chat opens in the app. */
+  node: DecisionNode | null;
+  /** A node's computer question: its answers (Allow in this folder from now on, Only this mission, Just once), and what it tried. */
+  computerAsk: { choices: ComputerChoice[]; call: string | null } | null;
   requestedAt: string;
   expiresAt: string;
 };
@@ -205,6 +220,56 @@ export function folderName(path: string | null | undefined): string | null {
   return text(parts.at(-1));
 }
 
+/** The card a node's chat shows for a request: the end of its web address (`…/r/<room>#m-<cardId>`). */
+export function cardIdOf(url: string | null | undefined): string | null {
+  const match = /#m-([^#?&/]+)$/.exec(url ?? '');
+  return match ? decodeURIComponent(match[1]!) : null;
+}
+
+function nodeOf(origin: Decision['origin']): DecisionNode | null {
+  const node = origin?.node;
+  if (!node) return null;
+  return { slug: node.slug, name: node.name, roomId: node.roomId, room: node.room ?? null, cardId: cardIdOf(node.url) };
+}
+
+/** A node's computer question as Needs me words it: the node, the computer, the room; its answers; what it tried. */
+function computerView(decision: Decision, base: DecisionView): DecisionView {
+  const detail = decision.detail ?? {};
+  // The card's own fields (scope, own, label, deviceName) are kept with the question on the server.
+  const card = detail.nodeTool && typeof detail.nodeTool === 'object' ? (detail.nodeTool as Record<string, unknown>) : {};
+  const choices = computerChoices({ ...card, options: detail.options });
+  const node = base.node;
+  const computer = base.computer ?? text(card.deviceName);
+  const headline = node?.name ?? 'Your node';
+  const folder = (card.scope === 'folder' || card.scope === undefined) && text(card.label) ? text(card.label) : base.folder;
+  return {
+    ...base,
+    kind: 'approval',
+    agent: null,
+    agentName: node ? `@${node.slug}` : 'Your node',
+    headline,
+    metaParts: [computer, node?.room ?? null].filter((part): part is string => Boolean(part) && part !== headline),
+    ask: decision.title,
+    tool: 'Use your computer',
+    command: null,
+    fields: [],
+    options: [],
+    multiSelect: false,
+    typed: false,
+    yesNo: false,
+    allowScope: 'once',
+    allowLabel: choices[0]?.label ?? 'Allow',
+    sessionAllow: false,
+    confirm: false,
+    onComputer: null,
+    folder,
+    path: folder,
+    computer,
+    threadId: null,
+    computerAsk: { choices, call: text(detail.command) },
+  };
+}
+
 export function decisionView(decision: Decision): DecisionView {
   const detail = decision.detail ?? {};
   const origin = decision.origin ?? null;
@@ -227,7 +292,7 @@ export function decisionView(decision: Decision): DecisionView {
   const options = strings(detail.options);
   const typed = question && (device ? allowCustom === true : allowCustom !== false);
   const headline = text(origin?.task?.title) ?? text(detail.taskTitle) ?? (question ? agentName : decision.title);
-  return {
+  const view: DecisionView = {
     id: decision.id,
     kind: question ? 'reply' : 'approval',
     observeOnly: decision.canAnswer === false,
@@ -252,9 +317,12 @@ export function decisionView(decision: Decision): DecisionView {
     path: text(decision.cwd),
     computer,
     threadId: ensemble ? (origin?.lead?.id ?? origin?.task?.id ?? null) : null,
+    node: nodeOf(origin),
+    computerAsk: null,
     requestedAt: decision.requestedAt,
     expiresAt: decision.expiresAt,
   };
+  return ensemble && decision.toolName === COMPUTER_TOOLS ? computerView(decision, view) : view;
 }
 
 /** "23 h", "40 min", "2 d": how long until a request closes by itself. Null once past. */

@@ -3,7 +3,9 @@ import { z } from 'zod';
 
 import { ApiError, apiFetch } from '../client';
 import { config } from '../config';
-import { decisionKeys, type Decision } from './decisions';
+import { sendWatch } from '../presence';
+import { decideKey, decisionKeys, takeOutOfNeedsMe, type Decision } from './decisions';
+import { shellKeys } from './shell';
 import { mockAgents } from '@/mocks/agents';
 
 /**
@@ -228,12 +230,13 @@ export function turnFileText(jobId: string, path: string): Promise<string | null
 }
 
 /**
- * The thread is open on the phone: what its agent asks meanwhile waits here
- * first; closed, those asks go to Needs me shortly. Best effort.
+ * The thread is open on the phone (`usePresence` renews it every 15 s): what
+ * its agent asks meanwhile waits here a minute before it goes to Needs me;
+ * closed, those asks go there after a short grace. `{ open, client }`: this
+ * launch's mark only, in order (`sendWatch`). Best effort.
  */
-export function watchThread(threadId: string, open: boolean): void {
-  if (config.useMocks) return;
-  void apiFetch(`/api/agent/threads/${threadId}/watch`, { method: 'POST', body: { open } }).catch(() => undefined);
+export function watchThread(threadId: string, open: boolean, now = false): void {
+  sendWatch(`/api/agent/threads/${encodeURIComponent(threadId)}/watch`, open, now);
 }
 
 /** Pictures for the thread's next message: files tagged with the thread go to the computer with its turns. */
@@ -383,10 +386,25 @@ export function useStopTurn(threadId: string) {
   });
 }
 
+/**
+ * An ask answered here: it leaves the thread at once, and a turn that waited
+ * only on it shows its agent working again, until the next read says more.
+ */
+export function withoutAsk(detail: ThreadDetail, id: string): ThreadDetail {
+  const asks = detail.asks.filter((ask) => ask.id !== id);
+  if (asks.length === detail.asks.length) return detail;
+  if (asks.some((ask) => ask.canAnswer)) return { ...detail, asks };
+  const last = detail.turns.length - 1;
+  const turns = detail.turns.map((turn, index) => (index === last && turn.status === 'waiting_approval' ? { ...turn, status: 'running', progress: null } : turn));
+  return { ...detail, asks, turns };
+}
+
 /** Answer one of the thread's asks: Allow / Don't allow, for once or this session, or a reply to a question. */
 export function useAnswerAsk(threadId: string) {
   const client = useQueryClient();
   return useMutation({
+    // Needs me hides a request while an answer with this key and its id is on its way.
+    mutationKey: decideKey,
     mutationFn: ({ id, decision, scope = 'once', reason, confirmed }: { id: string; decision: 'allow' | 'deny'; scope?: 'once' | 'session'; reason?: string; confirmed?: boolean }) =>
       config.useMocks
         ? Promise.resolve(mockAgents.answer(id))
@@ -395,7 +413,9 @@ export function useAnswerAsk(threadId: string) {
       const key = threadKeys.detail(threadId);
       await client.cancelQueries({ queryKey: key });
       const before = client.getQueryData<ThreadDetail>(key);
-      if (before) client.setQueryData<ThreadDetail>(key, { ...before, asks: before.asks.filter((ask) => ask.id !== id) });
+      if (before) client.setQueryData<ThreadDetail>(key, withoutAsk(before, id));
+      // The answer leaves Needs me's count at once too, when it lists it.
+      takeOutOfNeedsMe(client, id);
       return { before };
     },
     onError: (error, _input, context) => {
@@ -413,6 +433,7 @@ export function useAnswerAsk(threadId: string) {
       }
       void client.invalidateQueries({ queryKey: threadKeys.detail(threadId) });
       void client.invalidateQueries({ queryKey: decisionKeys.all });
+      void client.invalidateQueries({ queryKey: shellKeys.all });
     },
   });
 }
