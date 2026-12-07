@@ -93,6 +93,14 @@ describe('a run’s question', () => {
     expect(runDecisionView({ event: 'question', options: ['a'], allowCustom: true, recommended: 'b' })).toMatchObject({ custom: true, recommended: null });
   });
 
+  test('a typed answer only where the server takes one', () => {
+    // Options and no allowCustom: only the options.
+    expect(runDecisionView({ event: 'question', options: ['a', 'b'] })).toMatchObject({ custom: false });
+    // A paired computer's question with no options takes no typed words (Continue or Skip).
+    expect(runDecisionView({ event: 'question', options: [], computer: 'Studio' })).toMatchObject({ custom: false });
+    expect(runDecisionView({ event: 'question', options: [], computer: 'Studio', allowCustom: true })).toMatchObject({ custom: true });
+  });
+
   test('a permission: Allow once, confirmed first when the card says so', () => {
     expect(runDecisionView({ event: 'permission', command: 'npm test' })).toEqual({ kind: 'permission', confirm: false });
     expect(runDecisionView({ event: 'permission', confirm: true })).toEqual({ kind: 'permission', confirm: true });

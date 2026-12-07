@@ -152,9 +152,14 @@ export function computerAnswered(option: string | null, now = new Date()): Local
 // ── A run's question ─────────────────────────────────────────────────────────
 
 /**
- * How a run's card is answered from the phone:
- * - on-computer: only its computer approves it; Don't allow works here.
- * - question: an option (the recommended one marked) or, when the agent takes one, a typed answer.
+ * How a run's card is answered from the phone, as the server takes it
+ * (hub-api `routes/decisions.ts` `applyAnswer`):
+ * - on-computer: only its computer answers it. The server refuses any answer
+ *   from the web or a phone (allow and deny alike), so the card offers none.
+ * - question: an option (the recommended one marked); a typed answer only where
+ *   the server takes one (`custom`: the agent said `allowCustom`, or it offers no
+ *   options and does not run on a paired computer, Ensemble Node's rule); with
+ *   neither, Continue.
  * - permission: Allow once or Don't allow.
  * `confirm`: an allow is confirmed first.
  */
@@ -169,7 +174,9 @@ export function runDecisionView(data: CardData): RunDecisionView {
   const confirm = data?.confirm === true;
   if (data?.event === 'question' || options.length) {
     const recommended = text(data?.recommended);
-    return { kind: 'question', options, recommended: recommended && options.includes(recommended) ? recommended : null, custom: data?.allowCustom === true || !options.length, confirm };
+    // A paired computer's question takes typed words only when it asks for them.
+    const device = Boolean(text(data?.computer) || text(data?.deviceId));
+    return { kind: 'question', options, recommended: recommended && options.includes(recommended) ? recommended : null, custom: data?.allowCustom === true || (!options.length && !device), confirm };
   }
   return { kind: 'permission', confirm };
 }

@@ -1,4 +1,5 @@
 import type { Decision } from '@/api/hub/decisions';
+import { COMPUTER_TOOLS } from '@/api/hub/decisions-view';
 import type { Ask, ChangedFile, RunStep, ThreadSummary, Turn, TurnFile, TurnResult, TurnRun } from '@/api/hub/threads';
 import { isLive } from '@/api/hub/threads';
 import { durationWords, splitSystemLines, traceLabel, type TraceLabel, type TraceStep } from '@/components/trace-model';
@@ -141,6 +142,11 @@ function needsYouItem(decision: Decision, threads: readonly ThreadSummary[]): Ne
   };
 }
 
+/** A node's question about its owner's computer: Node's, not a coding agent's (Agents home is the web Code tab's). */
+export function nodeOwnAsk(decision: Pick<Decision, 'toolName'>): boolean {
+  return decision.toolName === COMPUTER_TOOLS;
+}
+
 /** A thread and the threads its agent started under it (a team's members, `parentId`), oldest first. */
 export type ThreadNode = { thread: ThreadSummary; children: ThreadSummary[] };
 
@@ -158,7 +164,8 @@ const newest = (a: { updatedAt: string }, b: { updatedAt: string }) => b.updated
 
 /**
  * Agents home's groups, in the web Code tab's order: Needs you (decisions
- * the person can answer), Pinned (in the order pinned), then each project,
+ * the person can answer, from coding agents: a node's own computer question
+ * is the node's, answered in its Node chat or Needs me), Pinned (in the order pinned), then each project,
  * each folder (by its repository's name) and "No folder", the group with the
  * latest work first and its threads newest first. A thread its agent started
  * sits under the one that started it. A thread under Needs you is not repeated.
@@ -194,7 +201,10 @@ export function homeGroups(
 
   const needsYou =
     filter === 'all'
-      ? decisions.filter((decision) => decision.canAnswer).map((decision) => needsYouItem(decision, roots)).filter((item) => matches(item.title) || matches(item.subtitle))
+      ? decisions
+          .filter((decision) => decision.canAnswer && !nodeOwnAsk(decision))
+          .map((decision) => needsYouItem(decision, roots))
+          .filter((item) => matches(item.title) || matches(item.subtitle))
       : [];
   const waiting = new Set(needsYou.map((item) => item.thread?.id).filter(Boolean));
   const byId = new Map(roots.map((thread) => [thread.id, thread]));
@@ -429,7 +439,10 @@ export function askRules(ask: { detail?: unknown }): { confirm: boolean; approve
 
 export type AskView =
   | { kind: 'permission'; ask: Ask; command: string; cwd: string | null; confirm: boolean; approveOn: string | null }
-  /** `typed`: a typed answer is taken (a computer's question only when it says so; a run's unless it says not). */
+  /**
+   * `typed`: a typed answer is offered only where the server takes one (Ensemble Node's `custom` rule): the
+   * agent said `allowCustom`, or it offers no options and is not a paired computer's question.
+   */
   | { kind: 'question'; ask: Ask; question: string; options: string[]; typed: boolean; approveOn: string | null };
 
 export function askView(ask: Ask): AskView {
@@ -437,7 +450,7 @@ export function askView(ask: Ask): AskView {
   if (ask.event === 'question') {
     const allowCustom = ask.detail && typeof ask.detail === 'object' ? (ask.detail as { allowCustom?: unknown }).allowCustom : undefined;
     const options = askOptions(ask);
-    const typed = (rules.fromComputer ? allowCustom === true : allowCustom !== false) || options.length === 0;
+    const typed = allowCustom === true || (options.length === 0 && !rules.fromComputer);
     return { kind: 'question', ask, question: ask.title, options, typed, approveOn: rules.approveOn };
   }
   return { kind: 'permission', ask, command: askCommand(ask) ?? ask.title, cwd: ask.cwd, confirm: rules.confirm, approveOn: rules.approveOn };

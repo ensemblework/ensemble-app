@@ -2,7 +2,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { Alert, Linking, Pressable, TextInput, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 
@@ -14,6 +14,7 @@ import { AppText } from '@/components/app-text';
 import { FileChip } from '@/components/file-chip';
 import { Icon } from '@/components/icon';
 import { MarkdownView } from '@/components/markdown-view';
+import { useDrafts } from '@/screens/needs-me/drafts';
 import { colors, radius, space, type } from '@/theme';
 import { haptics } from '@/utils/haptics';
 
@@ -289,7 +290,20 @@ export function AskCard({ view, agent, onAnswer }: { view: AskView; agent: strin
         ))}
       </View>
       ) : null}
-      {view.typed ? <TypedAnswer placeholder={view.options.length ? 'Or type your answer' : 'Type your answer'} onSend={(text) => onAnswer({ decision: 'allow', reason: text })} /> : null}
+      {view.typed ? (
+        // Keyed by the question: what was typed for one never shows under the next.
+        <TypedAnswer key={view.ask.id} id={view.ask.id} placeholder={view.options.length ? 'Or type your answer' : 'Type your answer'} onSend={(text) => onAnswer({ decision: 'allow', reason: text })} />
+      ) : !view.options.length ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Continue: ${view.question}`}
+          onPress={() => onAnswer({ decision: 'allow' })}
+          style={{ alignSelf: 'flex-start', height: 40, paddingHorizontal: 16, borderRadius: radius.capsule, backgroundColor: colors.buttonLight, alignItems: 'center', justifyContent: 'center' }}>
+          <AppText variant="callout" style={{ color: colors.buttonLightText, fontWeight: '600' }}>
+            Continue
+          </AppText>
+        </Pressable>
+      ) : null}
       <Pressable accessibilityRole="button" onPress={() => onAnswer({ decision: 'deny' })} hitSlop={8} style={{ alignSelf: 'flex-start', minHeight: 32, justifyContent: 'center' }}>
         <AppText variant="meta" style={{ color: colors.tx2 }}>
           Skip, let the agent decide
@@ -299,14 +313,19 @@ export function AskCard({ view, agent, onAnswer }: { view: AskView; agent: strin
   );
 }
 
-/** A typed answer to the agent's question, with the orange send button. */
-function TypedAnswer({ placeholder, onSend }: { placeholder: string; onSend: (text: string) => void }) {
-  const [text, setText] = useState('');
+/**
+ * A typed answer to the agent's question, with the orange send button. What
+ * is typed is kept by the question's id (Needs me's drafts, so the same
+ * question there shows it too), and cleared only once the answer went
+ * through (`ThreadScreen`'s `onAnswer`): a failed answer brings the card
+ * back with the words still in it.
+ */
+function TypedAnswer({ id, placeholder, onSend }: { id: string; placeholder: string; onSend: (text: string) => void }) {
+  const text = useDrafts((s) => s.replies[id] ?? '');
+  const setReply = useDrafts((s) => s.setReply);
   const answer = text.trim();
   const send = () => {
-    if (!answer) return;
-    onSend(answer);
-    setText('');
+    if (answer) onSend(answer);
   };
   return (
     <View
@@ -324,7 +343,7 @@ function TypedAnswer({ placeholder, onSend }: { placeholder: string; onSend: (te
       }}>
       <TextInput
         value={text}
-        onChangeText={setText}
+        onChangeText={(next) => setReply(id, next)}
         placeholder={placeholder}
         placeholderTextColor={colors.mu2}
         accessibilityLabel="Your answer"

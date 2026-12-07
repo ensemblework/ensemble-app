@@ -122,6 +122,16 @@ describe('what a node is doing (`node.status`)', () => {
     expect((client.getQueryData(nodeKeys.drafts('r')) as NodeLiveMessage[])[0]!.endedAt).toBe(3000);
   });
 
+  test('a node waiting on a card still waits when a parallel tool call streams in', () => {
+    const client = fakeClient();
+    applyNodeStreamEvent(client, 'node.status', status('waiting', { cardId: 'card-1' }), 1000);
+    applyNodeStreamEvent(client, 'node.frame', frame('tool', { call: { id: 'c2', name: 'search', state: 'ok' } }), 2000);
+    expect(statuses(client)).toEqual([{ nodeId: 'n', state: 'waiting', cardId: 'card-1', at: 1000 }]);
+    // Its next status ends the wait.
+    applyNodeStreamEvent(client, 'node.status', status('thinking'), 3000);
+    expect(statuses(client)).toEqual([{ nodeId: 'n', state: 'thinking', cardId: null, at: 3000 }]);
+  });
+
   test('a frame means it is thinking; its reply landing ends that', () => {
     const client = fakeClient();
     client.setQueryData(nodeKeys.messages('r'), { messages: [], hasOlder: false } satisfies MessagePage);

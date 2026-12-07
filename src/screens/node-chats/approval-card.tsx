@@ -256,7 +256,7 @@ function ComputerCard({ message, state, node, mine }: CardProps) {
 
 // ── A run's question ─────────────────────────────────────────────────────────
 
-/** The run's question as Needs me's reply box takes it: its options, and a typed answer when the agent takes one. */
+/** The run's question as Needs me's reply box takes it: its options, and a typed answer only when the server takes one (`custom`). */
 function replyViewOf(decisionId: string, data: ChatMessage['data'], options: string[], custom: boolean, agent: string) {
   const row: Decision = {
     id: decisionId,
@@ -336,18 +336,20 @@ function RunDecisionCard({ message, state, node, mine }: CardProps) {
           <>
             <NeedsYou />
             {view.kind === 'on-computer' ? (
-              <>
-                <Hint>{`Approve this on ${view.computer}: it takes this answer only there. You can deny it from here.`}</Hint>
-                <Buttons>
-                  <PillButton size="sm" label="Don't allow" disabled={sending} onPress={() => answer({ allow: false })} />
-                </Buttons>
-              </>
+              // The server takes no answer to this one from a phone, allow or deny: only its computer answers it.
+              <Hint>{`Approve this on ${view.computer}. It does not take this answer from the phone.`}</Hint>
             ) : view.kind === 'question' ? (
               <View style={{ opacity: sending ? 0.6 : 1 }} pointerEvents={sending ? 'none' : 'auto'}>
-                <ReplyBox
-                  view={replyViewOf(decisionId!, data, view.options, view.custom, agent)}
-                  onAnswer={(input) => answer({ allow: input.decision === 'allow', answer: input.reason ?? null })}
-                />
+                {view.options.length || view.custom ? (
+                  <ReplyBox
+                    view={replyViewOf(decisionId!, data, view.options, view.custom, agent)}
+                    onAnswer={(input) => answer({ allow: input.decision === 'allow', answer: input.reason ?? null })}
+                  />
+                ) : (
+                  <Buttons>
+                    <PillButton size="sm" tone="light" label="Continue" accessibilityLabel={`Continue: ${title}`} onPress={() => answer({ allow: true })} />
+                  </Buttons>
+                )}
                 {view.recommended ? <Hint>{`Suggested: ${view.recommended}`}</Hint> : null}
                 <Pressable accessibilityRole="button" onPress={() => answer({ allow: false })} hitSlop={8} style={{ alignSelf: 'flex-start', minHeight: 32, justifyContent: 'center', marginTop: 2 }}>
                   <AppText variant="caption" style={{ color: colors.tx2, fontWeight: '600' }}>
@@ -361,7 +363,7 @@ function RunDecisionCard({ message, state, node, mine }: CardProps) {
                 <PillButton size="sm" label="Don't allow" accessibilityLabel={`Don't allow: ${command ?? title}`} disabled={sending} onPress={() => answer({ allow: false })} />
               </Buttons>
             )}
-            <Hint>The run waits for your answer, then goes on by itself.</Hint>
+            {view.kind === 'on-computer' ? null : <Hint>The run waits for your answer, then goes on by itself.</Hint>}
             <ErrorText error={error} />
           </>
         ) : (

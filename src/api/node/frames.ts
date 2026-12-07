@@ -25,8 +25,10 @@ import { NodeMessageSchema, turnOf, type NodeMessage } from './messages-schema';
  * What each node is doing in a room (`node.status`) is kept beside the drafts
  * (`nodeKeys.live(roomId)`): `thinking` shows a working row for the node at
  * once, before its first words; `waiting` (with `cardId`) shows that it
- * waits for the owner's answer on a card. A frame means it is thinking; its
- * reply landing or `idle` ends it. Ensemble Node does the same (`live.ts`).
+ * waits for the owner's answer on a card, until its status changes or the card
+ * is answered (a frame meanwhile does not end the wait). A frame otherwise
+ * means it is thinking; its reply landing or `idle` ends it. Ensemble Node
+ * does the same (`live.ts`).
  */
 export type NodeToolCall = { id: string; name: string; state: string; summary?: string };
 
@@ -91,9 +93,14 @@ export function applyNodeStatus(list: readonly NodeLiveStatus[], status: { nodeI
   return rest.length === list.length ? list : rest;
 }
 
-/** A frame from a node: it is thinking (writing, or using a tool). */
+/**
+ * A frame from a node: it is thinking (writing, or using a tool). A node that
+ * waits on a card still waits (a parallel tool call can finish meanwhile), as
+ * on Ensemble Node's web: only its next status, or the card answered, ends that.
+ */
 export function touchStatus(list: readonly NodeLiveStatus[], nodeId: string, now: number): readonly NodeLiveStatus[] {
   const current = list.find((row) => row.nodeId === nodeId);
+  if (current?.state === 'waiting') return list;
   if (current?.state === 'thinking' && now - current.at < 1000) return list;
   return applyNodeStatus(list, { nodeId, state: 'thinking' }, now);
 }

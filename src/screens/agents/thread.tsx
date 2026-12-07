@@ -24,6 +24,7 @@ import { KeyboardRoom } from '@/components/keyboard-room';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
 import { TraceRow } from '@/components/trace-row';
 import { useSheetState } from '@/components/use-sheet-state';
+import { useDrafts } from '@/screens/needs-me/drafts';
 import { usePhoneSettings } from '@/stores/phone-settings';
 import { colors, radius, size, space } from '@/theme';
 import { goBackOr } from '@/utils/go-back';
@@ -72,6 +73,7 @@ export function ThreadScreen() {
   const send = useSendMessage(threadId);
   const stop = useStopTurn(threadId);
   const answer = useAnswerAsk(threadId);
+  const clearReply = useDrafts((s) => s.clear);
   const attach = useAttachImages(threadId);
   const rename = useRenameThread();
   const remove = useDeleteThread();
@@ -185,8 +187,13 @@ export function ThreadScreen() {
     answer.mutate(
       { id, ...input },
       {
+        // A typed answer stays in its box until it went through (or was answered elsewhere).
+        onSuccess: () => clearReply(id),
         onError: (error) => {
-          if (error instanceof ApiError && error.status === 409) return;
+          if (error instanceof ApiError && error.status === 409) {
+            clearReply(id);
+            return;
+          }
           haptics.error();
           Alert.alert("Couldn't answer", error instanceof Error ? error.message : 'Try again.');
         },
@@ -356,7 +363,7 @@ function ChatRow({
     case 'ci':
       return <CiLine text={item.text} />;
     case 'ask':
-      return <AskCard view={item.view} agent={agent} onAnswer={(input) => onAnswer(item.view.ask.id, input)} />;
+      return <AskCard key={item.view.ask.id} view={item.view} agent={agent} onAnswer={(input) => onAnswer(item.view.ask.id, input)} />;
   }
 }
 

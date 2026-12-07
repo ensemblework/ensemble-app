@@ -22,9 +22,10 @@ export * from './card-answers';
  *   buttons, in Ensemble Node's words and order (`computerChoices` in
  *   `apps/node-web/lib/checkpoints.ts`), plus Don't allow.
  * - `run_decision`: a coding agent in a run the node started asks a question
- *   (options, a typed answer) or for permission (Allow once, Don't allow;
- *   confirmed first when the card says `confirm`). One only its computer
- *   approves can be denied here (`runDecisionView` in `lib/decisions.ts`).
+ *   (options, a typed answer where the server takes one) or for permission
+ *   (Allow once, Don't allow; confirmed first when the card says `confirm`).
+ *   One only its computer approves offers no answer: the server refuses the
+ *   phone's (`runDecisionView`).
  *
  * The card reads as answered at once (`useLocalAnswers`); the server's own
  * update of the card (`node.message.updated`) wins as soon as it arrives.

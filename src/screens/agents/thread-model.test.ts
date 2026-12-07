@@ -206,13 +206,20 @@ describe('asks', () => {
     expect(askView({ ...base, event: 'permission', title: 'Run `rm`', detail: { tier: 'high_risk' } })).toMatchObject({ approveOn: null });
   });
 
-  it('takes a typed answer in the thread unless the question says not', () => {
+  it('leaves a node’s own computer question out of Agents home', () => {
+    const computer = { id: 'nq', source: 'ensemble', event: 'question', toolName: 'Computer tools', title: '@notes wants to run commands', canAnswer: true } as unknown as Decision;
+    const command = { id: 'c1', source: 'claude', event: 'permission', toolName: 'Bash', title: 'Run `ls`', canAnswer: true } as unknown as Decision;
+    expect(homeGroups([], [computer, command], []).needsYou.map((item) => item.decision.id)).toEqual(['c1']);
+  });
+
+  it('offers a typed answer only where the server takes one', () => {
     const base = { id: 'a', source: 'ensemble', toolName: 'AskUserQuestion', cwd: '~/code', canAnswer: true, event: 'question', title: 'Which branch?' };
-    expect(askView({ ...base, detail: { options: ['main'] } })).toMatchObject({ typed: true });
-    expect(askView({ ...base, detail: { options: ['main'], allowCustom: false } })).toMatchObject({ typed: false });
-    // A computer's question takes typed words only when it asks for them; with no options there is nothing else to say.
-    expect(askView({ ...base, detail: { options: ['main'], deviceId: 'dev' } })).toMatchObject({ typed: false });
-    expect(askView({ ...base, detail: { options: [], deviceId: 'dev' } })).toMatchObject({ typed: true });
+    expect(askView({ ...base, detail: { options: ['main'] } })).toMatchObject({ typed: false });
+    expect(askView({ ...base, detail: { options: ['main'], allowCustom: true } })).toMatchObject({ typed: true });
+    expect(askView({ ...base, detail: { options: [] } })).toMatchObject({ typed: true });
+    // A paired computer's question takes typed words only when it asks for them (with no options: Continue or Skip).
+    expect(askView({ ...base, detail: { options: [], deviceId: 'dev' } })).toMatchObject({ typed: false });
+    expect(askView({ ...base, detail: { options: [], deviceId: 'dev', allowCustom: true } })).toMatchObject({ typed: true });
   });
 
   it('an answered ask leaves the thread, and the agent shows working again', () => {
