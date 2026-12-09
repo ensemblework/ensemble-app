@@ -11,9 +11,10 @@ type Tab = { id: string; name: string; count: number };
 /**
  * The column tabs above a board. They follow the board: when a swipe (or a held card) turns it
  * to a column whose tab is out of view, the row scrolls just enough to show that tab whole.
- * Tapping a tab turns the board to that column.
+ * Tapping a tab turns the board to that column. With several columns in view (`inView`, an
+ * iPad), every tab whose column shows is marked.
  */
-export function ColumnTabs({ tabs, current, onSelect }: { tabs: readonly Tab[]; current: number; onSelect: (index: number) => void }) {
+export function ColumnTabs({ tabs, current, inView = 1, onSelect }: { tabs: readonly Tab[]; current: number; inView?: number; onSelect: (index: number) => void }) {
   const row = useRef<ScrollViewInstance>(null);
   const places = useRef<Record<number, { x: number; width: number }>>({});
   const scroll = useRef(0);
@@ -61,7 +62,8 @@ export function ColumnTabs({ tabs, current, onSelect }: { tabs: readonly Tab[]; 
             places.current[index] = { x, width };
             if (index === current) reveal(index, false);
           }}>
-          <ColumnPill name={tab.name} count={tab.count} selected={index === current} onPress={() => onSelect(index)} />
+          {/* An iPad shows several columns: each one in view is marked. */}
+          <ColumnPill name={tab.name} count={tab.count} selected={index >= current && index < current + inView} onPress={() => onSelect(index)} />
         </View>
       ))}
     </ScrollView>

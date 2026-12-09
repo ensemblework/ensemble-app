@@ -39,3 +39,26 @@ export function openDetailPath(tabs: TabsStateLike, tab: SplitTab): string | nul
   if (!detail) return null;
   return hrefPath({ pathname: `/${tab}/${detail.name}`, params: detail.params ?? {} } as Href);
 }
+
+/** The split tab a path belongs to (`/agents/t1` → `agents`), or null for Today, Needs me, Settings and the rest. */
+export function splitTabOf(href: Href): SplitTab | null {
+  const first = hrefPath(href).split('/')[1];
+  return first === 'agents' || first === 'node' || first === 'pages' || first === 'more' ? first : null;
+}
+
+export type OpenAction = { type: 'none' } | { type: 'back-to-it' } | { type: 'push' } | { type: 'replace' } | { type: 'reset' };
+
+/**
+ * What tapping a row in the list beside a detail does, from the tab's Stack as
+ * it is at the tap: nothing when that detail is already open (or back to it
+ * from a deeper screen over it); else a push when nothing is open, a replace
+ * when one detail is open, and back to the tab's own screen then a push when a
+ * deeper screen is open. The detail always ends up right above the tab's own
+ * screen, never over another detail.
+ */
+export function openAction(depth: number, openPath: string | null, href: Href): OpenAction {
+  if (hrefPath(href) === openPath) return depth > 2 ? { type: 'back-to-it' } : { type: 'none' };
+  if (depth <= 1) return { type: 'push' };
+  if (depth === 2) return { type: 'replace' };
+  return { type: 'reset' };
+}

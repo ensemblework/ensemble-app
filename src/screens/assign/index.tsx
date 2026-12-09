@@ -8,6 +8,7 @@ import { quickAssignBody } from '@/api/hub/assign-rules';
 import { removeProfilePatch, useSaveProfiles, type RunProfile } from '@/api/hub/run-profiles';
 import { AppText } from '@/components/app-text';
 import { Icon } from '@/components/icon';
+import { openInTab } from '@/components/split-view';
 import { colors, radius, space } from '@/theme';
 import { goBackOr } from '@/utils/go-back';
 import { haptics } from '@/utils/haptics';
@@ -126,8 +127,8 @@ export function AssignScreen({ taskId }: { taskId: string }) {
             onSecondary={() => {
               // A sheet never leads to a drill-in inside it: close, then open.
               close();
-              if (done.threadId) router.push({ pathname: '/agents/[threadId]', params: { threadId: done.threadId } }, { withAnchor: true });
-              else router.push('/more/runs', { withAnchor: true });
+              const href = done.threadId ? ({ pathname: '/agents/[threadId]', params: { threadId: done.threadId } } as const) : '/more/runs';
+              openInTab(href, () => router.push(href, { withAnchor: true }));
             }}
           />
         </View>

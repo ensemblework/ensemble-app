@@ -33,7 +33,7 @@ Versions are pinned in `package.json`. Always add packages with `npx expo instal
 | Images | `expo-image` | yes | Caching, placeholders |
 | Files | `expo-file-system`, `expo-sharing`; add `expo-document-picker`, `expo-image-picker` with attachments | yes | Download + native share sheet (Save to Files, Open in…); attachments |
 | Haptics | `expo-haptics` | yes | Light feedback on taps and actions (iOS) |
-| Rotation | `expo-screen-orientation` | yes | iPads turn every way in Expo Go while phones stay in portrait (`useTabletRotation`); the iPad layout itself follows the window's width (SYSTEM_DESIGN.md §3) |
+| Rotation | `expo-screen-orientation` | yes | Upright for a phone-sized window, every way for a tablet-sized one (`useTabletRotation`: Android tablets and foldables; iPadOS ignores locks while the app supports Split View, so an iPad turns anyway). The layout follows the window's width (SYSTEM_DESIGN.md §3) |
 | Node faces | **`@shopify/react-native-skia`** | yes | Port of the web's canvas face drawing, same shapes and animation states |
 | Markdown | `marked` (lexer only) + our own renderer | yes (JS) | Full control to match the design (link chips, code blocks); add when building chats |
 | Code view | `prism-react-renderer` | yes (JS) | Highlighted, read-only code in the file sheet; add when building it |

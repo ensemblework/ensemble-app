@@ -9,6 +9,7 @@ import { useCreateNode, useNodeDirectory } from '@/api/node/nodes';
 import { refusedField } from '@/api/node/nodes-handle';
 import { lookRefusal, serverLook } from '@/api/node/nodes-look';
 import { AppText } from '@/components/app-text';
+import { openInTab } from '@/components/split-view';
 import { colors, space } from '@/theme';
 
 import { useCloseCreate, useNodeDraft } from './draft-store';
@@ -67,7 +68,8 @@ export function NodeInstructionsScreen() {
           // node's chat in the Node stack. `navigate` would push a second copy
           // of the tabs over Create instead. The draft is dropped when Create
           // opens next, so this screen never redraws without it.
-          router.dismissTo({ pathname: '/node/[roomId]', params: { roomId } });
+          const href = { pathname: '/node/[roomId]', params: { roomId } } as const;
+          openInTab(href, () => router.dismissTo(href));
         },
         onError: (failure) => {
           // A refused look: back to the picker, everything kept.

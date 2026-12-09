@@ -25,7 +25,7 @@ import { haptics } from '@/utils/haptics';
 import { goBackOr } from '@/utils/go-back';
 
 import { ColumnTabs } from './board-column-tabs';
-import { boardColumnWidth } from './board-drag';
+import { boardColumnWidth, columnsInView } from './board-drag';
 import { BoardPager, type BoardPagerHandle } from './board-pager';
 import { agentOf, shortDueLabel, tagTone } from './format';
 import { boardHref, pageHref } from './links';
@@ -79,6 +79,7 @@ export function BoardScreen({ boardId }: { boardId: string }) {
   const paneWidth = usePaneWidth();
   const { split } = useAdaptive();
   const columnWidth = boardColumnWidth(paneWidth, split, { column: COLUMN, gap: GAP, pad: space.screen });
+  const inView = columnsInView(paneWidth, columnWidth, GAP, space.screen);
 
   // The Ensemble board opens on In progress, the work going on now (as in the mockup).
   const [start] = useState(boardId === ENSEMBLE_BOARD_ID ? IN_PROGRESS : 0);
@@ -258,7 +259,7 @@ export function BoardScreen({ boardId }: { boardId: string }) {
           </View>
         ) : (
           <>
-            <ColumnTabs tabs={tabs} current={page} onSelect={show} />
+            <ColumnTabs tabs={tabs} current={page} inView={inView} onSelect={show} />
             <BoardPager
               ref={pager}
               columns={columns}

@@ -2,9 +2,9 @@ import type { ReactNode } from 'react';
 import { KeyboardAvoidingView, Modal, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useSheetCard } from '@/components/adaptive';
 import { AppText } from '@/components/app-text';
 import { Icon } from '@/components/icon';
+import { useSheetPlacement } from '@/components/popover';
 import { colors, radius, space } from '@/theme';
 
 type Props = {
@@ -25,12 +25,12 @@ type Props = {
  */
 export function PageSheet({ visible, title, subtitle, onClose, closeButton = false, children }: Props) {
   const insets = useSafeAreaInsets();
-  // iPad: a form sheet's width, centred, not stretched across the screen.
-  const card = useSheetCard();
+  // iPad: a popover by the control that opened it, else a form sheet's width, centred (src/components/popover.ts).
+  const placement = useSheetPlacement(visible);
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <KeyboardAvoidingView behavior={process.env.EXPO_OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end' }}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: colors.dim }} />
+        <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: placement.popover ? 'transparent' : colors.dim }} />
         <View
           accessibilityViewIsModal
           style={{
@@ -42,7 +42,7 @@ export function PageSheet({ visible, title, subtitle, onClose, closeButton = fal
             borderWidth: 1,
             borderColor: colors.glassLine,
             overflow: 'hidden',
-            ...card,
+            ...(placement.popover ?? placement.card),
           }}>
           <View style={{ flexDirection: 'row', alignItems: 'flex-start', paddingLeft: space.lg + 2, paddingRight: space.md, paddingTop: space.lg, paddingBottom: space.sm }}>
             <View style={{ flex: 1, gap: 2 }}>

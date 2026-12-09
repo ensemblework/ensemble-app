@@ -107,15 +107,15 @@ Build every shared component the screens need, once, before the screens. The com
 
 **Left:** persisting the query cache; the Android pass on an Android phone (after the first APK, M1); on the iPhone, a look at what only the phone shows (the Agents composer just above the floating tab bar, approval cards answered in a Node chat).
 
-## M8b · iPad and tablets ✅
+## M8b · iPad and tablets (in progress)
 
 - The app is a real iPad app (`supportsTablet`), turns every way on a tablet, and stays in portrait on phones.
-- One code path with width breakpoints: lists beside their detail in Agents, Node, Pages and More; readable widths everywhere else; Today in two columns on a wide window; sheets at a form sheet's width; the board in whole columns.
+- One code path with width breakpoints: list and detail in Agents, Node, Pages and More (side by side on a wide window, the detail full width in portrait with the list over it on request); readable widths everywhere else; Today in two columns on a wide window; menus as popovers by their control; the board in whole columns with their own headers.
 - Room for Apple Pencil: nothing in the page editor's bottom right corner on iPad; the list can be hidden to give a page the whole width.
 
 **Done when:** every screen works on an iPad in portrait, landscape and Split View, in Expo Go, and nothing changed on the iPhone.
 
-**Left:** the walk through on a real iPad in Expo Go (built and checked in the web preview at iPad sizes). Drawing (Apple Pencil ink in pages, the whiteboard) comes once the web versions exist.
+**Left:** the walk through on a real iPad in Expo Go: the list in SYSTEM_DESIGN.md §16 ("iPad on a real device", (a) to (f)), with device screenshots. Built and checked in the web preview at iPad sizes and through the router in tests. Bigger text (Dynamic Type) widening the list, and keyboard shortcuts, come after. Drawing (Apple Pencil ink in pages, the whiteboard) comes once the web versions exist.
 
 ## M9 · Native extras (development builds)
 

@@ -12,6 +12,7 @@ import { CREW_TITLE_MAX, NAME_MAX, titleTaken } from '@/api/node/nodes-handle';
 import { lookRefusal, serverLook } from '@/api/node/nodes-look';
 import { AppText } from '@/components/app-text';
 import { Icon } from '@/components/icon';
+import { openInTab } from '@/components/split-view';
 import { colors, radius, space, type as typeScale } from '@/theme';
 
 import { addRow, crewDraft, handleProblems, leadNodeId, nameProblems, pickLead, renameRow, type DraftNode, type LeadPick } from './crew-draft';
@@ -129,7 +130,8 @@ export function CrewForm({ directory, header }: { directory: NodeDirectory; head
       const room = await createCrew.mutateAsync({ title: title.trim(), nodeIds, ...(leadId ? { leadNodeId: leadId } : {}) });
       if (!room) throw new Error("Couldn't create the crew. Try again.");
       // Close Create and open the crew's chat (see the note in node-instructions-screen).
-      router.dismissTo({ pathname: '/node/[roomId]', params: { roomId: room.id } });
+      const href = { pathname: '/node/[roomId]', params: { roomId: room.id } } as const;
+      openInTab(href, () => router.dismissTo(href));
     } catch (failure) {
       if (failure instanceof ApiError && failure.status === 409) setTitleError(failure.message);
       else setError(failure instanceof Error ? failure.message : "Couldn't create the crew. Try again.");

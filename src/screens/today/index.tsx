@@ -20,6 +20,7 @@ import { LoadingSkeleton } from '@/components/loading-skeleton';
 import { SectionHeader } from '@/components/section-header';
 import { usePullRefresh } from '@/components/pull-refresh';
 import { readableContent } from '@/components/readable-column';
+import { openInTab } from '@/components/split-view';
 import { mockTodayView } from '@/mocks/today';
 import { boardHref, pageHref } from '@/screens/pages/links';
 import { MenuSheet } from '@/screens/pages/menu-sheet';
@@ -136,12 +137,14 @@ export function TodayScreen() {
 
 /** The Ensemble board, in the Pages tab, with Pages' list under it so back reaches it. */
 function openBoard() {
-  router.push(boardHref(ENSEMBLE_BOARD_ID), { withAnchor: true });
+  const href = boardHref(ENSEMBLE_BOARD_ID);
+  openInTab(href, () => router.push(href, { withAnchor: true }));
 }
 
 /** A task's page, in the Pages tab, with Pages' list under it so back reaches it. */
 function openTask(id: string) {
-  router.push(pageHref({ kind: 'task', id }), { withAnchor: true });
+  const href = pageHref({ kind: 'task', id });
+  openInTab(href, () => router.push(href, { withAnchor: true }));
 }
 
 function TodayBody({ view, waiting, briefLoading, onPin }: { view: TodayView; waiting: number; briefLoading: boolean; onPin: () => void }) {
@@ -152,7 +155,7 @@ function TodayBody({ view, waiting, briefLoading, onPin }: { view: TodayView; wa
         <Chip count={view.glance.open} label="open" onPress={openBoard} />
         <Chip count={view.glance.dueToday} label="due today" onPress={openBoard} />
         <Chip count={view.glance.overdue} label="overdue" tone="danger" onPress={openBoard} />
-        <Chip count={view.glance.agents} label="agents" onPress={() => router.push('/more/runs', { withAnchor: true })} />
+        <Chip count={view.glance.agents} label="agents" onPress={() => openInTab('/more/runs', () => router.push('/more/runs', { withAnchor: true }))} />
       </ScrollView>
 
       {waiting > 0 ? (

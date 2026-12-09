@@ -17,6 +17,7 @@ import { GlassSurface } from '@/components/glass-surface';
 import { Icon } from '@/components/icon';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
 import { readableContent } from '@/components/readable-column';
+import { openInTab } from '@/components/split-view';
 import { colors, radius, space } from '@/theme';
 import { haptics } from '@/utils/haptics';
 import { goBackOr } from '@/utils/go-back';
@@ -251,7 +252,8 @@ export function NeedsMeDetailScreen() {
  * the thread when the Agents tab has not been opened yet.
  */
 function openThread(router: ReturnType<typeof useRouter>, threadId: string) {
-  router.dismissTo({ pathname: '/agents/[threadId]', params: { threadId } }, { withAnchor: true });
+  const href = { pathname: '/agents/[threadId]', params: { threadId } } as const;
+  openInTab(href, () => router.dismissTo(href, { withAnchor: true }));
 }
 
 function Label({ children }: { children: string }) {

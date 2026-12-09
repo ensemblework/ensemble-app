@@ -2,9 +2,9 @@ import type { ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useSheetCard } from '@/components/adaptive';
 import { AppText } from '@/components/app-text';
 import { Icon } from '@/components/icon';
+import { useSheetPlacement } from '@/components/popover';
 import { colors, radius, space } from '@/theme';
 
 export type PickerOption = {
@@ -34,13 +34,13 @@ type Props = {
  */
 export function PickerSheet({ visible, title, options, selectedKey, empty, onPick, onClose }: Props) {
   const insets = useSafeAreaInsets();
-  // iPad: a form sheet's width, centred, not stretched across the screen.
-  const card = useSheetCard();
+  // iPad: a popover by the control that opened it, else a form sheet's width, centred (src/components/popover.ts).
+  const placement = useSheetPlacement(visible);
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={{ flex: 1, justifyContent: 'flex-end' }}>
         {/* The dimmed backdrop closes the sheet. It sits beside the sheet, not around it, so each option stays its own button for screen readers. */}
-        <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: colors.dim }} />
+        <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: placement.popover ? 'transparent' : colors.dim }} />
         <View
           accessibilityViewIsModal
           style={{
@@ -53,7 +53,7 @@ export function PickerSheet({ visible, title, options, selectedKey, empty, onPic
             borderColor: colors.line,
             overflow: 'hidden',
             borderCurve: 'continuous',
-            ...card,
+            ...(placement.popover ?? placement.card),
           }}>
           <AppText variant="section" accessibilityRole="header" style={{ paddingHorizontal: space.xl, paddingTop: space.lg, paddingBottom: space.sm }}>
             {title}

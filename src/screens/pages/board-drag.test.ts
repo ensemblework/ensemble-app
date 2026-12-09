@@ -1,6 +1,6 @@
 import type { BoardCard, BoardColumnView } from '@/api/hub/boards';
 
-import { binTop, boardColumnWidth, columnAt, columnItems, dropIndex, edgeSpeed, hitCard, overBin, placeOf, sideOf, springStep, stackColumn, tabScrollTarget, tiltFor, TILT_CAP, type ColumnItem } from './board-drag';
+import { binTop, boardColumnWidth, columnsInView, heldColumn, columnAt, columnItems, dropIndex, edgeSpeed, hitCard, overBin, placeOf, sideOf, springStep, stackColumn, tabScrollTarget, tiltFor, TILT_CAP, type ColumnItem } from './board-drag';
 
 const card = (id: string): BoardCard => ({ id, kind: 'task', title: id, label: null, status: 'todo', owner: null, assignee: null, due: null, updatedAt: '' });
 const column = (id: string, ids: string[]): BoardColumnView => ({ id, name: id, color: null, cards: ids.map(card) });
@@ -144,5 +144,27 @@ describe('boardColumnWidth', () => {
     expect(boardColumnWidth(664, true)).toBe(306);
     // 820 portrait less the list: one, and the phone's column with the next peeking.
     expect(boardColumnWidth(500, true)).toBe(325);
+  });
+});
+
+describe('several columns in view (iPad)', () => {
+  it('counts the whole columns that fit', () => {
+    expect(columnsInView(393, 325, 12, 20)).toBe(1);
+    expect(columnsInView(1006, 314, 12, 20)).toBe(3);
+    expect(columnsInView(664, 306, 12, 20)).toBe(2);
+  });
+
+  it('holds a card over the column under the finger', () => {
+    // Columns 314 wide, 12 apart, from x = 20; the board turned to column 1.
+    const at = (x: number, last = 1) => heldColumn(x, 326, 1, 3, 20, 314, 12, 4, last);
+    expect(at(100)).toBe(1);
+    expect(at(400)).toBe(2);
+    expect(at(700)).toBe(3);
+    // Between two columns: the one it was over.
+    expect(at(338, 2)).toBe(2);
+  });
+
+  it('keeps the phone rule with one column in view', () => {
+    expect(heldColumn(700, 0, 2, 1, 20, 325, 12, 4, 0)).toBe(2);
   });
 });

@@ -12,14 +12,15 @@ Endpoint details and server changes (S1–S5): [SYSTEM_DESIGN.md](SYSTEM_DESIGN.
 
 | Screen | From 700 pt wide | From 1000 pt wide |
 | --- | --- | --- |
-| Agents, Node, Pages & Boards, More | The tab's list in a column on the left and the open thread, chat, page, board, folder, project, Runs, Routines, Metrics, Files or Recap beside it. The open row is marked; the detail has the sidebar button (hide or show the list) instead of Back; with nothing open, "No thread open", "No chat open" or "Nothing open" | The list column is 360 pt (else 320) |
+| Agents, Node, Pages & Boards, More | The tab's list in a column on the left, with "No thread open", "No chat open" or "Nothing open" beside it. A row opens its thread, chat, page, board, folder, project, Runs, Routines, Metrics, Files or Recap at the whole width; the sidebar button (instead of Back) lays the list over it, and the open row is marked. A link from elsewhere (Today, Needs me, New thread, Assign, Create) opens it the same way, never over another. Deleting the open item from the list closes it. The Agents column has no "Ask an agent…" bar | The list stays beside the open detail (360 pt) until the sidebar button hides it |
 | Today | One readable column (720 pt), centred | Two columns: glance, banner, pinned, brief and focus; then triage, reminders, agents at work and your week |
 | Node chat, Agents thread | Messages and composer in a readable column, centred in the pane | |
 | Page editor | Title, properties and text in a readable column; Insert a block and Assign to an agent in the top bar instead of the bottom right corner (kept free for a writing hand) | |
-| Board | Whole columns side by side, sharing the pane, all at full strength | |
+| Board | Whole columns side by side, sharing the pane, each with its name and count; the chips mark every column in view; a card moves between any of them | |
 | Settings and its pages, Needs me and a request, Pair a computer, profiles, folders, projects, Runs, Routines, Metrics, Recap, Files | A readable column, centred | |
 | Sign-in | A 540 pt column, centred | |
-| Sheets the app draws (pickers, menus, the rename card, Node's action sheet and Search) | A form sheet's width, centred | |
+| Menus and pickers the app draws (the + menus, sort and filter, model and computer pickers, Insert a block, Node's message actions) | A popover under the control that opened it, no Cancel (a tap outside closes it) | |
+| The rename card and Node's Search | A form sheet's width, centred | |
 
 ## Today
 

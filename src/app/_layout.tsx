@@ -11,6 +11,7 @@ import { useLiveEvents } from '@/api/live-events';
 import { queryClient } from '@/api/query-client';
 import { useAuth } from '@/auth/auth-store';
 import { useForgetDataOnSignOut } from '@/auth/sign-out';
+import { noteTouch } from '@/components/popover';
 import { PreviewInsets } from '@/components/preview-insets';
 import { pushOptions, sheetOptions, stackDefaults } from '@/components/tab-stack-options';
 import { useTabletRotation } from '@/components/tablet-rotation';
@@ -57,7 +58,8 @@ export default function RootLayout() {
   const signedIn = status === 'signed-in';
 
   return (
-    <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bg }}>
+    // Every touch is noted, so a menu that opens from it can open beside it on an iPad (src/components/popover.ts).
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bg }} onTouchStart={noteTouch}>
       <KeyboardProvider>
         <QueryClientProvider client={queryClient}>
           <ThemeProvider value={theme}>

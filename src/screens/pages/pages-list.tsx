@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useMemo, useState, type ReactNode } from 'react';
 import { RefreshControl, ScrollView, TextInput, View } from 'react-native';
 
@@ -11,12 +12,12 @@ import { GlassButton } from '@/components/glass-button';
 import { Icon } from '@/components/icon';
 import { LoadingRows } from '@/components/loading-skeleton';
 import { SegmentedControl } from '@/components/segmented-control';
-import { TabRootHeader, useDetailNav } from '@/components/split-view';
+import { TabRootHeader, useDetailNav, useSidebarSelection } from '@/components/split-view';
 import { colors, radius, space, type } from '@/theme';
 import { haptics } from '@/utils/haptics';
 
 import { useFavourites } from './favourites';
-import { boardHref, pageHref, projectHref } from './links';
+import { boardHref, openDetailGoes, pageHref, projectHref } from './links';
 import { MenuSheet } from './menu-sheet';
 import { PagesSnackbar } from './pages-snackbar';
 import { useStructureActions } from './structure-actions';
@@ -38,7 +39,15 @@ export function PagesListScreen() {
   const setTab = usePagesView((state) => state.setTab);
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
-  const actions = useStructureActions();
+  // On an iPad, deleting what is open beside the list (or a page it sits inside) closes it.
+  const openPath = useSidebarSelection();
+  const directory = usePageDirectory();
+  const actions = useStructureActions({
+    onLeaving: (id) => {
+      const parentOf = (pageId: string) => directory.data?.find((page) => page.id === pageId)?.parentId;
+      if (openDetailGoes(openPath, id, parentOf)) router.dismissTo('/pages');
+    },
+  });
 
   function chooseTab(next: number) {
     if (next === tab) return;
@@ -213,7 +222,6 @@ function BoardGroups({ tree, expanded, toggle, actions, handlers, boards }: { tr
           starred={favouriteBoards.includes(group.board.id)}
           onToggle={() => toggle(key)}
           selected={nav.isOpen(boardHref(group.board.id))}
-
           onPress={() => nav.open(boardHref(group.board.id))}
           onLongPress={() => actions.boardMenu(group.board.id, board)}
         />
@@ -281,7 +289,6 @@ function BoardsTab({ header, actions }: { header: ReactNode; actions: Actions })
         chevron
         starred={favouriteBoards.includes(ENSEMBLE_BOARD_ID)}
         selected={nav.isOpen(boardHref(ENSEMBLE_BOARD_ID))}
-
         onPress={() => nav.open(boardHref(ENSEMBLE_BOARD_ID))}
         onLongPress={() => actions.boardMenu(ENSEMBLE_BOARD_ID)}
       />
@@ -303,7 +310,6 @@ function BoardsTab({ header, actions }: { header: ReactNode; actions: Actions })
             chevron
             starred={favouriteBoards.includes(board.id)}
             selected={nav.isOpen(boardHref(board.id))}
-
             onPress={() => nav.open(boardHref(board.id))}
             onLongPress={() => actions.boardMenu(board.id, board)}
           />
@@ -338,7 +344,6 @@ function ProjectsTab({ header, actions }: { header: ReactNode; actions: Actions 
       dimmed={project.status === 'done'}
       starred={favouriteProjects.includes(project.id)}
       selected={nav.isOpen(projectHref(project.id))}
-
       onPress={() => nav.open(projectHref(project.id))}
       onLongPress={() => actions.projectMenu(project)}
     />
@@ -410,7 +415,6 @@ function SearchResults({ query, header, actions }: { query: string; header: Reac
                 twisty="none"
                 chevron
                 selected={nav.isOpen(boardHref(hit.id))}
-
                 onPress={() => nav.open(boardHref(hit.id))}
                 onLongPress={() => actions.boardMenu(hit.id, boards.data?.find((board) => board.id === hit.id))}
               />
@@ -424,7 +428,6 @@ function SearchResults({ query, header, actions }: { query: string; header: Reac
                 twisty="none"
                 chevron
                 selected={nav.isOpen(projectHref(hit.id))}
-
                 onPress={() => nav.open(projectHref(hit.id))}
                 onLongPress={() => {
                   const project = projects.data?.find((each) => each.id === hit.id);

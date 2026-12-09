@@ -224,3 +224,23 @@ export function boardColumnWidth(paneWidth: number, split: boolean, { column = 3
   const fit = Math.floor((room + gap) / (min + gap));
   return fit >= 2 ? Math.floor((room - gap * (fit - 1)) / fit) : phone;
 }
+
+/** How many whole columns fit across a board `width` wide (1 on a phone, more beside the list on an iPad). */
+export function columnsInView(width: number, columnWidth: number, gap: number, pad: number): number {
+  'worklet';
+  return Math.max(1, Math.floor((width - pad + gap) / (columnWidth + gap)));
+}
+
+/**
+ * The column a held card is over. On a phone it is the board's current column
+ * (the next one only peeks in). With several columns in view (an iPad), it is
+ * the one under the finger, and while the finger is between two, the one it
+ * was over.
+ */
+export function heldColumn(fingerX: number, pagerX: number, page: number, inView: number, pad: number, width: number, gap: number, count: number, last: number): number {
+  'worklet';
+  if (inView <= 1) return page;
+  const under = columnAt(fingerX + pagerX, pad, width, gap, count);
+  if (under >= page && under < page + inView) return under;
+  return last >= page && last < page + inView ? last : page;
+}

@@ -1,9 +1,10 @@
 import { useCallback, useState } from 'react';
-import { ActionSheetIOS, Modal, Pressable, View } from 'react-native';
+import { ActionSheetIOS, Dimensions, Modal, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { readableInset, useAdaptive } from '@/components/adaptive';
+import { adaptiveFor, readableInset, useAdaptive } from '@/components/adaptive';
 import { AppText } from '@/components/app-text';
+import { useSheetPlacement } from '@/components/popover';
 import { colors, radius, size, space } from '@/theme';
 
 export type SheetOption = { label: string; destructive?: boolean; onPress: () => void };
@@ -17,7 +18,10 @@ export type SheetRequest = { title?: string; message?: string; options: SheetOpt
 export function useActionSheet() {
   const [request, setRequest] = useState<SheetRequest | null>(null);
   const show = useCallback((next: SheetRequest) => {
-    if (process.env.EXPO_OS === 'ios') {
+    // iPad: the drawn sheet, as a popover by what was touched (an action sheet anchored to a touched view
+    // could crash if React Native drew that view without a native view of its own).
+    const { width, height } = Dimensions.get('window');
+    if (process.env.EXPO_OS === 'ios' && !adaptiveFor(width, height).split) {
       const labels = next.options.map((option) => option.label);
       ActionSheetIOS.showActionSheetWithOptions(
         {
@@ -42,13 +46,14 @@ export function useActionSheet() {
 
 function Sheet({ request, onClose }: { request: SheetRequest | null; onClose: () => void }) {
   const insets = useSafeAreaInsets();
-  // iPad: a form sheet's width, centred, not stretched across the screen.
+  // iPad: a popover by what was touched, else a form sheet's width, centred (src/components/popover.ts).
   const { width } = useAdaptive();
+  const { popover } = useSheetPlacement(Boolean(request));
   return (
     <Modal visible={Boolean(request)} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <View style={{ flex: 1, justifyContent: 'flex-end', padding: space.sm, paddingHorizontal: readableInset(width, space.sm, size.form), paddingBottom: insets.bottom + space.sm, gap: space.sm }}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Cancel" onPress={onClose} style={{ position: 'absolute', inset: 0, backgroundColor: colors.scrim }} />
-        <View style={{ borderRadius: radius.xl, borderCurve: 'continuous', backgroundColor: colors.menuBg, overflow: 'hidden' }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Cancel" onPress={onClose} style={{ position: 'absolute', inset: 0, backgroundColor: popover ? 'transparent' : colors.scrim }} />
+        <View style={[{ borderRadius: radius.xl, borderCurve: 'continuous', backgroundColor: colors.menuBg, overflow: 'hidden' }, popover]}>
           {request?.title || request?.message ? (
             <View style={{ padding: space.lg, alignItems: 'center', gap: 2, borderBottomWidth: 1, borderBottomColor: colors.line }}>
               {request.title ? (
@@ -74,11 +79,13 @@ function Sheet({ request, onClose }: { request: SheetRequest | null; onClose: ()
             </Pressable>
           ))}
         </View>
-        <Pressable accessibilityRole="button" onPress={onClose} style={{ height: 56, borderRadius: radius.xl, backgroundColor: colors.menuBg, alignItems: 'center', justifyContent: 'center' }}>
-          <AppText variant="headline" style={{ color: colors.blue }}>
-            Cancel
-          </AppText>
-        </Pressable>
+        {popover ? null : (
+          <Pressable accessibilityRole="button" onPress={onClose} style={{ height: 56, borderRadius: radius.xl, backgroundColor: colors.menuBg, alignItems: 'center', justifyContent: 'center' }}>
+            <AppText variant="headline" style={{ color: colors.blue }}>
+              Cancel
+            </AppText>
+          </Pressable>
+        )}
       </View>
     </Modal>
   );

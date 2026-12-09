@@ -1,16 +1,16 @@
-import { router, Stack, type Href } from 'expo-router';
-import { useNavigationState } from 'expo-router/react-navigation';
-import { createContext, createElement, use, useCallback, useEffect, useMemo, useRef, type ComponentProps, type ReactNode } from 'react';
-import { View } from 'react-native';
+import { router, Stack, useNavigation, type Href } from 'expo-router';
+import { StackActions, useNavigationState } from 'expo-router/react-navigation';
+import { createContext, createElement, use, useCallback, useEffect, useMemo, type ComponentProps, type ReactNode } from 'react';
+import { Dimensions, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { create } from 'zustand';
 
 import { AccountButton } from '@/components/account-button';
-import { useAdaptive } from '@/components/adaptive';
+import { adaptiveFor, useAdaptive } from '@/components/adaptive';
 import { AppText } from '@/components/app-text';
 import { GlassButton } from '@/components/glass-button';
 import { accountHeaderLeft, tabStackOptions } from '@/components/tab-stack-options';
-import { hrefPath, openDetailPath, stackDepth, tabStack, type SplitTab, type TabsStateLike } from '@/components/split-paths';
+import { hrefPath, openAction, openDetailPath, splitTabOf, stackDepth, tabStack, type SplitTab, type TabsStateLike } from '@/components/split-paths';
 import { colors, space } from '@/theme';
 
 /**
@@ -33,16 +33,39 @@ export { hrefPath, type SplitTab } from '@/components/split-paths';
 type SidebarValue = { open: (href: Href) => void; selected: string | null };
 const SidebarContext = createContext<SidebarValue | null>(null);
 
-/** The width the Stack's screens get: the window, less the list when it shows. */
+/** The width the Stack's screens get: the window, less the list when it is docked beside them. */
 type PaneValue = { width: number; split: boolean; tab: SplitTab };
 const PaneContext = createContext<PaneValue | null>(null);
 
-/** Whether each tab's list is hidden by the detail's sidebar button (kept while the app runs). */
-type SidebarStore = { hidden: Partial<Record<SplitTab, boolean>>; toggle: (tab: SplitTab) => void };
+/**
+ * Whether each tab's list shows beside an open detail, while the app runs. A
+ * wide window (landscape, a 13 inch iPad) docks the list beside the detail
+ * until its sidebar button hides it (`hidden`). In portrait the detail takes
+ * the whole width, as in Mail and Notes: the list goes when a detail opens
+ * and the sidebar button brings it back over the detail (`overNarrow`).
+ */
+type SidebarStore = {
+  hidden: Partial<Record<SplitTab, boolean>>;
+  overNarrow: Partial<Record<SplitTab, boolean>>;
+  toggle: (tab: SplitTab, wide: boolean) => void;
+  closeNarrow: (tab: SplitTab) => void;
+};
 export const useSidebarStore = create<SidebarStore>((set) => ({
   hidden: {},
-  toggle: (tab) => set((state) => ({ hidden: { ...state.hidden, [tab]: !state.hidden[tab] } })),
+  overNarrow: {},
+  toggle: (tab, wide) =>
+    set((state) => (wide ? { hidden: { ...state.hidden, [tab]: !state.hidden[tab] } } : { overNarrow: { ...state.overNarrow, [tab]: !state.overNarrow[tab] } })),
+  closeNarrow: (tab) => set((state) => (state.overNarrow[tab] ? { overNarrow: { ...state.overNarrow, [tab]: false } } : state)),
 }));
+
+/** How the list shows: docked beside the detail, over it (portrait, after the sidebar button), or not at all. */
+export function listMode(split: boolean, wide: boolean, depth: number, hidden: boolean, overNarrow: boolean): 'docked' | 'over' | 'none' {
+  if (!split) return 'none';
+  // With nothing open the list always shows: an empty detail on its own leads nowhere.
+  if (depth <= 1) return 'docked';
+  if (wide) return hidden ? 'none' : 'docked';
+  return overNarrow ? 'over' : 'none';
+}
 
 type Props = {
   tab: SplitTab;
@@ -56,50 +79,54 @@ type Props = {
 
 export function SplitView({ tab, root, sidebar, children }: Props) {
   const layout = useAdaptive();
+  const navigation = useNavigation();
   const hidden = useSidebarStore((state) => state.hidden[tab] ?? false);
+  const overNarrow = useSidebarStore((state) => state.overNarrow[tab] ?? false);
   const depth = useNavigationState((state: TabsStateLike) => stackDepth(state, tab));
   const selected = useNavigationState((state: TabsStateLike) => openDetailPath(state, tab));
-  // With nothing open the list always shows: an empty detail on its own leads nowhere.
-  const showList = layout.split && !(hidden && depth > 1);
+  const mode = listMode(layout.split, layout.wide, depth, hidden, overNarrow);
 
-  // Read when a row is tapped, which may be after a sheet or a save: always the Stack as it is now.
-  const current = useRef({ depth, selected });
-  useEffect(() => {
-    current.current = { depth, selected };
-  }, [depth, selected]);
-
+  // Decided from the navigation state at the tap, never from the last render: two quick taps open one detail.
   const open = useCallback(
     (href: Href) => {
-      const { depth: now, selected: openPath } = current.current;
-      if (hrefPath(href) === openPath) {
-        // Already open: from a deeper screen over it, go back to it.
-        if (now > 2) router.dismissTo(href);
-        return;
-      }
-      if (now <= 1) router.push(href);
-      else if (now === 2) router.replace(href);
-      else {
+      const tabs = navigation.getState() as unknown as TabsStateLike;
+      const action = openAction(stackDepth(tabs, tab), openDetailPath(tabs, tab), href);
+      // In portrait the detail takes the whole width once a row is picked.
+      useSidebarStore.getState().closeNarrow(tab);
+      if (action.type === 'push') router.push(href);
+      else if (action.type === 'replace') router.replace(href);
+      else if (action.type === 'back-to-it') router.dismissTo(href);
+      else if (action.type === 'reset') {
         // A deeper screen (a profile over a chat) is open: back to the tab's own screen first, then the new detail.
         router.dismissTo(root);
         router.push(href);
       }
     },
-    [root],
+    [navigation, tab, root],
   );
 
   const sidebarValue = useMemo(() => ({ open, selected }), [open, selected]);
-  const pane = useMemo(() => ({ width: layout.width - (showList ? layout.sidebar : 0), split: layout.split, tab }), [layout.width, layout.sidebar, layout.split, showList, tab]);
+  const pane = useMemo(() => ({ width: layout.width - (mode === 'docked' ? layout.sidebar : 0), split: layout.split, tab }), [layout.width, layout.sidebar, layout.split, mode, tab]);
+  const closeOver = useCallback(() => useSidebarStore.getState().closeNarrow(tab), [tab]);
 
+  // The list is always the first child, docked or over the detail, so switching between the two keeps it as it is.
   return (
     <View style={{ flex: 1, flexDirection: 'row', backgroundColor: colors.bg }}>
-      {showList ? (
+      {mode === 'none' ? null : (
         <SidebarContext value={sidebarValue}>
-          <View style={{ width: layout.sidebar, borderRightWidth: 1, borderRightColor: colors.line }}>{sidebar}</View>
+          <View
+            style={[
+              { width: layout.sidebar, backgroundColor: colors.bg, borderRightWidth: 1, borderRightColor: colors.line },
+              mode === 'over' ? { position: 'absolute', top: 0, bottom: 0, left: 0, zIndex: 2, boxShadow: `0 0 40px ${colors.shadow}` } : null,
+            ]}>
+            {sidebar}
+          </View>
         </SidebarContext>
-      ) : null}
+      )}
       <PaneContext value={pane}>
         <View style={{ flex: 1 }}>{children}</View>
       </PaneContext>
+      {mode === 'over' ? <Pressable accessibilityRole="button" accessibilityLabel="Hide the list" onPress={closeOver} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: layout.sidebar, zIndex: 1, backgroundColor: colors.menuScrim }} /> : null}
     </View>
   );
 }
@@ -120,6 +147,45 @@ export function useOpenDetail(): (href: Href) => void {
 
 function pushHref(href: Href) {
   router.push(href);
+}
+
+/**
+ * Open a detail in its tab from outside its list: another tab (Today's links),
+ * a sheet over the tabs (New thread, Assign), Needs me, Create. At split width
+ * it goes back to the tab's own screen first and then opens the detail, so it
+ * is the one detail beside the list, never a second one over the open one
+ * (the list would mark the wrong row, and Back would lead to the old detail).
+ * `phone` is how the caller opens it on a phone (a push with the tab's own
+ * screen under it, or `dismissTo` from over the tabs); at split width the
+ * tab's Stack is first taken back to its own screen. Narrower, or for a screen
+ * outside Agents, Node, Pages and More, it is just `phone`.
+ */
+export function openInTab(href: Href, phone: () => void) {
+  const tab = splitTabOf(href);
+  const { width, height } = Dimensions.get('window');
+  const stack = tab ? tabStacks.get(tab) : undefined;
+  if (tab && stack && adaptiveFor(width, height).split) {
+    useSidebarStore.getState().closeNarrow(tab);
+    // Back to the tab's own screen first, in that tab's Stack even when another tab is in front
+    // (`router.dismissTo` pops only the Stack in front); then the phone's way puts the detail above it.
+    if (stack.getState().routes.length > 1) stack.dispatch(StackActions.popToTop());
+  }
+  phone();
+}
+
+/** Each split tab's Stack, registered by its own screen (`useTabStackHandle`), which stays at the bottom of it. */
+type StackHandle = { getState: () => { routes: readonly unknown[] }; dispatch: (action: ReturnType<typeof StackActions.popToTop>) => void };
+const tabStacks = new Map<SplitTab, StackHandle>();
+
+/** Call in a split tab's own screen (`index`), so `openInTab` can reach the tab's Stack from anywhere. */
+export function useTabStackHandle(tab: SplitTab) {
+  const navigation = useNavigation() as unknown as StackHandle;
+  useEffect(() => {
+    tabStacks.set(tab, navigation);
+    return () => {
+      if (tabStacks.get(tab) === navigation) tabStacks.delete(tab);
+    };
+  }, [tab, navigation]);
 }
 
 /** The path of the detail open beside the list (`/node/r1`), or null on a phone and with nothing open. */
@@ -181,9 +247,10 @@ export function SplitPlaceholder({ title, body }: { title: string; body: string 
 
 /** The detail header's button that hides or shows the list beside it (Notes' and Mail's sidebar button). */
 export function SidebarToggle({ tab }: { tab: SplitTab }) {
-  const hidden = useSidebarStore((state) => state.hidden[tab] ?? false);
+  const { wide } = useAdaptive();
+  const shown = useSidebarStore((state) => (wide ? !state.hidden[tab] : (state.overNarrow[tab] ?? false)));
   const toggle = useSidebarStore((state) => state.toggle);
-  return <GlassButton icon="sidebar" label={hidden ? 'Show the list' : 'Hide the list'} onPress={() => toggle(tab)} />;
+  return <GlassButton icon="sidebar" label={shown ? 'Hide the list' : 'Show the list'} onPress={() => toggle(tab, wide)} />;
 }
 
 type StackScreenOptions = NonNullable<Exclude<ComponentProps<typeof Stack>['screenOptions'], (...args: never[]) => unknown>>;
@@ -214,6 +281,7 @@ export function splitStackScreenOptions(tab: SplitTab, split: boolean, firstDeta
  */
 export function useSplitStackOptions(tab: SplitTab) {
   const { split } = useAdaptive();
-  const firstDetailKey = useNavigationState((state: TabsStateLike) => tabStack(state, tab)?.routes[1]?.key ?? null);
+  // Read only at split width: on a phone the options never change with the Stack.
+  const firstDetailKey = useNavigationState((state: TabsStateLike) => (split ? (tabStack(state, tab)?.routes[1]?.key ?? null) : null));
   return useMemo(() => splitStackScreenOptions(tab, split, firstDetailKey), [tab, split, firstDetailKey]);
 }

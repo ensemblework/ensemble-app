@@ -16,7 +16,7 @@ import { GlassButton } from '@/components/glass-button';
 import { Icon } from '@/components/icon';
 import { ListRow } from '@/components/list-row';
 import { LoadingRows } from '@/components/loading-skeleton';
-import { hrefPath, TabRootHeader, useOpenDetail, useSidebarSelection } from '@/components/split-view';
+import { hrefPath, TabRootHeader, useInSidebar, useOpenDetail, useSidebarSelection } from '@/components/split-view';
 import { useAboveTabBar } from '@/components/tab-bar-inset';
 import { useSheetState } from '@/components/use-sheet-state';
 import { colors, radius, size, space, type } from '@/theme';
@@ -63,6 +63,7 @@ export function AgentsHomeScreen() {
   // On an iPad the list sits beside the open thread: a row opens there and stays marked.
   const openDetail = useOpenDetail();
   const openPath = useSidebarSelection();
+  const inSidebar = useInSidebar();
   const threads = useThreads();
   const decisions = usePendingDecisions();
   const decide = useDecide();
@@ -218,6 +219,8 @@ export function AgentsHomeScreen() {
             onSuccess: () => {
               haptics.success();
               showUndo(thread.id, 'Moved to the Bin.');
+              // On an iPad, the deleted thread no longer stays open beside the list.
+              if (openPath !== null && openPath === hrefPath(threadHref(thread.id))) router.dismissTo('/agents');
             },
             onError: (error) => Alert.alert("Couldn't delete it", error instanceof Error ? error.message : 'Try again.'),
           }),
@@ -380,12 +383,13 @@ export function AgentsHomeScreen() {
           }
         }}
       />
-      {/* Just above the tab bar (see useAboveTabBar for why the inset already holds the bar on iOS). */}
-      <ComposerLauncher bottom={composerBottom} />
+      {/* Just above the tab bar (see useAboveTabBar for why the inset already holds the bar on iOS).
+          Not in the column beside a thread on an iPad: the thread has its own composer, and + opens New thread. */}
+      {inSidebar ? null : <ComposerLauncher bottom={composerBottom} />}
       {undo ? (
         <UndoBar
           text={undo.text}
-          bottom={composerBottom + size.composer + space.md}
+          bottom={inSidebar ? composerBottom : composerBottom + size.composer + space.md}
           onUndo={() => {
             restoreThread(undo.id);
             setUndo(null);

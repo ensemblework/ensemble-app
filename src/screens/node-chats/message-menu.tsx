@@ -1,8 +1,8 @@
 import { BlurView } from 'expo-blur';
 import { useState } from 'react';
-import { Modal, Pressable, View } from 'react-native';
+import { Dimensions, Modal, Pressable, View } from 'react-native';
 
-import { readableInset, useAdaptive } from '@/components/adaptive';
+import { readableInset } from '@/components/adaptive';
 import { AppText } from '@/components/app-text';
 import { Icon } from '@/components/icon';
 import { colors, radius, space } from '@/theme';
@@ -20,8 +20,6 @@ import type { MessageMenuProps } from './message-menu-types';
  * stale heights and drawn over each other.
  */
 export function MessageMenu({ children, items, onReact, preview, disabled, align, interactive }: MessageMenuProps) {
-  // iPad: the menu stays near a chat's readable column instead of the screen's edges.
-  const { width } = useAdaptive();
   const [menu, setMenu] = useState<ReturnType<MessageMenuProps['items']> | null>(null);
   if (disabled) return <>{children}</>;
   const open = () => setMenu(items());
@@ -63,7 +61,8 @@ export function MessageMenu({ children, items, onReact, preview, disabled, align
       {/* Only an open menu is mounted: a closed Modal under every bubble of a long chat costs each row. */}
       {menu ? (
         <Modal visible transparent animationType="fade" onRequestClose={close} statusBarTranslucent>
-          <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: readableInset(width, space.lg), gap: 12 }}>
+          {/* iPad: the menu stays near the chat's readable column, not the screen's edges. Read only while it is open, not in every bubble. */}
+          <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: readableInset(Dimensions.get('window').width, space.lg), gap: 12 }}>
             {process.env.EXPO_OS === 'ios' ? <BlurView tint="systemUltraThinMaterialDark" intensity={60} style={{ position: 'absolute', inset: 0 }} /> : null}
             <Pressable
               accessibilityRole="button"
