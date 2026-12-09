@@ -8,17 +8,22 @@ import { tabStackOptions } from './tab-stack-options';
 
 type State = { routes: { name: string; params?: Record<string, unknown>; state?: State }[]; index?: number };
 
-/** The Agents tab's Stack, from the root state: (tabs) → agents. */
-function agentsStack(app: RenderRouterResult): State | undefined {
+/** A tab's Stack, from the root state: (tabs) → the tab. */
+function tabStackOf(app: RenderRouterResult, tab: string): State | undefined {
   let root = app.getRouterState() as State | undefined;
   // The test renderer wraps the app's root Stack in its own `__root` route.
   if (root?.routes[0]?.name === '__root') root = root.routes[0].state;
   const tabs = root?.routes.find((route) => route.name === '(tabs)')?.state;
-  return tabs?.routes.find((route) => route.name === 'agents')?.state;
+  return tabs?.routes.find((route) => route.name === tab)?.state;
 }
 
+const agentsStack = (app: RenderRouterResult) => tabStackOf(app, 'agents');
+
 function stackOf(state: State | undefined) {
-  return state?.routes.map((route) => (route.params?.threadId ? `${route.name}:${String(route.params.threadId)}` : route.name));
+  return state?.routes.map((route) => {
+    const id = route.params?.threadId ?? route.params?.roomId;
+    return id ? `${route.name}:${String(id)}` : route.name;
+  });
 }
 
 const thread = (threadId: string) => ({ pathname: '/agents/[threadId]', params: { threadId } }) as const;
@@ -29,6 +34,7 @@ const routes = {
     <NativeTabs>
       <NativeTabs.Trigger name="today" />
       <NativeTabs.Trigger name="agents" />
+      <NativeTabs.Trigger name="node" />
     </NativeTabs>
   ),
   '(tabs)/today': () => <Text>Today</Text>,
@@ -38,6 +44,13 @@ const routes = {
     return <Text>Agents</Text>;
   },
   '(tabs)/agents/[threadId]': () => <Text>Thread</Text>,
+  '(tabs)/node/_layout': { default: () => <Stack screenOptions={{ headerShown: false }} />, unstable_settings: { anchor: 'index' } },
+  '(tabs)/node/index': function NodeIndex() {
+    useTabStackHandle('node');
+    return <Text>Chats</Text>;
+  },
+  '(tabs)/node/[roomId]': () => <Text>Chat</Text>,
+  '(tabs)/node/search': () => <Text>Search</Text>,
   'needs-me': () => <Text>Needs me</Text>,
 };
 
@@ -91,6 +104,37 @@ describe('openInTab', () => {
     });
     expect(phone).toHaveBeenCalledTimes(1);
     expect(stackOf(agentsStack(app))).toEqual(['index', '[threadId]:t1', '[threadId]:t2']);
+  });
+
+  it('on an iPad, a Search hit over an open chat replaces that chat', async () => {
+    windowOf(1366, 1024);
+    const app = await renderRouter(routes, { initialUrl: '/node' });
+    const chat = (roomId: string) => ({ pathname: '/node/[roomId]', params: { roomId } }) as const;
+    await act(async () => {
+      router.push(chat('r1'));
+    });
+    await act(async () => {
+      router.push('/node/search');
+    });
+    expect(stackOf(tabStackOf(app, 'node'))).toEqual(['index', '[roomId]:r1', 'search']);
+    // What search-screen.tsx does with a hit.
+    await act(async () => {
+      openInTab(chat('r2'), () => router.push(chat('r2')));
+    });
+    expect(stackOf(tabStackOf(app, 'node'))).toEqual(['index', '[roomId]:r2']);
+  });
+
+  it('on a phone, a Search hit takes Search’s place', async () => {
+    windowOf(393, 852);
+    const app = await renderRouter(routes, { initialUrl: '/node' });
+    const chat = (roomId: string) => ({ pathname: '/node/[roomId]', params: { roomId } }) as const;
+    await act(async () => {
+      router.push('/node/search');
+    });
+    await act(async () => {
+      openInTab(chat('r2'), () => router.replace(chat('r2')));
+    });
+    expect(stackOf(tabStackOf(app, 'node'))).toEqual(['index', '[roomId]:r2']);
   });
 
   it('leaves Today, Needs me and Settings to the phone path', () => {

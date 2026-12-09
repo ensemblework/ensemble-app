@@ -1,7 +1,7 @@
 import { router, Stack, useNavigation, type Href } from 'expo-router';
 import { StackActions, useNavigationState } from 'expo-router/react-navigation';
-import { createContext, createElement, use, useCallback, useEffect, useMemo, type ComponentProps, type ReactNode } from 'react';
-import { Dimensions, Pressable, View } from 'react-native';
+import { createContext, createElement, use, useCallback, useEffect, useMemo, useRef, type ComponentProps, type ComponentRef, type ReactNode } from 'react';
+import { AccessibilityInfo, BackHandler, Dimensions, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { create } from 'zustand';
 
@@ -10,7 +10,7 @@ import { adaptiveFor, useAdaptive } from '@/components/adaptive';
 import { AppText } from '@/components/app-text';
 import { GlassButton } from '@/components/glass-button';
 import { accountHeaderLeft, tabStackOptions } from '@/components/tab-stack-options';
-import { hrefPath, openAction, openDetailPath, splitTabOf, stackDepth, tabStack, type SplitTab, type TabsStateLike } from '@/components/split-paths';
+import { hrefPath, openAction, openDetailPath, splitTabOf, stackDepth, tabStack, type SplitTab, type StackStateLike, type TabsStateLike } from '@/components/split-paths';
 import { colors, space } from '@/theme';
 
 /**
@@ -73,16 +73,21 @@ type Props = {
   root: Href;
   /** The tab's list, drawn beside the Stack when the window is wide enough. */
   sidebar: ReactNode;
+  /** Screens that float over the list rather than open beside it (Node's Search): they don't count as an open detail. */
+  overlays?: readonly string[];
   /** The tab's Stack. */
   children: ReactNode;
 };
 
-export function SplitView({ tab, root, sidebar, children }: Props) {
+const NO_OVERLAYS: readonly string[] = [];
+
+export function SplitView({ tab, root, sidebar, overlays = NO_OVERLAYS, children }: Props) {
   const layout = useAdaptive();
   const navigation = useNavigation();
   const hidden = useSidebarStore((state) => state.hidden[tab] ?? false);
   const overNarrow = useSidebarStore((state) => state.overNarrow[tab] ?? false);
-  const depth = useNavigationState((state: TabsStateLike) => stackDepth(state, tab));
+  // How deep the Stack is in details (Search over the list is not one).
+  const depth = useNavigationState((state: TabsStateLike) => detailDepth(state, tab, overlays));
   const selected = useNavigationState((state: TabsStateLike) => openDetailPath(state, tab));
   const mode = listMode(layout.split, layout.wide, depth, hidden, overNarrow);
 
@@ -109,26 +114,58 @@ export function SplitView({ tab, root, sidebar, children }: Props) {
   const pane = useMemo(() => ({ width: layout.width - (mode === 'docked' ? layout.sidebar : 0), split: layout.split, tab }), [layout.width, layout.sidebar, layout.split, mode, tab]);
   const closeOver = useCallback(() => useSidebarStore.getState().closeNarrow(tab), [tab]);
 
-  // The list is always the first child, docked or over the detail, so switching between the two keeps it as it is.
+  // Back to nothing open (Back, a delete): the list docks again, and is no longer "over" when a detail next opens.
+  useEffect(() => {
+    if (depth <= 1 && overNarrow) closeOver();
+  }, [depth, overNarrow, closeOver]);
+
+  // Over the detail, the list is a modal: VoiceOver starts at its top, and Android's Back puts it away.
+  const focusTop = useRef<ComponentRef<typeof View>>(null);
+  useEffect(() => {
+    if (mode !== 'over') return;
+    const target = focusTop.current;
+    if (target) AccessibilityInfo.sendAccessibilityEvent(target, 'focus');
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      closeOver();
+      return true;
+    });
+    return () => back.remove();
+  }, [mode, closeOver]);
+
+  // At split width the list stays mounted, docked, over the detail or put away beside it, so its scroll
+  // place, filters and search survive; it is always the first child, so it never remounts.
   return (
     <View style={{ flex: 1, flexDirection: 'row', backgroundColor: colors.bg }}>
-      {mode === 'none' ? null : (
+      {layout.split ? (
         <SidebarContext value={sidebarValue}>
           <View
+            accessibilityViewIsModal={mode === 'over'}
+            onAccessibilityEscape={mode === 'over' ? closeOver : undefined}
+            accessibilityElementsHidden={mode === 'none'}
+            importantForAccessibility={mode === 'none' ? 'no-hide-descendants' : 'auto'}
+            pointerEvents={mode === 'none' ? 'none' : 'auto'}
             style={[
               { width: layout.sidebar, backgroundColor: colors.bg, borderRightWidth: 1, borderRightColor: colors.line },
               mode === 'over' ? { position: 'absolute', top: 0, bottom: 0, left: 0, zIndex: 2, boxShadow: `0 0 40px ${colors.shadow}` } : null,
+              mode === 'none' ? { position: 'absolute', top: 0, bottom: 0, left: 0, opacity: 0, transform: [{ translateX: -layout.sidebar }] } : null,
             ]}>
+            {mode === 'over' ? <View ref={focusTop} accessible accessibilityRole="header" accessibilityLabel="List" style={{ position: 'absolute', top: 0, left: 0, width: 1, height: 1 }} /> : null}
             {sidebar}
           </View>
         </SidebarContext>
-      )}
+      ) : null}
       <PaneContext value={pane}>
         <View style={{ flex: 1 }}>{children}</View>
       </PaneContext>
       {mode === 'over' ? <Pressable accessibilityRole="button" accessibilityLabel="Hide the list" onPress={closeOver} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: layout.sidebar, zIndex: 1, backgroundColor: colors.menuScrim }} /> : null}
     </View>
   );
+}
+
+/** Details in the tab's Stack: 1 with only its own screen; screens that float over the list don't count. */
+function detailDepth(tabs: TabsStateLike, tab: SplitTab, overlays: readonly string[]): number {
+  const routes = tabStack(tabs, tab)?.routes ?? [];
+  return 1 + routes.slice(1).filter((route) => !overlays.includes(route.name)).length;
 }
 
 /** True inside the list column beside a detail. */
@@ -176,6 +213,18 @@ export function openInTab(href: Href, phone: () => void) {
 /** Each split tab's Stack, registered by its own screen (`useTabStackHandle`), which stays at the bottom of it. */
 type StackHandle = { getState: () => { routes: readonly unknown[] }; dispatch: (action: ReturnType<typeof StackActions.popToTop>) => void };
 const tabStacks = new Map<SplitTab, StackHandle>();
+
+/**
+ * Close the detail open beside a tab's list when `goes(its path)` says it is gone (deleted from the
+ * list). Read from the tab's Stack when called, which may be when the server answers; it never
+ * switches tabs.
+ */
+export function closeOpenDetail(tab: SplitTab, goes: (openPath: string) => boolean) {
+  const stack = tabStacks.get(tab);
+  const detail = (stack?.getState() as StackStateLike | undefined)?.routes[1];
+  if (!stack || !detail) return;
+  if (goes(hrefPath({ pathname: `/${tab}/${detail.name}`, params: detail.params ?? {} } as Href))) stack.dispatch(StackActions.popToTop());
+}
 
 /** Call in a split tab's own screen (`index`), so `openInTab` can reach the tab's Stack from anywhere. */
 export function useTabStackHandle(tab: SplitTab) {

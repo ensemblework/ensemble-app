@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { useMemo, useState, type ReactNode } from 'react';
 import { RefreshControl, ScrollView, TextInput, View } from 'react-native';
 
@@ -12,7 +11,7 @@ import { GlassButton } from '@/components/glass-button';
 import { Icon } from '@/components/icon';
 import { LoadingRows } from '@/components/loading-skeleton';
 import { SegmentedControl } from '@/components/segmented-control';
-import { TabRootHeader, useDetailNav, useSidebarSelection } from '@/components/split-view';
+import { closeOpenDetail, TabRootHeader, useDetailNav } from '@/components/split-view';
 import { colors, radius, space, type } from '@/theme';
 import { haptics } from '@/utils/haptics';
 
@@ -40,12 +39,11 @@ export function PagesListScreen() {
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
   // On an iPad, deleting what is open beside the list (or a page it sits inside) closes it.
-  const openPath = useSidebarSelection();
   const directory = usePageDirectory();
   const actions = useStructureActions({
     onLeaving: (id) => {
       const parentOf = (pageId: string) => directory.data?.find((page) => page.id === pageId)?.parentId;
-      if (openDetailGoes(openPath, id, parentOf)) router.dismissTo('/pages');
+      closeOpenDetail('pages', (openPath) => openDetailGoes(openPath, id, parentOf));
     },
   });
 

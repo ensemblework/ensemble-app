@@ -10,11 +10,14 @@ import { ChatsScreen } from '@/screens/node-chats/chats-screen';
  */
 export const unstable_settings = { anchor: 'index' };
 
+/** Search floats over the chats: on an iPad it doesn't count as an open chat. */
+const NODE_OVERLAYS = ['search'];
+
 /** On an iPad the chats sit beside the open chat (`SplitView`, docs/SYSTEM_DESIGN.md §3). */
 export default function NodeStack() {
   const screenOptions = useSplitStackOptions('node');
   return (
-    <SplitView tab="node" root="/node" sidebar={<ChatsScreen />}>
+    <SplitView tab="node" root="/node" sidebar={<ChatsScreen />} overlays={NODE_OVERLAYS}>
       <Stack screenOptions={screenOptions}>
         {/* Node create + profiles: the two edit sheets open over their profile. */}
         <Stack.Screen name="crew/[roomId]/edit" options={{ presentation: 'formSheet', headerShown: false, sheetAllowedDetents: [0.7], sheetGrabberVisible: true }} />

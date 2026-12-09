@@ -15,6 +15,8 @@ type Props = {
   onClose: () => void;
   /** A Close (x) in the corner, for a sheet without a Cancel of its own (docs/SYSTEM_DESIGN.md §3). */
   closeButton?: boolean;
+  /** On an iPad, open by the control that opened it (default). `false` for a sheet with a text field: a centred card stays above the keyboard. */
+  popover?: boolean;
   children: ReactNode;
 };
 
@@ -23,10 +25,10 @@ type Props = {
  * with the keyboard down), drawn like the page's other menus (`menu-sheet.tsx`): the page dims
  * behind it and a tap there closes it, as do its Cancel or Close (x) and Android's back.
  */
-export function PageSheet({ visible, title, subtitle, onClose, closeButton = false, children }: Props) {
+export function PageSheet({ visible, title, subtitle, onClose, closeButton = false, popover = true, children }: Props) {
   const insets = useSafeAreaInsets();
   // iPad: a popover by the control that opened it, else a form sheet's width, centred (src/components/popover.ts).
-  const placement = useSheetPlacement(visible);
+  const placement = useSheetPlacement(visible, { popover });
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <KeyboardAvoidingView behavior={process.env.EXPO_OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end' }}>

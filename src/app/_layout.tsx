@@ -42,7 +42,6 @@ const theme = {
 export default function RootLayout() {
   const status = useAuth((s) => s.status);
   useForgetDataOnSignOut();
-  useTabletRotation();
   useEffect(() => {
     void useAuth.getState().restore();
   }, []);
@@ -65,6 +64,7 @@ export default function RootLayout() {
           <ThemeProvider value={theme}>
             <StatusBar style="light" />
             <LiveEvents />
+            <TabletRotation />
             {/* Web preview only: a device's status bar and home indicator (src/components/preview-insets.tsx). */}
             <PreviewInsets>
               <Stack screenOptions={{ ...stackDefaults, headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
@@ -106,5 +106,11 @@ export default function RootLayout() {
 
 function LiveEvents() {
   useLiveEvents();
+  return null;
+}
+
+/** Its own component: it reads the window, so a Stage Manager resize re-renders only this, not the root layout. */
+function TabletRotation() {
+  useTabletRotation();
   return null;
 }

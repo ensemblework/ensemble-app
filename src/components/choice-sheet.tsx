@@ -22,6 +22,8 @@ type Props = {
   maxHeight?: `${number}%`;
   /** iOS: once the sheet has gone. Open another modal from here: iOS will not present one while this one is still closing. */
   onDismiss?: () => void;
+  /** On an iPad, open by the control that opened it (default). `false` for a sheet with a text field: a centred card stays above the keyboard. */
+  popover?: boolean;
 };
 
 /**
@@ -30,10 +32,10 @@ type Props = {
  * sheet works on iOS, Android and the web preview (as the Agents picker sheet). The dimmed backdrop
  * and the bottom button close it.
  */
-export function ChoiceSheet({ visible, title, subtitle, header, children, closeLabel = 'Cancel', onClose, maxHeight = '78%', onDismiss }: Props) {
+export function ChoiceSheet({ visible, title, subtitle, header, children, closeLabel = 'Cancel', onClose, maxHeight = '78%', onDismiss, popover = true }: Props) {
   const insets = useSafeAreaInsets();
   // iPad: a popover by the control that opened it, else a form sheet's width, centred (src/components/popover.ts).
-  const placement = useSheetPlacement(visible);
+  const placement = useSheetPlacement(visible, { popover });
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} onDismiss={onDismiss} statusBarTranslucent>
       <View style={{ flex: 1, justifyContent: 'flex-end' }}>

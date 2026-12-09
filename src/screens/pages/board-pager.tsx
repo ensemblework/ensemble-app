@@ -94,6 +94,8 @@ type Props = {
   onMove: (card: BoardCard, to: BoardColumnView, index: number) => void;
   /** A card was dropped on the bin (shown at the bottom while a card is held): delete it. */
   onDelete?: (card: BoardCard, column: BoardColumnView) => void;
+  /** How many columns the screen expects in view, until the board has measured itself (`columnsInView`). */
+  inViewHint?: number;
 };
 
 /**
@@ -104,14 +106,14 @@ type Props = {
  * is. While a card is held a bin shows at the bottom: let go over it and the card goes to
  * `onDelete` (which asks first). A plain tap still opens the card, and a swipe still scrolls.
  */
-export function BoardPager({ ref, columns, columnWidth, gap, initial, onCurrent, bottomInset, refreshing, onRefresh, renderCard, renderLifted, emptyText, onMove, onDelete }: Props) {
+export function BoardPager({ ref, columns, columnWidth, gap, initial, onCurrent, bottomInset, refreshing, onRefresh, renderCard, renderLifted, emptyText, onMove, onDelete, inViewHint = 1 }: Props) {
   const reduced = useReducedMotion();
   const pager = useAnimatedRef<Animated.ScrollView>();
   const step = columnWidth + gap;
   const [size, setSize] = useState({ width: 0, height: 0 });
   // An iPad shows several whole columns at once (`boardColumnWidth`): each gets a header, any of
   // them takes a held card, and the board turns until its last column is in view.
-  const inView = columnsInView(size.width, columnWidth, gap, PAD);
+  const inView = size.width ? columnsInView(size.width, columnWidth, gap, PAD) : inViewHint;
   const listTop = LIST_TOP + (inView > 1 ? COLUMN_HEADER : 0);
   const [held, setHeld] = useState<Held | null>(null);
   const [slot, setSlot] = useState<{ column: number; index: number } | null>(null);
@@ -440,6 +442,8 @@ export function BoardPager({ ref, columns, columnWidth, gap, initial, onCurrent,
       const column = columnAt(x, PAD, columnWidth, gap, lists.length);
       // Only a column in view: on a phone the next one only peeks in.
       if (column < 0 || column < page.get() || column >= page.get() + inView) return;
+      // Not on a column's header (several columns in view): under it the list may be scrolled.
+      if (inView > 1 && event.y < COLUMN_HEADER) return;
       const y = event.y + (scrolls.get()[column] ?? 0);
       const { others } = stackColumn(lists[column] ?? [], heights.get(), null, null, 0, listTop, CARD_GAP);
       const box = hitCard(others, y);

@@ -53,7 +53,9 @@ export function ModelPickerSheet({ visible, agents, value, auto, subtitle, onPic
   };
 
   return (
+    // It has a search field: on an iPad a centred card, which keeps above the keyboard (not a popover).
     <ChoiceSheet
+      popover={false}
       visible={visible}
       title="Agent and model"
       subtitle={subtitle}

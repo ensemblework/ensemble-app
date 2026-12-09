@@ -1,4 +1,8 @@
-import { freshAnchor, noteAnchor, popoverFrame } from './popover';
+import type { GestureResponderEvent } from 'react-native';
+
+import { freshAnchor, noteAnchor, noteTouch, popoverFrame } from './popover';
+
+const touchAt = (pageX: number, pageY: number) => ({ nativeEvent: { pageX, pageY } }) as unknown as GestureResponderEvent;
 
 const ipad = { width: 1366, height: 1024 };
 const insets = { top: 24, bottom: 20 };
@@ -26,5 +30,19 @@ describe('freshAnchor', () => {
     noteAnchor({ x: 10, y: 20, width: 44, height: 44 });
     expect(freshAnchor()).toMatchObject({ x: 10, y: 20 });
     expect(freshAnchor(Date.now() + 5000)).toBeNull();
+  });
+});
+
+describe('noteAnchor', () => {
+  it('keeps a measured frame that holds the touch', () => {
+    noteTouch(touchAt(320, 100));
+    noteAnchor({ x: 300, y: 78, width: 44, height: 44 });
+    expect(freshAnchor()).toMatchObject({ x: 300, y: 78, width: 44, height: 44 });
+  });
+
+  it('keeps the touch point when the frame was measured somewhere else', () => {
+    noteTouch(touchAt(320, 100));
+    noteAnchor({ x: 900, y: 600, width: 44, height: 44 });
+    expect(freshAnchor()).toMatchObject({ x: 298, y: 78, width: 44, height: 44 });
   });
 });

@@ -16,7 +16,7 @@ import { GlassButton } from '@/components/glass-button';
 import { Icon } from '@/components/icon';
 import { ListRow } from '@/components/list-row';
 import { LoadingRows } from '@/components/loading-skeleton';
-import { hrefPath, TabRootHeader, useInSidebar, useOpenDetail, useSidebarSelection } from '@/components/split-view';
+import { closeOpenDetail, hrefPath, TabRootHeader, useInSidebar, useOpenDetail, useSidebarSelection } from '@/components/split-view';
 import { useAboveTabBar } from '@/components/tab-bar-inset';
 import { useSheetState } from '@/components/use-sheet-state';
 import { colors, radius, size, space, type } from '@/theme';
@@ -219,8 +219,8 @@ export function AgentsHomeScreen() {
             onSuccess: () => {
               haptics.success();
               showUndo(thread.id, 'Moved to the Bin.');
-              // On an iPad, the deleted thread no longer stays open beside the list.
-              if (openPath !== null && openPath === hrefPath(threadHref(thread.id))) router.dismissTo('/agents');
+              // On an iPad, the deleted thread no longer stays open beside the list (read now, as the server answers).
+              closeOpenDetail('agents', (path) => path === hrefPath(threadHref(thread.id)));
             },
             onError: (error) => Alert.alert("Couldn't delete it", error instanceof Error ? error.message : 'Try again.'),
           }),

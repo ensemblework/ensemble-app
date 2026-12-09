@@ -3,7 +3,7 @@ import type { GestureResponderEvent, ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAdaptive } from '@/components/adaptive';
-import { size } from '@/theme';
+import { colors, size } from '@/theme';
 
 /**
  * iPad popovers. On an iPad a menu or a choice opens next to the control that
@@ -33,9 +33,19 @@ export function noteTouch(event: GestureResponderEvent) {
   last = { x: pageX - TOUCH_BOX / 2, y: pageY - TOUCH_BOX / 2, width: TOUCH_BOX, height: TOUCH_BOX, at: Date.now() };
 }
 
-/** A control's own frame in the window, when it can measure itself (a glass button as it is pressed). */
+/**
+ * A control's own frame in the window, when it can measure itself (a glass button as it is
+ * pressed). Kept only when it holds the point just touched: a frame measured somewhere else than
+ * where the control is drawn (a native header item) never moves a popover away from the finger.
+ */
 export function noteAnchor(frame: { x: number; y: number; width: number; height: number }) {
+  const touched = last ? { x: last.x + last.width / 2, y: last.y + last.height / 2 } : null;
+  if (touched && !contains(frame, touched, 8)) return;
   last = { ...frame, at: Date.now() };
+}
+
+function contains(frame: { x: number; y: number; width: number; height: number }, point: { x: number; y: number }, slop: number): boolean {
+  return point.x >= frame.x - slop && point.x <= frame.x + frame.width + slop && point.y >= frame.y - slop && point.y <= frame.y + frame.height + slop;
 }
 
 /** The control a sheet opening now came from, if it was tapped just before. */
@@ -71,16 +81,20 @@ export type SheetPlacement = {
 /**
  * How a sheet the app draws itself sits: as a popover by the control that
  * opened it on an iPad, else a form sheet's width there, else as it is on a
- * phone (both null). Read when the sheet opens (`visible`).
+ * phone (both null). The control is read once, when the sheet opens
+ * (`visible`): a turn or a Stage Manager resize while it is open only keeps
+ * the popover inside the window. A sheet with a text field passes
+ * `popover: false` and stays the centred card, which keeps above the
+ * keyboard (a popover is placed by its control and would not move).
  */
-export function useSheetPlacement(visible: boolean): SheetPlacement {
+export function useSheetPlacement(visible: boolean, { popover: allowed = true }: { popover?: boolean } = {}): SheetPlacement {
   const { split, width, height } = useAdaptive();
   const insets = useSafeAreaInsets();
+  const anchor = useMemo(() => (visible && allowed ? freshAnchor() : null), [visible, allowed]);
   return useMemo(() => {
     if (!split) return { popover: null, card: null };
-    const anchor = visible ? freshAnchor() : null;
     if (!anchor) return { popover: null, card: { width: Math.min(size.form, width - 48), alignSelf: 'center' } };
     const frame = popoverFrame(anchor, { width, height }, insets);
-    return { popover: { position: 'absolute', margin: 0, ...frame }, card: null };
-  }, [split, visible, width, height, insets]);
+    return { popover: { position: 'absolute', margin: 0, boxShadow: `0 12px 40px ${colors.shadow}`, ...frame }, card: null };
+  }, [split, anchor, width, height, insets]);
 }

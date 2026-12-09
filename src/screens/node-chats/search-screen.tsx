@@ -6,12 +6,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { faceOf, useNodeBootstrap, type NodeRoom } from '@/api/node/bootstrap';
 import { canSearch, SEARCH_FILTERS, searchRows, useNodeSearch, type SearchAuthor, type SearchRow } from '@/api/node/search';
-import { useSheetCard } from '@/components/adaptive';
+import { useAdaptive, useSheetCard } from '@/components/adaptive';
 import { AppText } from '@/components/app-text';
 import { Icon } from '@/components/icon';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
 import { MemberCluster } from '@/components/member-cluster';
 import { SegmentedControl } from '@/components/segmented-control';
+import { openInTab } from '@/components/split-view';
 import { colors, radius, space, type } from '@/theme';
 import { goBackOr } from '@/utils/go-back';
 
@@ -26,6 +27,7 @@ export function SearchScreen() {
   const insets = useSafeAreaInsets();
   // iPad: a form sheet's width, centred, not stretched across the screen.
   const card = useSheetCard();
+  const { split } = useAdaptive();
   const [text, setText] = useState('');
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState(0);
@@ -43,7 +45,10 @@ export function SearchScreen() {
   const rows = useMemo(() => (search.data && canSearch(query) ? searchRows(search.data, query) : []), [search.data, query]);
 
   function open(row: SearchRow) {
-    router.replace({ pathname: '/node/[roomId]', params: { roomId: row.roomId, focus: row.messageId } });
+    const href = { pathname: '/node/[roomId]', params: { roomId: row.roomId, focus: row.messageId } } as const;
+    // Search takes its own place on a phone. On an iPad it can sit over an open chat: the chat it
+    // finds replaces that one beside the list, never lands over it (openInTab).
+    openInTab(href, () => (split ? router.push(href) : router.replace(href)));
   }
 
   return (

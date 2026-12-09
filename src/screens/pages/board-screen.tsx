@@ -267,6 +267,7 @@ export function BoardScreen({ boardId }: { boardId: string }) {
               gap={GAP}
               initial={start}
               onCurrent={setCurrent}
+              inViewHint={inView}
               bottomInset={bottomInset}
               refreshing={pulling}
               onRefresh={pull}
