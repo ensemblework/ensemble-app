@@ -34,13 +34,26 @@ describe('block ids and writing spaces', () => {
     expect(SPACE_TYPES).toEqual(['paragraph']);
   });
 
-  it('opening a page leaves it as it was; a change typed here names every block', () => {
+  it('opening a page leaves it as it was; a change typed here names the block it touched, outside the undo history', () => {
     const editor = make(p('One'), p('Two'));
     expect(ids(editor)).toEqual([null, null]);
     editor.commands.insertContentAt(1, 'x');
     const named = ids(editor);
-    expect(named.every((id) => /^[A-Za-z0-9]{12}$/.test(String(id)))).toBe(true);
-    expect(new Set(named).size).toBe(2);
+    expect(named[0]).toMatch(/^[A-Za-z0-9]{12}$/);
+    expect(named[1]).toBeNull();
+    editor.commands.undo();
+    expect(ids(editor)[0]).toBe(named[0]);
+    editor.destroy();
+  });
+
+  it('keeps one writing space when a space is split in the middle', () => {
+    const editor = make(p('Hand notes', { blockId: 'room', space: 0.5 }));
+    editor.commands.setTextSelection(5);
+    enter(editor);
+    const attrs = editor.getJSON().content!.map((node) => node.attrs);
+    expect(attrs[0]).toMatchObject({ blockId: 'room', space: 0.5 });
+    expect(attrs[1]?.blockId).not.toBe('room');
+    expect(attrs[1]?.space).toBeNull();
     editor.destroy();
   });
 

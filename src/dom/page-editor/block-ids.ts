@@ -1,5 +1,5 @@
 import { Extension } from '@tiptap/core';
-import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
+import { Fragment, Slice, type Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state';
 
 import { PAGE_SCHEMA } from './page-doc';
@@ -8,10 +8,11 @@ import { PAGE_SCHEMA } from './page-doc';
  * Block ids and writing spaces, as the web editor keeps them (`packages/shared-types/src/page-blocks.ts`
  * in ensemblework/ensemble; build doc D2). Every block that can sit at the top of a page has a
  * `blockId`, which ink anchors to; a paragraph may have a `space`, a writing space's height in column
- * widths, shown here as blank room (editor.css). After each change typed here, blocks without an id
- * get one and a copied id is renamed on its later copy, except that an empty line directly followed
- * by a copy with words keeps neither (Enter at the start of a line: the words keep the id). The
- * server keeps the same rules on every save. The phone shows no ink yet.
+ * widths, shown here as blank room (editor.css). After each change typed here, the blocks it touched
+ * get an id and a copied id is renamed on its later copy, except that an empty line directly followed
+ * by a copy with words keeps neither (Enter at the start of a line: the words keep the id); a pasted
+ * copy of a block on the page gets its own id. The server keeps the same rules on every save and names
+ * the rest. The phone shows no ink yet.
  */
 export const BLOCK_ID_ATTR = 'blockId';
 export const SPACE_ATTR = 'space';
@@ -95,8 +96,12 @@ function followsRules(doc: ProseMirrorNode): boolean {
   return ok;
 }
 
-/** The attribute changes that make `doc` follow the rules, as positions for `setNodeAttribute`. */
-export function blockAttrChanges(doc: ProseMirrorNode, newId: () => string = newBlockId): BlockAttrChange[] {
+/**
+ * The attribute changes that make `doc` follow the rules, as positions for `setNodeAttribute`. `name`
+ * says which top-level blocks without an id get one now (copies are always renamed); the server names the
+ * rest when the page is saved.
+ */
+export function blockAttrChanges(doc: ProseMirrorNode, newId: () => string = newBlockId, name?: (index: number) => boolean): BlockAttrChange[] {
   if (followsRules(doc)) return [];
   const taken = new Set<string>();
   doc.descendants((node) => {
@@ -122,11 +127,18 @@ export function blockAttrChanges(doc: ProseMirrorNode, newId: () => string = new
     if (Object.prototype.hasOwnProperty.call(node.attrs, BLOCK_ID_ATTR)) {
       const id = node.attrs[BLOCK_ID_ATTR];
       if (isBlockId(id) && !seen.has(id) && !yielding.has(index)) seen.add(id);
-      else if (top) {
+      else if (top && (isBlockId(id) || !name || name(index))) {
         const made = fresh();
         seen.add(made);
         changes.push({ pos, attr: BLOCK_ID_ATTR, value: made });
-      } else if (id !== null && id !== undefined) changes.push({ pos, attr: BLOCK_ID_ATTR, value: null });
+        // The renamed half of a split writing space is an ordinary line: a space split in the middle stays one.
+        const twin = yielding.has(index) ? doc.maybeChild(index + 1) : doc.maybeChild(index - 1);
+        if (isBlockId(id) && twin?.attrs[BLOCK_ID_ATTR] === id && spaceHeight(node.attrs[SPACE_ATTR]) !== null && spaceHeight(twin.attrs[SPACE_ATTR]) !== null) {
+          changes.push({ pos, attr: SPACE_ATTR, value: null });
+          if (!node.isLeaf) node.forEach((child, offset) => visit(child, pos + 1 + offset, -1));
+          return;
+        }
+      } else if (!top && id !== null && id !== undefined) changes.push({ pos, attr: BLOCK_ID_ATTR, value: null });
     }
     const space = node.attrs[SPACE_ATTR];
     if (space !== null && space !== undefined && spaceHeight(space) !== space) changes.push({ pos, attr: SPACE_ATTR, value: spaceHeight(space) });
@@ -138,6 +150,35 @@ export function blockAttrChanges(doc: ProseMirrorNode, newId: () => string = new
 
 /** Changes typed here, as opposed to a document loaded or set without saving. */
 const typedHere = (tr: Transaction) => tr.docChanged && !tr.getMeta('preventUpdate');
+
+/** The indices of the top-level blocks in `doc` that the typed transactions changed. */
+function touchedBlocks(transactions: readonly Transaction[], doc: ProseMirrorNode): Set<number> {
+  const ranges: [number, number][] = [];
+  transactions.forEach((tr, at) => {
+    if (!typedHere(tr)) return;
+    const maps = tr.mapping.maps;
+    maps.forEach((map, index) => {
+      map.forEach((_oldStart, _oldEnd, newStart, newEnd) => {
+        let from = newStart;
+        let to = newEnd;
+        for (let next = index + 1; next < maps.length; next += 1) {
+          from = maps[next]!.map(from, -1);
+          to = maps[next]!.map(to, 1);
+        }
+        for (const later of transactions.slice(at + 1)) {
+          from = later.mapping.map(from, -1);
+          to = later.mapping.map(to, 1);
+        }
+        ranges.push([from, to]);
+      });
+    });
+  });
+  const touched = new Set<number>();
+  doc.forEach((node, offset, index) => {
+    if (ranges.some(([from, to]) => from <= offset + node.nodeSize && to >= offset)) touched.add(index);
+  });
+  return touched;
+}
 
 export const BlockIds = Extension.create({
   name: 'blockIds',
@@ -176,13 +217,44 @@ export const BlockIds = Extension.create({
   addProseMirrorPlugins: () => [
     new Plugin({
       key: new PluginKey('blockIds'),
+      // Only the blocks the typed change touched are named (the server names the rest when the page is
+      // saved), outside the undo history, so Undo never strips ids that would then be given out again.
       appendTransaction(transactions, _old, state) {
         if (!transactions.some(typedHere)) return null;
-        const changes = blockAttrChanges(state.doc);
+        const touched = touchedBlocks(transactions, state.doc);
+        const changes = blockAttrChanges(state.doc, newBlockId, (index) => touched.has(index));
         if (!changes.length) return null;
         const tr = state.tr;
         for (const change of changes) tr.setNodeAttribute(change.pos, change.attr, change.value);
-        return tr;
+        return tr.setMeta('addToHistory', false);
+      },
+      props: {
+        // A pasted copy of a block on this page gets its own id; a block cut and pasted keeps its id and its ink.
+        transformPasted(slice, view) {
+          const ids = new Set<string>();
+          view.state.doc.descendants((node) => {
+            if (isBlockId(node.attrs[BLOCK_ID_ATTR])) ids.add(node.attrs[BLOCK_ID_ATTR]);
+            return true;
+          });
+          if (!ids.size) return slice;
+          const strip = (fragment: Fragment): Fragment => {
+            const nodes: ProseMirrorNode[] = [];
+            let changed = false;
+            fragment.forEach((node) => {
+              let next = node;
+              if (isBlockId(node.attrs[BLOCK_ID_ATTR]) && ids.has(node.attrs[BLOCK_ID_ATTR])) next = node.type.create({ ...node.attrs, [BLOCK_ID_ATTR]: null }, node.content, node.marks);
+              if (!next.isLeaf && next.childCount) {
+                const content = strip(next.content);
+                if (content !== next.content) next = next.copy(content);
+              }
+              if (next !== node) changed = true;
+              nodes.push(next);
+            });
+            return changed ? Fragment.fromArray(nodes) : fragment;
+          };
+          const content = strip(slice.content);
+          return content === slice.content ? slice : new Slice(content, slice.openStart, slice.openEnd);
+        },
       },
     }),
   ],
