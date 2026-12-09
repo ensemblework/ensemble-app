@@ -1,0 +1,94 @@
+import type { Editor as EditorType } from '@tiptap/core';
+
+/*
+ * The editor runs in a web view; here it gets a DOM of its own from jsdom (as in editor-commands.test.ts).
+ */
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { JSDOM } = require('jsdom') as typeof import('jsdom');
+const dom = new JSDOM('<!doctype html><html><body></body></html>', { pretendToBeVisual: true });
+const shared = ['document', 'navigator', 'Node', 'Text', 'Element', 'HTMLElement', 'MutationObserver', 'getSelection', 'getComputedStyle', 'DOMParser', 'Range', 'Selection', 'KeyboardEvent', 'Event', 'CustomEvent', 'requestAnimationFrame', 'cancelAnimationFrame', 'addEventListener', 'removeEventListener'] as const;
+const scope = globalThis as unknown as Record<string, unknown>;
+for (const name of shared) {
+  const value = (dom.window as unknown as Record<string, unknown>)[name];
+  scope[name] = typeof value === 'function' && /^[a-z]/.test(name) ? (value as (...args: unknown[]) => unknown).bind(dom.window) : value;
+}
+
+/* eslint-disable @typescript-eslint/no-require-imports */
+const { Editor } = require('@tiptap/core') as typeof import('@tiptap/core');
+const { BLOCK_TYPES, SPACE_TYPES, blockAttrChanges } = require('./block-ids') as typeof import('./block-ids');
+const { pageExtensions } = require('./extensions') as typeof import('./extensions');
+const { fromEditorNode, rememberOriginals, toEditorDoc, toPageDoc } = require('./page-doc') as typeof import('./page-doc');
+/* eslint-enable @typescript-eslint/no-require-imports */
+
+type Json = { type: string; attrs?: Record<string, unknown>; content?: Json[]; text?: string };
+const p = (text = '', attrs?: Record<string, unknown>): Json => ({ type: 'paragraph', ...(attrs ? { attrs } : {}), ...(text ? { content: [{ type: 'text', text }] } : {}) });
+const make = (...content: Json[]): EditorType =>
+  new Editor({ element: document.createElement('div'), extensions: pageExtensions(), content: toEditorDoc({ type: 'doc', content } as never) });
+const ids = (editor: EditorType) => editor.getJSON().content!.map((node) => node.attrs?.blockId ?? null);
+const enter = (editor: EditorType) =>
+  editor.view.someProp('handleKeyDown', (handle) => handle(editor.view, new KeyboardEvent('keydown', { key: 'Enter', cancelable: true })));
+
+describe('block ids and writing spaces', () => {
+  it('has the attributes the web schema gives: an id on every block type, a space on paragraphs', () => {
+    expect(BLOCK_TYPES).toEqual(expect.arrayContaining(['paragraph', 'heading', 'bulletList', 'table', 'image', 'toggleBlock']));
+    expect(SPACE_TYPES).toEqual(['paragraph']);
+  });
+
+  it('opening a page leaves it as it was; a change typed here names every block', () => {
+    const editor = make(p('One'), p('Two'));
+    expect(ids(editor)).toEqual([null, null]);
+    editor.commands.insertContentAt(1, 'x');
+    const named = ids(editor);
+    expect(named.every((id) => /^[A-Za-z0-9]{12}$/.test(String(id)))).toBe(true);
+    expect(new Set(named).size).toBe(2);
+    editor.destroy();
+  });
+
+  it('keeps ids and spaces through editing and saving, and Enter keeps the id with the words', () => {
+    const original = { type: 'doc' as const, content: [p('Hello world', { blockId: 'hello' }), p('', { blockId: 'room', space: 0.5 }), p('End', { blockId: 'end' })] };
+    const loaded = toEditorDoc(original);
+    const editor = new Editor({ element: document.createElement('div'), extensions: pageExtensions(), content: loaded });
+    const originals = rememberOriginals(original, editor.getJSON() as never);
+    // Enter after "Hello ": the first half keeps the id.
+    editor.commands.setTextSelection(7);
+    enter(editor);
+    expect(ids(editor)[0]).toBe('hello');
+    const second = ids(editor)[1];
+    expect(second).not.toBe('hello');
+    // Enter at the start of "world": the words keep their id.
+    editor.commands.setTextSelection(editor.state.doc.child(0).nodeSize + 1);
+    enter(editor);
+    expect(ids(editor)[2]).toBe(second);
+    const saved = toPageDoc(editor.getJSON() as never, originals);
+    expect(saved.content.find((node) => node.attrs?.space)?.attrs).toEqual({ blockId: 'room', space: 0.5 });
+    expect(saved.content.at(-1)).toEqual(original.content[2]);
+    expect(new Set(saved.content.map((node) => node.attrs?.blockId)).size).toBe(saved.content.length);
+    editor.destroy();
+  });
+
+  it('shows a space as room, its height in column widths', () => {
+    const editor = make(p('', { blockId: 'room', space: 0.4 }));
+    const room = editor.view.dom.querySelector('p[data-space]') as HTMLElement;
+    expect(room.getAttribute('data-space')).toBe('0.4');
+    expect(room.getAttribute('style')).toContain('--space: 0.4');
+    expect(fromEditorNode(editor.getJSON().content![0] as never)).toEqual({ type: 'paragraph', attrs: { blockId: 'room', space: 0.4 } });
+    editor.destroy();
+  });
+
+  it('renames a later copy, drops a nested duplicate and keeps spaces in range', () => {
+    const editor = make(
+      p('a', { blockId: 'dup' }),
+      p('b', { blockId: 'dup' }),
+      { type: 'bulletList', attrs: { blockId: 'list' }, content: [{ type: 'listItem', content: [p('c', { blockId: 'dup' })] }] },
+      p('', { blockId: 'big', space: 50 }),
+    );
+    let n = 0;
+    const changes = blockAttrChanges(editor.state.doc, () => `new${++n}`);
+    expect(changes).toEqual([
+      { pos: 3, attr: 'blockId', value: 'new1' },
+      { pos: 8, attr: 'blockId', value: null },
+      { pos: 13, attr: 'space', value: 10 },
+    ]);
+    editor.destroy();
+  });
+});

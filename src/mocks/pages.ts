@@ -105,6 +105,9 @@ export const mockPage: Page = {
         type: 'bulletList',
         content: [bullet('One column per swipe on boards'), bullet('Properties above the text, the text below'), bullet('A floating + for new blocks')],
       },
+      heading(2, 'Sketch'),
+      // A writing space: blank room for the pen, 0.35 column widths tall.
+      { type: 'paragraph', attrs: { blockId: 'mockSketch01', space: 0.35 } },
       heading(2, 'Next'),
       { type: 'taskList', content: [task(true, 'Read the web editor schema'), task(false, 'Try the editor in Expo Go')] },
       { type: 'pageLink', attrs: { pageId: 'pg-q1-goals', externalPageId: null, label: 'Q1 goals' } },

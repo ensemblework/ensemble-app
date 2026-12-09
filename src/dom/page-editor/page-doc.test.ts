@@ -125,6 +125,20 @@ describe('loading a page into the editor', () => {
   });
 });
 
+/**
+ * A block as saved without the empty ink attributes a changed block carries (`blockId: null`,
+ * `space: null`, as the web editor writes them; the editor's plugin names blocks, not these tests).
+ */
+function withoutEmptyInk(node: unknown): unknown {
+  return JSON.parse(
+    JSON.stringify(node, (key, value: unknown) => {
+      if (key !== 'attrs' || !value || typeof value !== 'object') return value;
+      const kept = Object.entries(value).filter(([name, item]) => !((name === 'blockId' || name === 'space') && item === null));
+      return kept.length ? Object.fromEntries(kept) : undefined;
+    }),
+  );
+}
+
 describe('saving from the editor', () => {
   test('an untouched page saves exactly as it came', () => {
     const { doc, originals } = load(page);
@@ -136,16 +150,16 @@ describe('saving from the editor', () => {
     const saved = save(doc, new Map());
     expect(saved.content[1]!.content![1]!.marks).toEqual([{ type: 'bold' }, { type: 'highlight', attrs: { color: 'yellow' } }]);
     expect(saved.content[1]!.content![5]).toEqual({ type: 'emoji', attrs: { name: 'rocket' } });
-    expect(saved.content[2]).toEqual(page.content[2]);
-    expect(saved.content[4]).toEqual(page.content[4]);
-    expect(saved.content[5]).toEqual(page.content[5]);
+    expect(withoutEmptyInk(saved.content[2])).toEqual(page.content[2]);
+    expect(withoutEmptyInk(saved.content[4])).toEqual(page.content[4]);
+    expect(withoutEmptyInk(saved.content[5])).toEqual(page.content[5]);
   });
 
   test('an edited block saves its change and keeps its unknown attributes; the rest stay as they came', () => {
     const { doc, originals } = load(page);
     const edited = retype(doc, 5, 'Centred, edited on the phone');
     const saved = save(edited, originals);
-    expect(saved.content[5]).toEqual({ type: 'paragraph', attrs: { textAlign: 'center' }, content: [{ type: 'text', text: 'Centred, edited on the phone' }] });
+    expect(saved.content[5]).toEqual({ type: 'paragraph', attrs: { textAlign: 'center', blockId: null, space: null }, content: [{ type: 'text', text: 'Centred, edited on the phone' }] });
     saved.content.forEach((block, index) => {
       if (index !== 5) expect(block).toBe(page.content[index]);
     });
@@ -154,7 +168,7 @@ describe('saving from the editor', () => {
   test('a new block saves as the web editor would write it', () => {
     const { doc, originals } = load(EMPTY_PAGE);
     const edited = retype(doc, 0, 'Hello');
-    expect(save(edited, originals)).toEqual({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Hello' }] }] });
+    expect(save(edited, originals)).toEqual({ type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: null, space: null }, content: [{ type: 'text', text: 'Hello' }] }] });
   });
 
   test('two identical blocks each keep their original', () => {
