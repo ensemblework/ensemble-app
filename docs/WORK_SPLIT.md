@@ -96,6 +96,6 @@ Stop the web server as soon as the screenshots are taken. Never run more than on
 
 - `pnpm check` (through the gate) must pass.
 - `npx expo export` for iOS and Android must bundle (through the gate).
-- Screenshots of every screen you built, in `pnpm web` at 393 × 852, compared side by side with the design PNG. A screen that changes on iPad also at 1024 × 1366 and 1366 × 1024. Attach them to the PR (or save under `/tmp` and describe them). Web is only a rough look; say so.
+- Screenshots of every screen you built, in `pnpm web` at 393 × 852, compared side by side with the design PNG. A screen that changes on iPad also at 1024 × 1366 and 1366 × 1024. The preview draws a device's status bar, home indicator and an opaque header (`PreviewInsets`), so content under the top bar in a screenshot is a real bug. Attach them to the PR (or save under `/tmp` and describe them). Web is only a rough look; say so.
 - The app must still run in Expo Go: no new native modules.
 - Mock mode (`EXPO_PUBLIC_USE_MOCKS=1`) shows every screen fully; real mode calls the API through `src/api` hooks.

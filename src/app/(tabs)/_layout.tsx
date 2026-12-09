@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { useShell } from '@/api/hub/shell';
 import { useNodeWaiting } from '@/api/node/bootstrap';
 import { useAdaptive } from '@/components/adaptive';
+import { PreviewInsets } from '@/components/preview-insets';
 import { colors } from '@/theme';
 import { haptics } from '@/utils/haptics';
 
@@ -41,33 +42,36 @@ export default function TabsLayout() {
   }
 
   return (
-    <NativeTabs tintColor={colors.tx} backgroundColor={colors.bg} badgeBackgroundColor={colors.amber} minimizeBehavior="never" hidden={hidden && !split} screenListeners={TAB_LISTENERS}>
-      <NativeTabs.Trigger name="today">
-        <NativeTabs.Trigger.Label>Today</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon sf="sun.max" md="wb_sunny" />
-      </NativeTabs.Trigger>
+    // Web preview only: its floating tab bar keeps the top of each tab clear, as iPadOS's does (src/components/preview-insets.tsx).
+    <PreviewInsets tabBar>
+      <NativeTabs tintColor={colors.tx} backgroundColor={colors.bg} badgeBackgroundColor={colors.amber} minimizeBehavior="never" hidden={hidden && !split} screenListeners={TAB_LISTENERS}>
+        <NativeTabs.Trigger name="today">
+          <NativeTabs.Trigger.Label>Today</NativeTabs.Trigger.Label>
+          <NativeTabs.Trigger.Icon sf="sun.max" md="wb_sunny" />
+        </NativeTabs.Trigger>
 
-      <NativeTabs.Trigger name="agents">
-        <NativeTabs.Trigger.Label>Agents</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon src={require('../../../assets/images/agents-tab.png')} renderingMode="template" />
-        {needsMe > 0 ? <NativeTabs.Trigger.Badge>{String(needsMe)}</NativeTabs.Trigger.Badge> : null}
-      </NativeTabs.Trigger>
+        <NativeTabs.Trigger name="agents">
+          <NativeTabs.Trigger.Label>Agents</NativeTabs.Trigger.Label>
+          <NativeTabs.Trigger.Icon src={require('../../../assets/images/agents-tab.png')} renderingMode="template" />
+          {needsMe > 0 ? <NativeTabs.Trigger.Badge>{String(needsMe)}</NativeTabs.Trigger.Badge> : null}
+        </NativeTabs.Trigger>
 
-      <NativeTabs.Trigger name="node">
-        <NativeTabs.Trigger.Label>Node</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon src={require('../../../assets/images/node-tab.png')} renderingMode="original" />
-        {nodeWaiting ? <NativeTabs.Trigger.Badge /> : null}
-      </NativeTabs.Trigger>
+        <NativeTabs.Trigger name="node">
+          <NativeTabs.Trigger.Label>Node</NativeTabs.Trigger.Label>
+          <NativeTabs.Trigger.Icon src={require('../../../assets/images/node-tab.png')} renderingMode="original" />
+          {nodeWaiting ? <NativeTabs.Trigger.Badge /> : null}
+        </NativeTabs.Trigger>
 
-      <NativeTabs.Trigger name="pages">
-        <NativeTabs.Trigger.Label>Pages</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon sf="doc.text" md="description" />
-      </NativeTabs.Trigger>
+        <NativeTabs.Trigger name="pages">
+          <NativeTabs.Trigger.Label>Pages</NativeTabs.Trigger.Label>
+          <NativeTabs.Trigger.Icon sf="doc.text" md="description" />
+        </NativeTabs.Trigger>
 
-      <NativeTabs.Trigger name="more">
-        <NativeTabs.Trigger.Label>More</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon sf="square.grid.2x2" md="apps" />
-      </NativeTabs.Trigger>
-    </NativeTabs>
+        <NativeTabs.Trigger name="more">
+          <NativeTabs.Trigger.Label>More</NativeTabs.Trigger.Label>
+          <NativeTabs.Trigger.Icon sf="square.grid.2x2" md="apps" />
+        </NativeTabs.Trigger>
+      </NativeTabs>
+    </PreviewInsets>
   );
 }

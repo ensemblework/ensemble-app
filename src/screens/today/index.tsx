@@ -118,7 +118,7 @@ export function TodayScreen() {
               <TriageSection triage={view.triage} />
               <RemindersSection reminders={view.reminders} />
               <AgentsAtWorkSection waiting={waiting} />
-              <YourWeekSection week={view.week} />
+              <YourWeekSection week={view.week} tall={wide} />
             </View>
           </View>
         ) : null}

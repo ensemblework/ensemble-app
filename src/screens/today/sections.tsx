@@ -186,10 +186,13 @@ function Stat({ value, label, amber }: { value: number; label: string; amber?: b
 }
 
 const BAR_AREA = 64;
+/** On a wide iPad window the week has room to read at a glance. */
+const BAR_AREA_TALL = 150;
 
 /** Tasks finished on each of the last seven days; today is the white bar. Recap opens More's Weekly recap. */
-export function YourWeekSection({ week }: { week: TodayView['week'] }) {
+export function YourWeekSection({ week, tall = false }: { week: TodayView['week']; tall?: boolean }) {
   const router = useRouter();
+  const area = tall ? BAR_AREA_TALL : BAR_AREA;
   const most = Math.max(1, ...week.days.map((day) => day.finished));
   const summary = [
     week.finished > 0 ? `${week.finished} ${week.finished === 1 ? 'task' : 'tasks'} finished` : 'Nothing finished this week yet',
@@ -202,13 +205,13 @@ export function YourWeekSection({ week }: { week: TodayView['week'] }) {
     <>
       <SectionHeader title="Your week" action="Recap" chevron onActionPress={() => router.push('/more/recap', { withAnchor: true })} />
       <View style={[card, { paddingVertical: 14, paddingHorizontal: space.lg }]}>
-        <View accessible accessibilityLabel={`Tasks finished each day: ${spoken}`} style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.sm, height: BAR_AREA, paddingHorizontal: space.xxs }}>
+        <View accessible accessibilityLabel={`Tasks finished each day: ${spoken}`} style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.sm, height: area, paddingHorizontal: space.xxs }}>
           {week.days.map((day) => (
             <View
               key={day.date}
               style={{
                 flex: 1,
-                height: Math.max(4, Math.round((day.finished / most) * BAR_AREA * 0.9)),
+                height: Math.max(4, Math.round((day.finished / most) * area * 0.9)),
                 borderTopLeftRadius: radius.xs,
                 borderTopRightRadius: radius.xs,
                 borderBottomLeftRadius: radius.xs / 2,
