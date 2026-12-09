@@ -58,3 +58,6 @@ design/source/.venv/
 
 # agent session worktrees
 .claude/worktrees/
+
+# The owner's private phone screenshots: never committed, and never uploaded with an EAS build (EAS reads .gitignore)
+app-screenshots/
