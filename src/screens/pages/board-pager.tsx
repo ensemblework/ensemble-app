@@ -505,7 +505,10 @@ export function BoardPager({ ref, columns, columnWidth, gap, initial, onCurrent,
   const binGlow = useAnimatedStyle(() => ({ opacity: hover.get() }));
   const shadowStyle = useAnimatedStyle(() => ({ opacity: Math.min(1, Math.max(0, lift.get())) }));
 
-  const trailing = Math.max(PAD, size.width - PAD - columnWidth);
+  // An iPad shows several whole columns at once: all of them stay at full strength, and the board
+  // stops at its last column instead of turning it to the left edge.
+  const inView = Math.max(1, Math.floor((size.width - PAD + gap) / step));
+  const trailing = inView > 1 ? PAD : Math.max(PAD, size.width - PAD - columnWidth);
   const liftedColumn = held ? columns[held.from.column] : undefined;
 
   return (
@@ -548,6 +551,7 @@ export function BoardPager({ ref, columns, columnWidth, gap, initial, onCurrent,
                 width={columnWidth}
                 height={size.height}
                 step={step}
+                inView={inView}
                 pagerX={pagerX}
                 dragging={held !== null}
                 heldId={held?.card.id ?? null}
@@ -640,6 +644,8 @@ type ColumnProps = {
   height: number;
   /** Column width plus the gap, and how far the board is turned: the column fades by its place. */
   step: number;
+  /** How many whole columns fit across the board (1 on a phone, more on an iPad). */
+  inView: number;
   pagerX: SharedValue<number>;
   dragging: boolean;
   /** The held card, folded away here if it is in this column. */
@@ -660,7 +666,7 @@ type ColumnProps = {
 };
 
 /** One column: its own list, so a long column never leaves a short one scrolled out of sight. */
-const Column = memo(function Column({ column, index, total, width, height, step, pagerX, dragging, heldId, landedId, gapAt, gapHeight, bottomInset, refreshing, onRefresh, renderCard, emptyText, heights, scrolls, maxScrolls, scrollRequest }: ColumnProps) {
+const Column = memo(function Column({ column, index, total, width, height, step, inView, pagerX, dragging, heldId, landedId, gapAt, gapHeight, bottomInset, refreshing, onRefresh, renderCard, emptyText, heights, scrolls, maxScrolls, scrollRequest }: ColumnProps) {
   const list = useAnimatedRef<Animated.ScrollView>();
   const viewport = useRef(0);
   const content = useRef(0);
@@ -670,7 +676,8 @@ const Column = memo(function Column({ column, index, total, width, height, step,
   // out as it leaves, so no sliver of it shows at the left edge.
   const fade = useAnimatedStyle(() => {
     const offset = index * step - pagerX.get();
-    return { opacity: offset >= 0 ? interpolate(offset, [0, step], [1, 0.45], 'clamp') : interpolate(offset, [-step * 0.6, 0], [0, 1], 'clamp') };
+    const past = offset - (inView - 1) * step;
+    return { opacity: past >= 0 ? interpolate(past, [0, step], [1, 0.45], 'clamp') : offset >= 0 ? 1 : interpolate(offset, [-step * 0.6, 0], [0, 1], 'clamp') };
   });
 
   const onScroll = useAnimatedScrollHandler(

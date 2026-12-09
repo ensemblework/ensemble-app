@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useSheetCard } from '@/components/adaptive';
 import { AppText } from '@/components/app-text';
 import { Icon } from '@/components/icon';
 import { colors, radius, space } from '@/theme';
@@ -33,6 +34,8 @@ type Props = {
  */
 export function PickerSheet({ visible, title, options, selectedKey, empty, onPick, onClose }: Props) {
   const insets = useSafeAreaInsets();
+  // iPad: a form sheet's width, centred, not stretched across the screen.
+  const card = useSheetCard();
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={{ flex: 1, justifyContent: 'flex-end' }}>
@@ -50,6 +53,7 @@ export function PickerSheet({ visible, title, options, selectedKey, empty, onPic
             borderColor: colors.line,
             overflow: 'hidden',
             borderCurve: 'continuous',
+            ...card,
           }}>
           <AppText variant="section" accessibilityRole="header" style={{ paddingHorizontal: space.xl, paddingTop: space.lg, paddingBottom: space.sm }}>
             {title}

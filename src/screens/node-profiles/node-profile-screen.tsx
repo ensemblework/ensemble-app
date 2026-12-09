@@ -14,6 +14,7 @@ import { firstLine, nodeRoutineCount } from './crew-view';
 import { PinnedRow } from './pinned-row';
 import { directChatOf } from './pins';
 import { MoreButtonFace, ProfileError, ProfileGone, ProfileHeader, ProfileLoading, ProfileRow, RowGroup, useHeaderInset } from './profile-ui';
+import { readableContent } from '@/components/readable-column';
 
 /** The thinking levels as Ensemble Node's web settings name them. */
 const THINKING: { level: ThinkingLevel; label: string; value: string }[] = [
@@ -83,7 +84,7 @@ export function NodeProfileScreen({ nodeId }: { nodeId: string }) {
             : undefined,
         }}
       />
-      <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={{ paddingHorizontal: space.screen, paddingTop: space.sm + headerInset, paddingBottom: 120 }}>
+      <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={[readableContent, { paddingHorizontal: space.screen, paddingTop: space.sm + headerInset, paddingBottom: 120 }]}>
         {node ? (
           <View style={{ gap: 28 }}>
             <ProfileHeader

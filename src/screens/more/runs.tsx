@@ -6,6 +6,7 @@ import { Pressable, RefreshControl, View } from 'react-native';
 import { useRoutines } from '@/api/hub/routines';
 import { useRuns } from '@/api/hub/runs';
 import { clockTime, groupByDay, matchesFilter, routineRow, runRow, type RunFilter, type RunRow } from '@/api/hub/runs-view';
+import { readableInset } from '@/components/adaptive';
 import { AppText } from '@/components/app-text';
 import { Avatar } from '@/components/avatar';
 import { EmptyState } from '@/components/empty-state';
@@ -13,6 +14,7 @@ import { ErrorState } from '@/components/error-state';
 import { GlassButton } from '@/components/glass-button';
 import { LoadingRows } from '@/components/loading-skeleton';
 import { usePullRefresh } from '@/components/pull-refresh';
+import { usePaneWidth } from '@/components/split-view';
 import { colors, space } from '@/theme';
 import { haptics } from '@/utils/haptics';
 
@@ -35,6 +37,8 @@ type Item = { type: 'header'; key: string; title: string } | { type: 'row'; key:
  * loaded runs by title. More runs load at the end of the list.
  */
 export function RunsScreen() {
+  // iPad: the list keeps a readable width, centred in the pane beside More.
+  const paneWidth = usePaneWidth();
   const runs = useRuns();
   const routines = useRoutines();
   const [filter, setFilter] = useState<RunFilter>('all');
@@ -93,7 +97,7 @@ export function RunsScreen() {
         getItemType={(item) => item.type}
         contentInsetAdjustmentBehavior="automatic"
         style={{ backgroundColor: colors.bg }}
-        contentContainerStyle={{ paddingBottom: 60 }}
+        contentContainerStyle={{ paddingBottom: 60, paddingHorizontal: readableInset(paneWidth, 0) }}
         keyboardDismissMode="on-drag"
         refreshControl={<RefreshControl {...pull} />}
         ListHeaderComponent={header}

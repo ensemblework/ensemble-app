@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { KeyboardAvoidingView, Modal, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useSheetCard } from '@/components/adaptive';
 import { AppText } from '@/components/app-text';
 import { Icon } from '@/components/icon';
 import { colors, radius, space } from '@/theme';
@@ -24,6 +25,8 @@ type Props = {
  */
 export function PageSheet({ visible, title, subtitle, onClose, closeButton = false, children }: Props) {
   const insets = useSafeAreaInsets();
+  // iPad: a form sheet's width, centred, not stretched across the screen.
+  const card = useSheetCard();
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <KeyboardAvoidingView behavior={process.env.EXPO_OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end' }}>
@@ -39,6 +42,7 @@ export function PageSheet({ visible, title, subtitle, onClose, closeButton = fal
             borderWidth: 1,
             borderColor: colors.glassLine,
             overflow: 'hidden',
+            ...card,
           }}>
           <View style={{ flexDirection: 'row', alignItems: 'flex-start', paddingLeft: space.lg + 2, paddingRight: space.md, paddingTop: space.lg, paddingBottom: space.sm }}>
             <View style={{ flex: 1, gap: 2 }}>

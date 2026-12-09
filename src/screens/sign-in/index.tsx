@@ -12,6 +12,7 @@ import { useDeviceSignIn } from '@/auth/use-device-sign-in';
 import { AppText } from '@/components/app-text';
 import { Avatar } from '@/components/avatar';
 import { Icon } from '@/components/icon';
+import { formContent } from '@/components/readable-column';
 import { CodeCard } from '@/screens/account/code-card';
 import { PillButton, TextButton } from '@/screens/more/ui';
 import { colors, radius, space, type } from '@/theme';
@@ -49,7 +50,7 @@ export function SignInScreen() {
   return (
     <KeyboardAwareScrollView
       style={{ backgroundColor: colors.bg }}
-      contentContainerStyle={{ flexGrow: 1, paddingHorizontal: space.screen, paddingTop: insets.top + 72, paddingBottom: insets.bottom + 40 }}
+      contentContainerStyle={[formContent, { flexGrow: 1, paddingHorizontal: space.screen, paddingTop: insets.top + 72, paddingBottom: insets.bottom + 40 }]}
       keyboardShouldPersistTaps="handled">
       {pasting ? (
         <PasteKey

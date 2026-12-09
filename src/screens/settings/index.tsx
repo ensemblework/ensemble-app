@@ -7,6 +7,7 @@ import { assistantModelLabel, connectionsLabel, quietHoursLabel, THEME_LABEL, us
 import { useShell } from '@/api/hub/shell';
 import { AppText } from '@/components/app-text';
 import type { IconName } from '@/components/icon';
+import { readableContent } from '@/components/readable-column';
 import { usePhoneSettings } from '@/stores/phone-settings';
 import { ScreenTitle, SearchField, SectionLabel } from '@/screens/more/ui';
 import { openWeb, WEB } from '@/screens/more/web';
@@ -82,7 +83,7 @@ export function SettingsScreen() {
   const shown = groups.map((group) => ({ ...group, rows: group.rows.filter((row) => !q || row.label.toLowerCase().includes(q) || group.title.toLowerCase().includes(q)) })).filter((group) => group.rows.length > 0);
 
   return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: colors.bg }} contentContainerStyle={{ paddingBottom: 80 }} keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled">
+    <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: colors.bg }} contentContainerStyle={[readableContent, { paddingBottom: 80 }]} keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled">
       <ScreenTitle title="Settings" />
       <View style={{ paddingHorizontal: space.screen, paddingTop: space.xl }}>
         <SearchField value={query} onChangeText={setQuery} placeholder="Search settings" />

@@ -2,8 +2,9 @@ import { useCallback, useState } from 'react';
 import { ActionSheetIOS, Modal, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { readableInset, useAdaptive } from '@/components/adaptive';
 import { AppText } from '@/components/app-text';
-import { colors, radius, space } from '@/theme';
+import { colors, radius, size, space } from '@/theme';
 
 export type SheetOption = { label: string; destructive?: boolean; onPress: () => void };
 export type SheetRequest = { title?: string; message?: string; options: SheetOption[] };
@@ -41,9 +42,11 @@ export function useActionSheet() {
 
 function Sheet({ request, onClose }: { request: SheetRequest | null; onClose: () => void }) {
   const insets = useSafeAreaInsets();
+  // iPad: a form sheet's width, centred, not stretched across the screen.
+  const { width } = useAdaptive();
   return (
     <Modal visible={Boolean(request)} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
-      <View style={{ flex: 1, justifyContent: 'flex-end', padding: space.sm, paddingBottom: insets.bottom + space.sm, gap: space.sm }}>
+      <View style={{ flex: 1, justifyContent: 'flex-end', padding: space.sm, paddingHorizontal: readableInset(width, space.sm, size.form), paddingBottom: insets.bottom + space.sm, gap: space.sm }}>
         <Pressable accessibilityRole="button" accessibilityLabel="Cancel" onPress={onClose} style={{ position: 'absolute', inset: 0, backgroundColor: colors.scrim }} />
         <View style={{ borderRadius: radius.xl, borderCurve: 'continuous', backgroundColor: colors.menuBg, overflow: 'hidden' }}>
           {request?.title || request?.message ? (

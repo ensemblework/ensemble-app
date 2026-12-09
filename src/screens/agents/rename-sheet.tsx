@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { KeyboardAvoidingView, Modal, Pressable, TextInput, View } from 'react-native';
 
+import { useSheetCard } from '@/components/adaptive';
 import { AppText } from '@/components/app-text';
 import { colors, radius, space, type } from '@/theme';
 import { haptics } from '@/utils/haptics';
@@ -28,6 +29,8 @@ export function RenameSheet({ visible, formKey, title, onSave, onClose }: Props)
 }
 
 function RenameForm({ title, onSave, onClose }: Omit<Props, 'visible' | 'formKey'>) {
+  // iPad: a form sheet's width, centred, not stretched across the screen.
+  const card = useSheetCard();
   const [text, setText] = useState(title);
   const next = text.trim();
   const canSave = next.length > 0 && next !== title.trim();
@@ -40,7 +43,7 @@ function RenameForm({ title, onSave, onClose }: Omit<Props, 'visible' | 'formKey
   return (
     <KeyboardAvoidingView behavior={process.env.EXPO_OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'center', paddingHorizontal: space.xl }}>
       <Pressable accessibilityRole="button" accessibilityLabel="Cancel" onPress={onClose} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: colors.dim }} />
-      <View accessibilityViewIsModal style={{ borderRadius: radius.ask, backgroundColor: colors.s1, borderWidth: 1, borderColor: colors.line, padding: space.xl, gap: space.lg, borderCurve: 'continuous' }}>
+      <View accessibilityViewIsModal style={[{ borderRadius: radius.ask, backgroundColor: colors.s1, borderWidth: 1, borderColor: colors.line, padding: space.xl, gap: space.lg, borderCurve: 'continuous' }, card]}>
         <AppText variant="headline" accessibilityRole="header">
           Rename thread
         </AppText>

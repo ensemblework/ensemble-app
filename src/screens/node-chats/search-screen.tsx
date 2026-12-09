@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { faceOf, useNodeBootstrap, type NodeRoom } from '@/api/node/bootstrap';
 import { canSearch, SEARCH_FILTERS, searchRows, useNodeSearch, type SearchAuthor, type SearchRow } from '@/api/node/search';
+import { useSheetCard } from '@/components/adaptive';
 import { AppText } from '@/components/app-text';
 import { Icon } from '@/components/icon';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
@@ -23,6 +24,8 @@ import { ChatFace } from './face';
  */
 export function SearchScreen() {
   const insets = useSafeAreaInsets();
+  // iPad: a form sheet's width, centred, not stretched across the screen.
+  const card = useSheetCard();
   const [text, setText] = useState('');
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState(0);
@@ -62,6 +65,7 @@ export function SearchScreen() {
           paddingHorizontal: space.lg,
           paddingBottom: 10,
           boxShadow: `0 20px 50px ${colors.shadow}`,
+          ...card,
         }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <AppText variant="headline" accessibilityRole="header" style={{ fontWeight: '700' }}>

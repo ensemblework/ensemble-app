@@ -6,6 +6,21 @@ Status: ✅ built · 🟡 partly built or mock data only · ⬜ placeholder. Upd
 
 Endpoint details and server changes (S1–S5): [SYSTEM_DESIGN.md](SYSTEM_DESIGN.md#8-feature-by-feature).
 
+## iPad and tablets
+
+✅ Built for every screen below, one code path with width breakpoints ([SYSTEM_DESIGN.md §3](SYSTEM_DESIGN.md#ipad-and-tablets)). Under 700 pt wide (iPhones, Slide Over, Split View's narrow side) every screen is the phone screen described in its row.
+
+| Screen | From 700 pt wide | From 1000 pt wide |
+| --- | --- | --- |
+| Agents, Node, Pages & Boards, More | The tab's list in a column on the left and the open thread, chat, page, board, folder, project, Runs, Routines, Metrics, Files or Recap beside it. The open row is marked; the detail has the sidebar button (hide or show the list) instead of Back; with nothing open, "No thread open", "No chat open" or "Nothing open" | The list column is 360 pt (else 320) |
+| Today | One readable column (720 pt), centred | Two columns: glance, banner, pinned, brief and focus; then triage, reminders, agents at work and your week |
+| Node chat, Agents thread | Messages and composer in a readable column, centred in the pane | |
+| Page editor | Title, properties and text in a readable column; Insert a block and Assign to an agent in the top bar instead of the bottom right corner (kept free for a writing hand) | |
+| Board | Whole columns side by side, sharing the pane, all at full strength | |
+| Settings and its pages, Needs me and a request, Pair a computer, profiles, folders, projects, Runs, Routines, Metrics, Recap, Files | A readable column, centred | |
+| Sign-in | A 540 pt column, centred | |
+| Sheets the app draws (pickers, menus, the rename card, Node's action sheet and Search) | A form sheet's width, centred | |
+
 ## Today
 
 | Status | Screen | Route | Design | API | Notes |

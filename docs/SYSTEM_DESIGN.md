@@ -1,6 +1,6 @@
 # System design
 
-This is the system design for the Ensemble phone app: one app that holds both **Ensemble** (Today, Agents, Needs me, Pages & Boards, More) and **Ensemble Node** (chats with nodes and crews). It is iPhone first, with Android built from the same code.
+This is the system design for the Ensemble phone app: one app that holds both **Ensemble** (Today, Agents, Needs me, Pages & Boards, More) and **Ensemble Node** (chats with nodes and crews). It is iPhone first, with iPad, Android phones and tablets built from the same code (§3, "iPad and tablets").
 
 It is for the owner and friends, installed by hand. It is not going to the App Store or Google Play, and there is no update pipeline. See [RUNNING_ON_DEVICES.md](RUNNING_ON_DEVICES.md).
 
@@ -126,6 +126,36 @@ The app moves like iPhone Settings. Every screen follows one of these, and no sc
 - Deep links use the `ensemble://` scheme. Ensemble already names records as `ensemble://task/<id>`; the app can route those later.
 
 The tab bar is Expo Router's **native tabs**: on iOS 26 the system draws the floating liquid-glass bar the designs show, with the amber badge on Agents. Android gets a Material bottom bar. The Agents tab icon is Ensemble's own mark (a template image the bar tints, `scripts/export-agents-tab-icon.mjs`); the Node tab is the coral spark face. As in the designs, only each tab's own screen and the board show the bar (and the Pages tab's folders and projects, lists like it); a thread, a chat, a page, Runs, Routines, Metrics, Recap, Files, a profile and Search hide it (`src/app/(tabs)/_layout.tsx`), and a drill-in over the tabs covers it. Each tab's stack anchors on its own screen (`unstable_settings.anchor`), and a link from another area passes `withAnchor: true`, so back from a screen opened from elsewhere (Today's Runs, Needs me's Open thread) reaches that tab's root. From a screen over the tabs (Needs me), a link into a tab uses `router.dismissTo`, which goes back to the tabs first; `navigate` would push a second copy of the tabs over it. Something floating above the tab bar on a tab's root screen (the Agents composer) uses `useAboveTabBar` (`src/components/tab-bar-inset.ts`): on iOS a native tab's bottom safe area already covers the tab bar, on Android the tab's content already ends above it. Headers are native stack headers: on iOS 26 their bar buttons are the 44 pt glass circles from the mockups. Chat and thread titles use a custom header capsule component as the header title. On iOS and the web the header is see-through and content scrolls under it (iOS insets scroll views by itself); on Android it is opaque and screens start below it, because Android has no automatic scroll-view inset (`tabStackOptions`). Content that pads itself below the header uses `useHeaderOverlap` (`src/components/header-overlap.ts`), which is 0 on Android. Android shows modals and React Native `Modal` page sheets full screen, edge to edge: the root layout pads the modals (Create, New thread, Assign) by the status bar on Android, and each `Modal` page sheet pads its own top.
+
+### iPad and tablets
+
+One app and one code path for iPhone, iPad and Android tablets: the layout changes only with the **window's width** (`src/components/adaptive.ts`), never by device, so an iPad in Slide Over, on the narrow side of Split View or in a small Stage Manager window gets exactly the phone layout, and turning or resizing changes the layout live.
+
+| Window width | Layout | Where |
+| --- | --- | --- |
+| Under 700 pt (every iPhone, Slide Over, Split View's narrow side) | The phone layout, as above | Everything |
+| 700 pt and up (`breakpoints.split`: iPad mini in portrait and every bigger iPad window) | **List beside its detail** (Mail and Notes style) in Agents, Node, Pages and More; every other screen keeps a **readable width** (`size.readable`, 720 pt) | `SplitView`, `readableContent` |
+| 1000 pt and up (`breakpoints.wide`: landscape, a 13 inch iPad in portrait) | The list column grows (`size.sidebarWide`, 360 pt, else 320); Today shows **two columns** | `useAdaptive().wide` |
+
+**List beside its detail** (`src/components/split-view.tsx`). Agents, Node, Pages and More wrap their Stack in `SplitView`. At split width the tab's list is drawn in a column on the left, outside the Stack, and the Stack fills the rest:
+
+- The Stack never moves in the tree, so resizing keeps what is open; the list column simply appears or goes. Narrower, the tab's own screen shows the list again and the open detail sits on it with a back button, as on a phone.
+- The tab's own screen (`index`) is the empty detail (`SplitPlaceholder`: "No chat open", "No thread open", "Nothing open"), with no bar. Its route file picks the placeholder or the list with `useAdaptive().split`.
+- A row opens its detail **beside** the list through `useOpenDetail()` (Pages: `useDetailNav()`, and `useStructureActions` for what is made or opened from a menu): a push when nothing is open, a replace when a detail is open, and back to the tab's own screen first when a deeper screen (a profile over a chat) is open. On a phone the same call is a plain push. The open row is marked (`useIsOpenBeside`, `useSidebarSelection`), and rows in the column have no chevron, as in iPad Settings: they open beside, they don't push.
+- The first detail swaps in place without a slide, has no back button and no edge swipe, and gets the sidebar button (`SidebarToggle`, `sidebar.left`) in its top left, which hides or shows the list for that tab (a page or a board can take the whole width). Deeper screens push as usual with the native back button. `useSplitStackOptions(tab)` sets this in the tab's layout; the first detail is read from the tabs' navigation state there, never from inside the Stack while it renders.
+- The list's own top bar (`TabRootHeader`): on a phone it is the native header (avatar on the left, the list's buttons on the right), as before; in the column it is drawn in the column, under the window's top safe area, because the native header belongs to the detail.
+- Screens in the Stack size themselves by the pane, not the window: `usePaneWidth()`.
+- Native split view (`expo-router/unstable-split-view`, `UISplitViewController`) is not used: it must be the root navigator (it cannot sit inside the tabs), it is iOS only, and it is unstable in this SDK.
+
+**The tab bar.** At split width it stays on every screen of a tab (on iPadOS it floats at the top, over the list and its detail, as in Apple's iPad apps); the phone rule of hiding it on deeper screens applies only under 700 pt.
+
+**Readable width.** Lists, settings, cards and text never run the full width of a 13 inch screen. A scroll view adds `readableContent` (or `formContent`, 540 pt, for sign-in) to its `contentContainerStyle`, so the content is centred while the scroll view, its indicator and its swipe still span the screen; a FlashList pads its content with `readableInset(width, phonePadding)`. Chats and threads keep their messages and composer in the same column; the page editor's text, title and properties too. A sheet the app draws itself (`ChoiceSheet`, `PickerSheet`, `PageSheet`, `MenuSheet`, the rename card, Node's action sheet and Search) keeps an iPad form sheet's width (`useSheetCard`, `readableInset(width, …, size.form)`), centred; native form and page sheets are already sized by iPadOS.
+
+**Room for drawing.** Apple Pencil ink comes to the page editor (a `"use dom"` ink layer) and a whiteboard screen comes next. On iPad nothing sits where a writing hand rests: the page's Insert a block and Assign to an agent buttons move from the bottom right corner into the top bar at split width, and the list column is on the left. The sidebar button gives a page the whole width.
+
+**The board** shows whole columns side by side beside the list (`boardColumnWidth`: as many 280 pt or wider columns as fit, sharing the pane exactly), all at full strength, and stops at its last column. With room for only one, it keeps the phone's 325 pt column with the next one peeking.
+
+**Rotation.** Phones stay in portrait (`orientation` in `app.json`). iPads turn every way: a native build reads `UISupportedInterfaceOrientations~ipad` (all four, which iPad multitasking needs), and on a tablet `useTabletRotation` (`src/components/tablet-rotation.ts`, `expo-screen-orientation`, in Expo Go) lifts Expo Go's portrait lock at launch. `ios.supportsTablet` is on, so a native build is a real iPad app; Expo Go already runs full screen on an iPad.
 
 ## 4. Authentication
 
@@ -333,6 +363,7 @@ All of these are pull requests to `ensemblework/ensemble` (`apps/hub-api`), foll
 
 - **Expo Go follows the newest SDK.** The App Store's Expo Go runs only the latest Expo SDK. When Expo ships the next SDK, this app must upgrade before it opens in the updated Expo Go (use the `expo-upgrade` skill). A development build removes this tie.
 - **Free plans only (decided).** No paid Apple or Expo plan: no EAS iPhone builds, no iPhone push, no Expo cloud simulators. The iPhone uses Expo Go, or the Mac with Xcode and a free Apple ID (re-sign every 7 days). See [RUNNING_ON_DEVICES.md](RUNNING_ON_DEVICES.md).
+- **iPad on a real device.** The iPad layout was built and checked in the web preview at iPad sizes; how iPadOS places its floating tab bar over the list column's own top bar and the detail's native header, the sidebar button in the native header, and rotation in Expo Go are to be confirmed on a real iPad. `sidebarAdaptable` (the tab bar that turns into a sidebar on iPad) is not used: each tab already has its own list column.
 - **"Work here"** in the crew header has no design yet; **Room** is out of v1; the Node **Library** row in profiles has no server feature.
 - **Node profile rows** are inferred in the design; check them against live node settings before building.
 - **pnpm on EAS:** `eas.json` pins pnpm (`"pnpm": "12.14.0"`, the same version as `packageManager` in `package.json`); change both together. Don't turn on `corepack` in `eas.json`: EAS then fails to install its own pnpm over corepack's (`EEXIST`).

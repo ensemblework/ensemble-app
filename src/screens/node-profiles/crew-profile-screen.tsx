@@ -3,6 +3,7 @@ import { ScrollView, View } from 'react-native';
 
 import { useNodeDirectory, useNodeRoutines, type NodeDirectory } from '@/api/node/nodes';
 import { MemberCluster } from '@/components/member-cluster';
+import { readableContent } from '@/components/readable-column';
 import { colors, space } from '@/theme';
 import { ActionMenu, type MenuItem } from '@/screens/node-create/action-menu';
 
@@ -52,7 +53,7 @@ export function CrewProfileScreen({ roomId }: { roomId: string }) {
             : undefined,
         }}
       />
-      <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={{ paddingHorizontal: space.screen, paddingTop: 20 + headerInset, paddingBottom: 120 }}>
+      <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={[readableContent, { paddingHorizontal: space.screen, paddingTop: 20 + headerInset, paddingBottom: 120 }]}>
         {room ? (
           <View style={{ gap: 32 }}>
             <ProfileHeader

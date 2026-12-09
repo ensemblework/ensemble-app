@@ -9,6 +9,7 @@ import { AgentLogo } from '@/components/agent-logo';
 import { AppText } from '@/components/app-text';
 import { ErrorState } from '@/components/error-state';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
+import { readableContent } from '@/components/readable-column';
 import { ScreenTitle, SectionLabel } from '@/screens/more/ui';
 import { openWeb, WEB } from '@/screens/more/web';
 import { colors, radius, space } from '@/theme';
@@ -42,7 +43,7 @@ function SettingsPage({ title, children }: { title: string; children: (settings:
   const account = useAccountSettings();
   const settings = account.data?.settings;
   return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: colors.bg }} contentContainerStyle={{ paddingBottom: 80 }}>
+    <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: colors.bg }} contentContainerStyle={[readableContent, { paddingBottom: 80 }]}>
       <ScreenTitle title={title} />
       <View style={{ paddingHorizontal: space.screen, paddingTop: space.sm }}>
         {settings ? (

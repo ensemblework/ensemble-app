@@ -142,6 +142,9 @@ const ICONS = {
   appearance: { sf: 'moon', md: 'dark-mode' }, // Settings Appearance
   link: { sf: 'link', md: 'link' }, // Settings Connections
   openExternal: { sf: 'arrow.up.right.square', md: 'open-in-new' }, // sign-in waiting: Open Ensemble on the web
+
+  // iPad and tablet layout (src/components/split-view.tsx)
+  sidebar: { sf: 'sidebar.left', md: 'view-sidebar' }, // detail header: show or hide the list beside it
 } as const satisfies Record<string, { sf: SFSymbol; md: MaterialName }>;
 
 export type IconName = keyof typeof ICONS;

@@ -12,6 +12,7 @@ import { queryClient } from '@/api/query-client';
 import { useAuth } from '@/auth/auth-store';
 import { useForgetDataOnSignOut } from '@/auth/sign-out';
 import { pushOptions, sheetOptions, stackDefaults } from '@/components/tab-stack-options';
+import { useTabletRotation } from '@/components/tablet-rotation';
 import { colors } from '@/theme';
 
 void SplashScreen.preventAutoHideAsync();
@@ -39,6 +40,7 @@ const theme = {
 export default function RootLayout() {
   const status = useAuth((s) => s.status);
   useForgetDataOnSignOut();
+  useTabletRotation();
   useEffect(() => {
     void useAuth.getState().restore();
   }, []);

@@ -12,6 +12,7 @@ import { ApiError } from '@/api/client';
 import { usePresence } from '@/api/presence';
 import { isLive, useAnswerAsk, useAttachImages, useSendMessage, useStopTurn, useThread, useTurnFiles, useTurnRun, watchThread, type ChangedFile } from '@/api/hub/threads';
 import { useDeleteThread, useRenameThread } from '@/api/hub/threads-actions';
+import { readableInset } from '@/components/adaptive';
 import { AppText } from '@/components/app-text';
 import { Composer } from '@/components/composer';
 import { ErrorState } from '@/components/error-state';
@@ -22,6 +23,7 @@ import { useHeaderOverlap } from '@/components/header-overlap';
 import { Icon } from '@/components/icon';
 import { KeyboardRoom } from '@/components/keyboard-room';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
+import { usePaneWidth } from '@/components/split-view';
 import { TraceRow } from '@/components/trace-row';
 import { useSheetState } from '@/components/use-sheet-state';
 import { useDrafts } from '@/screens/needs-me/drafts';
@@ -85,6 +87,8 @@ export function ThreadScreen() {
   const changes = useSheetState<ChangedFile[]>();
   const [attached, setAttached] = useState(0);
   const listRef = useRef<FlashListRef<ChatItem>>(null);
+  // iPad: the conversation and the composer keep a readable width, centred in the pane.
+  const paneWidth = usePaneWidth();
   const [showJump, setShowJump] = useState(false);
   const keyboard = useReanimatedKeyboardAnimation();
   // Under the keyboard the home-indicator inset is covered already: the composer drops it as the keyboard opens.
@@ -230,7 +234,7 @@ export function ThreadScreen() {
               onScroll={onScroll}
               scrollEventThrottle={64}
               keyboardDismissMode="interactive"
-              contentContainerStyle={{ paddingTop: listTop, paddingHorizontal: space.screen, paddingBottom: space.lg }}
+              contentContainerStyle={{ paddingTop: listTop, paddingHorizontal: readableInset(paneWidth, space.screen), paddingBottom: space.lg }}
               ItemSeparatorComponent={RowGap}
               ListEmptyComponent={
                 <AppText variant="callout" style={{ color: colors.mu, textAlign: 'center', paddingTop: space.xxl }}>
@@ -257,7 +261,7 @@ export function ThreadScreen() {
           </View>
         ) : null}
         {detail ? (
-          <Animated.View style={[{ paddingHorizontal: 14, paddingTop: space.xs, gap: space.xs }, composerPad]}>
+          <Animated.View style={[{ paddingHorizontal: readableInset(paneWidth, 14), paddingTop: space.xs, gap: space.xs }, composerPad]}>
             {attached ? (
               <AppText variant="caption" style={{ paddingHorizontal: space.sm }}>{`${attached} ${attached === 1 ? 'image goes' : 'images go'} with your next message.`}</AppText>
             ) : null}

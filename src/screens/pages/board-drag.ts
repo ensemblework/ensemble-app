@@ -210,3 +210,17 @@ export function overBin(y: number, height: number, bottomInset: number): boolean
   'worklet';
   return y >= binTop(height, bottomInset) - BIN_REACH && y <= height - bottomInset;
 }
+
+/**
+ * A board column's width. On a phone (and in a narrow window) it is the
+ * mockup's 325 pt, the next column peeking in. Beside the list on an iPad,
+ * when two or more columns of at least `min` fit, they share the pane exactly,
+ * so the board shows whole columns and stops at its last one.
+ */
+export function boardColumnWidth(paneWidth: number, split: boolean, { column = 325, gap = 12, pad = 20, min = 280 } = {}): number {
+  const phone = Math.min(column, paneWidth - pad * 2 - 20);
+  if (!split) return phone;
+  const room = paneWidth - pad * 2;
+  const fit = Math.floor((room + gap) / (min + gap));
+  return fit >= 2 ? Math.floor((room - gap * (fit - 1)) / fit) : phone;
+}

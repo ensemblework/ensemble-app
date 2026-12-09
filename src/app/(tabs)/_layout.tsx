@@ -4,6 +4,7 @@ import { useState } from 'react';
 
 import { useShell } from '@/api/hub/shell';
 import { useNodeWaiting } from '@/api/node/bootstrap';
+import { useAdaptive } from '@/components/adaptive';
 import { colors } from '@/theme';
 import { haptics } from '@/utils/haptics';
 
@@ -32,13 +33,15 @@ export default function TabsLayout() {
   // Over a modal or sheet the segments are that screen's, so the tab under it keeps what it had.
   const segments = useSegments() as string[];
   const [hidden, setHidden] = useState(false);
+  // iPad: the bar stays. It sits at the top there, beside the list and its detail, as in Apple's iPad apps.
+  const { split } = useAdaptive();
   if (segments[0] === '(tabs)') {
     const deeper = segments.length > 2 && !(segments[1] === 'pages' && ['board', 'folder', 'project'].includes(segments[2]!));
     if (deeper !== hidden) setHidden(deeper);
   }
 
   return (
-    <NativeTabs tintColor={colors.tx} backgroundColor={colors.bg} badgeBackgroundColor={colors.amber} minimizeBehavior="never" hidden={hidden} screenListeners={TAB_LISTENERS}>
+    <NativeTabs tintColor={colors.tx} backgroundColor={colors.bg} badgeBackgroundColor={colors.amber} minimizeBehavior="never" hidden={hidden && !split} screenListeners={TAB_LISTENERS}>
       <NativeTabs.Trigger name="today">
         <NativeTabs.Trigger.Label>Today</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="sun.max" md="wb_sunny" />

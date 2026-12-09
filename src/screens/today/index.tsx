@@ -11,6 +11,7 @@ import { ENSEMBLE_BOARD_ID } from '@/api/hub/pages-tree';
 import { workKeys } from '@/api/hub/today-work';
 import { AppText } from '@/components/app-text';
 import { Chip } from '@/components/chip';
+import { useAdaptive } from '@/components/adaptive';
 import { ErrorState } from '@/components/error-state';
 import { GlanceCard } from '@/components/glance-card';
 import { GlassButton } from '@/components/glass-button';
@@ -18,6 +19,7 @@ import { Icon } from '@/components/icon';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
 import { SectionHeader } from '@/components/section-header';
 import { usePullRefresh } from '@/components/pull-refresh';
+import { readableContent } from '@/components/readable-column';
 import { mockTodayView } from '@/mocks/today';
 import { boardHref, pageHref } from '@/screens/pages/links';
 import { MenuSheet } from '@/screens/pages/menu-sheet';
@@ -76,6 +78,8 @@ export function TodayScreen() {
   }
   // The spinner shows only for a pull, not for live-event or foreground refetches.
   const pull = usePullRefresh(reload);
+  // iPad: a readable column, and two columns side by side once the window is wide (docs/SYSTEM_DESIGN.md §3).
+  const { wide } = useAdaptive();
 
   return (
     <>
@@ -88,7 +92,7 @@ export function TodayScreen() {
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         style={{ backgroundColor: colors.bg }}
-        contentContainerStyle={{ paddingBottom: 120 }}
+        contentContainerStyle={[readableContent, { paddingBottom: 120 }, wide ? { maxWidth: TWO_COLUMNS } : null]}
         refreshControl={<RefreshControl {...pull} />}>
         <View style={{ paddingHorizontal: space.screen, gap: 2 }}>
           <AppText variant="largeTitle">{greeting()}</AppText>
@@ -105,14 +109,18 @@ export function TodayScreen() {
           </View>
         ) : null}
 
-        {view ? <TodayBody view={view} waiting={waiting} briefLoading={!config.useMocks && brief.isPending} onPin={openPicker} /> : null}
         {view ? (
-          <>
-            <TriageSection triage={view.triage} />
-            <RemindersSection reminders={view.reminders} />
-            <AgentsAtWorkSection waiting={waiting} />
-            <YourWeekSection week={view.week} />
-          </>
+          <View style={wide ? { flexDirection: 'row', alignItems: 'flex-start' } : null}>
+            <View style={wide ? { flex: 1, minWidth: 0 } : null}>
+              <TodayBody view={view} waiting={waiting} briefLoading={!config.useMocks && brief.isPending} onPin={openPicker} />
+            </View>
+            <View style={wide ? { flex: 1, minWidth: 0 } : null}>
+              <TriageSection triage={view.triage} />
+              <RemindersSection reminders={view.reminders} />
+              <AgentsAtWorkSection waiting={waiting} />
+              <YourWeekSection week={view.week} />
+            </View>
+          </View>
         ) : null}
       </ScrollView>
       <MenuSheet
@@ -263,6 +271,9 @@ function TodayLoading() {
     </View>
   );
 }
+
+/** Today's two columns on a wide iPad window, each a little under the readable width. */
+const TWO_COLUMNS = size.readable * 2 - space.screen * 4;
 
 function greeting() {
   const hour = new Date().getHours();

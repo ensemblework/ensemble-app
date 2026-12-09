@@ -17,6 +17,7 @@ import { LinkChip } from '@/components/link-chip';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
 import { PropertyRow } from '@/components/property-row';
 import { usePullRefresh } from '@/components/pull-refresh';
+import { readableContent } from '@/components/readable-column';
 import { colors, radius, space } from '@/theme';
 import { haptics } from '@/utils/haptics';
 
@@ -114,7 +115,7 @@ function RunBody({ detail, logText, logsLoading, onRefresh }: { detail: RunDetai
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{ paddingHorizontal: space.screen, paddingBottom: 140, paddingTop: space.sm }}
+        contentContainerStyle={[readableContent, { paddingHorizontal: space.screen, paddingBottom: 140, paddingTop: space.sm }]}
         refreshControl={<RefreshControl {...pull} />}>
         <Card style={{ padding: space.lg, flexDirection: 'row', alignItems: 'center', gap: space.md }}>
           <RunStatusMark state={state} size={22} />

@@ -10,6 +10,7 @@ import { ErrorState } from '@/components/error-state';
 import { GlassButton } from '@/components/glass-button';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
 import { usePullRefresh } from '@/components/pull-refresh';
+import { readableContent } from '@/components/readable-column';
 import { SettingSwitch } from '@/screens/settings/rows';
 import { colors, radius, space } from '@/theme';
 import { haptics } from '@/utils/haptics';
@@ -34,7 +35,7 @@ export function RoutinesScreen() {
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         style={{ backgroundColor: colors.bg }}
-        contentContainerStyle={{ paddingBottom: 60 }}
+        contentContainerStyle={[readableContent, { paddingBottom: 60 }]}
         refreshControl={<RefreshControl {...pull} />}>
         <ScreenTitle title="Routines" />
         <View style={{ paddingHorizontal: space.screen, paddingTop: space.xl, gap: 10 }}>

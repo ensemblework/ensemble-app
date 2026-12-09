@@ -5,6 +5,7 @@ import type { DirectoryPage } from '@/api/hub/pages';
 import { visibleRows, type PageTreeNode } from '@/api/hub/pages-tree';
 import { AppText } from '@/components/app-text';
 import { Icon, type IconName } from '@/components/icon';
+import { useInSidebar } from '@/components/split-view';
 import { colors, radius, space } from '@/theme';
 import { haptics } from '@/utils/haptics';
 
@@ -33,6 +34,8 @@ type TreeRowProps = {
   /** Shows a chevron: the row drills into a screen (a board, a folder, a project). */
   chevron?: boolean;
   dimmed?: boolean;
+  /** On an iPad: what this row opens is open beside the list. */
+  selected?: boolean;
 };
 
 /**
@@ -40,7 +43,9 @@ type TreeRowProps = {
  * pages), then the icon and title, which open it. Holding the row opens its menu. Long titles
  * stay on one line, cut at the end.
  */
-export function TreeRow({ icon, title, subtitle, count, countLabel = 'pages inside', depth, twisty, onToggle, onPress, onLongPress, starred, chevron, dimmed }: TreeRowProps) {
+export function TreeRow({ icon, title, subtitle, count, countLabel = 'pages inside', depth, twisty, onToggle, onPress, onLongPress, starred, chevron, dimmed, selected = false }: TreeRowProps) {
+  // In the list beside a detail (iPad) a row opens beside it rather than pushing, so it has no chevron.
+  const inSidebar = useInSidebar();
   return (
     <View style={{ minHeight: ROW, flexDirection: 'row', alignItems: 'center', paddingLeft: 4 + depth * INDENT, opacity: dimmed ? 0.55 : 1 }}>
       {/* The twisty and the row are separate buttons: one shows the pages inside, the other opens it.
@@ -64,6 +69,7 @@ export function TreeRow({ icon, title, subtitle, count, countLabel = 'pages insi
         accessibilityRole="button"
         accessibilityLabel={count ? `${title}, ${count} ${countLabel}` : title}
         accessibilityHint={onLongPress ? 'Hold for more actions' : undefined}
+        accessibilityState={selected ? { selected } : undefined}
         accessibilityActions={onLongPress ? [{ name: 'longpress', label: 'More actions' }] : undefined}
         onAccessibilityAction={onLongPress ? () => onLongPress() : undefined}
         onPress={onPress}
@@ -84,7 +90,7 @@ export function TreeRow({ icon, title, subtitle, count, countLabel = 'pages insi
           gap: 9,
           paddingRight: 4,
           borderRadius: radius.sm,
-          backgroundColor: pressed ? colors.s1 : 'transparent',
+          backgroundColor: selected ? colors.s2 : pressed ? colors.s1 : 'transparent',
         })}>
         <View style={{ width: 24, alignItems: 'center' }}>
           <Icon name={icon} size={19} color={colors.mu} />
@@ -107,7 +113,7 @@ export function TreeRow({ icon, title, subtitle, count, countLabel = 'pages insi
             {count}
           </AppText>
         ) : null}
-        {chevron ? <Icon name="chevronRight" size={12} color={colors.mu2} /> : null}
+        {chevron && !inSidebar ? <Icon name="chevronRight" size={12} color={colors.mu2} /> : null}
       </Pressable>
     </View>
   );
@@ -178,6 +184,8 @@ export function AddRow({ label, depth = 0, onPress }: { label: string; depth?: n
 
 export type PageRowHandlers = {
   open: (page: DirectoryPage) => void;
+  /** On an iPad: the page is open beside the list. */
+  isOpen?: (page: DirectoryPage) => boolean;
   menu: (page: DirectoryPage) => void;
   isFavourite: (id: string) => boolean;
 };
@@ -194,6 +202,7 @@ export function PageRow({ page, depth, count, twisty = 'none', onToggle, subtitl
       twisty={twisty}
       onToggle={onToggle}
       starred={handlers.isFavourite(page.id)}
+      selected={handlers.isOpen?.(page) ?? false}
       onPress={() => handlers.open(page)}
       onLongPress={() => handlers.menu(page)}
     />

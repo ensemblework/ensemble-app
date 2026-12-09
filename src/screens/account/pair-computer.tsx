@@ -6,6 +6,7 @@ import { formatPairingCode, rawPairingCode, timeLeft, usePairComputer } from '@/
 import { AppText } from '@/components/app-text';
 import { ErrorState } from '@/components/error-state';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
+import { readableContent } from '@/components/readable-column';
 import { PillButton } from '@/screens/more/ui';
 import { openWeb, WEB } from '@/screens/more/web';
 import { colors, radius, space } from '@/theme';
@@ -38,7 +39,7 @@ export function PairComputerScreen() {
   const notPhoneKey = error instanceof ApiError && !unverified && (error.status === 401 || error.status === 403);
 
   return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: colors.bg }} contentContainerStyle={{ paddingHorizontal: space.screen, paddingBottom: 60 }}>
+    <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: colors.bg }} contentContainerStyle={[readableContent, { paddingHorizontal: space.screen, paddingBottom: 60 }]}>
       <AppText variant="largeTitle" accessibilityRole="header">
         Pair a computer
       </AppText>

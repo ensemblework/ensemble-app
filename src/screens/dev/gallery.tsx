@@ -24,6 +24,7 @@ import { MemberCluster } from '@/components/member-cluster';
 import { FACE_COLORS, FACE_SHAPES, LEGACY_EYES, LEGACY_SHAPE, NodeFace } from '@/components/node-face';
 import { PropertyRow } from '@/components/property-row';
 import { SegmentedControl } from '@/components/segmented-control';
+import { SidebarToggle, SplitPlaceholder } from '@/components/split-view';
 import { StepsSummary } from '@/components/steps-summary';
 import { ToolCallRow, UsedTools } from '@/components/tool-call-row';
 import { traceLabel, traceRows, type TraceStep } from '@/components/trace-model';
@@ -329,6 +330,14 @@ export function GalleryScreen() {
 
       <Section id="traces" title="Traces">
         <TraceGallery />
+      </Section>
+
+      <Section id="ipad" title="iPad: list beside its detail">
+        <AppText variant="caption">The detail with nothing open, and its sidebar button (SplitView, docs/SYSTEM_DESIGN.md §3).</AppText>
+        <View style={{ height: 140, borderRadius: 16, borderWidth: 1, borderColor: colors.line, overflow: 'hidden' }}>
+          <SplitPlaceholder title="No chat open" body="Choose a chat, or make a node or crew with +." />
+        </View>
+        <SidebarToggle tab="node" />
       </Section>
     </ScrollView>
   );

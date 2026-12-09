@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useSheetCard } from '@/components/adaptive';
 import { AppText } from '@/components/app-text';
 import { Icon } from '@/components/icon';
 import { colors, radius, space } from '@/theme';
@@ -31,6 +32,8 @@ type Props = {
  */
 export function ChoiceSheet({ visible, title, subtitle, header, children, closeLabel = 'Cancel', onClose, maxHeight = '78%', onDismiss }: Props) {
   const insets = useSafeAreaInsets();
+  // iPad: a form sheet's width, centred, not stretched across the screen.
+  const card = useSheetCard();
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} onDismiss={onDismiss} statusBarTranslucent>
       <View style={{ flex: 1, justifyContent: 'flex-end' }}>
@@ -48,6 +51,7 @@ export function ChoiceSheet({ visible, title, subtitle, header, children, closeL
             borderColor: colors.line,
             overflow: 'hidden',
             borderCurve: 'continuous',
+            ...card,
           }}>
           <View style={{ paddingHorizontal: space.xl, paddingTop: space.lg, paddingBottom: space.sm, gap: 2 }}>
             <AppText variant="section" accessibilityRole="header">

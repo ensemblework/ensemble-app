@@ -8,6 +8,7 @@ import { useAddCrewNode, useMakeCrewLead, useRemoveCrewMember } from '@/api/node
 import { DEFAULT_CREW_NODES, useNodeDirectory, type NodeInfo, type NodeMember, type NodeRoomInfo } from '@/api/node/nodes';
 import { AppText } from '@/components/app-text';
 import { Icon } from '@/components/icon';
+import { readableContent } from '@/components/readable-column';
 import { colors, radius, space } from '@/theme';
 import { ActionMenu } from '@/screens/node-create/action-menu';
 import { FaceSlot, LeadBadge } from '@/screens/node-create/ui';
@@ -39,7 +40,7 @@ export function CrewMembersScreen({ roomId }: { roomId: string }) {
       <KeyboardAwareScrollView
         contentInsetAdjustmentBehavior="automatic"
         style={{ flex: 1, backgroundColor: colors.bg }}
-        contentContainerStyle={{ paddingHorizontal: space.screen, paddingTop: space.sm + headerInset, paddingBottom: insets.bottom + 40 }}
+        contentContainerStyle={[readableContent, { paddingHorizontal: space.screen, paddingTop: space.sm + headerInset, paddingBottom: insets.bottom + 40 }]}
         keyboardShouldPersistTaps="handled"
         bottomOffset={24}>
         {room && directory.data ? (

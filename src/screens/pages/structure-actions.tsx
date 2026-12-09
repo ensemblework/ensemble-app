@@ -1,5 +1,4 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { router } from 'expo-router';
 import { useState } from 'react';
 import { Alert } from 'react-native';
 
@@ -11,6 +10,7 @@ import { usePageDirectory, type DirectoryPage } from '@/api/hub/pages';
 import { undoDelete, type DeleteTarget } from '@/api/hub/pages-delete';
 import { ENSEMBLE_BOARD_ID } from '@/api/hub/pages-tree';
 import { useCreateProject, useDeleteProject, useUpdateProject, type ProjectSummary } from '@/api/hub/projects';
+import { useOpenDetail } from '@/components/split-view';
 import { haptics } from '@/utils/haptics';
 
 import { useFavourites } from './favourites';
@@ -65,6 +65,8 @@ export function confirmDelete(title: string, message: string, confirm: string, o
  * delete: a screen showing that page, board or project goes back before it can show it gone.
  */
 export function useStructureActions({ onLeaving }: { onLeaving?: (id: string) => void } = {}) {
+  // From the list beside a detail (iPad), what you make or open shows beside it; elsewhere it pushes.
+  const openDetail = useOpenDetail();
   const client = useQueryClient();
   const directory = usePageDirectory();
   const boards = useBoards();
@@ -120,8 +122,8 @@ export function useStructureActions({ onLeaving }: { onLeaving?: (id: string) =>
           .mutateAsync({ title, parentId: parent?.id ?? null })
           .then((page) => {
             haptics.success();
-            if (open) router.push(pageHref({ kind: 'page', id: page.id }));
-            else showPagesSnackbar(`“${title}” made.`, { label: 'Open', run: () => router.push(pageHref({ kind: 'page', id: page.id })) });
+            if (open) openDetail(pageHref({ kind: 'page', id: page.id }));
+            else showPagesSnackbar(`“${title}” made.`, { label: 'Open', run: () => openDetail(pageHref({ kind: 'page', id: page.id })) });
           })
           .catch(failed("Couldn't make the page")),
     });
@@ -139,7 +141,7 @@ export function useStructureActions({ onLeaving }: { onLeaving?: (id: string) =>
           .mutateAsync(title)
           .then((board) => {
             haptics.success();
-            router.push(boardHref(board.id));
+            openDetail(boardHref(board.id));
           })
           .catch(failed("Couldn't make the board")),
     });
@@ -156,7 +158,7 @@ export function useStructureActions({ onLeaving }: { onLeaving?: (id: string) =>
           .mutateAsync(name)
           .then((project) => {
             haptics.success();
-            router.push(projectHref(project.id));
+            openDetail(projectHref(project.id));
           })
           .catch(failed("Couldn't make the project")),
     });
@@ -255,7 +257,7 @@ export function useStructureActions({ onLeaving }: { onLeaving?: (id: string) =>
       title: page.title || 'Untitled',
       items,
       onSelect: (key) => {
-        if (key === 'folder') router.push(folderHref(page.id));
+        if (key === 'folder') openDetail(folderHref(page.id));
         else if (key === 'favourite') {
           haptics.select();
           favourites.toggle(page.id);
@@ -304,7 +306,7 @@ export function useStructureActions({ onLeaving }: { onLeaving?: (id: string) =>
           : []),
       ],
       onSelect: (key) => {
-        if (key === 'open') router.push(boardHref(boardId));
+        if (key === 'open') openDetail(boardHref(boardId));
         else if (key === 'favourite') {
           haptics.select();
           favourites.toggleBoard(boardId);
@@ -395,7 +397,7 @@ export function useStructureActions({ onLeaving }: { onLeaving?: (id: string) =>
         { key: 'delete', label: 'Delete project', destructive: true },
       ],
       onSelect: (key) => {
-        if (key === 'open') router.push(projectHref(project.id));
+        if (key === 'open') openDetail(projectHref(project.id));
         else if (key === 'favourite') {
           haptics.select();
           favourites.toggleProject(project.id);

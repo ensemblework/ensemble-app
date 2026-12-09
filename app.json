@@ -10,7 +10,15 @@
     "ios": {
       "icon": "./assets/expo.icon",
       "bundleIdentifier": "com.ensemblework.app",
-      "supportsTablet": false
+      "supportsTablet": true,
+      "infoPlist": {
+        "UISupportedInterfaceOrientations~ipad": [
+          "UIInterfaceOrientationPortrait",
+          "UIInterfaceOrientationPortraitUpsideDown",
+          "UIInterfaceOrientationLandscapeLeft",
+          "UIInterfaceOrientationLandscapeRight"
+        ]
+      }
     },
     "android": {
       "adaptiveIcon": {

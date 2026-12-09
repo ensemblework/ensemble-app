@@ -2,9 +2,10 @@ import { useCallback, useEffect, useRef } from 'react';
 import { Modal, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { readableInset } from '@/components/adaptive';
 import { AppText } from '@/components/app-text';
 import { Icon, type IconName } from '@/components/icon';
-import { colors, radius, space } from '@/theme';
+import { colors, radius, size, space } from '@/theme';
 import { haptics } from '@/utils/haptics';
 
 export type MenuItem = {
@@ -35,7 +36,9 @@ type Props = {
  */
 export function MenuSheet({ visible, title, items, onSelect, onClose }: Props) {
   const insets = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
+  const { height, width } = useWindowDimensions();
+  // iPad: a form sheet's width, centred, not stretched across the screen.
+  const side = readableInset(width, 10, size.form);
   const picked = useRef<string | null>(null);
   const latestSelect = useRef(onSelect);
   useEffect(() => {
@@ -70,7 +73,7 @@ export function MenuSheet({ visible, title, items, onSelect, onClose }: Props) {
       <Pressable accessibilityLabel="Close" onPress={onClose} style={{ flex: 1 }}>
         <View style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: colors.bg, opacity: 0.6 }} />
       </Pressable>
-      <View style={{ position: 'absolute', left: 10, right: 10, bottom: insets.bottom + space.sm, gap: space.sm }}>
+      <View style={{ position: 'absolute', left: side, right: side, bottom: insets.bottom + space.sm, gap: space.sm }}>
         <View style={{ maxHeight: height * 0.6, borderRadius: radius.md, borderCurve: 'continuous', backgroundColor: colors.s3, overflow: 'hidden' }}>
           {title ? (
             <View style={{ paddingHorizontal: space.lg, paddingVertical: space.md, borderBottomWidth: 1, borderBottomColor: colors.line }}>

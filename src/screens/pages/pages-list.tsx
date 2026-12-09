@@ -1,4 +1,3 @@
-import { Stack, router } from 'expo-router';
 import { useMemo, useState, type ReactNode } from 'react';
 import { RefreshControl, ScrollView, TextInput, View } from 'react-native';
 
@@ -7,12 +6,12 @@ import { usePageDirectory, type DirectoryPage } from '@/api/hub/pages';
 import { buildPageTree, ENSEMBLE_BOARD_ID, PAGE_SORTS, searchStructure, type PageTree } from '@/api/hub/pages-tree';
 import { useProjects, type ProjectSummary } from '@/api/hub/projects';
 import { AppText } from '@/components/app-text';
-import { AccountButton } from '@/components/account-button';
 import { ErrorState } from '@/components/error-state';
 import { GlassButton } from '@/components/glass-button';
 import { Icon } from '@/components/icon';
 import { LoadingRows } from '@/components/loading-skeleton';
 import { SegmentedControl } from '@/components/segmented-control';
+import { TabRootHeader, useDetailNav } from '@/components/split-view';
 import { colors, radius, space, type } from '@/theme';
 import { haptics } from '@/utils/haptics';
 
@@ -75,23 +74,20 @@ export function PagesListScreen() {
 
   return (
     <>
-      <Stack.Screen
-        options={{
-          headerLeft: () => <AccountButton />,
-          headerRight: () => (
-            <View style={{ flexDirection: 'row', gap: 10 }}>
-              <GlassButton
-                icon={searching ? 'close' : 'search'}
-                label={searching ? 'Close search' : 'Search'}
-                onPress={() => {
-                  setSearching((open) => !open);
-                  setQuery('');
-                }}
-              />
-              <GlassButton icon="add" label="New page, board or project" onPress={actions.newMenu} />
-            </View>
-          ),
-        }}
+      <TabRootHeader
+        right={() => (
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <GlassButton
+              icon={searching ? 'close' : 'search'}
+              label={searching ? 'Close search' : 'Search'}
+              onPress={() => {
+                setSearching((open) => !open);
+                setQuery('');
+              }}
+            />
+            <GlassButton icon="add" label="New page, board or project" onPress={actions.newMenu} />
+          </View>
+        )}
       />
       {searching ? <SearchResults query={query} header={header} actions={actions} /> : tab === 0 ? <PagesTab header={header} actions={actions} /> : tab === 1 ? <BoardsTab header={header} actions={actions} /> : <ProjectsTab header={header} actions={actions} />}
       <PagesSnackbar />
@@ -103,9 +99,11 @@ export function PagesListScreen() {
 type Actions = ReturnType<typeof useStructureActions>;
 
 function usePageHandlers(actions: Actions): PageRowHandlers {
+  const nav = useDetailNav();
   const favourites = useFavourites((state) => state.ids);
   return {
-    open: (page: DirectoryPage) => router.push(pageHref({ kind: page.kind, id: page.id })),
+    open: (page: DirectoryPage) => nav.open(pageHref({ kind: page.kind, id: page.id })),
+    isOpen: (page: DirectoryPage) => nav.isOpen(pageHref({ kind: page.kind, id: page.id })),
     menu: (page: DirectoryPage) => actions.pageMenu(page),
     isFavourite: (id: string) => favourites.includes(id),
   };
@@ -198,6 +196,7 @@ function PagesTab({ header, actions }: { header: ReactNode; actions: Actions }) 
 }
 
 function BoardGroups({ tree, expanded, toggle, actions, handlers, boards }: { tree: PageTree; expanded: ReadonlySet<string>; toggle: (key: string) => void; actions: Actions; handlers: PageRowHandlers; boards: Board[] | undefined }) {
+  const nav = useDetailNav();
   const favouriteBoards = useFavourites((state) => state.boards);
   return tree.boards.map((group) => {
     const key = `board:${group.board.id}`;
@@ -213,7 +212,9 @@ function BoardGroups({ tree, expanded, toggle, actions, handlers, boards }: { tr
           twisty={open ? 'open' : 'closed'}
           starred={favouriteBoards.includes(group.board.id)}
           onToggle={() => toggle(key)}
-          onPress={() => router.push(boardHref(group.board.id))}
+          selected={nav.isOpen(boardHref(group.board.id))}
+
+          onPress={() => nav.open(boardHref(group.board.id))}
           onLongPress={() => actions.boardMenu(group.board.id, board)}
         />
         {open ? <PageNodes nodes={group.nodes} depth={1} expanded={expanded} onToggle={toggle} handlers={handlers} /> : null}
@@ -224,6 +225,7 @@ function BoardGroups({ tree, expanded, toggle, actions, handlers, boards }: { tr
 
 /** Favourite boards, projects and pages, in that order. Ones that are gone are left out. */
 function Favourites({ pages, boards, projects, actions, handlers }: { pages: DirectoryPage[]; boards: Board[] | undefined; projects: ProjectSummary[] | undefined; actions: Actions; handlers: PageRowHandlers }) {
+  const nav = useDetailNav();
   const ids = useFavourites((state) => state.ids);
   const boardIds = useFavourites((state) => state.boards);
   const projectIds = useFavourites((state) => state.projects);
@@ -240,10 +242,10 @@ function Favourites({ pages, boards, projects, actions, handlers }: { pages: Dir
     <>
       <SectionLabel title="Favourites" />
       {boardRows.map((row) => (
-        <TreeRow key={`b:${row.id}`} icon="board" title={row.title} depth={0} twisty="none" chevron onPress={() => router.push(boardHref(row.id))} onLongPress={() => actions.boardMenu(row.id, row.board)} />
+        <TreeRow key={`b:${row.id}`} icon="board" title={row.title} depth={0} twisty="none" chevron selected={nav.isOpen(boardHref(row.id))} onPress={() => nav.open(boardHref(row.id))} onLongPress={() => actions.boardMenu(row.id, row.board)} />
       ))}
       {projectRows.map((project) => (
-        <TreeRow key={`p:${project.id}`} icon="project" title={project.name} depth={0} twisty="none" chevron dimmed={project.status === 'done'} onPress={() => router.push(projectHref(project.id))} onLongPress={() => actions.projectMenu(project)} />
+        <TreeRow key={`p:${project.id}`} icon="project" title={project.name} depth={0} twisty="none" chevron dimmed={project.status === 'done'} selected={nav.isOpen(projectHref(project.id))} onPress={() => nav.open(projectHref(project.id))} onLongPress={() => actions.projectMenu(project)} />
       ))}
       {pageRows.map((page) => (
         <PageRow key={page.id} page={page} depth={0} handlers={{ ...handlers, isFavourite: () => false }} />
@@ -254,6 +256,7 @@ function Favourites({ pages, boards, projects, actions, handlers }: { pages: Dir
 
 /** Boards: the Ensemble board, then the custom boards by name. */
 function BoardsTab({ header, actions }: { header: ReactNode; actions: Actions }) {
+  const nav = useDetailNav();
   const boards = useBoards();
   const directory = usePageDirectory();
   const favouriteBoards = useFavourites((state) => state.boards);
@@ -277,7 +280,9 @@ function BoardsTab({ header, actions }: { header: ReactNode; actions: Actions })
         twisty="none"
         chevron
         starred={favouriteBoards.includes(ENSEMBLE_BOARD_ID)}
-        onPress={() => router.push(boardHref(ENSEMBLE_BOARD_ID))}
+        selected={nav.isOpen(boardHref(ENSEMBLE_BOARD_ID))}
+
+        onPress={() => nav.open(boardHref(ENSEMBLE_BOARD_ID))}
         onLongPress={() => actions.boardMenu(ENSEMBLE_BOARD_ID)}
       />
       {boards.isPending ? (
@@ -297,7 +302,9 @@ function BoardsTab({ header, actions }: { header: ReactNode; actions: Actions })
             twisty="none"
             chevron
             starred={favouriteBoards.includes(board.id)}
-            onPress={() => router.push(boardHref(board.id))}
+            selected={nav.isOpen(boardHref(board.id))}
+
+            onPress={() => nav.open(boardHref(board.id))}
             onLongPress={() => actions.boardMenu(board.id, board)}
           />
         ))
@@ -310,6 +317,7 @@ function BoardsTab({ header, actions }: { header: ReactNode; actions: Actions })
 
 /** Projects: the active ones, then the done ones (folded until opened). */
 function ProjectsTab({ header, actions }: { header: ReactNode; actions: Actions }) {
+  const nav = useDetailNav();
   const projects = useProjects();
   const favouriteProjects = useFavourites((state) => state.projects);
   const [showDone, setShowDone] = useState(false);
@@ -329,7 +337,9 @@ function ProjectsTab({ header, actions }: { header: ReactNode; actions: Actions 
       chevron
       dimmed={project.status === 'done'}
       starred={favouriteProjects.includes(project.id)}
-      onPress={() => router.push(projectHref(project.id))}
+      selected={nav.isOpen(projectHref(project.id))}
+
+      onPress={() => nav.open(projectHref(project.id))}
       onLongPress={() => actions.projectMenu(project)}
     />
   );
@@ -361,6 +371,7 @@ function ProjectsTab({ header, actions }: { header: ReactNode; actions: Actions 
 
 /** Search: titles here at once; the server adds pages whose text matches, from two letters on. */
 function SearchResults({ query, header, actions }: { query: string; header: ReactNode; actions: Actions }) {
+  const nav = useDetailNav();
   const directory = usePageDirectory();
   const words = query.trim();
   const found = usePageDirectory(words, words.length >= 2);
@@ -398,7 +409,9 @@ function SearchResults({ query, header, actions }: { query: string; header: Reac
                 depth={0}
                 twisty="none"
                 chevron
-                onPress={() => router.push(boardHref(hit.id))}
+                selected={nav.isOpen(boardHref(hit.id))}
+
+                onPress={() => nav.open(boardHref(hit.id))}
                 onLongPress={() => actions.boardMenu(hit.id, boards.data?.find((board) => board.id === hit.id))}
               />
             ) : (
@@ -410,7 +423,9 @@ function SearchResults({ query, header, actions }: { query: string; header: Reac
                 depth={0}
                 twisty="none"
                 chevron
-                onPress={() => router.push(projectHref(hit.id))}
+                selected={nav.isOpen(projectHref(hit.id))}
+
+                onPress={() => nav.open(projectHref(hit.id))}
                 onLongPress={() => {
                   const project = projects.data?.find((each) => each.id === hit.id);
                   if (project) actions.projectMenu(project);

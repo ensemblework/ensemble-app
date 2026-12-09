@@ -12,6 +12,7 @@ import { ErrorState } from '@/components/error-state';
 import { Icon } from '@/components/icon';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
 import { usePullRefresh } from '@/components/pull-refresh';
+import { readableContent } from '@/components/readable-column';
 import { colors, radius, space } from '@/theme';
 import { haptics } from '@/utils/haptics';
 
@@ -67,7 +68,7 @@ export function RoutineScreen() {
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         style={{ backgroundColor: colors.bg }}
-        contentContainerStyle={{ paddingHorizontal: space.screen, paddingBottom: 80 }}
+        contentContainerStyle={[readableContent, { paddingHorizontal: space.screen, paddingBottom: 80 }]}
         refreshControl={<RefreshControl {...pull} />}>
         <AppText variant="largeTitle" accessibilityRole="header">
           {routine.title}

@@ -16,6 +16,7 @@ import { ErrorState } from '@/components/error-state';
 import { GlassSurface } from '@/components/glass-surface';
 import { Icon } from '@/components/icon';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
+import { readableContent } from '@/components/readable-column';
 import { colors, radius, space } from '@/theme';
 import { haptics } from '@/utils/haptics';
 import { goBackOr } from '@/utils/go-back';
@@ -123,7 +124,7 @@ export function NeedsMeDetailScreen() {
         <KeyboardAwareScrollView
           contentInsetAdjustmentBehavior="automatic"
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ paddingHorizontal: space.screen, paddingTop: space.sm, paddingBottom: approval ? (view.computerAsk ? 240 : 200) : 60 }}>
+          contentContainerStyle={[readableContent, { paddingHorizontal: space.screen, paddingTop: space.sm, paddingBottom: approval ? (view.computerAsk ? 240 : 200) : 60 }]}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
             {view.agent ? <Avatar kind="agent" agent={view.agent} size={56} status="needs-you" /> : node ? <NodeMark slug={node.slug} size={56} /> : <AgentMark agent={null} size={56} />}
             <View style={{ flex: 1 }}>

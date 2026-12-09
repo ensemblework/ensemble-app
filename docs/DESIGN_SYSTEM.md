@@ -29,6 +29,8 @@ All in `src/theme`. Never hard-code a colour, radius or font size in a screen.
 | `radius` | 6 · 12 · 16 · 18 · 22 · capsule | Rounded corners (use `borderCurve: 'continuous'`) |
 | `space.screen` | 20 | Side padding of every screen |
 | `size.iconButton` / `composer` / `tabBar` | 44 / 52 / 66 | Glass buttons, composer, floating tab bar |
+| `size.readable` / `form` | 720 / 540 | iPad and tablets: the widest column of text, lists and chats (`readableContent`); a form or a sheet the app draws (sign-in, `useSheetCard`) |
+| `size.sidebar` / `sidebarWide` | 320 / 360 | iPad and tablets: the list beside its detail (`SplitView`), from 1000 pt wide the larger |
 
 Type scale (`type` in `src/theme/typography.ts`, used through `<AppText variant=…>`):
 
@@ -113,6 +115,10 @@ Built (in `src/components/`):
 | `EffortPicker`, `EffortSheet`, `EffortField` | `effort-picker.tsx` | The model's thinking level (Auto and the levels it takes), context window ("200K", "922K") and fast mode, as the web's thinking picker; the field reads "Extra high · 922K". Nothing the model does not take is offered (`hasTuning`) |
 | `ModelChip` | `model-chip.tsx` | Read-only: the model a run used, with its thinking and context size ("Opus 5.5 · High · 1M"), named from what the computer reported. Props: `engine`, `model`, `effort`, `context`, `deviceId`, `logo` |
 | `FolderBrowserSheet` | `folder-browser.tsx` | Browse a paired computer's folders through the Code relay (places, path, sub-folders, New folder), trust a folder outside the workspace, start a git repository, or share it for runs (`share`). Falls back to the known folders on an older computer |
+| `useAdaptive`, `readableInset`, `useSheetCard` | `adaptive.ts` | iPad and tablets: the window's layout class (`split` from 700 pt, `wide` from 1000 pt, the list's width), side padding that centres a readable column in a list, and a sheet card at a form sheet's width. One code path: phones get `null` and their own padding. See SYSTEM_DESIGN.md §3 |
+| `SplitView`, `TabRootHeader`, `SplitPlaceholder`, `SidebarToggle` | `split-view.tsx` | iPad list beside its detail (Mail and Notes style) for Agents, Node, Pages and More. `useOpenDetail`, `useDetailNav`, `useIsOpenBeside` open a row beside the list and mark it; `usePaneWidth` is the width a screen in the Stack has; `useSplitStackOptions` sets the Stack's options. Path helpers in `split-paths.ts` (unit tested) |
+| `readableContent`, `formContent` | `readable-column.tsx` | Add to a scroll view's `contentContainerStyle`: centred at `size.readable` (or `size.form`) on a wide window, unchanged on a phone |
+| `useTabletRotation` | `tablet-rotation.ts` | Lets a tablet turn every way in Expo Go; phones stay in portrait |
 
 ### Haptics
 
