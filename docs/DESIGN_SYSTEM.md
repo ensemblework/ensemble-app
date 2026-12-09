@@ -117,7 +117,7 @@ Built (in `src/components/`):
 | `FolderBrowserSheet` | `folder-browser.tsx` | Browse a paired computer's folders through the Code relay (places, path, sub-folders, New folder), trust a folder outside the workspace, start a git repository, or share it for runs (`share`). Falls back to the known folders on an older computer |
 | `useAdaptive`, `readableInset`, `useSheetCard` | `adaptive.ts` | iPad and tablets: the window's layout class (`split` from 700 pt, `wide` from 1000 pt, the list's width), side padding that centres a readable column in a list, and a sheet card at a form sheet's width. One code path: phones get `null` and their own padding. See SYSTEM_DESIGN.md §3 |
 | `SplitView`, `TabRootHeader`, `SplitPlaceholder`, `SidebarToggle` | `split-view.tsx` | iPad list beside its detail (Mail and Notes style) for Agents, Node, Pages and More. `useOpenDetail`, `useDetailNav`, `useIsOpenBeside` open a row beside the list and mark it; `usePaneWidth` is the width a screen in the Stack has; `useSplitStackOptions` sets the Stack's options. Path helpers in `split-paths.ts` (unit tested) |
-| `readableContent`, `formContent` | `readable-column.tsx` | Add to a scroll view's `contentContainerStyle`: centred at `size.readable` (or `size.form`) on a wide window, unchanged on a phone |
+| `readableContent`, `formContent` | `readable-column.ts` | Add to a scroll view's `contentContainerStyle`: centred at `size.readable` (or `size.form`) on a wide window, unchanged on a phone |
 | `useTabletRotation` | `tablet-rotation.ts` | Lets a tablet turn every way in Expo Go; phones stay in portrait |
 
 ### Haptics
