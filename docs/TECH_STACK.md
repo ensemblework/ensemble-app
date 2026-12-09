@@ -15,7 +15,7 @@ Versions are pinned in `package.json`. Always add packages with `npx expo instal
 | Layer | Choice | Expo Go | Why |
 | --- | --- | --- | --- |
 | Language | TypeScript (strict) | — | Same language as the hub API and both web apps; types can be copied across |
-| App framework | **React Native 0.88 + Expo SDK 58** (New Architecture, React 19.3, React Compiler on) | yes | One codebase for iOS and Android; Expo Go for the iPhone without an Apple account; EAS cloud builds for Android; official Expo agent skills |
+| App framework | **React Native 0.88 + Expo SDK 58** (New Architecture, React 19.3, React Compiler on) | yes | One codebase for iPhone, iPad and Android; Expo Go for the iPhone without an Apple account; EAS cloud builds for Android; official Expo agent skills |
 | Navigation | **Expo Router** (file-based), **native tabs**, native stacks, form sheets | yes | Native tab bar (iOS 26 liquid glass), native headers with glass bar buttons, deep links for free |
 | Styling | React Native styles + **design tokens** in `src/theme` | yes | The design is one fixed dark theme; tokens are copied from the mockups' CSS. No styling library to learn or break. Matches the Expo skills (inline styles, `boxShadow`, `borderCurve`) |
 | Native controls | **`@expo/ui`** (SwiftUI / Jetpack Compose): switches, segmented controls, menus, context menus, bottom sheets | yes (SDK 56+) | Real native controls with no custom build |
@@ -33,6 +33,7 @@ Versions are pinned in `package.json`. Always add packages with `npx expo instal
 | Images | `expo-image` | yes | Caching, placeholders |
 | Files | `expo-file-system`, `expo-sharing`; add `expo-document-picker`, `expo-image-picker` with attachments | yes | Download + native share sheet (Save to Files, Open in…); attachments |
 | Haptics | `expo-haptics` | yes | Light feedback on taps and actions (iOS) |
+| Rotation | `expo-screen-orientation` | yes | Upright for a phone-sized window, every way for a tablet-sized one (`useTabletRotation`: Android tablets and foldables; iPadOS ignores locks while the app supports Split View, so an iPad turns anyway). The layout follows the window's width (SYSTEM_DESIGN.md §3) |
 | Node faces | **`@shopify/react-native-skia`** | yes | Port of the web's canvas face drawing, same shapes and animation states |
 | Markdown | `marked` (lexer only) + our own renderer | yes (JS) | Full control to match the design (link chips, code blocks); add when building chats |
 | Code view | `prism-react-renderer` | yes (JS) | Highlighted, read-only code in the file sheet; add when building it |

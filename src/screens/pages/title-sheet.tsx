@@ -48,7 +48,8 @@ export function TitleSheet({ request, onClose }: { request: TitleRequest | null;
   }
 
   return (
-    <PageSheet visible={request !== null} title={words?.title ?? ''} subtitle={words?.subtitle} onClose={onClose}>
+    // A name to type: on an iPad a centred card, which keeps above the keyboard (not a popover).
+    <PageSheet visible={request !== null} title={words?.title ?? ''} subtitle={words?.subtitle} onClose={onClose} popover={false}>
       <View style={{ paddingHorizontal: space.lg, paddingBottom: space.lg, gap: space.lg }}>
         <TextInput
           autoFocus

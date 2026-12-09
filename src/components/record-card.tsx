@@ -9,6 +9,7 @@ import { AgentGlyph } from '@/components/agent-logo';
 import { AppText } from '@/components/app-text';
 import { Icon, type IconName } from '@/components/icon';
 import { RECORD_KIND_LABEL, type RecordKind, type RecordLink } from '@/components/markdown-model';
+import { openInTab } from '@/components/split-view';
 import { colors, radius, space } from '@/theme';
 
 /**
@@ -40,9 +41,11 @@ const TASK_STATUS: Record<string, string> = {
 };
 
 export function openRecord(record: RecordLink) {
-  if (record.kind === 'page') router.push({ pathname: '/pages/[pageId]', params: { pageId: record.id } });
-  else if (record.kind === 'task') router.push({ pathname: '/pages/[pageId]', params: { pageId: record.id, kind: 'task' } });
-  else if (record.kind === 'file') router.push({ pathname: '/file/[id]', params: { id: record.id } });
+  if (record.kind === 'page' || record.kind === 'task') {
+    const href = { pathname: '/pages/[pageId]', params: record.kind === 'task' ? { pageId: record.id, kind: 'task' } : { pageId: record.id } } as const;
+    // On an iPad the page opens beside the Pages list, in place of the open one (openInTab).
+    openInTab(href, () => router.push(href));
+  } else if (record.kind === 'file') router.push({ pathname: '/file/[id]', params: { id: record.id } });
   else void WebBrowser.openBrowserAsync(`${config.webUrl}${record.path}`);
 }
 

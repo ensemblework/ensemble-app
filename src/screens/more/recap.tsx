@@ -7,6 +7,7 @@ import { ErrorState } from '@/components/error-state';
 import { GlassButton } from '@/components/glass-button';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
 import { usePullRefresh } from '@/components/pull-refresh';
+import { readableContent } from '@/components/readable-column';
 import { colors, radius, space } from '@/theme';
 
 import { Card, ScreenTitle, SectionLabel, StateBlock } from './ui';
@@ -39,7 +40,7 @@ export function RecapScreen() {
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         style={{ backgroundColor: colors.bg }}
-        contentContainerStyle={{ paddingBottom: 60 }}
+        contentContainerStyle={[readableContent, { paddingBottom: 60 }]}
         refreshControl={<RefreshControl {...pull} />}>
         {recap.isPending ? (
           <View style={{ paddingHorizontal: space.screen, gap: space.md }}>

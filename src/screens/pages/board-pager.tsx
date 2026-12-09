@@ -42,6 +42,8 @@ import {
   LIFT_SCALE,
   LIFT_SPRING,
   columnItems,
+  columnsInView,
+  heldColumn,
   overBin,
   placeOf,
   SIDE_DWELL,
@@ -59,6 +61,8 @@ const PAD = space.screen;
 /** Space between cards, as in the mockup, and above the first. */
 const CARD_GAP = 10;
 const LIST_TOP = 2;
+/** A column's own header (its name and count) when several columns are in view. */
+const COLUMN_HEADER = 34;
 /** Cards make room for a held card, and close up behind it, with the web board's reorder spring. */
 const MAKE_ROOM = LinearTransition.springify().stiffness(300).damping(26);
 
@@ -90,6 +94,8 @@ type Props = {
   onMove: (card: BoardCard, to: BoardColumnView, index: number) => void;
   /** A card was dropped on the bin (shown at the bottom while a card is held): delete it. */
   onDelete?: (card: BoardCard, column: BoardColumnView) => void;
+  /** How many columns the screen expects in view, until the board has measured itself (`columnsInView`). */
+  inViewHint?: number;
 };
 
 /**
@@ -100,11 +106,15 @@ type Props = {
  * is. While a card is held a bin shows at the bottom: let go over it and the card goes to
  * `onDelete` (which asks first). A plain tap still opens the card, and a swipe still scrolls.
  */
-export function BoardPager({ ref, columns, columnWidth, gap, initial, onCurrent, bottomInset, refreshing, onRefresh, renderCard, renderLifted, emptyText, onMove, onDelete }: Props) {
+export function BoardPager({ ref, columns, columnWidth, gap, initial, onCurrent, bottomInset, refreshing, onRefresh, renderCard, renderLifted, emptyText, onMove, onDelete, inViewHint = 1 }: Props) {
   const reduced = useReducedMotion();
   const pager = useAnimatedRef<Animated.ScrollView>();
   const step = columnWidth + gap;
   const [size, setSize] = useState({ width: 0, height: 0 });
+  // An iPad shows several whole columns at once (`boardColumnWidth`): each gets a header, any of
+  // them takes a held card, and the board turns until its last column is in view.
+  const inView = size.width ? columnsInView(size.width, columnWidth, gap, PAD) : inViewHint;
+  const listTop = LIST_TOP + (inView > 1 ? COLUMN_HEADER : 0);
   const [held, setHeld] = useState<Held | null>(null);
   const [slot, setSlot] = useState<{ column: number; index: number } | null>(null);
   // A dropped card waits, still held, until the board shows it in its new place (the query cache
@@ -311,7 +321,7 @@ export function BoardPager({ ref, columns, columnWidth, gap, initial, onCurrent,
     // Resting at a side turns the board to the next column, then again after a longer wait.
     const side = armed.get() ? sideOf(at.x, width, SIDE_EDGE) : 0;
     const next = page.get() + side;
-    if (side !== 0 && next >= 0 && next < count) {
+    if (side !== 0 && next >= 0 && next <= count - inView) {
       dwell.set(dwell.get() + dt * 1000);
       if (dwell.get() >= SIDE_DWELL) {
         dwell.set(SIDE_DWELL - SIDE_REPEAT);
@@ -325,7 +335,7 @@ export function BoardPager({ ref, columns, columnWidth, gap, initial, onCurrent,
     }
 
     // Near the top or bottom, the column under the card scrolls by itself.
-    const column = page.get();
+    const column = heldColumn(at.x, pagerX.get(), page.get(), inView, PAD, columnWidth, gap, count, target.get().column);
     // With the bin there, the column scrolls down just above it.
     const listEnd = canBin.get() ? binTop(height, bottomInset) : height - bottomInset;
     const ySpeed = armed.get() ? edgeSpeed(at.y, 0, listEnd, AUTOSCROLL_EDGE, AUTOSCROLL_SPEED) : 0;
@@ -345,7 +355,7 @@ export function BoardPager({ ref, columns, columnWidth, gap, initial, onCurrent,
     // The gap goes where the card's middle is, among the cards as they stand with the gap where
     // it is now (so going back needs crossing a card again, and the gap never flickers).
     const aimedNow = target.get();
-    const { others } = stackColumn(order.get()[column] ?? [], heights.get(), active.id, aimedNow.column === column ? aimedNow.index : null, active.height, LIST_TOP, CARD_GAP);
+    const { others } = stackColumn(order.get()[column] ?? [], heights.get(), active.id, aimedNow.column === column ? aimedNow.index : null, active.height, listTop, CARD_GAP);
     const middle = at.y - active.grabY + active.height / 2 + (scrolls.get()[column] ?? 0);
     const index = dropIndex(others, middle);
     const aimed = target.get();
@@ -399,7 +409,7 @@ export function BoardPager({ ref, columns, columnWidth, gap, initial, onCurrent,
       scheduleOnRN(moveSlot, active.from.column, active.from.index);
     }
     const { column, index } = target.get();
-    const { gapY } = stackColumn(order.get()[column] ?? [], heights.get(), active.id, index, active.height, LIST_TOP, CARD_GAP);
+    const { gapY } = stackColumn(order.get()[column] ?? [], heights.get(), active.id, index, active.height, listTop, CARD_GAP);
     // Aim at where the board will rest if it is still turning to this column.
     const turning = turningTo.get();
     const toX = PAD + column * step - (turning >= 0 ? turning * step : pagerX.get());
@@ -430,10 +440,12 @@ export function BoardPager({ ref, columns, columnWidth, gap, initial, onCurrent,
       const lists = order.get();
       const x = event.x + pagerX.get();
       const column = columnAt(x, PAD, columnWidth, gap, lists.length);
-      // Only the column in view: the next one only peeks in.
-      if (column < 0 || column !== page.get()) return;
+      // Only a column in view: on a phone the next one only peeks in.
+      if (column < 0 || column < page.get() || column >= page.get() + inView) return;
+      // Not on a column's header (several columns in view): under it the list may be scrolled.
+      if (inView > 1 && event.y < COLUMN_HEADER) return;
       const y = event.y + (scrolls.get()[column] ?? 0);
-      const { others } = stackColumn(lists[column] ?? [], heights.get(), null, null, 0, LIST_TOP, CARD_GAP);
+      const { others } = stackColumn(lists[column] ?? [], heights.get(), null, null, 0, listTop, CARD_GAP);
       const box = hitCard(others, y);
       if (!box) return;
       const id = box.id;
@@ -505,7 +517,9 @@ export function BoardPager({ ref, columns, columnWidth, gap, initial, onCurrent,
   const binGlow = useAnimatedStyle(() => ({ opacity: hover.get() }));
   const shadowStyle = useAnimatedStyle(() => ({ opacity: Math.min(1, Math.max(0, lift.get())) }));
 
-  const trailing = Math.max(PAD, size.width - PAD - columnWidth);
+  // An iPad shows several whole columns at once: all of them stay at full strength, and the board
+  // stops at its last column instead of turning it to the left edge.
+  const trailing = inView > 1 ? PAD : Math.max(PAD, size.width - PAD - columnWidth);
   const liftedColumn = held ? columns[held.from.column] : undefined;
 
   return (
@@ -548,6 +562,7 @@ export function BoardPager({ ref, columns, columnWidth, gap, initial, onCurrent,
                 width={columnWidth}
                 height={size.height}
                 step={step}
+                inView={inView}
                 pagerX={pagerX}
                 dragging={held !== null}
                 heldId={held?.card.id ?? null}
@@ -640,6 +655,8 @@ type ColumnProps = {
   height: number;
   /** Column width plus the gap, and how far the board is turned: the column fades by its place. */
   step: number;
+  /** How many whole columns fit across the board (1 on a phone, more on an iPad). */
+  inView: number;
   pagerX: SharedValue<number>;
   dragging: boolean;
   /** The held card, folded away here if it is in this column. */
@@ -660,7 +677,7 @@ type ColumnProps = {
 };
 
 /** One column: its own list, so a long column never leaves a short one scrolled out of sight. */
-const Column = memo(function Column({ column, index, total, width, height, step, pagerX, dragging, heldId, landedId, gapAt, gapHeight, bottomInset, refreshing, onRefresh, renderCard, emptyText, heights, scrolls, maxScrolls, scrollRequest }: ColumnProps) {
+const Column = memo(function Column({ column, index, total, width, height, step, inView, pagerX, dragging, heldId, landedId, gapAt, gapHeight, bottomInset, refreshing, onRefresh, renderCard, emptyText, heights, scrolls, maxScrolls, scrollRequest }: ColumnProps) {
   const list = useAnimatedRef<Animated.ScrollView>();
   const viewport = useRef(0);
   const content = useRef(0);
@@ -670,7 +687,8 @@ const Column = memo(function Column({ column, index, total, width, height, step,
   // out as it leaves, so no sliver of it shows at the left edge.
   const fade = useAnimatedStyle(() => {
     const offset = index * step - pagerX.get();
-    return { opacity: offset >= 0 ? interpolate(offset, [0, step], [1, 0.45], 'clamp') : interpolate(offset, [-step * 0.6, 0], [0, 1], 'clamp') };
+    const past = offset - (inView - 1) * step;
+    return { opacity: past >= 0 ? interpolate(past, [0, step], [1, 0.45], 'clamp') : offset >= 0 ? 1 : interpolate(offset, [-step * 0.6, 0], [0, 1], 'clamp') };
   });
 
   const onScroll = useAnimatedScrollHandler(
@@ -712,8 +730,19 @@ const Column = memo(function Column({ column, index, total, width, height, step,
 
   return (
     <Animated.View style={[{ width, height }, fade]}>
+      {inView > 1 ? (
+        <View accessibilityRole="header" style={{ height: COLUMN_HEADER, flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: 2 }}>
+          <AppText variant="headline" numberOfLines={1} style={{ flexShrink: 1 }}>
+            {column.name}
+          </AppText>
+          <AppText variant="meta" style={{ color: colors.mu2 }}>
+            {column.cards.length}
+          </AppText>
+        </View>
+      ) : null}
       <Animated.ScrollView
         ref={list}
+        style={{ flex: 1 }}
         scrollEnabled={!dragging}
         showsVerticalScrollIndicator={false}
         onScroll={onScroll}
@@ -750,7 +779,7 @@ const Column = memo(function Column({ column, index, total, width, height, step,
             {emptyText(column)}
           </AppText>
         ) : null}
-        <Dots count={total} current={index} />
+        {inView > 1 ? null : <Dots count={total} current={index} />}
       </Animated.ScrollView>
     </Animated.View>
   );

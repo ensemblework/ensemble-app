@@ -9,11 +9,13 @@ import { useApply, useDismissedApply } from '@/api/hub/decisions-apply';
 import type { NeedsMeCounts, NeedsMeFilter, NeedsMeItem } from '@/api/hub/decisions-list';
 import { useSettleNodeCard } from '@/api/hub/decisions-node';
 import type { DecisionView } from '@/api/hub/decisions-view';
+import { readableInset, useAdaptive } from '@/components/adaptive';
 import { AppText } from '@/components/app-text';
 import { EmptyState } from '@/components/empty-state';
 import { ErrorState } from '@/components/error-state';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
 import { usePullRefresh } from '@/components/pull-refresh';
+import { readableContent } from '@/components/readable-column';
 import { colors, radius, space } from '@/theme';
 import { haptics } from '@/utils/haptics';
 
@@ -49,6 +51,8 @@ const EMPTY_FILTER: Record<NeedsMeFilter, string> = {
 type Row = NeedsMeItem | { type: 'observe-header'; key: string } | { type: 'observe'; key: string; view: DecisionView };
 
 export function NeedsMeScreen() {
+  // iPad: the cards keep a readable width, centred.
+  const { width } = useAdaptive();
   const router = useRouter();
   const [filter, setFilter] = useState<NeedsMeFilter>('all');
   const { list, ready, failed, decisionsFailed, refresh } = useNeedsMe(filter);
@@ -181,7 +185,7 @@ export function NeedsMeScreen() {
       ) : null}
 
       {clear ? (
-        <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: colors.bg }} contentContainerStyle={{ flexGrow: 1 }}>
+        <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: colors.bg }} contentContainerStyle={[readableContent, { flexGrow: 1 }]}>
           {header}
           <View style={{ flex: 1, justifyContent: 'center', paddingVertical: 80 }}>
             <EmptyState
@@ -201,7 +205,7 @@ export function NeedsMeScreen() {
           ) : null}
         </ScrollView>
       ) : decisionsFailed && total === 0 ? (
-        <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: colors.bg }} contentContainerStyle={{ flexGrow: 1 }}>
+        <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: colors.bg }} contentContainerStyle={[readableContent, { flexGrow: 1 }]}>
           <View style={{ paddingHorizontal: space.screen }}>
             <AppText variant="largeTitle">Needs me</AppText>
           </View>
@@ -233,7 +237,7 @@ export function NeedsMeScreen() {
           keyboardShouldPersistTaps="handled"
           contentInsetAdjustmentBehavior="automatic"
           style={{ backgroundColor: colors.bg }}
-          contentContainerStyle={{ paddingBottom: 60 }}
+          contentContainerStyle={{ paddingBottom: 60, paddingHorizontal: readableInset(width, 0) }}
           refreshControl={<RefreshControl {...pull} />}
         />
       )}

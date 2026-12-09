@@ -16,6 +16,8 @@ import { ErrorState } from '@/components/error-state';
 import { GlassSurface } from '@/components/glass-surface';
 import { Icon } from '@/components/icon';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
+import { readableContent } from '@/components/readable-column';
+import { openInTab } from '@/components/split-view';
 import { colors, radius, space } from '@/theme';
 import { haptics } from '@/utils/haptics';
 import { goBackOr } from '@/utils/go-back';
@@ -123,7 +125,7 @@ export function NeedsMeDetailScreen() {
         <KeyboardAwareScrollView
           contentInsetAdjustmentBehavior="automatic"
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ paddingHorizontal: space.screen, paddingTop: space.sm, paddingBottom: approval ? (view.computerAsk ? 240 : 200) : 60 }}>
+          contentContainerStyle={[readableContent, { paddingHorizontal: space.screen, paddingTop: space.sm, paddingBottom: approval ? (view.computerAsk ? 240 : 200) : 60 }]}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
             {view.agent ? <Avatar kind="agent" agent={view.agent} size={56} status="needs-you" /> : node ? <NodeMark slug={node.slug} size={56} /> : <AgentMark agent={null} size={56} />}
             <View style={{ flex: 1 }}>
@@ -250,7 +252,8 @@ export function NeedsMeDetailScreen() {
  * the thread when the Agents tab has not been opened yet.
  */
 function openThread(router: ReturnType<typeof useRouter>, threadId: string) {
-  router.dismissTo({ pathname: '/agents/[threadId]', params: { threadId } }, { withAnchor: true });
+  const href = { pathname: '/agents/[threadId]', params: { threadId } } as const;
+  openInTab(href, () => router.dismissTo(href, { withAnchor: true }));
 }
 
 function Label({ children }: { children: string }) {

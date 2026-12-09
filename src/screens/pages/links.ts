@@ -23,3 +23,19 @@ export function folderHref(pageId: string): Href {
 export function projectHref(projectId: string): Href {
   return { pathname: '/pages/project/[projectId]', params: { projectId } };
 }
+
+/**
+ * Whether deleting `goneId` takes away the detail open beside the Pages list
+ * on an iPad (`openPath`, e.g. `/pages/p1` or `/pages/board/b1`): it is that
+ * page, board or project, or a page inside it.
+ */
+export function openDetailGoes(openPath: string | null, goneId: string, parentOf: (id: string) => string | null | undefined): boolean {
+  const openId = openPath?.split('/').pop();
+  if (!openId) return false;
+  const seen = new Set<string>();
+  for (let id: string | null | undefined = decodeURIComponent(openId); id && !seen.has(id); id = parentOf(id)) {
+    if (id === goneId) return true;
+    seen.add(id);
+  }
+  return false;
+}

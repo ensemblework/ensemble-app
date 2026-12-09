@@ -1,6 +1,7 @@
 import { Stack } from 'expo-router';
 
-import { tabStackScreenOptions } from '@/components/tab-stack-options';
+import { SplitView, useSplitStackOptions } from '@/components/split-view';
+import { AgentsHomeScreen } from '@/screens/agents/home';
 
 /**
  * The tab's root stays under any screen another area opens in this tab (as
@@ -16,12 +17,17 @@ export const unstable_settings = { anchor: 'index' };
  * A thread goes back only from the screen's edge (`fullScreenGestureEnabled:
  * false`): on iOS 26 a swipe anywhere goes back by default, which took the
  * sideways swipe of a table, a code block or an image strip.
+ *
+ * On an iPad the threads sit beside the open thread (`SplitView`).
  */
 export default function AgentsStack() {
+  const screenOptions = useSplitStackOptions('agents');
   return (
-    <Stack screenOptions={tabStackScreenOptions}>
-      <Stack.Screen name="index" />
-      <Stack.Screen name="[threadId]" options={{ fullScreenGestureEnabled: false }} />
-    </Stack>
+    <SplitView tab="agents" root="/agents" sidebar={<AgentsHomeScreen />}>
+      <Stack screenOptions={screenOptions}>
+        <Stack.Screen name="index" />
+        <Stack.Screen name="[threadId]" options={{ fullScreenGestureEnabled: false }} />
+      </Stack>
+    </SplitView>
   );
 }

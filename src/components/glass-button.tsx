@@ -1,7 +1,9 @@
+import { useRef, type ComponentRef } from 'react';
 import { Pressable } from 'react-native';
 
 import { GlassSurface } from '@/components/glass-surface';
 import { Icon, type IconName } from '@/components/icon';
+import { noteAnchor, noteTouch } from '@/components/popover';
 import { size } from '@/theme';
 import { haptics } from '@/utils/haptics';
 
@@ -14,12 +16,20 @@ type Props = {
 
 /** The 44 pt round glass icon button used for back, •••, +, search and the bell. */
 export function GlassButton({ icon, onPress, label }: Props) {
+  // Its frame, for a menu it opens to sit beside it on an iPad (src/components/popover.ts).
+  const ref = useRef<ComponentRef<typeof Pressable>>(null);
   return (
     <GlassSurface interactive style={{ width: size.iconButton, height: size.iconButton, borderRadius: size.iconButton / 2 }}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={label}
         hitSlop={6}
+        ref={ref}
+        onPressIn={(event) => {
+          // Where it was pressed, at once (a menu may open on this very press), then its exact frame.
+          noteTouch(event);
+          ref.current?.measureInWindow((x, y, width, height) => noteAnchor({ x, y, width, height }));
+        }}
         onPress={() => {
           haptics.tap();
           onPress?.();

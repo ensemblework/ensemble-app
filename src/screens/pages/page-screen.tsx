@@ -12,6 +12,7 @@ import { usePageDraft } from '@/api/hub/pages-draft';
 import { useMentionEntities } from '@/api/hub/pages-mentions';
 import { useTask, useTaskRuns } from '@/api/hub/pages-task';
 import { ApiError } from '@/api/client';
+import { useAdaptive } from '@/components/adaptive';
 import { AgentGlyph } from '@/components/agent-logo';
 import { AppText } from '@/components/app-text';
 import { ErrorState } from '@/components/error-state';
@@ -20,8 +21,9 @@ import { GlassSurface } from '@/components/glass-surface';
 import { Icon } from '@/components/icon';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
 import { MarkdownView } from '@/components/markdown-view';
+import { readableContent } from '@/components/readable-column';
 import type { PageEditorHandle, PageEditorState, PageMentionTarget, PageSuggestion } from '@/dom/page-editor/commands';
-import { colors, radius, space, type } from '@/theme';
+import { colors, radius, size, space, type } from '@/theme';
 import { goBackOr } from '@/utils/go-back';
 import { haptics } from '@/utils/haptics';
 
@@ -95,6 +97,9 @@ export function PageScreen({ target, focusTitle = false }: { target: PageTarget;
 function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focusTitle: boolean; onDeleted: () => void }) {
   const isTask = target.kind === 'task';
   const insets = useSafeAreaInsets();
+  // iPad: the page keeps a readable width, and its buttons sit in the bar at the top, away from
+  // the bottom right corner where a hand rests to write (Apple Pencil ink comes to this screen).
+  const { split } = useAdaptive();
   const page = usePage(target.id, !isTask);
   const taskPage = useTaskPage(target.id, isTask);
   const task = useTask(target.id, isTask);
@@ -417,6 +422,12 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
         options={{
           headerRight: () => (
             <View style={{ flexDirection: 'row', gap: 10 }}>
+              {split && isTask ? (
+                <FloatingButton label="Assign to an agent" hint="Choose a run profile or an agent for this task" onPress={assign} diameter={size.iconButton}>
+                  <AgentGlyph engine="ensemble" size={22} />
+                </FloatingButton>
+              ) : null}
+              {split && editable && state.ready ? <GlassButton icon="insertBlock" label="Insert a block" onPress={() => setPanel('insert')} /> : null}
               <GlassButton icon="share" label="Share" onPress={() => void Share.share({ message: `${savedTitle || 'Page'}: ${pageWebUrl(target)}`, url: pageWebUrl(target) })} />
               <GlassButton icon="more" label="More" onPress={() => setMenu(true)} />
             </View>
@@ -437,7 +448,8 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
           metrics.current.viewport = event.nativeEvent.layout.height;
           setViewport(event.nativeEvent.layout.height);
         }}
-        style={{ backgroundColor: colors.bg }}>
+        style={{ backgroundColor: colors.bg }}
+        contentContainerStyle={readableContent}>
         <View style={{ paddingHorizontal: SIDE, paddingTop: space.sm }}>
           {icon ? <Icon name={icon} size={40} color={colors.tx2} /> : null}
           {titleKnown ? (
@@ -541,12 +553,12 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
         <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 10 }}>
           <SaveBanner status={state.status} error={state.error} onRetry={retry} onReload={() => void reload()} onKeep={() => void overwrite()} />
           <View pointerEvents="box-none" style={{ flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: space.sm + 2, paddingHorizontal: space.screen }}>
-            {isTask ? (
+            {isTask && !split ? (
               <FloatingButton label="Assign to an agent" hint="Choose a run profile or an agent for this task" onPress={assign}>
                 <AgentGlyph engine="ensemble" size={24} />
               </FloatingButton>
             ) : null}
-            {editable && state.ready ? (
+            {editable && state.ready && !split ? (
               <FloatingButton label="Insert a block" onPress={() => setPanel('insert')}>
                 <Icon name="insertBlock" size={20} />
               </FloatingButton>
@@ -575,9 +587,9 @@ function isEmptyDoc(doc: { content?: readonly { type: string; content?: readonly
 }
 
 /** A round glass button at the bottom right while the keyboard is down. */
-function FloatingButton({ label, hint, onPress, children }: { label: string; hint?: string; onPress: () => void; children: ReactNode }) {
+function FloatingButton({ label, hint, onPress, children, diameter = FLOAT_BAR }: { label: string; hint?: string; onPress: () => void; children: ReactNode; diameter?: number }) {
   return (
-    <GlassSurface interactive fill="glass" style={{ width: FLOAT_BAR, height: FLOAT_BAR, borderRadius: FLOAT_BAR / 2 }}>
+    <GlassSurface interactive fill="glass" style={{ width: diameter, height: diameter, borderRadius: diameter / 2 }}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={label}

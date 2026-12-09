@@ -1,6 +1,7 @@
 import { Stack } from 'expo-router';
 
-import { tabStackScreenOptions } from '@/components/tab-stack-options';
+import { SplitView, useSplitStackOptions } from '@/components/split-view';
+import { MoreScreen } from '@/screens/more';
 
 /**
  * The tab's root stays under any screen another area opens in this tab (as
@@ -9,6 +10,12 @@ import { tabStackScreenOptions } from '@/components/tab-stack-options';
  */
 export const unstable_settings = { anchor: 'index' };
 
+/** On an iPad the More list sits beside the open screen, as in iPad Settings (`SplitView`, docs/SYSTEM_DESIGN.md §3). */
 export default function MoreStack() {
-  return <Stack screenOptions={tabStackScreenOptions} />;
+  const screenOptions = useSplitStackOptions('more');
+  return (
+    <SplitView tab="more" root="/more" sidebar={<MoreScreen />}>
+      <Stack screenOptions={screenOptions} />
+    </SplitView>
+  );
 }

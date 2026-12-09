@@ -22,6 +22,7 @@ export function ThreadRow({
   unread,
   withPlace,
   child = false,
+  selected = false,
   onPress,
   onLongPress,
 }: {
@@ -29,6 +30,8 @@ export function ThreadRow({
   unread: boolean;
   withPlace: boolean;
   child?: boolean;
+  /** On an iPad: this thread is open beside the list. */
+  selected?: boolean;
   onPress: () => void;
   onLongPress: () => void;
 }) {
@@ -39,6 +42,7 @@ export function ThreadRow({
       accessibilityRole="button"
       accessibilityLabel={[thread.title, unread ? 'unread' : null, subtitle, time].filter(Boolean).join(', ')}
       accessibilityHint="Opens the thread. Long press for more"
+      accessibilityState={{ selected }}
       accessibilityActions={[{ name: 'longpress', label: 'Thread actions' }]}
       onAccessibilityAction={onLongPress}
       onPress={onPress}
@@ -52,8 +56,12 @@ export function ThreadRow({
         flexDirection: 'row',
         alignItems: 'center',
         gap: child ? 12 : 14,
-        paddingLeft: child ? 36 : 4,
-        paddingRight: 4,
+        paddingLeft: (child ? 36 : 4) + (selected ? space.sm : 0),
+        paddingRight: 4 + (selected ? space.sm : 0),
+        marginHorizontal: selected ? -space.sm : 0,
+        borderRadius: radius.md,
+        borderCurve: 'continuous',
+        backgroundColor: selected ? colors.s2 : 'transparent',
         opacity: pressed ? 0.6 : 1,
       })}>
       {child ? <View style={{ position: 'absolute', left: 22, top: 0, bottom: '50%', width: 10, borderLeftWidth: 1.5, borderBottomWidth: 1.5, borderBottomLeftRadius: 8, borderColor: colors.s3 }} /> : null}

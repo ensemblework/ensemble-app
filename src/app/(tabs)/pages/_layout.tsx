@@ -1,6 +1,7 @@
 import { Stack } from 'expo-router';
 
-import { tabStackScreenOptions } from '@/components/tab-stack-options';
+import { SplitView, useSplitStackOptions } from '@/components/split-view';
+import { PagesListScreen } from '@/screens/pages/pages-list';
 
 /**
  * The tab's root stays under any screen another area opens in this tab (as
@@ -9,6 +10,12 @@ import { tabStackScreenOptions } from '@/components/tab-stack-options';
  */
 export const unstable_settings = { anchor: 'index' };
 
+/** On an iPad the pages, boards and projects sit beside the open one (`SplitView`, docs/SYSTEM_DESIGN.md §3). */
 export default function PagesStack() {
-  return <Stack screenOptions={tabStackScreenOptions} />;
+  const screenOptions = useSplitStackOptions('pages');
+  return (
+    <SplitView tab="pages" root="/pages" sidebar={<PagesListScreen />}>
+      <Stack screenOptions={screenOptions} />
+    </SplitView>
+  );
 }

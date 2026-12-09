@@ -215,6 +215,13 @@ export const size = {
   glanceHeight: 84,
   /** Date pill. */
   datePill: 28,
+  /** iPad and tablets (src/components/adaptive.ts): the longest line of text, list or chat before the column centres itself. */
+  readable: 720,
+  /** iPad and tablets: a form on its own (sign-in, a short sheet), about an iPad form sheet's width. */
+  form: 540,
+  /** iPad and tablets: the list beside a detail (Mail and Notes style), by window width. */
+  sidebar: 320,
+  sidebarWide: 360,
 } as const;
 
 export type ColorToken = keyof typeof colors;

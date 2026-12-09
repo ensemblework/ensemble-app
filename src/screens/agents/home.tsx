@@ -1,5 +1,5 @@
 import { FlashList } from '@shopify/flash-list';
-import { Stack, router } from 'expo-router';
+import { router } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Pressable, RefreshControl, TextInput, View } from 'react-native';
 
@@ -10,13 +10,13 @@ import { useDevices } from '@/api/hub/devices';
 import { isLive, useThreads, type ThreadSummary } from '@/api/hub/threads';
 import { useAgentProjects, useDeleteThread, useMoveThread, usePurgeThread, useRenameThread, useRestoreThread, useStopThread, useThreadBin } from '@/api/hub/threads-actions';
 import { AppText } from '@/components/app-text';
-import { AccountButton } from '@/components/account-button';
 import { AgentLogo } from '@/components/agent-logo';
 import { ErrorState } from '@/components/error-state';
 import { GlassButton } from '@/components/glass-button';
 import { Icon } from '@/components/icon';
 import { ListRow } from '@/components/list-row';
 import { LoadingRows } from '@/components/loading-skeleton';
+import { closeOpenDetail, hrefPath, TabRootHeader, useInSidebar, useOpenDetail, useSidebarSelection } from '@/components/split-view';
 import { useAboveTabBar } from '@/components/tab-bar-inset';
 import { useSheetState } from '@/components/use-sheet-state';
 import { colors, radius, size, space, type } from '@/theme';
@@ -60,6 +60,10 @@ const UNDO_MS = 5000;
 
 export function AgentsHomeScreen() {
   const composerBottom = useAboveTabBar();
+  // On an iPad the list sits beside the open thread: a row opens there and stays marked.
+  const openDetail = useOpenDetail();
+  const openPath = useSidebarSelection();
+  const inSidebar = useInSidebar();
   const threads = useThreads();
   const decisions = usePendingDecisions();
   const decide = useDecide();
@@ -215,6 +219,8 @@ export function AgentsHomeScreen() {
             onSuccess: () => {
               haptics.success();
               showUndo(thread.id, 'Moved to the Bin.');
+              // On an iPad, the deleted thread no longer stays open beside the list (read now, as the server answers).
+              closeOpenDetail('agents', (path) => path === hrefPath(threadHref(thread.id)));
             },
             onError: (error) => Alert.alert("Couldn't delete it", error instanceof Error ? error.message : 'Try again.'),
           }),
@@ -232,7 +238,7 @@ export function AgentsHomeScreen() {
   function onThreadAction(key: string) {
     const thread = actionsFor;
     if (!thread) return;
-    if (key === 'open') router.push({ pathname: '/agents/[threadId]', params: { threadId: thread.id } });
+    if (key === 'open') openDetail(threadHref(thread.id));
     if (key === 'rename') setTimeout(() => renaming.open(thread), MODAL_SWAP_MS);
     if (key === 'pin') {
       haptics.select();
@@ -265,28 +271,26 @@ export function AgentsHomeScreen() {
 
   return (
     <>
-      <Stack.Screen
-        options={{
-          headerLeft: () => <AccountButton />,
-          headerRight: () => (
-            <View style={{ flexDirection: 'row', gap: 10 }}>
-              <GlassButton
-                icon="search"
-                label={searching ? 'Close search' : 'Search threads'}
-                onPress={() => {
-                  setSearching((on) => !on);
-                  setQuery('');
-                }}
-              />
-              <GlassButton icon="add" label="New thread" onPress={() => router.push('/new-thread')} />
-            </View>
-          ),
-        }}
+      <TabRootHeader
+        right={() => (
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <GlassButton
+              icon="search"
+              label={searching ? 'Close search' : 'Search threads'}
+              onPress={() => {
+                setSearching((on) => !on);
+                setQuery('');
+              }}
+            />
+            <GlassButton icon="add" label="New thread" onPress={() => router.push('/new-thread')} />
+          </View>
+        )}
       />
       <FlashList
         data={items}
         keyExtractor={(item) => item.key}
         getItemType={(item) => item.type}
+        extraData={openPath}
         contentInsetAdjustmentBehavior="automatic"
         style={{ backgroundColor: colors.bg }}
         contentContainerStyle={{ paddingHorizontal: space.screen, paddingBottom: 200 }}
@@ -361,7 +365,8 @@ export function AgentsHomeScreen() {
                   unread={item.unread}
                   withPlace={item.withPlace}
                   child={item.child}
-                  onPress={() => router.push({ pathname: '/agents/[threadId]', params: { threadId: item.thread.id } })}
+                  selected={openPath !== null && openPath === hrefPath(threadHref(item.thread.id))}
+                  onPress={() => openDetail(threadHref(item.thread.id))}
                   onLongPress={() => actions.open(item.thread)}
                 />
               );
@@ -378,12 +383,13 @@ export function AgentsHomeScreen() {
           }
         }}
       />
-      {/* Just above the tab bar (see useAboveTabBar for why the inset already holds the bar on iOS). */}
-      <ComposerLauncher bottom={composerBottom} />
+      {/* Just above the tab bar (see useAboveTabBar for why the inset already holds the bar on iOS).
+          Not in the column beside a thread on an iPad: the thread has its own composer, and + opens New thread. */}
+      {inSidebar ? null : <ComposerLauncher bottom={composerBottom} />}
       {undo ? (
         <UndoBar
           text={undo.text}
-          bottom={composerBottom + size.composer + space.md}
+          bottom={inSidebar ? composerBottom : composerBottom + size.composer + space.md}
           onUndo={() => {
             restoreThread(undo.id);
             setUndo(null);
@@ -503,6 +509,10 @@ function ComputerCapsule({ name, online, onPress }: { name: string; online: bool
       <Icon name="chevronDown" size={13} color={colors.mu} />
     </Pressable>
   );
+}
+
+function threadHref(threadId: string) {
+  return { pathname: '/agents/[threadId]', params: { threadId } } as const;
 }
 
 /** "Ask an agent…" above the tab bar. It opens New thread, where the prompt is written. */

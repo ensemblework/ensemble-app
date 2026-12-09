@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Stack, router } from 'expo-router';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Pressable, View, useWindowDimensions } from 'react-native';
+import { Alert, Pressable, View } from 'react-native';
 
 import { boardKeys, ENSEMBLE_BOARD_TITLE, ENSEMBLE_COLUMNS, useBoard, useBoards, useCreateCard, useMoveCard, withoutCard, type BoardCard as Card, type BoardColumnView, type BoardView } from '@/api/hub/boards';
 import { useLiveJobs, type LiveJob } from '@/api/hub/boards-jobs';
@@ -9,6 +9,7 @@ import { ApiError } from '@/api/client';
 import { labelColor, useBoardLabels } from '@/api/hub/labels';
 import { ENSEMBLE_BOARD_ID } from '@/api/hub/pages-tree';
 import { useMe } from '@/api/hub/shell';
+import { useAdaptive } from '@/components/adaptive';
 import { AppText } from '@/components/app-text';
 import type { AgentKind } from '@/components/avatar';
 import { BoardCard } from '@/components/board-card';
@@ -17,12 +18,14 @@ import { GlassButton } from '@/components/glass-button';
 import { useHeaderOverlap } from '@/components/header-overlap';
 import { Icon } from '@/components/icon';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
+import { usePaneWidth } from '@/components/split-view';
 import { useAboveTabBar } from '@/components/tab-bar-inset';
 import { colors, radius, space } from '@/theme';
 import { haptics } from '@/utils/haptics';
 import { goBackOr } from '@/utils/go-back';
 
 import { ColumnTabs } from './board-column-tabs';
+import { boardColumnWidth, columnsInView } from './board-drag';
 import { BoardPager, type BoardPagerHandle } from './board-pager';
 import { agentOf, shortDueLabel, tagTone } from './format';
 import { boardHref, pageHref } from './links';
@@ -72,8 +75,11 @@ export function BoardScreen({ boardId }: { boardId: string }) {
   });
   const headerHeight = useHeaderOverlap();
   const bottomInset = useAboveTabBar(0);
-  const { width } = useWindowDimensions();
-  const columnWidth = Math.min(COLUMN, width - space.screen * 2 - 20);
+  // iPad: whole columns share the pane beside the list (`boardColumnWidth`).
+  const paneWidth = usePaneWidth();
+  const { split } = useAdaptive();
+  const columnWidth = boardColumnWidth(paneWidth, split, { column: COLUMN, gap: GAP, pad: space.screen });
+  const inView = columnsInView(paneWidth, columnWidth, GAP, space.screen);
 
   // The Ensemble board opens on In progress, the work going on now (as in the mockup).
   const [start] = useState(boardId === ENSEMBLE_BOARD_ID ? IN_PROGRESS : 0);
@@ -253,7 +259,7 @@ export function BoardScreen({ boardId }: { boardId: string }) {
           </View>
         ) : (
           <>
-            <ColumnTabs tabs={tabs} current={page} onSelect={show} />
+            <ColumnTabs tabs={tabs} current={page} inView={inView} onSelect={show} />
             <BoardPager
               ref={pager}
               columns={columns}
@@ -261,6 +267,7 @@ export function BoardScreen({ boardId }: { boardId: string }) {
               gap={GAP}
               initial={start}
               onCurrent={setCurrent}
+              inViewHint={inView}
               bottomInset={bottomInset}
               refreshing={pulling}
               onRefresh={pull}

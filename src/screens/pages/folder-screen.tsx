@@ -9,6 +9,7 @@ import { EmptyState } from '@/components/empty-state';
 import { ErrorState } from '@/components/error-state';
 import { GlassButton } from '@/components/glass-button';
 import { LoadingRows } from '@/components/loading-skeleton';
+import { readableContent } from '@/components/readable-column';
 import { colors, space } from '@/theme';
 import { goBackOr } from '@/utils/go-back';
 
@@ -69,7 +70,7 @@ export function FolderScreen({ pageId }: { pageId: string }) {
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         style={{ backgroundColor: colors.bg }}
-        contentContainerStyle={{ paddingHorizontal: space.screen, paddingBottom: 140 }}
+        contentContainerStyle={[readableContent, { paddingHorizontal: space.screen, paddingBottom: 140 }]}
         refreshControl={
           <RefreshControl
             refreshing={pulling}

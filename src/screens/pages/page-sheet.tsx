@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from '@/components/app-text';
 import { Icon } from '@/components/icon';
+import { useSheetPlacement } from '@/components/popover';
 import { colors, radius, space } from '@/theme';
 
 type Props = {
@@ -14,6 +15,8 @@ type Props = {
   onClose: () => void;
   /** A Close (x) in the corner, for a sheet without a Cancel of its own (docs/SYSTEM_DESIGN.md §3). */
   closeButton?: boolean;
+  /** On an iPad, open by the control that opened it (default). `false` for a sheet with a text field: a centred card stays above the keyboard. */
+  popover?: boolean;
   children: ReactNode;
 };
 
@@ -22,12 +25,14 @@ type Props = {
  * with the keyboard down), drawn like the page's other menus (`menu-sheet.tsx`): the page dims
  * behind it and a tap there closes it, as do its Cancel or Close (x) and Android's back.
  */
-export function PageSheet({ visible, title, subtitle, onClose, closeButton = false, children }: Props) {
+export function PageSheet({ visible, title, subtitle, onClose, closeButton = false, popover = true, children }: Props) {
   const insets = useSafeAreaInsets();
+  // iPad: a popover by the control that opened it, else a form sheet's width, centred (src/components/popover.ts).
+  const placement = useSheetPlacement(visible, { popover });
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <KeyboardAvoidingView behavior={process.env.EXPO_OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end' }}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: colors.dim }} />
+        <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: placement.popover ? 'transparent' : colors.dim }} />
         <View
           accessibilityViewIsModal
           style={{
@@ -39,6 +44,7 @@ export function PageSheet({ visible, title, subtitle, onClose, closeButton = fal
             borderWidth: 1,
             borderColor: colors.glassLine,
             overflow: 'hidden',
+            ...(placement.popover ?? placement.card),
           }}>
           <View style={{ flexDirection: 'row', alignItems: 'flex-start', paddingLeft: space.lg + 2, paddingRight: space.md, paddingTop: space.lg, paddingBottom: space.sm }}>
             <View style={{ flex: 1, gap: 2 }}>

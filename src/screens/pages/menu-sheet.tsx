@@ -2,9 +2,11 @@ import { useCallback, useEffect, useRef } from 'react';
 import { Modal, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { readableInset } from '@/components/adaptive';
 import { AppText } from '@/components/app-text';
 import { Icon, type IconName } from '@/components/icon';
-import { colors, radius, space } from '@/theme';
+import { useSheetPlacement } from '@/components/popover';
+import { colors, radius, size, space } from '@/theme';
 import { haptics } from '@/utils/haptics';
 
 export type MenuItem = {
@@ -35,7 +37,12 @@ type Props = {
  */
 export function MenuSheet({ visible, title, items, onSelect, onClose }: Props) {
   const insets = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
+  const { height, width } = useWindowDimensions();
+  // iPad: a popover by the control that opened it (no Cancel: a tap outside closes it, as on iPad),
+  // else a form sheet's width, centred (src/components/popover.ts).
+  const placement = useSheetPlacement(visible);
+  const side = readableInset(width, 10, size.form);
+  const frame = placement.popover ?? { left: side, right: side, bottom: insets.bottom + space.sm };
   const picked = useRef<string | null>(null);
   const latestSelect = useRef(onSelect);
   useEffect(() => {
@@ -68,10 +75,10 @@ export function MenuSheet({ visible, title, items, onSelect, onClose }: Props) {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} onDismiss={runPicked} statusBarTranslucent>
       <Pressable accessibilityLabel="Close" onPress={onClose} style={{ flex: 1 }}>
-        <View style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: colors.bg, opacity: 0.6 }} />
+        <View style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: colors.bg, opacity: placement.popover ? 0 : 0.6 }} />
       </Pressable>
-      <View style={{ position: 'absolute', left: 10, right: 10, bottom: insets.bottom + space.sm, gap: space.sm }}>
-        <View style={{ maxHeight: height * 0.6, borderRadius: radius.md, borderCurve: 'continuous', backgroundColor: colors.s3, overflow: 'hidden' }}>
+      <View style={[{ position: 'absolute', gap: space.sm }, frame]}>
+        <View style={{ maxHeight: placement.popover ? '100%' : height * 0.6, borderRadius: radius.md, borderCurve: 'continuous', backgroundColor: colors.s3, overflow: 'hidden' }}>
           {title ? (
             <View style={{ paddingHorizontal: space.lg, paddingVertical: space.md, borderBottomWidth: 1, borderBottomColor: colors.line }}>
               <AppText variant="meta" style={{ textAlign: 'center' }}>
@@ -104,21 +111,23 @@ export function MenuSheet({ visible, title, items, onSelect, onClose }: Props) {
             ))}
           </ScrollView>
         </View>
-        <Pressable
-          accessibilityRole="button"
-          onPress={onClose}
-          style={({ pressed }) => ({
-            height: 56,
-            borderRadius: radius.md,
-            borderCurve: 'continuous',
-            alignItems: 'center',
-            justifyContent: 'center',
-            backgroundColor: pressed ? colors.s2 : colors.s3,
-          })}>
-          <AppText variant="sheetItem" style={{ fontWeight: '600', color: colors.blue }}>
-            Cancel
-          </AppText>
-        </Pressable>
+        {placement.popover ? null : (
+          <Pressable
+            accessibilityRole="button"
+            onPress={onClose}
+            style={({ pressed }) => ({
+              height: 56,
+              borderRadius: radius.md,
+              borderCurve: 'continuous',
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: pressed ? colors.s2 : colors.s3,
+            })}>
+            <AppText variant="sheetItem" style={{ fontWeight: '600', color: colors.blue }}>
+              Cancel
+            </AppText>
+          </Pressable>
+        )}
       </View>
     </Modal>
   );

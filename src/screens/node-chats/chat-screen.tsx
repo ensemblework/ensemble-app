@@ -25,6 +25,7 @@ import {
   useSendMessage,
   useStopRoom,
 } from '@/api/node/messages';
+import { readableInset } from '@/components/adaptive';
 import { AppText } from '@/components/app-text';
 import { useOpenFile } from '@/screens/more/open-file';
 import { Composer } from '@/components/composer';
@@ -37,6 +38,7 @@ import { KeyboardRoom } from '@/components/keyboard-room';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
 import { useSheetState } from '@/components/use-sheet-state';
 import { MemberCluster } from '@/components/member-cluster';
+import { usePaneWidth } from '@/components/split-view';
 import { colors, radius, size, space } from '@/theme';
 import { haptics } from '@/utils/haptics';
 
@@ -85,6 +87,8 @@ function nodeInfos(members: NodeRoom['members'] | undefined): Map<string, NodeIn
  */
 export function ChatScreen({ roomId }: { roomId: string }) {
   const { focus } = useLocalSearchParams<{ focus?: string }>();
+  // iPad: the messages and the composer keep a readable width, centred in the pane.
+  const paneWidth = usePaneWidth();
   const boot = useNodeBootstrap();
   const rooms = boot.data?.rooms;
   const room = useMemo(() => rooms?.find((row) => row.id === roomId), [rooms, roomId]);
@@ -344,7 +348,7 @@ export function ChatScreen({ roomId }: { roomId: string }) {
               />
             )}
           </View>
-          <View style={{ paddingHorizontal: 14, paddingTop: 6, paddingBottom: bottom }}>
+          <View style={{ paddingHorizontal: readableInset(paneWidth, 14), paddingTop: 6, paddingBottom: bottom }}>
             {!verified ? (
               <AppText variant="caption" style={{ textAlign: 'center', marginBottom: 8 }}>
                 Verify your email in Ensemble to talk to nodes.
@@ -421,6 +425,7 @@ function ChatList({
   onLoadOlder: () => Promise<void>;
   empty: ReactNode;
 }) {
+  const paneWidth = usePaneWidth();
   const drafts = useRoomDrafts(roomId);
   const statuses = useRoomStatuses(roomId);
   const localAnswers = useLocalAnswers((s) => s.byCard);
@@ -533,7 +538,7 @@ function ChatList({
         keyboardShouldPersistTaps="handled"
         contentInsetAdjustmentBehavior="never"
         // Inverted: paddingTop is under the newest message, paddingBottom is the room for the header at the top.
-        contentContainerStyle={{ paddingTop: space.lg, paddingBottom: top + 6, paddingHorizontal: space.lg }}
+        contentContainerStyle={{ paddingTop: space.lg, paddingBottom: top + 6, paddingHorizontal: readableInset(paneWidth, space.lg) }}
         // Inverted: the footer is drawn at the top, above the oldest message.
         ListFooterComponent={loadingOlder ? <ActivityIndicator color={colors.mu} style={{ paddingVertical: space.md }} /> : undefined}
       />

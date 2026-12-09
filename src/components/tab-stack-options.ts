@@ -30,8 +30,13 @@ export const stackDefaults: StackOptions = {
  * it. Android has no `contentInsetAdjustmentBehavior`, so scroll views would
  * start under a see-through header. Content that pads itself below the header
  * uses `useHeaderOverlap` (0 on Android).
+ *
+ * The web preview is drawn like Android: the browser has no
+ * `contentInsetAdjustmentBehavior` either, so with a see-through header the
+ * first lines of every screen sat under it in screenshots, which the iPhone
+ * and iPad never show.
  */
-const opaqueHeader = process.env.EXPO_OS === 'android';
+const opaqueHeader = process.env.EXPO_OS !== 'ios';
 
 export const tabStackOptions: StackOptions = {
   ...stackDefaults,

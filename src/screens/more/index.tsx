@@ -1,4 +1,4 @@
-import { router, type Href } from 'expo-router';
+import type { Href } from 'expo-router';
 import { useMemo } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 
@@ -9,6 +9,7 @@ import { useRuns } from '@/api/hub/runs';
 import { clockTime, routineRow, runRow, runsSummary } from '@/api/hub/runs-view';
 import { AppText } from '@/components/app-text';
 import { Icon, type IconName } from '@/components/icon';
+import { TabRootHeader, useInSidebar, useIsOpenBeside, useOpenDetail } from '@/components/split-view';
 import { colors, radius, space } from '@/theme';
 import { haptics } from '@/utils/haptics';
 
@@ -48,6 +49,7 @@ export function MoreScreen() {
 
   return (
     <>
+      <TabRootHeader />
       <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: colors.bg }} contentContainerStyle={{ paddingBottom: 120 }}>
         <ScreenTitle title="More" />
         <View style={{ paddingHorizontal: space.screen, paddingTop: space.xl }}>
@@ -69,13 +71,18 @@ export function MoreScreen() {
 
 /** One More row (`.crow`): icon box, title, subtitle, chevron. */
 function MoreRow({ href, icon, title, subtitle, divider }: { href: Href; icon: IconName; title: string; subtitle: string; divider?: boolean }) {
+  // On an iPad the list sits beside what it opens, as in iPad Settings: the open row is marked and has no chevron.
+  const open = useOpenDetail();
+  const inSidebar = useInSidebar();
+  const selected = useIsOpenBeside(href);
   return (
     <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${title}, ${subtitle}`}
+        accessibilityState={{ selected }}
         onPress={() => {
           haptics.tap();
-          router.push(href);
+          open(href);
         }}
         style={({ pressed }) => ({
           flexDirection: 'row',
@@ -85,7 +92,7 @@ function MoreRow({ href, icon, title, subtitle, divider }: { href: Href; icon: I
           paddingVertical: 14,
           borderTopWidth: divider ? 1 : 0,
           borderTopColor: colors.line,
-          backgroundColor: pressed ? colors.s2 : 'transparent',
+          backgroundColor: selected ? colors.s3 : pressed ? colors.s2 : 'transparent',
         })}>
         <View style={{ width: 36, height: 36, borderRadius: radius.sm, borderCurve: 'continuous', backgroundColor: colors.s2, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name={icon} size={19} color={colors.tx2} />
@@ -98,7 +105,7 @@ function MoreRow({ href, icon, title, subtitle, divider }: { href: Href; icon: I
             {subtitle}
           </AppText>
         </View>
-        <Icon name="chevronRight" size={16} color={colors.mu2} />
+        {inSidebar ? null : <Icon name="chevronRight" size={16} color={colors.mu2} />}
     </Pressable>
   );
 }

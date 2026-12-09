@@ -1,17 +1,17 @@
 import { FlashList } from '@shopify/flash-list';
-import { router, Stack } from 'expo-router';
+import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, RefreshControl, View } from 'react-native';
 
 import { useNodeBootstrap, useNodeWaiting } from '@/api/node/bootstrap';
 import { AppText } from '@/components/app-text';
-import { AccountButton } from '@/components/account-button';
 import { Badge } from '@/components/badge';
 import { ErrorState } from '@/components/error-state';
 import { GlassButton } from '@/components/glass-button';
 import { Icon } from '@/components/icon';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
 import { MemberCluster } from '@/components/member-cluster';
+import { TabRootHeader, useIsOpenBeside, useOpenDetail } from '@/components/split-view';
 import { useAboveTabBar } from '@/components/tab-bar-inset';
 import { colors, radius, size, space } from '@/theme';
 import { haptics } from '@/utils/haptics';
@@ -49,16 +49,14 @@ export function ChatsScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <Stack.Screen
-        options={{
-          headerLeft: () => <AccountButton size={size.iconButton} />,
-          headerRight: () => (
-            <View style={{ flexDirection: 'row', gap: 10 }}>
-              <GlassButton icon="search" label="Search chats" onPress={() => router.push('/node/search')} />
-              <GlassButton icon="add" label="Create a node or crew" onPress={() => router.push('/create')} />
-            </View>
-          ),
-        }}
+      <TabRootHeader
+        avatarSize={size.iconButton}
+        right={() => (
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <GlassButton icon="search" label="Search chats" onPress={() => router.push('/node/search')} />
+            <GlassButton icon="add" label="Create a node or crew" onPress={() => router.push('/create')} />
+          </View>
+        )}
       />
       <FlashList
         data={boot.data ? rows : []}
@@ -136,14 +134,31 @@ const ROW_CLUSTER = 58;
 const ROW_CLUSTER_FACE = 39;
 
 function ChatRow({ row }: { row: ChatRowModel }) {
+  const open = useOpenDetail();
+  const href = { pathname: '/node/[roomId]', params: { roomId: row.id } } as const;
+  // On an iPad the open chat's row stays marked in the list beside it.
+  const selected = useIsOpenBeside(href);
   const needs = row.waiting > 0;
   const label = [row.title, row.unread ? `${row.unread} unread` : null, needs ? 'needs you' : null, row.empty ? null : row.preview, row.time || null].filter(Boolean).join(', ');
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      onPress={() => router.push({ pathname: '/node/[roomId]', params: { roomId: row.id } })}
-      style={({ pressed }) => ({ minHeight: 74, paddingVertical: 6, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 2, opacity: pressed ? 0.7 : 1 })}>
+      accessibilityState={{ selected }}
+      onPress={() => open(href)}
+      style={({ pressed }) => ({
+        minHeight: 74,
+        paddingVertical: 6,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 14,
+        paddingHorizontal: selected ? space.sm : 2,
+        marginHorizontal: selected ? -6 : 0,
+        borderRadius: radius.md,
+        borderCurve: 'continuous',
+        backgroundColor: selected ? colors.s2 : 'transparent',
+        opacity: pressed ? 0.7 : 1,
+      })}>
       <View>
         {row.kind === 'crew' ? <MemberCluster members={row.members} size={ROW_CLUSTER} faceSize={ROW_CLUSTER_FACE} label={`${row.title} crew`} /> : <ChatFace appearance={row.face} size={ROW_FACE} />}
         {needs ? (

@@ -4,7 +4,7 @@ Rules for every coding agent working in this repo (Claude Code, Codex, Cursor, G
 
 ## What this is
 
-The Ensemble phone app: **Ensemble** (Today, Agents, Needs me, Pages & Boards, More) and **Ensemble Node** (chats with nodes and crews) in **one** Expo / React Native app. iPhone first, Android from the same code. For the owner and friends, installed by hand; no store releases.
+The Ensemble phone app: **Ensemble** (Today, Agents, Needs me, Pages & Boards, More) and **Ensemble Node** (chats with nodes and crews) in **one** Expo / React Native app. iPhone first; iPad, Android phones and tablets from the same code (one code path, width breakpoints: docs/SYSTEM_DESIGN.md §3, "iPad and tablets"). For the owner and friends, installed by hand; no store releases.
 
 The backend is **not** here. The app is a client of the existing hub API (`ensemblework/ensemble`, `apps/hub-api`), which serves both Ensemble (`/api/*`) and Node (`/api/node/*`).
 
@@ -64,6 +64,7 @@ pnpm skills:restore          # restore agent skills from skills-lock.json
 - **Expo Router.** Routes live in `src/app/`: every file there is a screen, `_layout.tsx` files define navigators. Keep non-route code (components, hooks, utils) outside `src/app/`.
 - Import `Link`, `router`, `Stack` and `useLocalSearchParams` from `expo-router`. In SDK 56+ never import from `@react-navigation/*`; use `expo-router/react-navigation`.
 - Tabs are native tabs (`expo-router/native-tabs`); each tab has its own Stack. Needs me, Settings, Create and the sheets open from the root Stack (`src/app/_layout.tsx`).
+- iPad: Agents, Node, Pages and More wrap their Stack in `SplitView` (`src/components/split-view.tsx`), so the list sits beside its detail from 700 pt wide. A list opens a row with `useOpenDetail()`, never `router.push`; scrolling screens keep a readable width (`readableContent`). Never fork a tablet screen.
 - Docs: https://docs.expo.dev/router/introduction.md
 
 ## Building with EAS
@@ -105,7 +106,7 @@ Installed in `.agents/skills/` (Codex, Cursor, Copilot), linked into `.claude/sk
 ## Done means
 
 1. `pnpm check` passes (typecheck, lint, tests).
-2. The screen was looked at on a phone (Expo Go on the iPhone) or, if you cannot run one, in `pnpm web` at 393 × 852, and you say which. Attach screenshots to the PR.
+2. The screen was looked at on a phone (Expo Go on the iPhone) or, if you cannot run one, in `pnpm web` at 393 × 852, and you say which. A screen that changes on iPad is also looked at an iPad size (1024 × 1366 and 1366 × 1024). Attach screenshots to the PR.
 3. Loading, error, empty and content states exist for anything that loads data.
 4. It still runs in Expo Go.
 5. SCREENS.md and any affected doc are updated in the same PR.

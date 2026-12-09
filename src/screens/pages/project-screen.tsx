@@ -12,6 +12,7 @@ import { Icon } from '@/components/icon';
 import { LoadingRows } from '@/components/loading-skeleton';
 import { MarkdownView } from '@/components/markdown-view';
 import { Tag } from '@/components/tag';
+import { readableContent } from '@/components/readable-column';
 import { colors, radius, space } from '@/theme';
 import { haptics } from '@/utils/haptics';
 import { goBackOr } from '@/utils/go-back';
@@ -82,7 +83,7 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         style={{ backgroundColor: colors.bg }}
-        contentContainerStyle={{ paddingHorizontal: space.screen, paddingBottom: 140 }}
+        contentContainerStyle={[readableContent, { paddingHorizontal: space.screen, paddingBottom: 140 }]}
         refreshControl={
           <RefreshControl
             refreshing={pulling}

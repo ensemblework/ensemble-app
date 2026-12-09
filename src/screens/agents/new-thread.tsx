@@ -20,6 +20,7 @@ import { FolderBrowserSheet } from '@/components/folder-browser';
 import { Icon } from '@/components/icon';
 import { ModelField, ModelPickerSheet } from '@/components/model-picker';
 import { SegmentedControl } from '@/components/segmented-control';
+import { openInTab } from '@/components/split-view';
 import { colors, radius, space, type } from '@/theme';
 import { goBackOr } from '@/utils/go-back';
 import { haptics } from '@/utils/haptics';
@@ -148,8 +149,12 @@ export function NewThreadScreen() {
         onSuccess: ({ threadId }) => {
           haptics.success();
           if (folderPath) rememberFolder(computer.id, folderPath);
-          router.back();
-          router.push({ pathname: '/agents/[threadId]', params: { threadId } });
+          const href = { pathname: '/agents/[threadId]', params: { threadId } } as const;
+          // On an iPad the new thread replaces the open one beside the list (openInTab).
+          openInTab(href, () => {
+            router.back();
+            router.push(href);
+          });
         },
         // The prompt, images and choices stay as they are, to try again.
         onError: (error) => {

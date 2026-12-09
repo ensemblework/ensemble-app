@@ -6,11 +6,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { faceOf, useNodeBootstrap, type NodeRoom } from '@/api/node/bootstrap';
 import { canSearch, SEARCH_FILTERS, searchRows, useNodeSearch, type SearchAuthor, type SearchRow } from '@/api/node/search';
+import { useAdaptive, useSheetCard } from '@/components/adaptive';
 import { AppText } from '@/components/app-text';
 import { Icon } from '@/components/icon';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
 import { MemberCluster } from '@/components/member-cluster';
 import { SegmentedControl } from '@/components/segmented-control';
+import { openInTab, usePaneWidth } from '@/components/split-view';
 import { colors, radius, space, type } from '@/theme';
 import { goBackOr } from '@/utils/go-back';
 
@@ -23,6 +25,10 @@ import { ChatFace } from './face';
  */
 export function SearchScreen() {
   const insets = useSafeAreaInsets();
+  // iPad: a form sheet's width, centred, not stretched across the screen.
+  // Within the Node pane beside the chats (it floats over the pane, not the list).
+  const card = useSheetCard(usePaneWidth());
+  const { split } = useAdaptive();
   const [text, setText] = useState('');
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState(0);
@@ -40,7 +46,10 @@ export function SearchScreen() {
   const rows = useMemo(() => (search.data && canSearch(query) ? searchRows(search.data, query) : []), [search.data, query]);
 
   function open(row: SearchRow) {
-    router.replace({ pathname: '/node/[roomId]', params: { roomId: row.roomId, focus: row.messageId } });
+    const href = { pathname: '/node/[roomId]', params: { roomId: row.roomId, focus: row.messageId } } as const;
+    // Search takes its own place on a phone. On an iPad it can sit over an open chat: the chat it
+    // finds replaces that one beside the list, never lands over it (openInTab).
+    openInTab(href, () => (split ? router.push(href) : router.replace(href)));
   }
 
   return (
@@ -62,6 +71,7 @@ export function SearchScreen() {
           paddingHorizontal: space.lg,
           paddingBottom: 10,
           boxShadow: `0 20px 50px ${colors.shadow}`,
+          ...card,
         }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <AppText variant="headline" accessibilityRole="header" style={{ fontWeight: '700' }}>

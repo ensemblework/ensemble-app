@@ -103,6 +103,10 @@ npx expo run:ios --device
 
 No paid Apple Developer Program and no paid Expo plan. That rules out EAS builds that install on an iPhone, iPhone push notifications, and Expo's cloud simulators (Expo Simulators is paid-only). The iPhone uses Expo Go every day and the Mac for the rest. Android is unaffected: EAS builds are free (up to 15 a month on the free plan).
 
+### iPad
+
+The same Expo Go route: install Expo Go on the iPad, sign in to the same Expo account, run `pnpm start:tunnel` (or `pnpm start:lan` on the same Wi-Fi) and open the project from **Development servers**. The iPad gets the iPad layout (lists beside their detail, readable widths) and turns every way; Slide Over, the narrow side of Split View and small Stage Manager windows get the phone layout. Try it in portrait, in landscape, and in Split View at a third, a half and two thirds. A native build (the Mac, Xcode) is a real iPad app too (`ios.supportsTablet`).
+
 ## Android
 
 Android needs no paid account. The Android phone runs the **development build**: the Ensemble app with Expo's developer tools, built on EAS. It loads the JavaScript from the dev server on this computer, like Expo Go does, so a code change shows up without a new build. A new build is needed only when native code changes (a new library with native code, a change in `app.json`, an Expo SDK upgrade).
