@@ -124,7 +124,8 @@ export function SplitView({ tab, root, sidebar, overlays = NO_OVERLAYS, children
   useEffect(() => {
     if (mode !== 'over') return;
     const target = focusTop.current;
-    if (target) AccessibilityInfo.sendAccessibilityEvent(target, 'focus');
+    // (The web preview has no accessibility events.)
+    if (target && process.env.EXPO_OS !== 'web') AccessibilityInfo.sendAccessibilityEvent(target, 'focus');
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
       closeOver();
       return true;

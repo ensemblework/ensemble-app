@@ -57,9 +57,10 @@ export function readableInset(width: number, min: number, max: number = size.rea
  * The card of a sheet drawn in the app (a picker, a menu, a short form): on a
  * phone it keeps its own width; on an iPad it is a form sheet's width,
  * centred, instead of stretching across the screen. Add it last to the card's
- * style. `null` on a phone, so nothing changes there.
+ * style. `within`: the width it sits in, when that is a pane beside the list
+ * rather than the window. `null` on a phone, so nothing changes there.
  */
-export function useSheetCard(): { width: number; alignSelf: 'center' } | null {
+export function useSheetCard(within?: number): { width: number; alignSelf: 'center' } | null {
   const { split, width } = useAdaptive();
-  return split ? { width: Math.min(size.form, width - 48), alignSelf: 'center' } : null;
+  return split ? { width: Math.min(size.form, (within ?? width) - 48), alignSelf: 'center' } : null;
 }

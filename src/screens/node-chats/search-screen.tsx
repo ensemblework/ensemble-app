@@ -12,7 +12,7 @@ import { Icon } from '@/components/icon';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
 import { MemberCluster } from '@/components/member-cluster';
 import { SegmentedControl } from '@/components/segmented-control';
-import { openInTab } from '@/components/split-view';
+import { openInTab, usePaneWidth } from '@/components/split-view';
 import { colors, radius, space, type } from '@/theme';
 import { goBackOr } from '@/utils/go-back';
 
@@ -26,7 +26,8 @@ import { ChatFace } from './face';
 export function SearchScreen() {
   const insets = useSafeAreaInsets();
   // iPad: a form sheet's width, centred, not stretched across the screen.
-  const card = useSheetCard();
+  // Within the Node pane beside the chats (it floats over the pane, not the list).
+  const card = useSheetCard(usePaneWidth());
   const { split } = useAdaptive();
   const [text, setText] = useState('');
   const [query, setQuery] = useState('');
