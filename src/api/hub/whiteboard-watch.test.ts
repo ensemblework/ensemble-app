@@ -1,4 +1,4 @@
-import { ASK_AGAIN_MS, BoardWatch, forgetOpenBoardsForTests, fullBoardLine, RENEW_MS, type WatchAnswer } from './whiteboard-watch';
+import { ASK_AGAIN_MS, BoardWatch, forgetOpenBoardsForTests, fullBoardLine, othersDrawingLine, RENEW_MS, type WatchAnswer } from './whiteboard-watch';
 
 type Call = { open: boolean; edit: boolean };
 
@@ -163,12 +163,21 @@ test('who is on the board and how many screens come with each answer, and from t
   expect(h.watch.getState()).toMatchObject({ editing: false, screens: 3 });
   h.watch.watchers({ kind: 'whiteboard', id: 'b1', limit: 5, screens: 3, people: [{ accountId: 'me', name: 'Me', editing: true }] }, 'me');
   expect(h.watch.getState().editing).toBe(true);
-  // A screen that stopped takes no notices and counts no screens.
+  // A screen that stopped takes no notices and counts no screens; whether it may draw is unknown until it is back
+  // (so a board left behind never reads as full).
   h.watch.stop();
   h.watch.watchers({ kind: 'whiteboard', id: 'b1', limit: 5, screens: 3, people: [{ accountId: 'me', name: 'Me', editing: true }] }, 'me');
-  expect(h.watch.getState()).toMatchObject({ editing: false, screens: 0 });
+  expect(h.watch.getState()).toMatchObject({ joined: false, editing: false, screens: 0 });
   // The leave is answered, so nothing waits on it.
   await h.settle();
   expect(h.calls.at(-1)).toEqual({ open: false, edit: false });
   await h.reply(false);
+});
+
+test('who else is drawing, for VoiceOver', () => {
+  const person = (accountId: string, editing = true) => ({ accountId, name: accountId, editing });
+  expect(othersDrawingLine([person('me')], 'me')).toBeNull();
+  expect(othersDrawingLine([person('me'), person('Eda'), person('Mo', false)], 'me')).toBe('Eda is drawing');
+  expect(othersDrawingLine([person('Eda'), person('Mo'), person('Cy')], 'me')).toBe('Eda, Mo and Cy are drawing');
+  expect(othersDrawingLine([person('Eda'), person('Mo'), person('Cy'), person('Bo')], 'me')).toBe('Eda, Mo and 2 others are drawing');
 });

@@ -92,7 +92,8 @@
   padding: 1px 6px;
   border-radius: 4px;
   background: var(--wb-cursor);
-  color: #fff;
+  /* White or near black, whichever reads better on the person's colour (live-ink.ts, labelInk). */
+  color: var(--wb-cursor-ink, #fff);
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, Roboto, 'Helvetica Neue', Arial, sans-serif;
   font-size: 11px;
   font-weight: 600;

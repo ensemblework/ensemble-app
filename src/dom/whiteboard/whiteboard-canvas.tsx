@@ -12,11 +12,25 @@ import { IS_DOM, useDOMImperativeHandle, type DOMImperativeFactory, type DOMProp
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type Ref } from 'react';
 
 import { orderElements, type StoredElement } from '@/api/hub/drawing-merge';
-import type { DrawnStroke, LivePointer } from '@/api/hub/whiteboard-live';
+import type { DrawnPart, LivePointer } from '@/api/hub/whiteboard-live';
 import { colors } from '@/theme/tokens';
 
 import { changedHere, isBusy, mergeRemote, missingPictures, settleHeld, SETTLE_MS } from './canvas-merge';
-import { cursorTransform, inkTransform, strokeSvgPath, type CanvasCursor, type CanvasStroke, type LiveViewport } from './live-ink';
+import {
+  applyLiveUpdate,
+  cursorTransform,
+  inkTransform,
+  labelInk,
+  mayReportPointer,
+  NO_LIVE,
+  sameStroke,
+  strokeReport,
+  strokeSvgPath,
+  type CanvasCursor,
+  type CanvasStroke,
+  type LiveUpdate,
+  type LiveViewport,
+} from './live-ink';
 
 /**
  * The whiteboard canvas: Excalidraw 0.18.1 in an Expo DOM component (a web view on iPhone, iPad and
@@ -42,8 +56,8 @@ export type WhiteboardCanvasHandle = {
   thumbnail(seq: number): void;
   undo(): void;
   redo(): void;
-  /** Other people's strokes in progress and cursors, drawn over the board (never part of the scene). */
-  showLive(strokes: CanvasStroke[], cursors: CanvasCursor[]): void;
+  /** Other people's strokes in progress and cursors, drawn over the board (never part of the scene): what changed since the last update. */
+  live(update: LiveUpdate): void;
 };
 
 export type WhiteboardCanvasProps = {
@@ -81,8 +95,8 @@ export type WhiteboardCanvasProps = {
   shareLive?: boolean;
   /** This person's pointer, in scene units (at most every `POINTER_REPORT_MS`). */
   onPointer?: (pointer: LivePointer) => void | Promise<void>;
-  /** The freehand stroke being drawn as it grows (at most every `DRAWING_REPORT_MS`), then null when the pen lifts. */
-  onDrawing?: (stroke: DrawnStroke | null) => void | Promise<void>;
+  /** The freehand stroke being drawn as it grows: the points since the last report (at most every `DRAWING_REPORT_MS`), then null when the pen lifts. */
+  onDrawing?: (part: DrawnPart | null) => void | Promise<void>;
   ref?: Ref<WhiteboardCanvasHandle>;
   dom?: DOMProps;
 };
@@ -195,16 +209,19 @@ function viewportStore() {
 type ViewportStore = ReturnType<typeof viewportStore>;
 
 /** One stroke in progress: its outline is worked out again only when a frame brings it new points. */
-const LiveStrokeInk = memo(function LiveStrokeInk({ element }: { element: CanvasStroke['element'] }) {
-  return (
-    <path
-      d={strokeSvgPath(element)}
-      transform={`translate(${element.x} ${element.y})`}
-      fill={element.strokeColor}
-      fillOpacity={element.opacity < 100 ? element.opacity / 100 : undefined}
-    />
-  );
-});
+const LiveStrokeInk = memo(
+  function LiveStrokeInk({ element }: { element: CanvasStroke['element'] }) {
+    return (
+      <path
+        d={strokeSvgPath(element)}
+        transform={`translate(${element.x} ${element.y})`}
+        fill={element.strokeColor}
+        fillOpacity={element.opacity < 100 ? element.opacity / 100 : undefined}
+      />
+    );
+  },
+  (before, after) => sameStroke(before.element, after.element),
+);
 
 /**
  * Other people's strokes in progress and cursors, over the canvas (the web's `LiveLayer`). Strokes are drawn with
@@ -225,7 +242,11 @@ const LiveLayer = memo(function LiveLayer({ strokes, cursors, view }: { strokes:
         </div>
       ) : null}
       {cursors.map((cursor) => (
-        <div key={cursor.key} className="wb-cursor" data-down={cursor.down || undefined} style={{ transform: cursorTransform(cursor, viewport), ['--wb-cursor' as string]: cursor.color } as CSSProperties}>
+        <div
+          key={cursor.key}
+          className="wb-cursor"
+          data-down={cursor.down || undefined}
+          style={{ transform: cursorTransform(cursor, viewport), ['--wb-cursor' as string]: cursor.color, ['--wb-cursor-ink' as string]: labelInk(cursor.color) } as CSSProperties}>
           <svg viewBox="0 0 16 16" width="16" height="16" focusable="false">
             <path d="M1.5 1.5v11.2l3.1-2.9 2.3 5.2 2.3-1-2.3-5.1 4.4-.3z" />
           </svg>
@@ -236,10 +257,8 @@ const LiveLayer = memo(function LiveLayer({ strokes, cursors, view }: { strokes:
   );
 });
 
-const NO_LIVE: { strokes: CanvasStroke[]; cursors: CanvasCursor[] } = { strokes: [], cursors: [] };
-
 /** The freehand stroke in Excalidraw's hands, as native sends it out. */
-function drawnStroke(element: unknown): DrawnStroke | null {
+function drawnStroke(element: unknown): Omit<DrawnPart, 'from'> | null {
   const stroke = element as { id: string; type: string; isDeleted?: boolean; x: number; y: number; points: [number, number][]; pressures?: number[]; simulatePressure?: boolean; strokeColor?: string; strokeWidth?: number; opacity?: number } | null;
   if (!stroke || stroke.type !== 'freedraw' || stroke.isDeleted) return null;
   return {
@@ -463,8 +482,8 @@ export default function WhiteboardCanvas(props: WhiteboardCanvasProps) {
           pressShortcut(frame.current, 'z', true);
           if (api) setTimeout(() => settle(api), 0);
         },
-        showLive(strokes: CanvasStroke[], cursors: CanvasCursor[]) {
-          setLive(strokes.length || cursors.length ? { strokes, cursors } : NO_LIVE);
+        live(update: LiveUpdate) {
+          setLive((shown) => applyLiveUpdate(shown, update));
         },
       }) satisfies WhiteboardCanvasHandle as unknown as DOMImperativeFactory,
     [api],
@@ -551,9 +570,8 @@ export default function WhiteboardCanvas(props: WhiteboardCanvasProps) {
   // This person's pointer, while it is shared: at most every POINTER_REPORT_MS, with the latest position.
   const pointerOut = useRef<{ timer: ReturnType<typeof setTimeout> | null; pending: LivePointer | null }>({ timer: null, pending: null });
   const reportPointer = (pointer: LivePointer) => {
-    const { shareLive, phone: onPhone, tool: phoneTool } = callbacks.current;
     // A finger moving the board on a phone (Look) is not a pointer anyone needs to see.
-    if (!shareLive || (onPhone && phoneTool === 'look')) return;
+    if (!mayReportPointer(callbacks.current)) return;
     const out = pointerOut.current;
     out.pending = pointer;
     if (out.timer) return;
@@ -577,10 +595,16 @@ export default function WhiteboardCanvas(props: WhiteboardCanvasProps) {
     if (!node || !api) return;
     let active = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
+    // What was reported of the stroke being drawn: the next report carries only the points after it.
+    let reported: { id: string; count: number } | null = null;
     const report = () => {
       timer = null;
       const stroke = drawnStroke(api.getAppState().newElement);
-      if (stroke && callbacks.current.shareLive) void callbacks.current.onDrawing?.(stroke);
+      if (!stroke || !callbacks.current.shareLive) return;
+      const part = strokeReport(stroke, reported);
+      if (!part) return;
+      reported = { id: stroke.id, count: stroke.points.length };
+      void callbacks.current.onDrawing?.(part);
     };
     const move = () => {
       if (!callbacks.current.shareLive || !drawnStroke(api.getAppState().newElement)) return;
@@ -594,6 +618,7 @@ export default function WhiteboardCanvas(props: WhiteboardCanvasProps) {
         clearTimeout(timer);
         report();
       }
+      reported = null;
       void callbacks.current.onDrawing?.(null);
     };
     node.addEventListener('pointermove', move, true);

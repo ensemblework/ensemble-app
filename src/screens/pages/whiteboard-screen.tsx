@@ -3,7 +3,7 @@ import { router, Stack, useFocusEffect, usePreventRemove } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import type { DOMProps } from 'expo/dom';
 import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, AppState, Linking, Platform, Pressable, View } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, AppState, Linking, Platform, Pressable, View } from 'react-native';
 
 import { ApiError } from '@/api/client';
 import { config } from '@/api/config';
@@ -11,8 +11,8 @@ import type { Refusal, StoredElement } from '@/api/hub/drawing';
 import { SAVE_LABELS, type SaveStatus } from '@/api/hub/drawing-sync';
 import { useShell } from '@/api/hub/shell';
 import { watchDrawings } from '@/api/hub/drawing-notices';
-import { BoardLive, liveApi, liveCursors, liveStrokes, type DrawnStroke, type LivePointer } from '@/api/hub/whiteboard-live';
-import { BoardWatch, fullBoardLine, postWatch } from '@/api/hub/whiteboard-watch';
+import { BoardLive, liveApi, type DrawnPart, type LivePointer } from '@/api/hub/whiteboard-live';
+import { BoardWatch, fullBoardLine, othersDrawingLine, postWatch } from '@/api/hub/whiteboard-watch';
 import { PRESENCE_CLIENT } from '@/api/presence';
 import { fetchWhiteboardPicture, refreshWhiteboards, saveWhiteboardThumbnail, useUpdateWhiteboard, useWhiteboard, whiteboardTitle, type Whiteboard } from '@/api/hub/whiteboards';
 import { AppText } from '@/components/app-text';
@@ -26,6 +26,7 @@ import { ensembleHosts } from '@/components/markdown-model';
 import { openRecord } from '@/components/record-card';
 import { useAboveTabBar } from '@/components/tab-bar-inset';
 import { thumbnailWait } from '@/dom/whiteboard/canvas-merge';
+import type { LiveUpdate } from '@/dom/whiteboard/live-ink';
 import WhiteboardCanvas, { type PhoneTool, type WhiteboardCanvasHandle } from '@/dom/whiteboard/whiteboard-canvas';
 import { colors, radius, space } from '@/theme';
 import { goBackOr } from '@/utils/go-back';
@@ -35,6 +36,7 @@ import { boardLinkTarget } from './board-links';
 import { whiteboardHref } from './links';
 import { PagesSnackbar, showPagesSnackbar } from './pages-snackbar';
 import { useStructureActions } from './structure-actions';
+import { useLivePush } from './live-push';
 import { drawingScope, useWhiteboardSync, whenSaved } from './use-whiteboard-sync';
 import { useWhiteboardPen } from './whiteboard-pen';
 
@@ -42,8 +44,6 @@ import { useWhiteboardPen } from './whiteboard-pen';
 export const PHONE_BOARD_WIDTH = 600;
 /** After this long without the canvas, offer to start it again. */
 const SLOW_MS = 12_000;
-/** Other people's strokes and cursors go over to the canvas at most this often. */
-const LIVE_PUSH_MS = 40;
 const PHONE_TOOLS = ['Look', 'Draw', 'Erase'] as const;
 const TOOL_OF: readonly PhoneTool[] = ['look', 'draw', 'erase'];
 
@@ -81,9 +81,15 @@ function SaveState({ status }: { status: SaveStatus }) {
 }
 
 /** The header's title: the board's name, and under it whether what was drawn is saved. */
-function HeaderTitle({ title, status, onPress }: { title: string; status: SaveStatus | null; onPress?: () => void }) {
+function HeaderTitle({ title, status, drawing, onPress }: { title: string; status: SaveStatus | null; drawing: string | null; onPress?: () => void }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityHint="Opens the whiteboard's menu" onPress={onPress} style={{ alignItems: 'center', maxWidth: 260 }}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityHint="Opens the whiteboard's menu"
+      // Who else is drawing, for VoiceOver: the cursors over the board are not read out.
+      accessibilityValue={drawing ? { text: drawing } : undefined}
+      onPress={onPress}
+      style={{ alignItems: 'center', maxWidth: 260 }}>
       <AppText variant="headline" numberOfLines={1}>
         {title}
       </AppText>
@@ -170,7 +176,14 @@ export function WhiteboardScreen({ whiteboardId }: { whiteboardId: string }) {
   // This person's pointer and stroke go out only while another screen is on the board to see them.
   const shareLive = !readOnly && watch.editing && watch.screens > 1 && !liveSignedOut;
   const onPointer = useCallback((pointer: LivePointer) => live.pointer(pointer), [live]);
-  const onDrawing = useCallback((stroke: DrawnStroke | null) => live.drawing(stroke), [live]);
+  const onDrawing = useCallback((part: DrawnPart | null) => live.drawing(part), [live]);
+  // VoiceOver hears when every place is taken, and when one frees (the notice over the board is not read out on iOS).
+  const wasFull = useRef(false);
+  useEffect(() => {
+    if (full === wasFull.current) return;
+    wasFull.current = full;
+    AccessibilityInfo.announceForAccessibility(full ? fullBoardLine(watch) : 'A place is free. You can draw on this whiteboard now.');
+  }, [full, watch]);
   // A place was given (someone left): what waited in the outbox goes now.
   const wasEditing = useRef(false);
   useEffect(() => {
@@ -205,30 +218,16 @@ export function WhiteboardScreen({ whiteboardId }: { whiteboardId: string }) {
     latest.current = { sync, scene, board, readOnly };
   });
 
-  // Other people on the board, drawn over the canvas: what changed goes over at most every LIVE_PUSH_MS.
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    let showing = false;
-    const push = () => {
-      timer = null;
-      const state = live.getState();
-      const cursors = liveCursors(state.pointers, watcher.getState().people, accountId ?? null);
-      const strokes = liveStrokes(state.strokes);
-      if (!showing && !cursors.length && !strokes.length) return;
-      showing = cursors.length > 0 || strokes.length > 0;
-      canvas.current?.showLive(strokes, cursors);
-    };
-    const schedule = () => {
-      timer ??= setTimeout(push, LIVE_PUSH_MS);
-    };
-    const offLive = live.subscribe(schedule);
-    const offWatch = watcher.subscribe(schedule);
-    return () => {
-      offLive();
-      offWatch();
-      if (timer) clearTimeout(timer);
-    };
-  }, [accountId, live, watcher, ready]);
+  // Other people on the board, drawn over the canvas once it is ready (its handle exists only then): only what
+  // changed goes over. A web view reloaded by iOS starts empty, so `liveEpoch` sends it all again.
+  const [liveEpoch, setLiveEpoch] = useState(0);
+  const sendLive = useCallback((update: LiveUpdate) => {
+    const handle = canvas.current;
+    if (typeof handle?.live !== 'function') return false;
+    handle.live(update);
+    return true;
+  }, []);
+  useLivePush({ ready, epoch: liveEpoch, live, watch: watcher, me: accountId ?? null, send: sendLive });
 
   const onReady = useCallback((key: string) => {
     const { sync: current, scene: start } = latest.current;
@@ -239,6 +238,7 @@ export function WhiteboardScreen({ whiteboardId }: { whiteboardId: string }) {
     if (readyKeys.current.has(key)) {
       // The web view was reloaded (iOS ended its process): it shows nothing until it gets the whole board.
       canvas.current?.reset([...elements]);
+      setLiveEpoch((epoch) => epoch + 1);
       return;
     }
     readyKeys.current.add(key);
@@ -440,7 +440,7 @@ export function WhiteboardScreen({ whiteboardId }: { whiteboardId: string }) {
     <Stack.Screen
       options={{
         title,
-        headerTitle: () => <HeaderTitle title={title} status={snapshot.loaded ? snapshot.status : null} onPress={board ? openMenu : undefined} />,
+        headerTitle: () => <HeaderTitle title={title} status={snapshot.loaded ? snapshot.status : null} drawing={othersDrawingLine(watch.people, accountId ?? null)} onPress={board ? openMenu : undefined} />,
         headerRight: board ? () => <GlassButton icon="more" label="Whiteboard menu" onPress={openMenu} /> : undefined,
       }}
     />

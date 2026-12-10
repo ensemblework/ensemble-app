@@ -19,8 +19,10 @@ export type LivePointer = { x: number; y: number; tool: 'pointer' | 'laser'; dow
 export type LiveCursor = LivePointer & { accountId: string; at: number };
 /** Another person's stroke in progress, keyed by `accountId:client:stroke`. */
 export type LiveStroke = { key: string; accountId: string; element: LiveStrokeElement; done: boolean; at: number };
-/** The stroke this person is drawing, as the canvas reports it (Excalidraw's freedraw fields). */
+/** The stroke this person is drawing (Excalidraw's freedraw fields). */
 export type DrawnStroke = Omit<LiveStrokeElement, 'pressures'> & { pressures?: number[] };
+/** What the canvas reports of it: the points (and pressures) from `from` on, since its last report. */
+export type DrawnPart = DrawnStroke & { from: number };
 
 type StrokeFrame = Omit<DrawnStroke, 'pressures'> & { pressures?: number[]; from: number; done: boolean };
 
@@ -28,6 +30,9 @@ export type LiveApi = {
   pointer: (body: { client: string; pointer: LivePointer }) => Promise<unknown>;
   live: (body: { client: string; stroke: StrokeFrame; pointer?: { x: number; y: number } }) => Promise<unknown>;
 };
+
+/** A frame not answered by then is given up, so the next one can go. */
+export const FRAME_TIMEOUT_MS = 5_000;
 
 export type LiveState = {
   /** Other screens' pointers, by `accountId:client`. */
@@ -46,21 +51,26 @@ export const STROKE_IDLE_MS = 3_000;
 export const STROKE_DONE_MS = 6_000;
 /** The most points in one frame (the server refuses more). */
 export const FRAME_POINTS_MAX = 600;
-/** The most points a stroke in progress grows to here; the finished element brings the rest. */
+/** The most points a stroke in progress grows to (sent, and taken here); the finished element brings the rest. */
 export const LIVE_STROKE_POINTS_MAX = 4_000;
+/** A cursor that has not moved for this long is dropped (a screen reloaded or closed leaves one behind). */
+export const CURSOR_IDLE_MS = 60_000;
 const SWEEP_MS = 1_000;
 
-/** `POST …/pointer` and `…/live`. Mock mode has nobody else on the board, so nothing is sent. */
+/** `POST …/pointer` and `…/live`, each given up after FRAME_TIMEOUT_MS. Mock mode has nobody else on the board, so nothing is sent. */
 export function liveApi(boardId: string): LiveApi {
   const path = `/api/whiteboards/${encodeURIComponent(boardId)}`;
-  return {
-    pointer: (body) => (config.useMocks ? Promise.resolve() : apiFetch(`${path}/pointer`, { method: 'POST', body })),
-    live: (body) => (config.useMocks ? Promise.resolve() : apiFetch(`${path}/live`, { method: 'POST', body })),
+  const post = (route: string, body: unknown) => {
+    if (config.useMocks) return Promise.resolve();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FRAME_TIMEOUT_MS);
+    return apiFetch(`${path}/${route}`, { method: 'POST', body, signal: controller.signal }).finally(() => clearTimeout(timer));
   };
+  return { pointer: (body) => post('pointer', body), live: (body) => post('live', body) };
 }
 
 type Timers = { set: (run: () => void, ms: number) => unknown; clear: (handle: unknown) => void };
-type Watch = { getState(): WatchState; subscribe(listener: () => void): () => void; renew(): void; watchers(data: unknown, me: string | null): void };
+type Watch = { getState(): WatchState; subscribe(listener: () => void): () => void; askAgain(): void; watchers(data: unknown, me: string | null): void };
 
 const EMPTY_POINTERS: ReadonlyMap<string, LiveCursor> = new Map();
 const START: LiveState = { pointers: EMPTY_POINTERS, strokes: [], signedOut: false };
@@ -78,7 +88,11 @@ export class BoardLive {
   private liveTimer: unknown = null;
   private pendingPointer: LivePointer | null = null;
   private lastPointerAt = Number.NEGATIVE_INFINITY;
-  private outgoing: { id: string; sent: number; stroke: DrawnStroke; done: boolean } | null = null;
+  private lastLiveAt = Number.NEGATIVE_INFINITY;
+  /** One pointer frame and one live frame on their way at a time: the next carries everything since. */
+  private pointerInFlight = false;
+  private liveInFlight = false;
+  private outgoing: { id: string; sent: number; stroke: DrawnStroke & { pressures: number[] }; done: boolean } | null = null;
   /** The signed-in account; null until it is known (`setMe`). */
   private me: string | null = null;
 
@@ -163,7 +177,11 @@ export class BoardLive {
   pointer(pointer: LivePointer): void {
     if (!this.running || this.outgoing || !this.heard()) return;
     this.pendingPointer = pointer;
-    if (this.pointerTimer !== null) return;
+    this.schedulePointer();
+  }
+
+  private schedulePointer(): void {
+    if (this.pointerTimer !== null || this.pointerInFlight || !this.pendingPointer) return;
     const wait = Math.max(0, POINTER_MS - (this.now() - this.lastPointerAt));
     this.pointerTimer = this.timers.set(() => {
       this.pointerTimer = null;
@@ -171,53 +189,81 @@ export class BoardLive {
       this.pendingPointer = null;
       if (!next || !this.running || this.outgoing || !this.heard()) return;
       this.lastPointerAt = this.now();
-      void this.options.api.pointer({ client: this.options.client, pointer: next }).catch((error: unknown) => this.refused(error));
+      this.pointerInFlight = true;
+      void this.options.api
+        .pointer({ client: this.options.client, pointer: next })
+        .catch((error: unknown) => this.refused(error))
+        .finally(() => {
+          this.pointerInFlight = false;
+          // The latest position that came meanwhile goes next.
+          if (this.running) this.schedulePointer();
+        });
     }, wait);
   }
 
-  /** The stroke being drawn grew (or ended: null). It goes out as it is drawn, about ten times a second. */
-  drawing(stroke: DrawnStroke | null): void {
+  /**
+   * The stroke being drawn grew (the points from `part.from` on), or ended: null. It goes out as it is drawn, about
+   * ten times a second. A part that does not follow on from what is here starts the stroke again from it.
+   */
+  drawing(part: DrawnPart | null): void {
     if (!this.running || !this.options.watch.getState().editing) return;
-    if (!stroke) {
+    if (!part) {
       if (this.outgoing) {
         this.outgoing.done = true;
         this.flushLive();
       }
       return;
     }
-    if (!this.outgoing || this.outgoing.id !== stroke.id) {
-      if (this.outgoing) {
-        this.outgoing.done = true;
+    const { from, ...fields } = part;
+    const current = this.outgoing;
+    if (current && current.id === part.id && from <= current.stroke.points.length) {
+      const points = [...current.stroke.points.slice(0, from), ...part.points];
+      const whole = current.stroke.pressures.length >= from && (part.pressures?.length ?? 0) === part.points.length;
+      current.stroke = { ...fields, points, pressures: whole ? [...current.stroke.pressures.slice(0, from), ...(part.pressures ?? [])] : [] };
+      current.sent = Math.min(current.sent, points.length);
+    } else {
+      if (current) {
+        current.done = true;
         this.flushLive();
       }
-      this.outgoing = { id: stroke.id, sent: 0, stroke, done: false };
-    } else this.outgoing.stroke = stroke;
-    if (this.liveTimer === null) this.liveTimer = this.timers.set(() => this.flushLive(), LIVE_MS);
+      // A new stroke, from its first point (a part from further on is a stroke this screen joined late: dropped).
+      if (from !== 0) return;
+      this.outgoing = { id: part.id, sent: 0, stroke: { ...fields, pressures: part.pressures ?? [] }, done: false };
+    }
+    this.scheduleLive();
+  }
+
+  /** The next live frame: LIVE_MS after the last one went, and only once the one on its way has been answered. */
+  private scheduleLive(): void {
+    if (this.liveTimer !== null || this.liveInFlight || !this.outgoing) return;
+    this.liveTimer = this.timers.set(() => this.flushLive(), Math.max(0, LIVE_MS - (this.now() - this.lastLiveAt)));
   }
 
   private flushLive(): void {
     if (this.liveTimer !== null) this.timers.clear(this.liveTimer);
     this.liveTimer = null;
     const outgoing = this.outgoing;
-    if (!outgoing || !this.running) return;
-    // Alone on the board: nothing goes out, and nothing counts as sent, so someone arriving mid-stroke gets it all.
+    if (!outgoing || !this.running || this.liveInFlight) return;
+    // Alone on the board: nothing goes out, and nothing counts as sent, so someone arriving mid-stroke gets it all
+    // (from the canvas's next report).
     if (!this.heard()) {
       if (outgoing.done || !this.options.watch.getState().editing) this.outgoing = null;
-      else this.liveTimer = this.timers.set(() => this.flushLive(), LIVE_MS);
       return;
     }
     const { stroke } = outgoing;
-    const points = stroke.points.slice(outgoing.sent, outgoing.sent + FRAME_POINTS_MAX);
-    if (!points.length && !outgoing.done) {
-      this.liveTimer = this.timers.set(() => this.flushLive(), LIVE_MS);
-      return;
-    }
-    const pressures = stroke.pressures?.length ? stroke.pressures.slice(outgoing.sent, outgoing.sent + points.length) : undefined;
+    // Past the cap nothing more goes out (receivers would drop it): only the end, so the stroke waits for its element.
+    const end = Math.min(stroke.points.length, LIVE_STROKE_POINTS_MAX, outgoing.sent + FRAME_POINTS_MAX);
+    const points = stroke.points.slice(outgoing.sent, end);
+    // Nothing new: the next part the canvas reports starts the timer again.
+    if (!points.length && !outgoing.done) return;
+    const pressures = stroke.pressures.length === stroke.points.length ? stroke.pressures.slice(outgoing.sent, end) : undefined;
     const from = outgoing.sent;
-    outgoing.sent += points.length;
-    const more = outgoing.sent < stroke.points.length;
+    outgoing.sent = end;
+    const more = outgoing.sent < Math.min(stroke.points.length, LIVE_STROKE_POINTS_MAX);
     const done = outgoing.done && !more;
     const last = points.at(-1);
+    this.lastLiveAt = this.now();
+    this.liveInFlight = true;
     void this.options.api
       .live({
         client: this.options.client,
@@ -236,9 +282,12 @@ export class BoardLive {
         },
         ...(last ? { pointer: { x: stroke.x + last[0], y: stroke.y + last[1] } } : {}),
       })
-      .catch((error: unknown) => this.refused(error));
+      .catch((error: unknown) => this.refused(error))
+      .finally(() => {
+        this.liveInFlight = false;
+        if (this.running) this.scheduleLive();
+      });
     if (done) this.outgoing = null;
-    else this.liveTimer = this.timers.set(() => this.flushLive(), LIVE_MS);
   }
 
   /**
@@ -250,7 +299,7 @@ export class BoardLive {
     if (status === 401) {
       this.outgoing = null;
       this.set({ signedOut: true });
-    } else if (status === 409) this.options.watch.renew();
+    } else if (status === 409) this.options.watch.askAgain();
   }
 
   /** A frame from the hub stream: `drawing.watchers`, `drawing.pointer` or `drawing.live`. Other boards' are skipped. */
@@ -322,11 +371,15 @@ export class BoardLive {
     if (strokes.length !== this.state.strokes.length) this.set({ strokes });
   }
 
-  /** Drops strokes whose sender went quiet, and finished ones whose element never came. */
+  /** Drops strokes whose sender went quiet, finished ones whose element never came, and cursors long still. */
   sweep(): void {
     const now = this.now();
     const strokes = this.state.strokes.filter((stroke) => now - stroke.at < (stroke.done ? STROKE_DONE_MS : STROKE_IDLE_MS));
-    if (strokes.length !== this.state.strokes.length) this.set({ strokes });
+    const pointers = new Map([...this.state.pointers].filter(([, pointer]) => now - pointer.at < CURSOR_IDLE_MS));
+    const next: Partial<LiveState> = {};
+    if (strokes.length !== this.state.strokes.length) next.strokes = strokes;
+    if (pointers.size !== this.state.pointers.size) next.pointers = pointers;
+    if (next.strokes || next.pointers) this.set(next);
   }
 
   private scheduleSweep(): void {

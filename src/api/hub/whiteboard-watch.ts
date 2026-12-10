@@ -61,6 +61,15 @@ export function fullBoardLine(state: Pick<WatchState, 'limit' | 'people'>): stri
   return `${state.limit} people are drawing on this whiteboard${names ? `: ${names}` : ''}. You can watch, and you can draw once one of them leaves.`;
 }
 
+/** Who else draws on the board, for VoiceOver ("Eda Stone is drawing"), or null when nobody does. */
+export function othersDrawingLine(people: readonly BoardPerson[], me: string | null): string | null {
+  const names = people.filter((person) => person.editing && person.accountId !== me).map((person) => person.name);
+  if (!names.length) return null;
+  if (names.length === 1) return `${names[0]} is drawing`;
+  if (names.length <= 3) return `${names.slice(0, -1).join(', ')} and ${names.at(-1)} are drawing`;
+  return `${names[0]}, ${names[1]} and ${names.length - 2} others are drawing`;
+}
+
 /** Screens of each board open in this launch: they share one client id, so only the last to close leaves. */
 const openHere = new Map<string, number>();
 
@@ -202,8 +211,9 @@ export class BoardWatch {
       openHere.delete(this.options.boardId);
       this.send(this.options.boardId, false, true);
     }
-    // Nothing more goes out from this screen, and nobody is counted as here until it opens the board again.
-    if (this.state.editing || this.state.screens) this.set({ ...this.state, editing: false, screens: 0 });
+    // Nothing more goes out from this screen, nobody is counted as here, and whether it may draw is unknown until
+    // it opens the board again (so the board does not read as full while it is away).
+    if (this.state.joined || this.state.editing || this.state.screens) this.set({ ...this.state, joined: false, editing: false, screens: 0 });
   }
 }
 

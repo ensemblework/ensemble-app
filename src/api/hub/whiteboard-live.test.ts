@@ -1,4 +1,5 @@
-import { BoardLive, FRAME_POINTS_MAX, LIVE_MS, LIVE_STROKE_POINTS_MAX, liveCursors, liveStrokes, POINTER_MS, STROKE_DONE_MS, STROKE_IDLE_MS, type DrawnStroke, type LiveApi } from './whiteboard-live';
+import { ASK_AGAIN_MS } from './whiteboard-watch';
+import { BoardLive, CURSOR_IDLE_MS, FRAME_POINTS_MAX, LIVE_MS, LIVE_STROKE_POINTS_MAX, liveCursors, liveStrokes, POINTER_MS, STROKE_DONE_MS, STROKE_IDLE_MS, type DrawnPart, type LiveApi } from './whiteboard-live';
 import { BoardWatch, forgetOpenBoardsForTests, type BoardPerson, type WatchAnswer } from './whiteboard-watch';
 
 // The web's tests for the same frames (ensemblework/ensemble, apps/hub-web/components/whiteboard/live.test.ts),
@@ -15,6 +16,7 @@ function clock() {
   return {
     now: () => now,
     settle,
+    pending: () => due.size,
     timers: {
       set: (run: () => void, ms: number) => {
         seq += 1;
@@ -25,6 +27,8 @@ function clock() {
     },
     async advance(ms: number) {
       const end = now + ms;
+      // Answers already in come first: what they schedule counts from now.
+      await settle();
       for (;;) {
         const next = [...due.entries()].filter(([, timer]) => timer.at <= end).sort((a, b) => a[1].at - b[1].at)[0];
         if (!next) break;
@@ -71,7 +75,8 @@ function setup(answer: Partial<WatchAnswer> = {}, override: Partial<LiveApi> = {
   return { time, calls, watch, live, open };
 }
 
-const stroke = (points: [number, number][], id = 's1'): DrawnStroke => ({ id, x: 10, y: 20, points, pressures: points.map(() => 0.5), simulatePressure: false, strokeColor: '#1e1e1e', strokeWidth: 2, opacity: 100 });
+/** The canvas's report of a stroke: its points from `from` on (the whole stroke by default). */
+const stroke = (points: [number, number][], id = 's1', from = 0): DrawnPart => ({ id, from, x: 10, y: 20, points, pressures: points.map(() => 0.5), simulatePressure: false, strokeColor: '#1e1e1e', strokeWidth: 2, opacity: 100 });
 
 beforeEach(() => forgetOpenBoardsForTests());
 
@@ -289,4 +294,121 @@ test('the canvas gets other people’s cursors with their name and colour, never
   ]);
   const element = { id: 's', x: 0, y: 0, points: [[0, 0]] as [number, number][], pressures: [], simulatePressure: true, strokeColor: '#1e1e1e', strokeWidth: 2, opacity: 100 };
   expect(liveStrokes([{ key: 'k', accountId: 'eda', element, done: false, at: 5 }])).toEqual([{ key: 'k', element }]);
+});
+
+test('the canvas reports only the points since its last report, and they go out in order', async () => {
+  const { time, calls, live, open } = setup();
+  await open();
+  live.drawing(stroke([[0, 0], [1, 1]]));
+  await time.advance(LIVE_MS);
+  live.drawing(stroke([[2, 2], [3, 3]], 's1', 2));
+  live.drawing(stroke([[4, 4]], 's1', 4));
+  await time.advance(LIVE_MS);
+  expect(calls.live.map((call) => [call.stroke.from, call.stroke.points, call.stroke.pressures])).toEqual([
+    [0, [[0, 0], [1, 1]], [0.5, 0.5]],
+    [2, [[2, 2], [3, 3], [4, 4]], [0.5, 0.5, 0.5]],
+  ]);
+  // A part of a stroke this screen never saw start is not sent.
+  live.drawing(null);
+  await time.advance(LIVE_MS);
+  live.drawing(stroke([[9, 9]], 'late', 7));
+  await time.advance(LIVE_MS * 2);
+  expect(calls.live.map((call) => call.stroke.id)).toEqual(['s1', 's1', 's1']);
+});
+
+test('one live frame and one pointer frame are on their way at a time; the next carries everything since', async () => {
+  const answers: (() => void)[] = [];
+  const pointerAnswers: (() => void)[] = [];
+  const sent: { live: LiveCall[]; pointer: unknown[] } = { live: [], pointer: [] };
+  const { time, live, open } = setup(
+    {},
+    {
+      live: (body) => {
+        sent.live.push(body as LiveCall);
+        return new Promise<void>((resolve) => answers.push(resolve));
+      },
+      pointer: (body) => {
+        sent.pointer.push(body);
+        return new Promise<void>((resolve) => pointerAnswers.push(resolve));
+      },
+    },
+  );
+  await open();
+  live.drawing(stroke([[0, 0]]));
+  await time.advance(LIVE_MS);
+  live.drawing(stroke([[1, 1], [2, 2]], 's1', 1));
+  await time.advance(LIVE_MS * 5);
+  expect(sent.live).toHaveLength(1);
+  answers.shift()?.();
+  await time.advance(LIVE_MS);
+  expect(sent.live.map((call) => [call.stroke.from, call.stroke.points.length])).toEqual([
+    [0, 1],
+    [1, 2],
+  ]);
+  live.drawing(null);
+  answers.shift()?.();
+  await time.advance(LIVE_MS);
+  expect(sent.live.at(-1)?.stroke.done).toBe(true);
+  answers.shift()?.();
+  await time.settle();
+
+  for (let x = 0; x < 3; x += 1) live.pointer({ x, y: 0, tool: 'pointer', down: false });
+  await time.advance(POINTER_MS);
+  for (let x = 10; x < 13; x += 1) live.pointer({ x, y: 0, tool: 'pointer', down: false });
+  await time.advance(POINTER_MS * 5);
+  expect(sent.pointer).toHaveLength(1);
+  pointerAnswers.shift()?.();
+  await time.advance(POINTER_MS);
+  // The latest position that came meanwhile.
+  expect(sent.pointer.at(-1)).toEqual({ client: 'c1', pointer: { x: 12, y: 0, tool: 'pointer', down: false } });
+  pointerAnswers.shift()?.();
+  await time.settle();
+});
+
+test('with no new points nothing is timed: a lost end leaves no timer running', async () => {
+  const { time, calls, live, open } = setup();
+  await open();
+  live.drawing(stroke([[0, 0], [1, 1]]));
+  await time.advance(LIVE_MS);
+  await time.advance(LIVE_MS * 10);
+  expect(calls.live).toHaveLength(1);
+  // Only the sweep and the watch's renewal stay scheduled.
+  expect(time.pending()).toBe(2);
+});
+
+test('refused frames ask for a place once, not once each', async () => {
+  const { time, calls, live, open } = setup({}, { live: () => Promise.reject(Object.assign(new Error('Not watching'), { status: 409 })) });
+  await open();
+  for (let i = 0; i < 5; i += 1) {
+    live.drawing(stroke(Array.from({ length: i + 1 }, (_, index): [number, number] => [index, 0])));
+    await time.advance(LIVE_MS);
+  }
+  expect(calls.watch).toHaveLength(2);
+  await time.advance(ASK_AGAIN_MS);
+  live.drawing(stroke(Array.from({ length: 9 }, (_, index): [number, number] => [index, 0])));
+  await time.advance(LIVE_MS);
+  expect(calls.watch.length).toBeGreaterThanOrEqual(3);
+});
+
+test('a stroke stops going out at the cap and then sends only its end, which receivers take', async () => {
+  const { time, calls, live, open } = setup();
+  await open();
+  const points = Array.from({ length: LIVE_STROKE_POINTS_MAX + 500 }, (_, index): [number, number] => [index, 0]);
+  live.drawing(stroke(points));
+  await time.advance(LIVE_MS * 20);
+  live.drawing(null);
+  await time.advance(LIVE_MS * 2);
+  const total = calls.live.reduce((sum, call) => sum + call.stroke.points.length, 0);
+  expect(total).toBe(LIVE_STROKE_POINTS_MAX);
+  expect([calls.live.at(-1)?.stroke.from, calls.live.at(-1)?.stroke.points.length, calls.live.at(-1)?.stroke.done]).toEqual([LIVE_STROKE_POINTS_MAX, 0, true]);
+});
+
+test('a cursor that has not moved for a minute goes (a screen reloaded leaves one behind)', async () => {
+  const { time, live, open } = setup();
+  await open();
+  live.frame('drawing.pointer', { kind: 'whiteboard', id: 'b1', accountId: 'eda', client: 'old-tab', x: 1, y: 2, tool: 'pointer', down: false });
+  await time.advance(CURSOR_IDLE_MS / 2);
+  live.frame('drawing.pointer', { kind: 'whiteboard', id: 'b1', accountId: 'eda', client: 'new-tab', x: 3, y: 4, tool: 'pointer', down: false });
+  await time.advance(CURSOR_IDLE_MS / 2 + 1_000);
+  expect([...live.getState().pointers.keys()]).toEqual(['eda:new-tab']);
 });
