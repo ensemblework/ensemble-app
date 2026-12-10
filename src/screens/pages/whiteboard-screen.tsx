@@ -10,6 +10,7 @@ import { config } from '@/api/config';
 import type { Refusal, StoredElement } from '@/api/hub/drawing';
 import { SAVE_LABELS, type SaveStatus } from '@/api/hub/drawing-sync';
 import { useShell } from '@/api/hub/shell';
+import { fullBoardLine, useWhiteboardWatch } from '@/api/hub/whiteboard-watch';
 import { fetchWhiteboardPicture, refreshWhiteboards, saveWhiteboardThumbnail, useUpdateWhiteboard, useWhiteboard, whiteboardTitle, type Whiteboard } from '@/api/hub/whiteboards';
 import { AppText } from '@/components/app-text';
 import { ErrorState } from '@/components/error-state';
@@ -133,7 +134,25 @@ export function WhiteboardScreen({ whiteboardId }: { whiteboardId: string }) {
   });
 
   const archived = Boolean(board?.archivedAt);
-  const readOnly = archived || snapshot.stopped || snapshot.status === 'off';
+  // Up to five people draw on a board at once: this screen holds a place while it is open (whiteboard-watch.ts).
+  const wantsEdit = Boolean(board) && !archived;
+  const watch = useWhiteboardWatch(whiteboardId, wantsEdit);
+  const full = watch.joined && !watch.editing && wantsEdit;
+  const readOnly = archived || snapshot.stopped || snapshot.status === 'off' || full;
+  // A place was given (someone left): what waited in the outbox goes now.
+  const wasEditing = useRef(false);
+  useEffect(() => {
+    if (watch.editing && !wasEditing.current) sync?.resume();
+    wasEditing.current = watch.editing;
+  }, [watch.editing, sync]);
+  // A save refused for want of a place (the server restarted, the watch lapsed): ask for one again, at most every 5 s.
+  const lastAsk = useRef(0);
+  const renewWatch = watch.renew;
+  useEffect(() => {
+    if (snapshot.status !== 'device' || !wantsEdit || Date.now() - lastAsk.current < 5_000) return;
+    lastAsk.current = Date.now();
+    renewWatch();
+  }, [snapshot.status, snapshot.reason, wantsEdit, renewWatch]);
 
   // The scene the canvas starts from: the sync's elements once it has read the board.
   const [scene, setScene] = useState<{ key: string; elements: StoredElement[] } | null>(null);
@@ -385,8 +404,8 @@ export function WhiteboardScreen({ whiteboardId }: { whiteboardId: string }) {
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       {header}
       <View style={{ flex: 1, marginTop: headerHeight }}>
-        {archived || snapshot.status === 'off' || snapshot.status === 'failed' ? (
-          <Notice board={board} status={snapshot.status} reason={snapshot.reason} archived={archived} onRestore={() => actions.restoreWhiteboard({ id: whiteboardId })} />
+        {archived || snapshot.status === 'off' || snapshot.status === 'failed' || full ? (
+          <Notice board={board} status={snapshot.status} reason={snapshot.reason} archived={archived} full={full ? fullBoardLine(watch) : null} onRestore={() => actions.restoreWhiteboard({ id: whiteboardId })} />
         ) : null}
         <View style={{ flex: 1 }}>
           {shown && scene && board ? (
@@ -445,9 +464,11 @@ export function WhiteboardScreen({ whiteboardId }: { whiteboardId: string }) {
 }
 
 /** Why the board can only be looked at, or why saving stopped. */
-function Notice({ board, status, reason, archived, onRestore }: { board: Whiteboard | undefined; status: SaveStatus; reason: string | null; archived: boolean; onRestore: () => void }) {
+function Notice({ board, status, reason, archived, full, onRestore }: { board: Whiteboard | undefined; status: SaveStatus; reason: string | null; archived: boolean; full: string | null; onRestore: () => void }) {
   const text = archived
     ? 'This whiteboard is archived. It can be read but not changed.'
+    : full
+      ? full
     : status === 'off'
       ? 'Drawing is turned off in this space. Your changes stay on this device.'
       : `Your changes couldn't be saved.${reason ? ` ${reason}` : ''} They stay on this device.`;
