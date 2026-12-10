@@ -1,0 +1,38 @@
+/*
+ * The whiteboard canvas around Excalidraw (whiteboard-canvas.tsx). Excalidraw's own look is kept; its
+ * interface font is the system font (its own, Assistant, is not shipped), and on a phone its tools are
+ * hidden: the screen around the canvas draws Look, Draw and Erase natively.
+ */
+
+.wb-canvas {
+  overflow: hidden;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.wb-canvas .excalidraw {
+  --ui-font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+/* A phone: the canvas only. Native draws the tools, and the canvas menu (background colour) stays on larger screens. */
+.wb-phone .layer-ui__wrapper,
+.wb-phone .App-top-bar,
+.wb-phone .App-toolbar,
+.wb-phone .App-toolbar-container,
+.wb-phone .App-bottom-bar,
+.wb-phone .App-mobile-menu,
+.wb-phone .App-menu_top,
+.wb-phone .mobile-misc-tools-container,
+.wb-phone .welcome-screen-center,
+.wb-phone .welcome-screen-decor,
+.wb-phone .HintViewer {
+  display: none !important;
+}
+
+/* iPad: nothing where a writing hand rests (docs/SYSTEM_DESIGN.md §3, "Room for drawing"): Excalidraw's help button sits in the bottom right corner. */
+.wb-canvas .layer-ui__wrapper__footer-right {
+  display: none !important;
+}

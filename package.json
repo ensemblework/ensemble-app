@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "main": "expo-router/entry",
   "dependencies": {
+    "@excalidraw/excalidraw": "0.18.1",
     "@expo/ui": "~58.1.0",
     "@expo/vector-icons": "^15.1.1",
     "@shopify/flash-list": "~2.3.3",
@@ -81,7 +82,7 @@
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
     "test": "jest",
-    "check": "pnpm typecheck && pnpm lint && pnpm test",
+    "check": "pnpm typecheck && pnpm lint && pnpm test && node scripts/excalidraw-assets.mjs --check",
     "doctor": "expo-doctor",
     "build:android": "npx --yes eas-cli@27 build --platform android --profile preview",
     "build:android:dev": "npx --yes eas-cli@27 build --platform android --profile development",

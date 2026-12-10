@@ -1,0 +1,483 @@
+'use dom';
+
+// Excalidraw reads its globals when its module is first evaluated: this import comes first.
+import './excalidraw-globals';
+import '@excalidraw/excalidraw/dist/prod/index.css';
+import './whiteboard.css';
+
+import { CaptureUpdateAction, Excalidraw, exportToBlob, newElementWith, restoreElements } from '@excalidraw/excalidraw';
+import type { ExcalidrawElement, ExcalidrawTextElement, FileId, OrderedExcalidrawElement } from '@excalidraw/excalidraw/element/types';
+import type { AppState, BinaryFileData, ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types';
+import { IS_DOM, useDOMImperativeHandle, type DOMImperativeFactory, type DOMProps } from 'expo/dom';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Ref } from 'react';
+
+import { orderElements, type StoredElement } from '@/api/hub/drawing-merge';
+import { colors } from '@/theme/tokens';
+
+import { changedHere, isBusy, mergeRemote, missingPictures, settleHeld, SETTLE_MS } from './canvas-merge';
+
+/**
+ * The whiteboard canvas: Excalidraw 0.18.1 in an Expo DOM component (a web view on iPhone, iPad and
+ * Android; plain DOM in the web preview), the phone's copy of the web's adapter (ensemblework/ensemble,
+ * apps/hub-web/components/whiteboard/excalidraw-canvas.tsx). It shows what native gives it and hands back
+ * what the person changed; native owns the board's sync, its outbox and catching up (src/api/hub/drawing-sync.ts).
+ * Fonts come from the app's own copy (public/excalidraw-assets), never the network.
+ */
+
+/** What the person may do on a phone, where Excalidraw's own tools are hidden. */
+export type PhoneTool = 'look' | 'draw' | 'erase';
+
+export type WhiteboardCanvasHandle = {
+  /** The sync's copies: they replace the canvas's by id as given, never undoable (see `mergeRemote`). */
+  applyRemote(elements: StoredElement[]): void;
+  /** Replaces the whole scene: the page was read again. */
+  reset(elements: StoredElement[]): void;
+  /** Takes elements off the canvas that can never be saved. */
+  remove(ids: string[]): void;
+  /** Hands what changed to `onSettle` now (leaving the board, archiving it). */
+  settle(): void;
+  /** Makes the list picture; it arrives through `onThumbnail` with this seq. */
+  thumbnail(seq: number): void;
+  undo(): void;
+  redo(): void;
+};
+
+export type WhiteboardCanvasProps = {
+  /** Change it to show another scene: `elements` is read only when the key changes (each update re-sends every prop). */
+  sceneKey: string;
+  elements?: StoredElement[];
+  /** The shared background colour, or null for white. */
+  background: string | null;
+  /** Look only: an archived board, or saving stopped. */
+  readOnly: boolean;
+  /** A phone: Excalidraw's own tools are hidden, and `tool` says what a finger does. */
+  phone: boolean;
+  tool: PhoneTool;
+  /** A pen was used on this device before: start with the pen tool and Excalidraw's pen mode. */
+  penFirst: boolean;
+  /** The scene shown for this key; called again after the web view was reloaded (native sends what it has). */
+  onReady?: (sceneKey: string) => void | Promise<void>;
+  /** Elements the person changed since the last settle, and what they drew with. */
+  onSettle?: (elements: StoredElement[], input: 'pen' | 'pointer') => void | Promise<void>;
+  /** The person picked a background colour. */
+  onBackground?: (color: string) => void | Promise<void>;
+  /** The first pen stroke on this device. */
+  onPen?: () => void | Promise<void>;
+  /** A picture was placed that the board has not stored: it is taken off and the person told why. */
+  onPictureRefused?: () => void | Promise<void>;
+  /** The list picture as base64 JPEG, or null for an empty board. */
+  onThumbnail?: (seq: number, data: string | null) => void | Promise<void>;
+  /** A picture on the board, as a data URI: native fetches it with the signed-in key. */
+  loadPicture?: (fileId: string) => Promise<string>;
+  ref?: Ref<WhiteboardCanvasHandle>;
+  dom?: DOMProps;
+};
+
+const asElements = (elements: readonly StoredElement[]) => elements as unknown as readonly ExcalidrawElement[];
+const asStored = (elements: readonly ExcalidrawElement[]) => elements as unknown as StoredElement[];
+
+function liveOnly(elements: readonly StoredElement[]): StoredElement[] {
+  return elements.filter((element) => !element.isDeleted);
+}
+
+/**
+ * Liberation Sans (fontFamily 9) is a server-side export font and is not shipped (scripts/excalidraw-assets.mjs):
+ * text with it shows in Helvetica (2, a local font), so nothing asks for it. Display only.
+ */
+const SERVER_SIDE_FONT = 9;
+const LOCAL_FONT = 2;
+function withLocalFonts(elements: readonly StoredElement[]): StoredElement[] {
+  return elements.map((element) => (element.type === 'text' && element.fontFamily === SERVER_SIDE_FONT ? { ...element, fontFamily: LOCAL_FONT } : element));
+}
+
+/** Copies from elsewhere restored as given: in z-order first (restoring re-indexes what it sees out of order). */
+function restoreAsGiven(elements: readonly StoredElement[]): ExcalidrawElement[] {
+  return restoreElements(asElements(withLocalFonts(orderElements(elements))) as never, null) as ExcalidrawElement[];
+}
+
+/**
+ * Text sized on this screen with the fonts it has now: a stored size measured elsewhere (or before a font
+ * loaded) can cut a text off. Display only: versions stay, so nothing is written back.
+ */
+function measured(elements: readonly ExcalidrawElement[], only?: ReadonlySet<string>, skip?: ReadonlySet<string>): readonly ExcalidrawElement[] {
+  const texts = elements.filter((element): element is ExcalidrawTextElement => element.type === 'text' && !element.isDeleted && (!only || only.has(element.id)) && !skip?.has(element.id));
+  if (!texts.length) return elements;
+  const byId = new Map(elements.map((element) => [element.id, element]));
+  const subset = new Map<string, ExcalidrawElement>();
+  for (const text of texts) {
+    subset.set(text.id, { ...text, text: text.originalText || text.text });
+    const container = text.containerId ? byId.get(text.containerId) : undefined;
+    if (container) subset.set(container.id, container);
+  }
+  const fresh = new Map(restoreElements([...subset.values()] as never, null, { repairBindings: true, refreshDimensions: true }).map((element) => [element.id, element]));
+  const ids = new Set(texts.map((text) => text.id));
+  let changed = false;
+  const next = elements.map((element) => {
+    if (!ids.has(element.id)) return element;
+    const text = element as ExcalidrawTextElement;
+    const copy = fresh.get(text.id) as ExcalidrawTextElement | undefined;
+    if (!copy || (copy.x === text.x && copy.y === text.y && copy.width === text.width && copy.height === text.height && copy.text === text.text)) return element;
+    changed = true;
+    return { ...text, x: copy.x, y: copy.y, width: copy.width, height: copy.height, text: copy.text };
+  });
+  return changed ? next : elements;
+}
+
+/** Elements the person is changing this moment. */
+function inHand(state: AppState): Set<string> {
+  const ids = new Set<string>();
+  for (const element of [state.newElement, state.multiElement, state.editingTextElement]) if (element) ids.add(element.id);
+  if (state.selectedElementsAreBeingDragged || state.isResizing || state.isRotating) for (const id of Object.keys(state.selectedElementIds)) ids.add(id);
+  return ids;
+}
+
+/**
+ * The canvas menu: no saving to a file, no export or loading a scene (Ensemble is the store), no clearing the
+ * board, the app's theme. The background colour stays: it is shared with everyone on the board.
+ */
+const CANVAS_ACTIONS = {
+  changeViewBackgroundColor: true,
+  clearCanvas: false,
+  export: false,
+  loadScene: false,
+  saveAsImage: false,
+  saveToActiveFile: false,
+  toggleTheme: null,
+} as const;
+
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).replace(/^data:[^,]*,/, ''));
+    reader.onerror = () => reject(reader.error ?? new Error('The picture could not be read.'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+/** Undo and redo as Excalidraw's own shortcuts, sent to its frame (its API has no undo). */
+function pressShortcut(frame: HTMLElement | null, key: 'z', shift: boolean) {
+  const target = frame?.querySelector<HTMLElement>('.excalidraw') ?? frame;
+  target?.dispatchEvent(new KeyboardEvent('keydown', { key, code: 'KeyZ', ctrlKey: true, metaKey: true, shiftKey: shift, bubbles: true, cancelable: true }));
+}
+
+export default function WhiteboardCanvas(props: WhiteboardCanvasProps) {
+  const { sceneKey, elements, background, readOnly, phone, tool, penFirst, ref } = props;
+  const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null);
+  const frame = useRef<HTMLDivElement>(null);
+  const callbacks = useRef(props);
+  useLayoutEffect(() => {
+    callbacks.current = props;
+  });
+
+  // The scene shown: a new key counts only when its elements come with it. After the web view was reloaded,
+  // Expo sends the current props, which leave the elements out: keep the first props' scene.
+  const [shown, setShown] = useState({ key: sceneKey, elements: elements ?? [] });
+  if (sceneKey !== shown.key && elements !== undefined) setShown({ key: sceneKey, elements });
+
+  /**
+   * Each element's version as the canvas last handed it to the sync or took it from there (`changedHere`),
+   * for the scene shown: started from that scene's elements the first time it is asked for.
+   */
+  const handedFor = useRef<{ key: string; versions: Map<string, number> } | null>(null);
+  /** Copies from elsewhere held back while the canvas's copy was in hand or unsent. */
+  const held = useRef(new Map<string, ExcalidrawElement>());
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pictures = useRef(new Set<string>());
+  const asked = useRef(new Set<string>());
+  const penReported = useRef(false);
+  const lastInput = useRef<'pen' | 'pointer'>('pointer');
+  const lastBackground = useRef(background);
+  /** The scene the canvas was fitted to: each scene opens zoomed out to show all of it, never past 100%. */
+  const fitted = useRef<string | null>(null);
+
+  const initialData = useMemo(() => {
+    const scene = measured(restoreAsGiven(liveOnly(shown.elements)));
+    const drawing = penFirst || (phone && tool !== 'look');
+    return {
+      key: shown.key,
+      elements: scene,
+      appState: {
+        viewBackgroundColor: background ?? '#ffffff',
+        theme: 'dark' as const,
+        ...(drawing && !readOnly
+          ? { penMode: penFirst, penDetected: penFirst, activeTool: { type: tool === 'erase' ? ('eraser' as const) : ('freedraw' as const), customType: null, locked: true, lastActiveTool: null, fromSelection: false } }
+          : {}),
+      },
+    };
+    // Read once per scene: later prop changes reach the canvas through the handle and the effects below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shown]);
+
+  /** The versions handed to or taken from the sync, for the scene shown now. */
+  const handed = () => {
+    if (handedFor.current?.key !== initialData.key) {
+      handedFor.current = { key: initialData.key, versions: new Map(initialData.elements.map((element) => [element.id, element.version])) };
+      held.current.clear();
+    }
+    return handedFor.current.versions;
+  };
+
+  // In the web view the page is the canvas's: no margins, no overscroll, no text selection callouts.
+  useEffect(() => {
+    if (!IS_DOM) return;
+    document.documentElement.style.background = colors.bg;
+    document.body.style.background = colors.bg;
+    document.body.style.margin = '0';
+    document.body.style.overscrollBehavior = 'none';
+  }, []);
+
+  /** Pictures on the board the canvas does not hold: native fetches each once. */
+  const fetchPictures = (excalidraw: ExcalidrawImperativeAPI, scene: readonly StoredElement[]) => {
+    const load = callbacks.current.loadPicture;
+    if (!load) return;
+    const have = new Set([...Object.keys(excalidraw.getFiles()), ...asked.current]);
+    for (const fileId of missingPictures(scene, have)) {
+      asked.current.add(fileId);
+      void load(fileId).then(
+        (dataURL) => {
+          pictures.current.add(fileId);
+          const mimeType = /^data:([^;,]+)/.exec(dataURL)?.[1] ?? 'image/png';
+          excalidraw.addFiles([{ id: fileId as FileId, mimeType: mimeType as BinaryFileData['mimeType'], dataURL: dataURL as BinaryFileData['dataURL'], created: Date.now() }]);
+        },
+        () => asked.current.delete(fileId),
+      );
+    }
+  };
+
+  const settle = (excalidraw: ExcalidrawImperativeAPI) => {
+    if (settleTimer.current) clearTimeout(settleTimer.current);
+    settleTimer.current = null;
+    let scene = excalidraw.getSceneElementsIncludingDeleted();
+    const { take, lift } = settleHeld(scene, inHand(excalidraw.getAppState()), handed(), held.current);
+    if (take.size) {
+      excalidraw.updateScene({ elements: measured(scene.map((element) => take.get(element.id) ?? element), new Set(take.keys())) as ExcalidrawElement[], captureUpdate: CaptureUpdateAction.NEVER });
+      scene = excalidraw.getSceneElementsIncludingDeleted();
+    }
+    // Pictures are placed on the web for now: one the board has not stored is taken off before it is saved.
+    const unstored = scene.filter((element) => element.type === 'image' && !element.isDeleted && !pictures.current.has(String((element as { fileId?: unknown }).fileId)) && changedHere(handed(), element));
+    if (unstored.length) {
+      const gone = new Set(unstored.map((element) => element.id));
+      excalidraw.updateScene({ elements: scene.filter((element) => !gone.has(element.id)), captureUpdate: CaptureUpdateAction.NEVER });
+      scene = excalidraw.getSceneElementsIncludingDeleted();
+      void callbacks.current.onPictureRefused?.();
+    }
+    const serverFont = (element: ExcalidrawElement) => element.type === 'text' && !element.isDeleted && (element as { fontFamily?: number }).fontFamily === SERVER_SIDE_FONT;
+    if (lift.size || scene.some(serverFont)) {
+      excalidraw.updateScene({
+        elements: scene.map((element) => {
+          const above = lift.get(element.id);
+          const local = serverFont(element);
+          if (above === undefined && !local) return element;
+          const base = above === undefined ? element : ({ ...element, version: above } as ExcalidrawElement);
+          return newElementWith(base as never, (local ? { fontFamily: LOCAL_FONT } : {}) as never, above !== undefined);
+        }),
+        captureUpdate: CaptureUpdateAction.EVENTUALLY,
+      });
+      scene = excalidraw.getSceneElementsIncludingDeleted();
+    }
+    const changed = scene.filter((element) => changedHere(handed(), element));
+    if (!changed.length) return;
+    for (const element of changed) handed().set(element.id, element.version);
+    void callbacks.current.onSettle?.(asStored(changed), lastInput.current);
+  };
+
+  useDOMImperativeHandle(
+    ref as Ref<DOMImperativeFactory>,
+    () =>
+      ({
+        applyRemote(copies: StoredElement[]) {
+          if (!api || !copies.length) return;
+          const busy = inHand(api.getAppState());
+          const merged = mergeRemote(api.getSceneElementsIncludingDeleted(), restoreAsGiven(copies), busy, handed(), held.current);
+          const texts = new Set(copies.filter((element) => element.type === 'text').map((element) => element.id));
+          const sized = texts.size ? measured(merged, texts, busy) : merged;
+          api.updateScene({ elements: orderElements(asStored(sized)) as unknown as ExcalidrawElement[], captureUpdate: CaptureUpdateAction.NEVER });
+          for (const element of copies) if (element.type === 'image' && typeof element.fileId === 'string') pictures.current.add(element.fileId);
+          fetchPictures(api, copies);
+        },
+        reset(scene: StoredElement[]) {
+          if (!api) return;
+          const next = measured(restoreAsGiven(scene));
+          held.current.clear();
+          handedFor.current = { key: initialData.key, versions: new Map(next.map((element) => [element.id, element.version])) };
+          api.updateScene({ elements: next as ExcalidrawElement[], captureUpdate: CaptureUpdateAction.NEVER });
+          fetchPictures(api, scene);
+        },
+        remove(ids: string[]) {
+          if (!api) return;
+          const gone = new Set(ids);
+          for (const id of ids) {
+            handed().delete(id);
+            held.current.delete(id);
+          }
+          api.updateScene({ elements: api.getSceneElementsIncludingDeleted().filter((element) => !gone.has(element.id)), captureUpdate: CaptureUpdateAction.NEVER });
+        },
+        settle() {
+          if (api) settle(api);
+        },
+        thumbnail(seq: number) {
+          if (!api) return;
+          const scene = api.getSceneElements();
+          if (!scene.length) {
+            void callbacks.current.onThumbnail?.(seq, null);
+            return;
+          }
+          const appState = { ...api.getAppState(), exportBackground: true, exportWithDarkMode: false, viewBackgroundColor: lastBackground.current ?? '#ffffff' };
+          // JPEG: iPad Safari and iOS web views cannot encode WebP.
+          void exportToBlob({ elements: scene, appState, files: api.getFiles(), mimeType: 'image/jpeg', quality: 0.82, maxWidthOrHeight: 480, exportPadding: 24 })
+            .then((blob: Blob) => (blob.type === 'image/jpeg' ? blobToBase64(blob) : null))
+            .then((data: string | null) => callbacks.current.onThumbnail?.(seq, data))
+            .catch(() => undefined);
+        },
+        undo() {
+          pressShortcut(frame.current, 'z', false);
+        },
+        redo() {
+          pressShortcut(frame.current, 'z', true);
+        },
+      }) satisfies WhiteboardCanvasHandle as unknown as DOMImperativeFactory,
+    [api],
+  );
+
+  // Ready once Excalidraw is up with this scene (and its handle with it): native sends what arrived meanwhile.
+  useEffect(() => {
+    if (api) void callbacks.current.onReady?.(initialData.key);
+  }, [api, initialData.key]);
+
+  // The scene's pictures, once the canvas is up.
+  useEffect(() => {
+    if (!api) return;
+    for (const element of shown.elements) if (element.type === 'image' && typeof element.fileId === 'string') pictures.current.add(element.fileId);
+    fetchPictures(api, shown.elements);
+  }, [api, shown]);
+
+  // Fonts load after the board opens: once one is in, texts are sized again (the same versions: nothing to save).
+  useEffect(() => {
+    if (!api || typeof document === 'undefined' || !document.fonts) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let open = true;
+    const resize = () => {
+      if (!open) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const scene = api.getSceneElementsIncludingDeleted();
+        const sized = measured(scene, undefined, inHand(api.getAppState()));
+        if (sized !== scene) api.updateScene({ elements: sized as ExcalidrawElement[], captureUpdate: CaptureUpdateAction.NEVER });
+      }, 0);
+    };
+    document.fonts.addEventListener('loadingdone', resize);
+    void document.fonts.ready.then(resize);
+    return () => {
+      open = false;
+      clearTimeout(timer);
+      document.fonts.removeEventListener('loadingdone', resize);
+    };
+  }, [api]);
+
+  useEffect(() => {
+    if (!api || background === lastBackground.current) return;
+    lastBackground.current = background;
+    api.updateScene({ appState: { viewBackgroundColor: background ?? '#ffffff' }, captureUpdate: CaptureUpdateAction.NEVER });
+  }, [api, background]);
+
+  // A phone's tool: what a finger does, chosen natively (Excalidraw's own tools are hidden).
+  useEffect(() => {
+    if (!api || !phone || readOnly || tool === 'look') return;
+    api.setActiveTool({ type: tool === 'erase' ? 'eraser' : 'freedraw', locked: true });
+  }, [api, phone, readOnly, tool]);
+
+  // A stroke ends when the pen or finger lifts: send it now rather than after the idle wait.
+  useEffect(() => {
+    if (!api) return;
+    const offUp = api.onPointerUp(() => {
+      if (settleTimer.current) clearTimeout(settleTimer.current);
+      settleTimer.current = setTimeout(() => settle(api), 0);
+    });
+    return () => {
+      offUp();
+      if (settleTimer.current) clearTimeout(settleTimer.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [api]);
+
+  // What the person draws with (Apple Pencil reports `pen`), and pen first: the first time a pen touches a
+  // canvas still on the selection or hand tool, it draws instead.
+  useEffect(() => {
+    const node = frame.current;
+    if (!node || !api) return;
+    let switched = false;
+    const onDown = (event: PointerEvent) => {
+      lastInput.current = event.pointerType === 'pen' ? 'pen' : 'pointer';
+      if (event.pointerType !== 'pen' || switched || readOnly || (phone && tool === 'look')) return;
+      switched = true;
+      const active = api.getAppState().activeTool.type;
+      if (active === 'selection' || active === 'hand') api.setActiveTool({ type: 'freedraw' });
+    };
+    node.addEventListener('pointerdown', onDown, true);
+    return () => node.removeEventListener('pointerdown', onDown, true);
+  }, [api, readOnly, phone, tool]);
+
+  // Nothing dropped on the canvas is taken: a file would replace the scene out of the sync's sight.
+  useEffect(() => {
+    const node = frame.current;
+    if (!node) return;
+    const onDrop = (event: DragEvent) => {
+      if (!event.dataTransfer?.files?.length) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    node.addEventListener('drop', onDrop, true);
+    return () => node.removeEventListener('drop', onDrop, true);
+  }, []);
+
+  const onChange = (scene: readonly OrderedExcalidrawElement[], appState: AppState) => {
+    const excalidraw = api;
+    if (!excalidraw) return;
+    if (fitted.current !== initialData.key && scene.some((element) => !element.isDeleted)) {
+      fitted.current = initialData.key;
+      requestAnimationFrame(() => excalidraw.scrollToContent(undefined, { fitToViewport: true, viewportZoomFactor: 0.9, maxZoom: 1 }));
+    }
+    if (appState.penDetected && !penReported.current) {
+      penReported.current = true;
+      void callbacks.current.onPen?.();
+    }
+    if (appState.viewBackgroundColor !== (lastBackground.current ?? '#ffffff')) {
+      lastBackground.current = appState.viewBackgroundColor;
+      if (!readOnly) void callbacks.current.onBackground?.(appState.viewBackgroundColor);
+    }
+    if (readOnly) return;
+    if (isBusy(appState)) {
+      if (settleTimer.current) clearTimeout(settleTimer.current);
+      settleTimer.current = null;
+      return;
+    }
+    if (!held.current.size && !scene.some((element) => changedHere(handed(), element))) return;
+    if (settleTimer.current) clearTimeout(settleTimer.current);
+    settleTimer.current = setTimeout(() => settle(excalidraw), SETTLE_MS);
+  };
+
+  const style: CSSProperties = IS_DOM ? { position: 'fixed', inset: 0 } : { position: 'absolute', inset: 0 };
+  return (
+    <div ref={frame} className={`wb-canvas${phone ? ' wb-phone' : ''}`} style={style}>
+      <Excalidraw
+        key={shown.key}
+        excalidrawAPI={setApi}
+        initialData={initialData as never}
+        onChange={onChange}
+        theme="dark"
+        viewModeEnabled={readOnly || (phone && tool === 'look')}
+        zenModeEnabled={false}
+        aiEnabled={false}
+        validateEmbeddable={false}
+        handleKeyboardGlobally={false}
+        UIOptions={{ canvasActions: CANVAS_ACTIONS, tools: { image: false } }}
+        onPaste={(data) => {
+          // Pictures are placed on the web for now; text pasted with the server-side font shows in Helvetica.
+          if (data.files && Object.keys(data.files).length) return false;
+          if (data.elements) (data as { elements: unknown }).elements = withLocalFonts(data.elements as unknown as StoredElement[]);
+          return true;
+        }}
+      />
+    </div>
+  );
+}
