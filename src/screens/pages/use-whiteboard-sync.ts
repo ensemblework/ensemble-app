@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
 import { config } from '@/api/config';
 import { liveDrawApi, type Refusal, type StoredElement } from '@/api/hub/drawing';
@@ -32,8 +32,8 @@ const EMPTY: SyncSnapshot = {
 };
 const none = () => () => {};
 
-/** Mock mode keeps its unsent changes for as long as the app runs. */
-let mockOutbox: Outbox | null = null;
+/** Mock mode and the web preview keep unsent changes for as long as the app runs. */
+let memoryOnly: Outbox | null = null;
 
 /**
  * One whiteboard's `DrawingSync` while its screen is open: it loads the board, hears the hub stream's
@@ -53,7 +53,8 @@ export function useWhiteboardSync(boardId: string, scope: string | null, handler
       boardId,
       scope,
       api: config.useMocks ? mockDrawApi : liveDrawApi,
-      outbox: config.useMocks ? (mockOutbox ??= memoryOutbox()) : deviceOutbox,
+      // The web preview has no SQLite worker: it keeps unsent changes in memory, as mock mode does.
+      outbox: config.useMocks || Platform.OS === 'web' ? (memoryOnly ??= memoryOutbox()) : deviceOutbox,
       onRemote: (elements) => latest.current.onRemote?.(elements),
       onReset: (elements) => latest.current.onReset?.(elements),
       onRefused: (refusals) => latest.current.onRefused?.(refusals),

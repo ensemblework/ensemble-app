@@ -82,6 +82,8 @@ export type SyncOptions = {
 };
 
 const RETRY_MS = [1_000, 3_000, 10_000, 30_000];
+/** Reading the outbox may take this long; a store that never answers must not keep the board from opening. */
+export const OUTBOX_READ_MS = 5_000;
 const PERMANENT = new Set([401, 403, 404, 410]);
 /** The API's answer for a feature this space has turned off. */
 const MODULE_DENIED = 'Not part of this template.';
@@ -219,7 +221,7 @@ export class DrawingSync {
     this.retry = 0;
     if (outbox && !this.loaded) {
       try {
-        const entries = await outbox.list(scope, this.key);
+        const entries = await this.listOutbox(outbox, scope);
         const cutoff = this.options.now() - OUTBOX_MAX_AGE_MS;
         const lost: Versioned[] = [];
         for (const entry of entries) {
@@ -250,6 +252,23 @@ export class DrawingSync {
       if (this.page) void this.catchUp();
       else void this.load();
     }
+  }
+
+  /** The outbox's entries for this board, or a failure when the store does not answer within OUTBOX_READ_MS. */
+  private listOutbox(outbox: Outbox, scope: string) {
+    return new Promise<Awaited<ReturnType<Outbox['list']>>>((resolve, reject) => {
+      const timer = this.options.timers.set(() => reject(new Error('The outbox did not answer.')), OUTBOX_READ_MS);
+      outbox.list(scope, this.key).then(
+        (entries) => {
+          this.options.timers.clear(timer);
+          resolve(entries);
+        },
+        (error: unknown) => {
+          this.options.timers.clear(timer);
+          reject(error instanceof Error ? error : new Error('The outbox could not be read.'));
+        },
+      );
+    });
   }
 
   /**

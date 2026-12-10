@@ -402,4 +402,18 @@ describe('DrawingSync on the phone', () => {
     expect(sync.getSnapshot()).toMatchObject({ status: 'saved', unsent: 0 });
     expect(server.rows.has('s1')).toBe(true);
   });
+
+  it('a store that never answers does not keep the board from opening', async () => {
+    const server = new FakeServer();
+    server.put(stroke('old'));
+    const stuck: Outbox = { list: () => new Promise(() => undefined), put: async () => undefined, settle: async () => undefined };
+    const { sync, clock } = client(server, { outbox: stuck });
+    const loading = sync.load();
+    await settle();
+    expect(sync.getSnapshot().loaded).toBe(false);
+    await clock.runAll();
+    await loading;
+    expect(sync.getSnapshot()).toMatchObject({ loaded: true, outboxFailed: true });
+    expect(sync.getSnapshot().elements.map((element) => element.id)).toEqual(['old']);
+  });
 });
