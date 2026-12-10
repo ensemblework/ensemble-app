@@ -46,8 +46,9 @@ export class SignOutError extends Error {
 }
 
 /**
- * Forget the key and the account's data on this phone, without the server. Unsent whiteboard changes go too:
- * signing out on purpose leaves nothing of the account behind (a 401 keeps them for the account's next sign-in).
+ * Forget the key and the account's data on this phone, without the server. Unsent whiteboard changes go too, every
+ * account's on this phone: signing out on purpose leaves nothing drawn here behind (a 401 keeps them for the
+ * account's next sign-in).
  */
 export async function forgetOnThisPhone(): Promise<void> {
   await useAuth.getState().signOut();

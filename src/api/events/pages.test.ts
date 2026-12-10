@@ -37,3 +37,13 @@ test('drawing.changed reaches the open boards, and the stream coming back makes 
   expect(heard).toEqual([expect.objectContaining({ documentId: 'b1', pageId: 'p1', seq: 3, clientId: 'web' })]);
   expect(resumed).toBe(1);
 });
+
+test('whiteboard.live reaches the open boards, so who may draw is asked at once', () => {
+  const live: string[] = [];
+  const stop = watchDrawings({ notice: () => undefined, resume: () => undefined, live: (id) => live.push(id) });
+  const client = { invalidateQueries: () => undefined } as unknown as QueryClient;
+  applyLiveEvent(client, 'whiteboard.live', { id: 'b1' });
+  applyLiveEvent(client, 'whiteboard.live', {});
+  stop();
+  expect(live).toEqual(['b1']);
+});

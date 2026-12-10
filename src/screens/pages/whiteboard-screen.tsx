@@ -1,8 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { router, Stack, usePreventRemove } from 'expo-router';
+import { router, Stack, useFocusEffect, usePreventRemove } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import type { DOMProps } from 'expo/dom';
-import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, AppState, Linking, Platform, Pressable, View } from 'react-native';
 
 import { ApiError } from '@/api/client';
@@ -10,7 +10,8 @@ import { config } from '@/api/config';
 import type { Refusal, StoredElement } from '@/api/hub/drawing';
 import { SAVE_LABELS, type SaveStatus } from '@/api/hub/drawing-sync';
 import { useShell } from '@/api/hub/shell';
-import { fullBoardLine, useWhiteboardWatch } from '@/api/hub/whiteboard-watch';
+import { watchDrawings } from '@/api/hub/drawing-notices';
+import { BoardWatch, fullBoardLine, postWatch } from '@/api/hub/whiteboard-watch';
 import { fetchWhiteboardPicture, refreshWhiteboards, saveWhiteboardThumbnail, useUpdateWhiteboard, useWhiteboard, whiteboardTitle, type Whiteboard } from '@/api/hub/whiteboards';
 import { AppText } from '@/components/app-text';
 import { ErrorState } from '@/components/error-state';
@@ -19,7 +20,7 @@ import { useHeaderOverlap } from '@/components/header-overlap';
 import { Icon } from '@/components/icon';
 import { SegmentedControl } from '@/components/segmented-control';
 import { openInTab, usePaneWidth } from '@/components/split-view';
-import { ensembleHosts, recordOf } from '@/components/markdown-model';
+import { ensembleHosts } from '@/components/markdown-model';
 import { openRecord } from '@/components/record-card';
 import { useAboveTabBar } from '@/components/tab-bar-inset';
 import { thumbnailWait } from '@/dom/whiteboard/canvas-merge';
@@ -28,6 +29,7 @@ import { colors, radius, space } from '@/theme';
 import { goBackOr } from '@/utils/go-back';
 import { haptics } from '@/utils/haptics';
 
+import { boardLinkTarget } from './board-links';
 import { whiteboardHref } from './links';
 import { PagesSnackbar, showPagesSnackbar } from './pages-snackbar';
 import { useStructureActions } from './structure-actions';
@@ -134,9 +136,14 @@ export function WhiteboardScreen({ whiteboardId }: { whiteboardId: string }) {
   });
 
   const archived = Boolean(board?.archivedAt);
-  // Up to five people draw on a board at once: this screen holds a place while it is open (whiteboard-watch.ts).
-  const wantsEdit = Boolean(board) && !archived;
-  const watch = useWhiteboardWatch(whiteboardId, wantsEdit);
+  // Up to five people draw on a board at once: this screen holds a place while it is in front (whiteboard-watch.ts).
+  // It asks to edit from the first watch, before the board is read (a board opened from a link is in no list yet).
+  const wantsEdit = !archived;
+  const [watcher] = useState(() => new BoardWatch({ boardId: whiteboardId, post: postWatch(whiteboardId), wantsEdit }));
+  const watch = useSyncExternalStore(watcher.subscribe, watcher.getState, watcher.getState);
+  useEffect(() => watcher.setWantsEdit(wantsEdit), [wantsEdit, watcher]);
+  // Someone joined or left the board (`whiteboard.live` on the hub stream): who may draw is asked at once.
+  useEffect(() => watchDrawings({ notice: () => undefined, resume: () => undefined, live: (id) => id === whiteboardId && watcher.renew() }), [watcher, whiteboardId]);
   const full = watch.joined && !watch.editing && wantsEdit;
   const readOnly = archived || snapshot.stopped || snapshot.status === 'off' || full;
   // A place was given (someone left): what waited in the outbox goes now.
@@ -145,14 +152,10 @@ export function WhiteboardScreen({ whiteboardId }: { whiteboardId: string }) {
     if (watch.editing && !wasEditing.current) sync?.resume();
     wasEditing.current = watch.editing;
   }, [watch.editing, sync]);
-  // A save refused for want of a place (the server restarted, the watch lapsed): ask for one again, at most every 5 s.
-  const lastAsk = useRef(0);
-  const renewWatch = watch.renew;
+  // A save refused for want of a place (the server restarted, the watch lapsed): ask for one again (at most every 5 s).
   useEffect(() => {
-    if (snapshot.status !== 'device' || !wantsEdit || Date.now() - lastAsk.current < 5_000) return;
-    lastAsk.current = Date.now();
-    renewWatch();
-  }, [snapshot.status, snapshot.reason, wantsEdit, renewWatch]);
+    if (snapshot.status === 'device' && wantsEdit) watcher.askAgain();
+  }, [snapshot.status, snapshot.reason, wantsEdit, watcher]);
 
   // The scene the canvas starts from: the sync's elements once it has read the board.
   const [scene, setScene] = useState<{ key: string; elements: StoredElement[] } | null>(null);
@@ -294,13 +297,36 @@ export function WhiteboardScreen({ whiteboardId }: { whiteboardId: string }) {
       .finally(() => setLeave(() => repeat));
   });
   useEffect(() => leave?.(), [leave]);
-  // The app going to the background (iOS may end it there): the last change goes to the outbox and is sent.
+  // The board is on the board's place only while the screen is in front: focused, and the app not in the background.
+  // Going away (another tab, a record opened from a link, the app to the background), its last change goes to the
+  // outbox and is sent first, then the place is given back (a write after the leave would be refused).
+  const focused = useRef(false);
+  const away = useCallback(() => {
+    void settleNow()
+      .then(() => latest.current.sync?.flush())
+      .catch(() => undefined)
+      .finally(() => watcher.stop());
+  }, [settleNow, watcher]);
+  useFocusEffect(
+    useCallback(() => {
+      focused.current = true;
+      if (AppState.currentState !== 'background') watcher.start();
+      return () => {
+        focused.current = false;
+        away();
+      };
+    }, [away, watcher]),
+  );
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'background') void settleNow().then(() => latest.current.sync?.flush());
+      if (state === 'background') away();
+      else if (state === 'active' && focused.current) watcher.start();
     });
-    return () => subscription.remove();
-  }, [settleNow]);
+    return () => {
+      subscription.remove();
+      watcher.stop();
+    };
+  }, [away, watcher]);
   // A screen torn down some other way (a tab reset): best effort.
   useLayoutEffect(() => () => canvas.current?.settle(), []);
 
@@ -325,24 +351,23 @@ export function WhiteboardScreen({ whiteboardId }: { whiteboardId: string }) {
    * or in Ensemble on the web; anything else in the browser. The canvas never navigates itself.
    */
   const onOpenLink = useCallback((url: string) => {
-    const board = /^(?:https?:\/\/[^/]+)?\/whiteboard\/([\w-]+)/.exec(url)?.[1];
-    if (board && (url.startsWith('/') || ensembleHosts(config.webUrl).some((host) => url.includes(`//${host}/`)))) {
-      const href = whiteboardHref(board);
+    const target = boardLinkTarget(url, ensembleHosts(config.webUrl, config.apiUrl));
+    if (!target) return;
+    if (target.kind === 'whiteboard') {
+      const href = whiteboardHref(target.id);
       openInTab(href, () => router.push(href));
-      return;
-    }
-    const record = recordOf(url, null, ensembleHosts(config.webUrl, config.apiUrl));
-    if (record) return openRecord(record);
-    if (url.startsWith('/')) return void WebBrowser.openBrowserAsync(`${config.webUrl}${url}`).catch(() => undefined);
-    if (/^mailto:/i.test(url)) return void Linking.openURL(url).catch(() => undefined);
-    if (/^https?:/i.test(url)) return void WebBrowser.openBrowserAsync(url).catch(() => undefined);
+    } else if (target.kind === 'record') openRecord(target.record);
+    else if (target.kind === 'web') void WebBrowser.openBrowserAsync(`${config.webUrl}${target.path}`).catch(() => undefined);
+    else if (target.kind === 'mail') void Linking.openURL(target.url).catch(() => undefined);
+    else void WebBrowser.openBrowserAsync(target.url).catch(() => undefined);
   }, []);
 
   const openMenu = useCallback(() => {
     if (!board) return;
     haptics.tap();
-    actions.whiteboardMenu(board, { here: true, onArchive: () => void archiveHere() });
-  }, [actions, archiveHere, board]);
+    // While every place is taken, archiving is the drawers' (it would end their drawing): no Archive here.
+    actions.whiteboardMenu(board, { here: true, canArchive: !full, onArchive: () => void archiveHere() });
+  }, [actions, archiveHere, board, full]);
 
   const retry = useCallback(() => {
     haptics.tap();

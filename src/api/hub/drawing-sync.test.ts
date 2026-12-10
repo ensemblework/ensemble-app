@@ -384,4 +384,22 @@ describe('DrawingSync on the phone', () => {
     expect(stored.link).toBeNull();
     expect('libraryId' in stored).toBe(false);
   });
+
+  it('a write refused for want of an editor place waits on this device and goes once a place is given', async () => {
+    const server = new FakeServer();
+    const outbox = memoryOutbox();
+    const { sync, clock } = client(server, { outbox });
+    await sync.load();
+    server.fail = new ApiError(409, '5 people are drawing on this whiteboard.', 'editor_place');
+    sync.update([stroke('s1')]);
+    await clock.runAll();
+    expect(sync.getSnapshot()).toMatchObject({ status: 'device', stopped: false, unsent: 1 });
+    expect(await outbox.list('phone', boardKey(BOARD))).toHaveLength(1);
+    // A place is given: the screen resumes the sync.
+    server.fail = null;
+    sync.resume();
+    await clock.runAll();
+    expect(sync.getSnapshot()).toMatchObject({ status: 'saved', unsent: 0 });
+    expect(server.rows.has('s1')).toBe(true);
+  });
 });

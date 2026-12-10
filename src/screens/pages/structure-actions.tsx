@@ -481,7 +481,7 @@ export function useStructureActions({ onLeaving }: { onLeaving?: (id: string) =>
    * A whiteboard's menu: open, rename, archive (or restore an archived one). `here`: opened on that
    * board (no "Open whiteboard"); archiving it there is the board screen's own (it saves first).
    */
-  function whiteboardMenu(board: Pick<Whiteboard, 'id' | 'title' | 'archivedAt'>, { here = false, onArchive }: { here?: boolean; onArchive?: () => void } = {}) {
+  function whiteboardMenu(board: Pick<Whiteboard, 'id' | 'title' | 'archivedAt'>, { here = false, canArchive = true, onArchive }: { here?: boolean; canArchive?: boolean; onArchive?: () => void } = {}) {
     const archived = Boolean(board.archivedAt);
     setMenu({
       title: whiteboardTitle(board),
@@ -491,7 +491,7 @@ export function useStructureActions({ onLeaving }: { onLeaving?: (id: string) =>
           ? [{ key: 'restore', label: 'Restore', icon: 'unarchive' as const }]
           : [
               { key: 'rename', label: 'Rename', icon: 'rename' as const },
-              { key: 'archive', label: 'Archive', icon: 'archive' as const },
+              ...(canArchive ? [{ key: 'archive', label: 'Archive', icon: 'archive' as const }] : []),
             ]),
       ],
       onSelect: (key) => {

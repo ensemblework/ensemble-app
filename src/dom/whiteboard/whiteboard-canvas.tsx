@@ -450,11 +450,12 @@ export default function WhiteboardCanvas(props: WhiteboardCanvasProps) {
   useEffect(() => {
     const onClick = (event: MouseEvent) => {
       const anchor = event.target instanceof Element ? event.target.closest('a[href]') : null;
+      // The link as written: the web view would resolve an Ensemble path (`/pages/…`) against its own address.
       const href = anchor?.getAttribute('href');
       if (!anchor || !href || href.startsWith('#')) return;
       event.preventDefault();
       event.stopPropagation();
-      void callbacks.current.onOpenLink?.((anchor as HTMLAnchorElement).href || href);
+      void callbacks.current.onOpenLink?.(href);
     };
     document.addEventListener('click', onClick, true);
     return () => document.removeEventListener('click', onClick, true);

@@ -15,7 +15,7 @@ import { nodeCreateEvents } from './events/node-create';
 import { pagesEvents } from './events/pages';
 import { todayNeedsMeEvents } from './events/today-needs-me';
 import type { AreaEvents, EventMap } from './events/types';
-import { noticeDrawings, resumeDrawings } from './hub/drawing-notices';
+import { noticeBoardLive, noticeDrawings, resumeDrawings } from './hub/drawing-notices';
 import { applyNodeStreamEvent, forgetStatuses } from './node/frames';
 import type { StreamEvent } from './stream-reconnect';
 
@@ -60,6 +60,7 @@ export function applyLiveEvent(client: QueryClient, event: string, data: unknown
   if (applyNodeStreamEvent(client, event, data)) return;
   // An open whiteboard fetches the rows it names (src/api/hub/drawing-notices.ts).
   if (event === 'drawing.changed') noticeDrawings(data);
+  if (event === 'whiteboard.live') noticeBoardLive(data);
   for (const queryKey of queriesForEvent(event)) void client.invalidateQueries({ queryKey });
 }
 
