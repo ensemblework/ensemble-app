@@ -1,5 +1,7 @@
 import type { Editor } from '@tiptap/core';
 import type { ResolvedPos } from '@tiptap/pm/model';
+import type { Transaction } from '@tiptap/pm/state';
+import { BLOCK_ID_ATTR } from './block-ids';
 
 import type { BlockKind, MarkKind, PageEditorState, SuggestionChoice } from './commands';
 import type { PageNode } from './page-doc';
@@ -45,27 +47,44 @@ const LIST_ITEM: Partial<Record<BlockKind, string>> = { bulletList: 'listItem', 
 /** Kinds that turn the line itself (Aa); the rest are put in as new blocks. */
 const TEXT_STYLES = new Set<BlockKind>(['paragraph', 'heading1', 'heading2', 'heading3', 'bulletList', 'orderedList', 'taskList', 'codeBlock', 'blockquote']);
 
-/** Turns the block with the caret into `kind`, out of any list or quote it was in. */
+/**
+ * The block with the caret keeps its id through a change of kind (clearNodes and the new kind make it anew), in
+ * the same change, so ink anchored to it stays on it. Not when the id is still on the page elsewhere.
+ */
+function keepingId(editor: Editor): (props: { tr: Transaction }) => boolean {
+  const { $from } = editor.state.selection;
+  const id = $from.depth >= 1 ? $from.node(1).attrs[BLOCK_ID_ATTR] : null;
+  return ({ tr }) => {
+    if (typeof id !== 'string' || tr.selection.$from.depth < 1) return true;
+    let used = false;
+    tr.doc.forEach((node) => (used ||= node.attrs[BLOCK_ID_ATTR] === id));
+    if (!used) tr.setNodeAttribute(tr.selection.$from.before(1), BLOCK_ID_ATTR, id);
+    return true;
+  };
+}
+
+/** Turns the block with the caret into `kind`, out of any list or quote it was in, keeping its id. */
 export function setBlock(editor: Editor, kind: BlockKind): boolean {
   if (blockKind(editor.state.selection.$from) === kind) return true;
+  const keep = keepingId(editor);
   const chain = editor.chain().focus();
   switch (kind) {
     case 'paragraph':
-      return chain.clearNodes().run();
+      return chain.clearNodes().command(keep).run();
     case 'heading1':
     case 'heading2':
     case 'heading3':
-      return chain.clearNodes().setHeading({ level: Number(kind.slice(-1)) as 1 | 2 | 3 }).run();
+      return chain.clearNodes().setHeading({ level: Number(kind.slice(-1)) as 1 | 2 | 3 }).command(keep).run();
     case 'bulletList':
-      return chain.clearNodes().toggleBulletList().run();
+      return chain.clearNodes().toggleBulletList().command(keep).run();
     case 'orderedList':
-      return chain.clearNodes().toggleOrderedList().run();
+      return chain.clearNodes().toggleOrderedList().command(keep).run();
     case 'taskList':
-      return chain.clearNodes().toggleTaskList().run();
+      return chain.clearNodes().toggleTaskList().command(keep).run();
     case 'codeBlock':
-      return chain.clearNodes().setCodeBlock().run();
+      return chain.clearNodes().setCodeBlock().command(keep).run();
     case 'blockquote':
-      return chain.clearNodes().setBlockquote().run();
+      return chain.clearNodes().setBlockquote().command(keep).run();
     case 'divider':
       return chain.setHorizontalRule().run();
     case 'table':
