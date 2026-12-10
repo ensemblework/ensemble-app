@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 
 import { mockWhiteboardPicture, mockWhiteboards, mockWhiteboardThumbnail } from '@/mocks/whiteboards';
@@ -6,6 +6,7 @@ import { mockWhiteboardPicture, mockWhiteboards, mockWhiteboardThumbnail } from 
 import { apiFetch, ApiError } from '../client';
 import { config } from '../config';
 import { fetchDataUri } from './drawing';
+import { useModuleOn } from './shell';
 
 /**
  * Whiteboards (ensemblework/ensemble, `apps/hub-api/src/routes/whiteboards.ts`): the list, a board's
@@ -38,10 +39,24 @@ const OneSchema = z.object({ whiteboard: WhiteboardSchema }).loose();
 
 export const whiteboardKeys = {
   all: ['whiteboards'] as const,
-  list: (archived: boolean) => [...whiteboardKeys.all, 'list', archived ? 'archived' : 'active'] as const,
-  detail: (id: string) => [...whiteboardKeys.all, 'detail', id] as const,
+  lists: () => [...whiteboardKeys.all, 'list'] as const,
+  list: (archived: boolean) => [...whiteboardKeys.lists(), archived ? 'archived' : 'active'] as const,
+  details: () => [...whiteboardKeys.all, 'detail'] as const,
+  detail: (id: string) => [...whiteboardKeys.details(), id] as const,
+  /** Keyed by the seq the picture shows: a list refresh fetches only pictures that changed. */
   thumbnail: (id: string, seq: number | null) => [...whiteboardKeys.all, 'thumbnail', id, seq] as const,
 };
+
+/** The lists and the boards, not their pictures (each picture is keyed by its seq and never goes stale). */
+export function refreshWhiteboards(client: QueryClient): void {
+  void client.invalidateQueries({ queryKey: whiteboardKeys.lists() });
+  void client.invalidateQueries({ queryKey: whiteboardKeys.details() });
+}
+
+/** Whiteboards are a preview module (`drawings`): off in a space unless it is turned on there. */
+export function useWhiteboardsOn(): boolean {
+  return useModuleOn('drawings');
+}
 
 const base = (id: string) => `/api/whiteboards/${encodeURIComponent(id)}`;
 
@@ -128,7 +143,7 @@ export function useCreateWhiteboard() {
       client.setQueryData<Whiteboard[]>(whiteboardKeys.list(false), (list) => (list ? [board, ...list.filter((row) => row.id !== board.id)] : list));
     },
     onSettled: () => {
-      if (!config.useMocks) void client.invalidateQueries({ queryKey: whiteboardKeys.all });
+      if (!config.useMocks) refreshWhiteboards(client);
     },
   });
 }
@@ -148,8 +163,8 @@ export function useUpdateWhiteboard() {
       return (await apiFetch(base(id), { method: 'PATCH', body: change, schema: OneSchema })).whiteboard;
     },
     onMutate: async ({ id, change }) => {
-      await client.cancelQueries({ queryKey: whiteboardKeys.all });
-      const saved = client.getQueriesData<Whiteboard | Whiteboard[]>({ queryKey: whiteboardKeys.all });
+      await Promise.all([client.cancelQueries({ queryKey: whiteboardKeys.lists() }), client.cancelQueries({ queryKey: whiteboardKeys.details() })]);
+      const saved = [...client.getQueriesData<Whiteboard[]>({ queryKey: whiteboardKeys.lists() }), ...client.getQueriesData<Whiteboard>({ queryKey: whiteboardKeys.details() })];
       const edit = (board: Whiteboard) => (board.id === id ? applyChange(board, change) : board);
       client.setQueryData<Whiteboard>(whiteboardKeys.detail(id), (board) => (board ? edit(board) : board));
       for (const archived of [false, true]) {
@@ -172,7 +187,7 @@ export function useUpdateWhiteboard() {
       if (board) client.setQueryData(whiteboardKeys.detail(board.id), board);
     },
     onSettled: () => {
-      if (!config.useMocks) void client.invalidateQueries({ queryKey: whiteboardKeys.all });
+      if (!config.useMocks) refreshWhiteboards(client);
     },
   });
 }

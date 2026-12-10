@@ -128,9 +128,6 @@ const ICONS = {
   insertBlock: { sf: 'text.badge.plus', md: 'post-add' }, // page: insert a block (bottom right, keyboard toolbar)
   duplicate: { sf: 'plus.square.on.square', md: 'library-add' }, // page menu: Duplicate
   whiteboard: { sf: 'scribble.variable', md: 'gesture' }, // Pages: a whiteboard row, the + menu, the Whiteboards switch
-  look: { sf: 'hand.raised', md: 'pan-tool' }, // whiteboard on a phone: Look (move and zoom)
-  draw: { sf: 'pencil.tip', md: 'draw' }, // whiteboard on a phone: Draw
-  erase: { sf: 'eraser', md: 'auto-fix-normal' }, // whiteboard on a phone: Erase
   archive: { sf: 'archivebox', md: 'archive' }, // whiteboard menu: Archive
   unarchive: { sf: 'arrow.uturn.backward.circle', md: 'unarchive' }, // whiteboard menu and archived note: Restore
 

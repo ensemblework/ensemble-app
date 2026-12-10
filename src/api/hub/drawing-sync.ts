@@ -15,6 +15,7 @@ import {
   type Versioned,
 } from './drawing';
 import { OUTBOX_MAX_AGE_MS, type Outbox } from './drawing-outbox';
+import { tidyForSave } from './drawing-tidy';
 
 /**
  * The sync of one whiteboard's ink on the phone, the web's `DrawingSync` (ensemblework/ensemble,
@@ -258,13 +259,18 @@ export class DrawingSync {
    */
   update(elements: readonly StoredElement[]): void {
     const changed: StoredElement[] = [];
+    const tidied: StoredElement[] = [];
     for (const element of elements) {
       const current = this.elements.get(element.id);
       if (sameVersion(current, element) || sameVersion(this.rejected.get(element.id), element)) continue;
       // An older copy than the one known here (a scene passed before it applied a remote change) is not an edit.
       if (current && !wins(element, current)) continue;
-      changed.push(element);
+      // Cleaned as the server keeps it (`drawing-tidy.ts`); a dropped link or an arrow's `elbowed` goes back to the canvas.
+      const tidy = tidyForSave(element);
+      changed.push(tidy);
+      if (!tidy.isDeleted && (tidy.link !== element.link || tidy.elbowed !== element.elbowed)) tidied.push(tidy);
     }
+    if (tidied.length) this.tell(this.options.onRemote, tidied);
     if (!changed.length) return;
     for (const element of changed) {
       this.elements.set(element.id, element);

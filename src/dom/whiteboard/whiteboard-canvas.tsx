@@ -5,7 +5,7 @@ import './excalidraw-globals';
 import '@excalidraw/excalidraw/dist/prod/index.css';
 import './whiteboard.css';
 
-import { CaptureUpdateAction, Excalidraw, exportToBlob, newElementWith, restoreElements } from '@excalidraw/excalidraw';
+import { CaptureUpdateAction, Excalidraw, exportToBlob, MainMenu, newElementWith, restoreElements } from '@excalidraw/excalidraw';
 import type { ExcalidrawElement, ExcalidrawTextElement, FileId, OrderedExcalidrawElement } from '@excalidraw/excalidraw/element/types';
 import type { AppState, BinaryFileData, ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types';
 import { IS_DOM, useDOMImperativeHandle, type DOMImperativeFactory, type DOMProps } from 'expo/dom';
@@ -34,8 +34,8 @@ export type WhiteboardCanvasHandle = {
   reset(elements: StoredElement[]): void;
   /** Takes elements off the canvas that can never be saved. */
   remove(ids: string[]): void;
-  /** Hands what changed to `onSettle` now (leaving the board, archiving it). */
-  settle(): void;
+  /** Hands what changed to `onSettle` now, then answers `onSettled(ack)` (leaving the board, archiving it, the app going to the background). */
+  settle(ack?: number): void;
   /** Makes the list picture; it arrives through `onThumbnail` with this seq. */
   thumbnail(seq: number): void;
   undo(): void;
@@ -69,6 +69,10 @@ export type WhiteboardCanvasProps = {
   onThumbnail?: (seq: number, data: string | null) => void | Promise<void>;
   /** A picture on the board, as a data URI: native fetches it with the signed-in key. */
   loadPicture?: (fileId: string) => Promise<string>;
+  /** `settle(ack)` is done: every change it found went to `onSettle` before this. */
+  onSettled?: (ack: number) => void | Promise<void>;
+  /** A link was opened (an element's link, a link in Excalidraw's dialogs): native opens it; the web view never navigates. */
+  onOpenLink?: (url: string) => void | Promise<void>;
   ref?: Ref<WhiteboardCanvasHandle>;
   dom?: DOMProps;
 };
@@ -154,6 +158,9 @@ function blobToBase64(blob: Blob): Promise<string> {
   });
 }
 
+/** Pictures fetched at once: each comes through the bridge as base64, so a board full of them loads a few at a time. */
+const PICTURES_AT_ONCE = 3;
+
 /** Undo and redo as Excalidraw's own shortcuts, sent to its frame (its API has no undo). */
 function pressShortcut(frame: HTMLElement | null, key: 'z', shift: boolean) {
   const target = frame?.querySelector<HTMLElement>('.excalidraw') ?? frame;
@@ -184,6 +191,9 @@ export default function WhiteboardCanvas(props: WhiteboardCanvasProps) {
   const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pictures = useRef(new Set<string>());
   const asked = useRef(new Set<string>());
+  /** Pictures waiting to be fetched, and how many are on their way. */
+  const pictureQueue = useRef<string[]>([]);
+  const fetching = useRef(0);
   const penReported = useRef(false);
   const lastInput = useRef<'pen' | 'pointer'>('pointer');
   const lastBackground = useRef(background);
@@ -226,22 +236,35 @@ export default function WhiteboardCanvas(props: WhiteboardCanvasProps) {
     document.body.style.overscrollBehavior = 'none';
   }, []);
 
-  /** Pictures on the board the canvas does not hold: native fetches each once. */
+  /** Pictures on the board the canvas does not hold: native fetches each once, PICTURES_AT_ONCE at a time. */
   const fetchPictures = (excalidraw: ExcalidrawImperativeAPI, scene: readonly StoredElement[]) => {
-    const load = callbacks.current.loadPicture;
-    if (!load) return;
+    if (!callbacks.current.loadPicture) return;
     const have = new Set([...Object.keys(excalidraw.getFiles()), ...asked.current]);
     for (const fileId of missingPictures(scene, have)) {
       asked.current.add(fileId);
-      void load(fileId).then(
-        (dataURL) => {
-          pictures.current.add(fileId);
-          const mimeType = /^data:([^;,]+)/.exec(dataURL)?.[1] ?? 'image/png';
-          excalidraw.addFiles([{ id: fileId as FileId, mimeType: mimeType as BinaryFileData['mimeType'], dataURL: dataURL as BinaryFileData['dataURL'], created: Date.now() }]);
-        },
-        () => asked.current.delete(fileId),
-      );
+      pictureQueue.current.push(fileId);
     }
+    const next = () => {
+      const load = callbacks.current.loadPicture;
+      while (load && fetching.current < PICTURES_AT_ONCE && pictureQueue.current.length) {
+        const fileId = pictureQueue.current.shift()!;
+        fetching.current += 1;
+        void load(fileId)
+          .then(
+            (dataURL) => {
+              pictures.current.add(fileId);
+              const mimeType = /^data:([^;,]+)/.exec(dataURL)?.[1] ?? 'image/png';
+              excalidraw.addFiles([{ id: fileId as FileId, mimeType: mimeType as BinaryFileData['mimeType'], dataURL: dataURL as BinaryFileData['dataURL'], created: Date.now() }]);
+            },
+            () => asked.current.delete(fileId),
+          )
+          .finally(() => {
+            fetching.current -= 1;
+            next();
+          });
+      }
+    };
+    next();
   };
 
   const settle = (excalidraw: ExcalidrawImperativeAPI) => {
@@ -312,8 +335,10 @@ export default function WhiteboardCanvas(props: WhiteboardCanvasProps) {
           }
           api.updateScene({ elements: api.getSceneElementsIncludingDeleted().filter((element) => !gone.has(element.id)), captureUpdate: CaptureUpdateAction.NEVER });
         },
-        settle() {
+        settle(ack?: number) {
           if (api) settle(api);
+          // Sent after any onSettle above, so native knows the change has reached it.
+          if (ack !== undefined) void callbacks.current.onSettled?.(ack);
         },
         thumbnail(seq: number) {
           if (!api) return;
@@ -329,11 +354,14 @@ export default function WhiteboardCanvas(props: WhiteboardCanvasProps) {
             .then((data: string | null) => callbacks.current.onThumbnail?.(seq, data))
             .catch(() => undefined);
         },
+        // Excalidraw applies the step in its key handler; the change is handed over at once, not after the idle wait.
         undo() {
           pressShortcut(frame.current, 'z', false);
+          if (api) setTimeout(() => settle(api), 0);
         },
         redo() {
           pressShortcut(frame.current, 'z', true);
+          if (api) setTimeout(() => settle(api), 0);
         },
       }) satisfies WhiteboardCanvasHandle as unknown as DOMImperativeFactory,
     [api],
@@ -417,6 +445,21 @@ export default function WhiteboardCanvas(props: WhiteboardCanvasProps) {
     return () => node.removeEventListener('pointerdown', onDown, true);
   }, [api, readOnly, phone, tool]);
 
+  // A link anywhere on the canvas (an element's link button, Excalidraw's dialogs) opens natively: the web view never
+  // navigates away from the board, and a link with `target="_blank"` would do nothing in it.
+  useEffect(() => {
+    const onClick = (event: MouseEvent) => {
+      const anchor = event.target instanceof Element ? event.target.closest('a[href]') : null;
+      const href = anchor?.getAttribute('href');
+      if (!anchor || !href || href.startsWith('#')) return;
+      event.preventDefault();
+      event.stopPropagation();
+      void callbacks.current.onOpenLink?.((anchor as HTMLAnchorElement).href || href);
+    };
+    document.addEventListener('click', onClick, true);
+    return () => document.removeEventListener('click', onClick, true);
+  }, []);
+
   // Nothing dropped on the canvas is taken: a file would replace the scene out of the sync's sight.
   useEffect(() => {
     const node = frame.current;
@@ -458,7 +501,7 @@ export default function WhiteboardCanvas(props: WhiteboardCanvasProps) {
 
   const style: CSSProperties = IS_DOM ? { position: 'fixed', inset: 0 } : { position: 'absolute', inset: 0 };
   return (
-    <div ref={frame} className={`wb-canvas${phone ? ' wb-phone' : ''}`} style={style}>
+    <div ref={frame} className={`wb-canvas${phone ? ' wb-phone' : ''}${readOnly ? ' wb-read-only' : ''}`} style={style}>
       <Excalidraw
         key={shown.key}
         excalidrawAPI={setApi}
@@ -471,13 +514,22 @@ export default function WhiteboardCanvas(props: WhiteboardCanvasProps) {
         validateEmbeddable={false}
         handleKeyboardGlobally={false}
         UIOptions={{ canvasActions: CANVAS_ACTIONS, tools: { image: false } }}
+        onLinkOpen={(element, event) => {
+          event.preventDefault();
+          if (element.link) void callbacks.current.onOpenLink?.(element.link);
+        }}
         onPaste={(data) => {
-          // Pictures are placed on the web for now; text pasted with the server-side font shows in Helvetica.
-          if (data.files && Object.keys(data.files).length) return false;
+          // Pictures are placed on the web for now (the person is told); text with the server-side font shows in Helvetica.
+          if (data.files && Object.keys(data.files).length) {
+            void callbacks.current.onPictureRefused?.();
+            return false;
+          }
           if (data.elements) (data as { elements: unknown }).elements = withLocalFonts(data.elements as unknown as StoredElement[]);
           return true;
-        }}
-      />
+        }}>
+        {/* The web's menu: the shared background colour only (no export, no links out); none when read only. */}
+        <MainMenu>{readOnly ? null : <MainMenu.DefaultItems.ChangeCanvasBackground />}</MainMenu>
+      </Excalidraw>
     </div>
   );
 }

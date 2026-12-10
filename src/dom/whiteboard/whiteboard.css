@@ -36,3 +36,9 @@
 .wb-canvas .layer-ui__wrapper__footer-right {
   display: none !important;
 }
+
+/* Read only: the canvas menu holds nothing to do. Library: its items are not kept in the web view, and Browse libraries leaves the app. */
+.wb-read-only .main-menu-trigger,
+.wb-canvas .default-sidebar-trigger {
+  display: none !important;
+}

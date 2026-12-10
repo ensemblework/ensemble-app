@@ -26,7 +26,8 @@ export const pagesEvents: AreaEvents = {
     // A run starting, finishing or pausing changes a card's "Codex is working" and the page's owner.
     workspace: [liveJobKeys.all, taskKeys.all],
     agent: [liveJobKeys.all, taskKeys.all],
-    whiteboard: [whiteboardKeys.all],
+    // The lists and the boards; each list picture is keyed by its seq, so only a changed one is fetched.
+    whiteboard: [whiteboardKeys.lists(), whiteboardKeys.details()],
   },
   node: {},
 };

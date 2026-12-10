@@ -1,13 +1,16 @@
-import { sameVersion, wins, type StoredElement, type Versioned } from './drawing';
+import { sameVersion, wins, type StoredElement, type Versioned } from './drawing-merge';
 
 /**
  * Drawing changes not yet confirmed by the server, kept on this device so an app that is closed or ended by
- * iOS loses nothing. One entry per scope (account and server), canvas and element, holding the newest copy.
- * The web keeps the same in IndexedDB (ensemblework/ensemble, apps/hub-web/lib/draw/outbox.ts).
+ * iOS loses nothing. One row per scope (account and server), canvas and element, holding the newest copy, so a
+ * stroke writes only its own rows however big the board. The web keeps the same in IndexedDB (ensemblework/
+ * ensemble, apps/hub-web/lib/draw/outbox.ts).
  */
 
 /** An entry older than this is no longer replayed. */
 export const OUTBOX_MAX_AGE_MS = 30 * 86_400_000;
+/** Every outbox row's key starts with this. */
+export const OUTBOX_PREFIX = 'ensemble.draw.outbox:';
 
 export type OutboxEntry = { id: string; element: StoredElement; savedAt: number };
 
@@ -19,75 +22,94 @@ export interface Outbox {
   settle(scope: string, key: string, done: readonly Versioned[]): Promise<void>;
 }
 
-/** Where one canvas's entries are kept: a record of entries by element id. */
-export type OutboxRows = Record<string, OutboxEntry>;
+/** What the outbox needs of a key-value store (expo-sqlite's kv-store, or a map in tests). */
+export type KeyValueStore = {
+  getAllKeys(): Promise<string[]>;
+  multiGet(keys: string[]): Promise<readonly (readonly [string, string | null])[]>;
+  multiSet(pairs: [string, string][]): Promise<void>;
+  multiRemove(keys: string[]): Promise<void>;
+};
 
-/** Adds elements to a canvas's rows (pure: returns the new rows, or the same object when nothing changed). */
-export function putRows(rows: OutboxRows, elements: readonly StoredElement[], now: number): OutboxRows {
-  let next = rows;
-  for (const element of elements) {
-    const current = next[element.id];
-    if (current && !wins(element, current.element)) continue;
-    if (next === rows) next = { ...rows };
-    next[element.id] = { id: element.id, element, savedAt: now };
+function parse(raw: string | null): OutboxEntry | null {
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as OutboxEntry;
+  } catch {
+    return null;
   }
-  return next;
 }
 
-/** Drops rows that still hold exactly these versions (pure). */
-export function settleRows(rows: OutboxRows, done: readonly Versioned[]): OutboxRows {
-  let next = rows;
-  for (const item of done) {
-    const current = next[item.id];
-    if (!current || !sameVersion(current.element, item)) continue;
-    if (next === rows) next = { ...rows };
-    delete next[item.id];
-  }
-  return next;
-}
-
-/** An outbox kept by a key-value store: each canvas's rows under one key, changed one write at a time. */
-export function keyValueOutbox(store: { getItem(key: string): Promise<string | null>; setItem(key: string, value: string): Promise<void>; removeItem(key: string): Promise<void> }): Outbox {
+/** An outbox kept by a key-value store, a row per element. Changes to one canvas run one at a time. */
+export function keyValueOutbox(store: KeyValueStore): Outbox {
   const queues = new Map<string, Promise<unknown>>();
-  const at = (scope: string, key: string) => `ensemble.draw.outbox:${scope}:${key}`;
-  const read = async (name: string): Promise<OutboxRows> => {
-    const raw = await store.getItem(name);
-    if (!raw) return {};
-    try {
-      return JSON.parse(raw) as OutboxRows;
-    } catch {
-      return {};
-    }
-  };
-  /** Changes of one canvas run in order, so two writes never lose each other's rows. */
-  const change = (name: string, edit: (rows: OutboxRows) => OutboxRows): Promise<void> => {
-    const run = (queues.get(name) ?? Promise.resolve()).catch(() => undefined).then(async () => {
-      const rows = await read(name);
-      const next = edit(rows);
-      if (next === rows) return;
-      if (Object.keys(next).length) await store.setItem(name, JSON.stringify(next));
-      else await store.removeItem(name);
-    });
-    queues.set(name, run);
-    return run;
+  const canvas = (scope: string, key: string) => `${OUTBOX_PREFIX}${scope}|${key}|`;
+  const queued = <T>(name: string, run: () => Promise<T>): Promise<T> => {
+    const next = (queues.get(name) ?? Promise.resolve()).catch(() => undefined).then(run);
+    queues.set(name, next);
+    return next;
   };
   return {
-    put: (scope, key, elements, now = Date.now()) => change(at(scope, key), (rows) => putRows(rows, elements, now)),
-    list: async (scope, key) => {
-      const name = at(scope, key);
-      await (queues.get(name) ?? Promise.resolve()).catch(() => undefined);
-      return Object.values(await read(name));
+    put: (scope, key, elements, now = Date.now()) =>
+      queued(canvas(scope, key), async () => {
+        if (!elements.length) return;
+        const prefix = canvas(scope, key);
+        const rows = await store.multiGet(elements.map((element) => prefix + element.id));
+        const current = new Map(rows.map(([name, raw]) => [name, parse(raw)]));
+        const writes: [string, string][] = [];
+        for (const element of elements) {
+          const was = current.get(prefix + element.id);
+          if (was && !wins(element, was.element)) continue;
+          const entry: OutboxEntry = { id: element.id, element, savedAt: now };
+          current.set(prefix + element.id, entry);
+          writes.push([prefix + element.id, JSON.stringify(entry)]);
+        }
+        if (writes.length) await store.multiSet(writes);
+      }),
+    list: (scope, key) =>
+      queued(canvas(scope, key), async () => {
+        const prefix = canvas(scope, key);
+        const names = (await store.getAllKeys()).filter((name) => name.startsWith(prefix));
+        if (!names.length) return [];
+        return (await store.multiGet(names)).map(([, raw]) => parse(raw)).filter((entry): entry is OutboxEntry => entry !== null);
+      }),
+    settle: (scope, key, done) =>
+      queued(canvas(scope, key), async () => {
+        if (!done.length) return;
+        const prefix = canvas(scope, key);
+        const rows = await store.multiGet(done.map((item) => prefix + item.id));
+        const byName = new Map(rows.map(([name, raw]) => [name, parse(raw)]));
+        const gone = done.filter((item) => {
+          const entry = byName.get(prefix + item.id);
+          return entry && sameVersion(entry.element, item);
+        });
+        if (gone.length) await store.multiRemove(gone.map((item) => prefix + item.id));
+      }),
+  };
+}
+
+/** A key-value store in memory, for tests and mock mode. */
+export function memoryStore(): KeyValueStore & { size(): number } {
+  const items = new Map<string, string>();
+  return {
+    getAllKeys: async () => [...items.keys()],
+    multiGet: async (keys) => keys.map((key) => [key, items.get(key) ?? null] as const),
+    multiSet: async (pairs) => {
+      for (const [key, value] of pairs) items.set(key, value);
     },
-    settle: (scope, key, done) => change(at(scope, key), (rows) => settleRows(rows, done)),
+    multiRemove: async (keys) => {
+      for (const key of keys) items.delete(key);
+    },
+    size: () => items.size,
   };
 }
 
 /** The outbox in memory, for tests and mock mode. */
 export function memoryOutbox(): Outbox {
-  const items = new Map<string, string>();
-  return keyValueOutbox({
-    getItem: async (key) => items.get(key) ?? null,
-    setItem: async (key, value) => void items.set(key, value),
-    removeItem: async (key) => void items.delete(key),
-  });
+  return keyValueOutbox(memoryStore());
+}
+
+/** Removes every outbox row on this device: a deliberate sign-out. */
+export async function clearOutbox(store: KeyValueStore): Promise<void> {
+  const names = (await store.getAllKeys()).filter((name) => name.startsWith(OUTBOX_PREFIX));
+  if (names.length) await store.multiRemove(names);
 }

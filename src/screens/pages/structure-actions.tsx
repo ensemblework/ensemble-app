@@ -10,7 +10,7 @@ import { usePageDirectory, type DirectoryPage } from '@/api/hub/pages';
 import { undoDelete, type DeleteTarget } from '@/api/hub/pages-delete';
 import { ENSEMBLE_BOARD_ID } from '@/api/hub/pages-tree';
 import { useCreateProject, useDeleteProject, useUpdateProject, type ProjectSummary } from '@/api/hub/projects';
-import { useCreateWhiteboard, useUpdateWhiteboard, whiteboardTitle, type Whiteboard } from '@/api/hub/whiteboards';
+import { useCreateWhiteboard, useUpdateWhiteboard, useWhiteboardsOn, whiteboardTitle, type Whiteboard } from '@/api/hub/whiteboards';
 import { useOpenDetail } from '@/components/split-view';
 import { haptics } from '@/utils/haptics';
 
@@ -87,6 +87,7 @@ export function useStructureActions({ onLeaving }: { onLeaving?: (id: string) =>
   const createProject = useCreateProject();
   const updateProject = useUpdateProject();
   const deleteProject = useDeleteProject();
+  const whiteboardsOn = useWhiteboardsOn();
   const createWhiteboard = useCreateWhiteboard();
   const updateWhiteboard = useUpdateWhiteboard();
 
@@ -193,7 +194,7 @@ export function useStructureActions({ onLeaving }: { onLeaving?: (id: string) =>
         { key: 'page', label: 'Page', icon: 'document' },
         { key: 'board', label: 'Board', icon: 'board' },
         { key: 'project', label: 'Project', icon: 'project' },
-        { key: 'whiteboard', label: 'Whiteboard', icon: 'whiteboard' },
+        ...(whiteboardsOn ? [{ key: 'whiteboard', label: 'Whiteboard', icon: 'whiteboard' as const }] : []),
       ],
       onSelect: (key) => later(() => (key === 'page' ? newPage(null) : key === 'board' ? newBoard() : key === 'whiteboard' ? newWhiteboard() : newProject())),
     });

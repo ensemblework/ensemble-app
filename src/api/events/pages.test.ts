@@ -19,7 +19,8 @@ test('page, board, label and task events refresh the pages, boards and task page
 });
 
 test('a whiteboard made, renamed or pictured elsewhere refreshes Whiteboards', () => {
-  expect(queriesForEvent('whiteboard')).toEqual(expect.arrayContaining([whiteboardKeys.all]));
+  expect(queriesForEvent('whiteboard')).toEqual(expect.arrayContaining([whiteboardKeys.lists(), whiteboardKeys.details()]));
+  expect(queriesForEvent('whiteboard')).not.toContainEqual(whiteboardKeys.all);
 });
 
 test('drawing.changed reaches the open boards, and the stream coming back makes them catch up', () => {

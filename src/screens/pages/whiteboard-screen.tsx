@@ -1,22 +1,25 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { Stack } from 'expo-router';
+import { router, Stack, usePreventRemove } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
 import type { DOMProps } from 'expo/dom';
 import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, View } from 'react-native';
+import { ActivityIndicator, AppState, Linking, Platform, Pressable, View } from 'react-native';
 
 import { ApiError } from '@/api/client';
 import { config } from '@/api/config';
 import type { Refusal, StoredElement } from '@/api/hub/drawing';
 import { SAVE_LABELS, type SaveStatus } from '@/api/hub/drawing-sync';
-import { fetchWhiteboardPicture, saveWhiteboardThumbnail, useUpdateWhiteboard, useWhiteboard, whiteboardKeys, whiteboardTitle, type Whiteboard } from '@/api/hub/whiteboards';
-import { useAuth } from '@/auth/auth-store';
+import { useShell } from '@/api/hub/shell';
+import { fetchWhiteboardPicture, refreshWhiteboards, saveWhiteboardThumbnail, useUpdateWhiteboard, useWhiteboard, whiteboardTitle, type Whiteboard } from '@/api/hub/whiteboards';
 import { AppText } from '@/components/app-text';
 import { ErrorState } from '@/components/error-state';
 import { GlassButton } from '@/components/glass-button';
 import { useHeaderOverlap } from '@/components/header-overlap';
 import { Icon } from '@/components/icon';
 import { SegmentedControl } from '@/components/segmented-control';
-import { usePaneWidth } from '@/components/split-view';
+import { openInTab, usePaneWidth } from '@/components/split-view';
+import { ensembleHosts, recordOf } from '@/components/markdown-model';
+import { openRecord } from '@/components/record-card';
 import { useAboveTabBar } from '@/components/tab-bar-inset';
 import { thumbnailWait } from '@/dom/whiteboard/canvas-merge';
 import WhiteboardCanvas, { type PhoneTool, type WhiteboardCanvasHandle } from '@/dom/whiteboard/whiteboard-canvas';
@@ -24,6 +27,7 @@ import { colors, radius, space } from '@/theme';
 import { goBackOr } from '@/utils/go-back';
 import { haptics } from '@/utils/haptics';
 
+import { whiteboardHref } from './links';
 import { PagesSnackbar, showPagesSnackbar } from './pages-snackbar';
 import { useStructureActions } from './structure-actions';
 import { drawingScope, useWhiteboardSync, whenSaved } from './use-whiteboard-sync';
@@ -91,9 +95,15 @@ export function WhiteboardScreen({ whiteboardId }: { whiteboardId: string }) {
   const client = useQueryClient();
   const meta = useWhiteboard(whiteboardId);
   const board = meta.data;
-  const token = useAuth((state) => state.token);
-  const scope = config.useMocks ? 'mock' : token ? drawingScope(config.apiUrl, token) : null;
+  const shell = useShell();
+  const accountId = shell.data?.user.id;
+  const scope = config.useMocks ? 'mock' : accountId ? drawingScope(config.apiUrl, accountId) : null;
   const update = useUpdateWhiteboard();
+  // The mutation object is new on every render: kept in a ref, so the canvas's callbacks stay the same and its memo holds.
+  const updateRef = useRef(update.mutate);
+  useLayoutEffect(() => {
+    updateRef.current = update.mutate;
+  });
   const actions = useStructureActions({
     onLeaving: (id) => {
       if (id === whiteboardId) goBackOr('/pages');
@@ -127,7 +137,8 @@ export function WhiteboardScreen({ whiteboardId }: { whiteboardId: string }) {
 
   // The scene the canvas starts from: the sync's elements once it has read the board.
   const [scene, setScene] = useState<{ key: string; elements: StoredElement[] } | null>(null);
-  if (snapshot.loaded && !scene) setScene({ key: whiteboardId, elements: [...snapshot.elements] });
+  // Deleted elements are left out: nothing shows them, and the first scene is sent whole into the web view.
+  if (snapshot.loaded && !scene) setScene({ key: whiteboardId, elements: snapshot.elements.filter((element) => !element.isDeleted) });
 
   // The canvas's web view: `mount` goes up for "Try again"; `readyKeys` holds the scenes it has shown.
   const shown = useMountedLater();
@@ -159,9 +170,10 @@ export function WhiteboardScreen({ whiteboardId }: { whiteboardId: string }) {
       return;
     }
     readyKeys.current.add(key);
-    // What arrived while the canvas started: everything whose version differs from the scene it was given.
+    // What arrived while the canvas started: every element whose version differs from the scene it was given
+    // (a deletion of an element it never had is left out).
     const given = new Map((start?.elements ?? []).map((element) => [element.id, element.version]));
-    const since = elements.filter((element) => given.get(element.id) !== element.version);
+    const since = elements.filter((element) => (given.has(element.id) ? given.get(element.id) !== element.version : !element.isDeleted));
     if (since.length) canvas.current?.applyRemote(since);
   }, []);
 
@@ -177,10 +189,10 @@ export function WhiteboardScreen({ whiteboardId }: { whiteboardId: string }) {
     (color: string) => {
       if (backgroundTimer.current) clearTimeout(backgroundTimer.current);
       backgroundTimer.current = setTimeout(() => {
-        update.mutate({ id: whiteboardId, change: { background: color } }, { onError: (error) => showPagesSnackbar(error instanceof ApiError ? error.message : "Couldn't change the background.") });
+        updateRef.current({ id: whiteboardId, change: { background: color } }, { onError: (error) => showPagesSnackbar(error instanceof ApiError ? error.message : "Couldn't change the background.") });
       }, 400);
     },
-    [update, whiteboardId],
+    [whiteboardId],
   );
   useEffect(
     () => () => {
@@ -202,7 +214,7 @@ export function WhiteboardScreen({ whiteboardId }: { whiteboardId: string }) {
     (seq: number, data: string | null) => {
       if (!data) return;
       void saveWhiteboardThumbnail(whiteboardId, seq, data)
-        .then(() => client.invalidateQueries({ queryKey: whiteboardKeys.all }))
+        .then(() => refreshWhiteboards(client))
         .catch(() => undefined);
     },
     [client, whiteboardId],
@@ -229,14 +241,55 @@ export function WhiteboardScreen({ whiteboardId }: { whiteboardId: string }) {
     return () => clearTimeout(timer);
   }, [board, readOnly, ready, snapshot.seq, snapshot.status, snapshot.elements]);
 
-  // Leaving the board: the canvas hands over its last change; the sync sends it as the screen closes.
+  // `settleNow`: the canvas hands over its last change (a nudge, a colour, a step undone in the idle wait) and
+  // says so; the answer comes after any `onSettle`, so the change is in the sync, and its outbox, by then.
+  const acks = useRef(new Map<number, () => void>());
+  const nextAck = useRef(0);
+  const onSettled = useCallback((ack: number) => acks.current.get(ack)?.(), []);
+  const settleNow = useCallback(
+    (ms = 1_500) =>
+      new Promise<void>((resolve) => {
+        const handle = canvas.current;
+        if (!handle) return resolve();
+        nextAck.current += 1;
+        const ack = nextAck.current;
+        const done = () => {
+          clearTimeout(timer);
+          acks.current.delete(ack);
+          resolve();
+        };
+        const timer = setTimeout(done, ms);
+        acks.current.set(ack, done);
+        handle.settle(ack);
+      }),
+    [],
+  );
+
+  // Leaving the board (back, another board beside the list): its last change is in the outbox first, then sent,
+  // then the navigation goes on. Not in the web preview, where holding a screen also holds the browser's page.
+  const [leave, setLeave] = useState<(() => void) | null>(null);
+  usePreventRemove(Platform.OS !== 'web' && ready && leave === null, ({ repeat }) => {
+    void settleNow()
+      .then(() => latest.current.sync?.flush())
+      .catch(() => undefined)
+      .finally(() => setLeave(() => repeat));
+  });
+  useEffect(() => leave?.(), [leave]);
+  // The app going to the background (iOS may end it there): the last change goes to the outbox and is sent.
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'background') void settleNow().then(() => latest.current.sync?.flush());
+    });
+    return () => subscription.remove();
+  }, [settleNow]);
+  // A screen torn down some other way (a tab reset): best effort.
   useLayoutEffect(() => () => canvas.current?.settle(), []);
 
   /** Archive from the board: the last marks are saved first (a send after archiving would be refused). */
   const archiveHere = useCallback(async () => {
     const { sync: current, board: shownBoard } = latest.current;
     if (!shownBoard) return;
-    canvas.current?.settle();
+    await settleNow();
     if (current) {
       await current.flush();
       if (!(await whenSaved(current))) {
@@ -246,7 +299,25 @@ export function WhiteboardScreen({ whiteboardId }: { whiteboardId: string }) {
       }
     }
     actions.archiveWhiteboard(shownBoard);
-  }, [actions]);
+  }, [actions, settleNow]);
+
+  /**
+   * A link on the board: an Ensemble record opens in the app where it can (a page, a task, a file, a whiteboard)
+   * or in Ensemble on the web; anything else in the browser. The canvas never navigates itself.
+   */
+  const onOpenLink = useCallback((url: string) => {
+    const board = /^(?:https?:\/\/[^/]+)?\/whiteboard\/([\w-]+)/.exec(url)?.[1];
+    if (board && (url.startsWith('/') || ensembleHosts(config.webUrl).some((host) => url.includes(`//${host}/`)))) {
+      const href = whiteboardHref(board);
+      openInTab(href, () => router.push(href));
+      return;
+    }
+    const record = recordOf(url, null, ensembleHosts(config.webUrl, config.apiUrl));
+    if (record) return openRecord(record);
+    if (url.startsWith('/')) return void WebBrowser.openBrowserAsync(`${config.webUrl}${url}`).catch(() => undefined);
+    if (/^mailto:/i.test(url)) return void Linking.openURL(url).catch(() => undefined);
+    if (/^https?:/i.test(url)) return void WebBrowser.openBrowserAsync(url).catch(() => undefined);
+  }, []);
 
   const openMenu = useCallback(() => {
     if (!board) return;
@@ -275,15 +346,34 @@ export function WhiteboardScreen({ whiteboardId }: { whiteboardId: string }) {
     />
   );
 
+  // The board's ink could not be read (offline, a server error, drawing turned off): say why, with Try again. The
+  // sync keeps retrying on its own meanwhile.
+  const loadFailed = !scene && !snapshot.loaded && Boolean(snapshot.reason);
+  const shellFailed = !config.useMocks && !scope && shell.isError;
+  if (board && (loadFailed || shellFailed)) {
+    const off = snapshot.status === 'off';
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: headerHeight, justifyContent: 'center' }}>
+        {header}
+        <ErrorState
+          title={off ? 'Whiteboards are off in this space' : "Couldn't open this whiteboard"}
+          body={off ? 'Drawing is a preview in Ensemble. It can be turned on for this space on the web.' : (snapshot.reason ?? 'Check the connection and try again.')}
+          onRetry={off ? undefined : () => void (shellFailed ? shell.refetch() : sync?.load())}
+        />
+      </View>
+    );
+  }
+
   if (meta.isError && !board) {
-    const gone = meta.error instanceof ApiError && meta.error.status === 404;
+    const off = meta.error instanceof ApiError && meta.error.status === 404 && meta.error.message === 'Not part of this template.';
+    const gone = !off && meta.error instanceof ApiError && meta.error.status === 404;
     return (
       <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: headerHeight, justifyContent: 'center' }}>
         <Stack.Screen options={{ title: 'Whiteboard' }} />
         <ErrorState
-          title={gone ? 'Whiteboard not available' : "Couldn't open this whiteboard"}
-          body={gone ? 'It may have been removed, or it is in another space.' : undefined}
-          onRetry={gone ? undefined : () => void meta.refetch()}
+          title={off ? 'Whiteboards are off in this space' : gone ? 'Whiteboard not available' : "Couldn't open this whiteboard"}
+          body={off ? 'Drawing is a preview in Ensemble. It can be turned on for this space on the web.' : gone ? 'It may have been removed, or it is in another space.' : undefined}
+          onRetry={off || gone ? undefined : () => void meta.refetch()}
         />
       </View>
     );
@@ -317,6 +407,8 @@ export function WhiteboardScreen({ whiteboardId }: { whiteboardId: string }) {
               onPictureRefused={onPictureRefused}
               onThumbnail={onThumbnail}
               loadPicture={loadPicture}
+              onSettled={onSettled}
+              onOpenLink={onOpenLink}
               dom={DOM}
             />
           ) : null}
@@ -333,7 +425,8 @@ export function WhiteboardScreen({ whiteboardId }: { whiteboardId: string }) {
       {showTools ? (
         <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom, alignItems: 'center' }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: 4, borderRadius: radius.xl, borderCurve: 'continuous', backgroundColor: colors.s1, borderWidth: 1, borderColor: colors.line }}>
-            <GlassButton icon="undo" label="Undo" onPress={() => canvas.current?.undo()} />
+            {/* Excalidraw takes no undo while it only shows the board (Look): the buttons wait for Draw or Erase. */}
+            <GlassButton icon="undo" label="Undo" disabled={tool === 'look'} onPress={() => canvas.current?.undo()} />
             <View style={{ width: 210 }}>
               <SegmentedControl
                 values={PHONE_TOOLS}
@@ -341,7 +434,7 @@ export function WhiteboardScreen({ whiteboardId }: { whiteboardId: string }) {
                 onChange={(index) => setTool(TOOL_OF[index] ?? 'look')}
               />
             </View>
-            <GlassButton icon="redo" label="Redo" onPress={() => canvas.current?.redo()} />
+            <GlassButton icon="redo" label="Redo" disabled={tool === 'look'} onPress={() => canvas.current?.redo()} />
           </View>
         </View>
       ) : null}

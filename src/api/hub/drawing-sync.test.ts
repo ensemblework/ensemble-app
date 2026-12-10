@@ -372,4 +372,16 @@ describe('DrawingSync on the phone', () => {
     expect(sync.getSnapshot().elements.map((element) => element.id)).toContain('late');
     expect(remote.flat().length + sync.getSnapshot().elements.length).toBeGreaterThan(0);
   });
+
+  it('cleans an element before it is kept: an unsafe link is dropped, and the canvas gets the cleaned copy', async () => {
+    const server = new FakeServer();
+    const { sync, clock, remote } = client(server);
+    await sync.load();
+    sync.update([{ ...stroke('l1'), link: 'about:blank', libraryId: 'x' }]);
+    expect(remote.flat()).toEqual([expect.objectContaining({ id: 'l1', link: null })]);
+    await clock.runAll();
+    const stored = server.rows.get('l1')!.element;
+    expect(stored.link).toBeNull();
+    expect('libraryId' in stored).toBe(false);
+  });
 });

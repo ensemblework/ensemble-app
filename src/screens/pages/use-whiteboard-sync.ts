@@ -101,17 +101,10 @@ export function whenSaved(sync: DrawingSync, ms = 15_000): Promise<boolean> {
   });
 }
 
-/** A short, non-reversible tag of the signed-in key (FNV-1a): outbox entries of one sign-in never reach another. */
-export function keyTag(token: string | null): string {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < (token ?? '').length; i += 1) {
-    hash ^= (token ?? '').charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193) >>> 0;
-  }
-  return hash.toString(16).padStart(8, '0');
-}
-
-/** The outbox scope of this sign-in: the server and the key, known at once (offline too). */
-export function drawingScope(apiUrl: string, token: string | null): string {
-  return `${apiUrl}#${keyTag(token)}`;
+/**
+ * The outbox scope: the server and the account. Unsent changes survive signing in again to the same account (a
+ * 401 when the key was revoked elsewhere); another account never sees them. A deliberate sign-out forgets them.
+ */
+export function drawingScope(apiUrl: string, accountId: string): string {
+  return `${apiUrl}#${accountId}`;
 }

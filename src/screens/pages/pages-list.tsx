@@ -5,7 +5,7 @@ import { ENSEMBLE_BOARD_TITLE, useBoards, type Board } from '@/api/hub/boards';
 import { usePageDirectory, type DirectoryPage } from '@/api/hub/pages';
 import { buildPageTree, ENSEMBLE_BOARD_ID, PAGE_SORTS, searchStructure, type PageTree } from '@/api/hub/pages-tree';
 import { useProjects, type ProjectSummary } from '@/api/hub/projects';
-import { useWhiteboards, whiteboardTitle, type Whiteboard } from '@/api/hub/whiteboards';
+import { useWhiteboards, useWhiteboardsOn, whiteboardTitle, type Whiteboard } from '@/api/hub/whiteboards';
 import { AppText } from '@/components/app-text';
 import { ErrorState } from '@/components/error-state';
 import { GlassButton } from '@/components/glass-button';
@@ -25,7 +25,9 @@ import { AddRow, Muted, PageNodes, PageRow, SectionLabel, TreeRow, type PageRowH
 import { usePagesView, useTreeOpen } from './tree-open';
 import { WhiteboardRow } from './whiteboard-row';
 
-const TABS = ['Pages', 'Boards', 'Projects', 'Whiteboards'] as const;
+const TABS = ['Pages', 'Boards', 'Projects'] as const;
+/** With the space's `drawings` module on (a preview module), a fourth switch. */
+const TABS_WITH_WHITEBOARDS = [...TABS, 'Whiteboards'] as const;
 
 /**
  * Pages & Boards (design/05-pages-and-boards/01-pages-list.png), with the structure the web's
@@ -37,7 +39,11 @@ const TABS = ['Pages', 'Boards', 'Projects', 'Whiteboards'] as const;
  * Undo; a whiteboard's rename, archive and restore).
  */
 export function PagesListScreen() {
-  const tab = usePagesView((state) => state.tab);
+  const whiteboardsOn = useWhiteboardsOn();
+  const tabs = whiteboardsOn ? TABS_WITH_WHITEBOARDS : TABS;
+  // A remembered Whiteboards switch shows Pages while the space has no whiteboards (kept for when it has).
+  const stored = usePagesView((state) => state.tab);
+  const tab = stored < tabs.length ? stored : 0;
   const setTab = usePagesView((state) => state.setTab);
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
@@ -68,16 +74,16 @@ export function PagesListScreen() {
             autoFocus
             value={query}
             onChangeText={setQuery}
-            placeholder="Search pages, boards, projects and whiteboards"
+            placeholder={whiteboardsOn ? 'Search pages, boards, projects and whiteboards' : 'Search pages, boards and projects'}
             placeholderTextColor={colors.mu2}
             returnKeyType="search"
             clearButtonMode="while-editing"
-            accessibilityLabel="Search pages, boards, projects and whiteboards"
+            accessibilityLabel={whiteboardsOn ? 'Search pages, boards, projects and whiteboards' : 'Search pages, boards and projects'}
             style={[type.treeRow, { flex: 1, paddingVertical: 0 }]}
           />
         </View>
       ) : (
-        <SegmentedControl values={TABS} selectedIndex={tab} onChange={chooseTab} />
+        <SegmentedControl values={tabs} selectedIndex={tab} onChange={chooseTab} />
       )}
     </View>
   );
@@ -95,11 +101,11 @@ export function PagesListScreen() {
                 setQuery('');
               }}
             />
-            <GlassButton icon="add" label="New page, board, project or whiteboard" onPress={actions.newMenu} />
+            <GlassButton icon="add" label={whiteboardsOn ? 'New page, board, project or whiteboard' : 'New page, board or project'} onPress={actions.newMenu} />
           </View>
         )}
       />
-      {searching ? <SearchResults query={query} header={header} actions={actions} /> : tab === 0 ? <PagesTab header={header} actions={actions} /> : tab === 1 ? <BoardsTab header={header} actions={actions} /> : tab === 2 ? <ProjectsTab header={header} actions={actions} /> : <WhiteboardsTab header={header} actions={actions} />}
+      {searching ? <SearchResults query={query} header={header} actions={actions} whiteboardsOn={whiteboardsOn} /> : tab === 0 ? <PagesTab header={header} actions={actions} /> : tab === 1 ? <BoardsTab header={header} actions={actions} /> : tab === 2 ? <ProjectsTab header={header} actions={actions} /> : <WhiteboardsTab header={header} actions={actions} />}
       <PagesSnackbar />
       {actions.element}
     </>
@@ -424,19 +430,20 @@ function WhiteboardsTab({ header, actions }: { header: ReactNode; actions: Actio
 }
 
 /** Search: titles here at once; the server adds pages whose text matches, from two letters on. */
-function SearchResults({ query, header, actions }: { query: string; header: ReactNode; actions: Actions }) {
+function SearchResults({ query, header, actions, whiteboardsOn }: { query: string; header: ReactNode; actions: Actions; whiteboardsOn: boolean }) {
   const nav = useDetailNav();
   const directory = usePageDirectory();
   const words = query.trim();
   const found = usePageDirectory(words, words.length >= 2);
   const boards = useBoards();
   const projects = useProjects();
-  const whiteboards = useWhiteboards();
+  const whiteboards = useWhiteboards(false, { enabled: whiteboardsOn });
   const handlers = usePageHandlers(actions);
   const boardHits = useMemo(() => {
+    if (!whiteboardsOn) return [];
     const needle = words.toLocaleLowerCase();
     return needle ? (whiteboards.data ?? []).filter((board) => whiteboardTitle(board).toLocaleLowerCase().includes(needle)) : [];
-  }, [words, whiteboards.data]);
+  }, [words, whiteboards.data, whiteboardsOn]);
   const hits = useMemo(
     () =>
       searchStructure(
@@ -450,9 +457,9 @@ function SearchResults({ query, header, actions }: { query: string; header: Reac
   );
 
   return (
-    <List header={header} refresh={() => Promise.allSettled([directory.refetch(), found.refetch(), boards.refetch(), projects.refetch(), whiteboards.refetch()])}>
+    <List header={header} refresh={() => Promise.allSettled([directory.refetch(), found.refetch(), boards.refetch(), projects.refetch(), ...(whiteboardsOn ? [whiteboards.refetch()] : [])])}>
       {!words ? (
-        <Muted>Type to find a page, a board, a project or a whiteboard. Page text is searched too.</Muted>
+        <Muted>{whiteboardsOn ? 'Type to find a page, a board, a project or a whiteboard. Page text is searched too.' : 'Type to find a page, a board or a project. Page text is searched too.'}</Muted>
       ) : (
         <>
           <SectionLabel title="Results" count={hits.length + boardHits.length} />

@@ -23,6 +23,8 @@ export const ShellSchema = z
     needsMe: z.number(),
     nodeApprovals: z.number().optional(),
     verificationRequired: z.boolean().optional(),
+    /** The space's optional modules, comma separated (`diagrams,drawings,…`); null or absent for none. */
+    modules: z.string().nullable().optional(),
     /** Who the key belongs to. Sign-in rejects a body that lacks this. */
     user: z
       .object({
@@ -68,4 +70,18 @@ export function meOf(shell: Shell | undefined): Me | null {
 export function useMe(): Me | null {
   const { data } = useShell();
   return meOf(data);
+}
+
+/** Whether the space has an optional module (the web's `hasModule`: a comma-separated list). */
+export function hasModule(modules: string | null | undefined, id: string): boolean {
+  return (modules ?? '').split(',').some((part) => part.trim() === id);
+}
+
+/**
+ * Whether the space has `id` on. False until the shell has loaded: an area that needs a module stays out of
+ * sight rather than showing and failing.
+ */
+export function useModuleOn(id: string): boolean {
+  const { data } = useShell();
+  return hasModule(data?.modules, id);
 }

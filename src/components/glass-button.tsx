@@ -12,10 +12,12 @@ type Props = {
   onPress?: () => void;
   /** Read by VoiceOver / TalkBack. Required: these buttons have no text. */
   label: string;
+  /** Shown dimmed and not pressable (an action that does nothing right now). */
+  disabled?: boolean;
 };
 
 /** The 44 pt round glass icon button used for back, •••, +, search and the bell. */
-export function GlassButton({ icon, onPress, label }: Props) {
+export function GlassButton({ icon, onPress, label, disabled = false }: Props) {
   // Its frame, for a menu it opens to sit beside it on an iPad (src/components/popover.ts).
   const ref = useRef<ComponentRef<typeof Pressable>>(null);
   return (
@@ -23,6 +25,8 @@ export function GlassButton({ icon, onPress, label }: Props) {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={label}
+        accessibilityState={disabled ? { disabled } : undefined}
+        disabled={disabled}
         hitSlop={6}
         ref={ref}
         onPressIn={(event) => {
@@ -34,7 +38,7 @@ export function GlassButton({ icon, onPress, label }: Props) {
           haptics.tap();
           onPress?.();
         }}
-        style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+        style={{ flex: 1, alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.35 : 1 }}>
         <Icon name={icon} size={20} />
       </Pressable>
     </GlassSurface>

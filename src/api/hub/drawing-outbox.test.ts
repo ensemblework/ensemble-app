@@ -1,5 +1,5 @@
 import type { StoredElement } from './drawing-merge';
-import { keyValueOutbox, memoryOutbox, putRows, settleRows } from './drawing-outbox';
+import { clearOutbox, keyValueOutbox, memoryOutbox, memoryStore } from './drawing-outbox';
 
 const el = (id: string, version: number, versionNonce = 1): StoredElement => ({ id, type: 'freedraw', version, versionNonce });
 
@@ -18,31 +18,32 @@ test('keeps the newest copy per element, and settles only the exact version sent
 
 test('scopes and boards never share entries', async () => {
   const outbox = memoryOutbox();
-  await outbox.put('me', 'whiteboard:b:0', [el('a', 1)]);
-  expect(await outbox.list('someone', 'whiteboard:b:0')).toEqual([]);
-  expect(await outbox.list('me', 'whiteboard:c:0')).toEqual([]);
+  await outbox.put('https://api.example#u1', 'whiteboard:b:0', [el('a', 1)]);
+  expect(await outbox.list('https://api.example#u2', 'whiteboard:b:0')).toEqual([]);
+  expect(await outbox.list('https://api.example#u1', 'whiteboard:c:0')).toEqual([]);
+  expect(await outbox.list('https://api.example#u1', 'whiteboard:b:0')).toHaveLength(1);
+});
+
+test('a stroke writes only its own rows, however many the board holds', async () => {
+  const store = memoryStore();
+  const written: number[] = [];
+  const outbox = keyValueOutbox({ ...store, multiSet: async (pairs) => (written.push(pairs.length), store.multiSet(pairs)) });
+  await outbox.put('me', 'k', Array.from({ length: 500 }, (_, i) => el(`s${i}`, 1)));
+  await outbox.put('me', 'k', [el('new', 1)]);
+  expect(written).toEqual([500, 1]);
+  expect(store.size()).toBe(501);
 });
 
 test('writes to one board run in order, so none loses another', async () => {
-  const items = new Map<string, string>();
-  let reads = 0;
-  const outbox = keyValueOutbox({
-    getItem: async (key) => {
-      reads += 1;
-      await new Promise((done) => setTimeout(done, 1));
-      return items.get(key) ?? null;
-    },
-    setItem: async (key, value) => void items.set(key, value),
-    removeItem: async (key) => void items.delete(key),
-  });
+  const outbox = memoryOutbox();
   await Promise.all([outbox.put('me', 'k', [el('a', 1)]), outbox.put('me', 'k', [el('b', 1)]), outbox.put('me', 'k', [el('c', 1)])]);
   expect((await outbox.list('me', 'k')).map((row) => row.id).sort()).toEqual(['a', 'b', 'c']);
-  expect(reads).toBeGreaterThan(3);
 });
 
-test('the pure row edits leave the rows alone when nothing changes', () => {
-  const rows = putRows({}, [el('a', 2)], 1);
-  expect(putRows(rows, [el('a', 1)], 2)).toBe(rows);
-  expect(settleRows(rows, [el('a', 1)])).toBe(rows);
-  expect(settleRows(rows, [el('a', 2)])).toEqual({});
+test('a deliberate sign-out forgets every unsent change, and nothing else on the device', async () => {
+  const store = memoryStore();
+  await store.multiSet([['ensemble.pages.favourites', '[]']]);
+  await keyValueOutbox(store).put('me', 'k', [el('a', 1)]);
+  await clearOutbox(store);
+  expect(await store.getAllKeys()).toEqual(['ensemble.pages.favourites']);
 });
