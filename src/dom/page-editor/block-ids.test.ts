@@ -95,6 +95,24 @@ describe('block ids and writing spaces', () => {
     }
   });
 
+  it('words copied from inside a quote to past it, pasted into an empty quote line, join that quote', () => {
+    const quote = (id: string, ...content: Json[]): Json => ({ type: 'blockquote', attrs: { blockId: id }, content });
+    const editor = make(quote('q1', p('Quoted words here')), p('After the quote', { blockId: 'after' }), quote('q2', p('')));
+    const doc = editor.state.doc;
+    const slice = doc.slice(2 + 'Quoted '.length, doc.child(0).nodeSize + 1 + 'After the quote'.length);
+    expect(slice.openStart).toBe(2);
+    editor.commands.setTextSelection(doc.child(0).nodeSize + doc.child(1).nodeSize + 2);
+    const pasted = editor.view.someProp('transformPasted', (transform) => transform(slice, editor.view, false)) ?? slice;
+    editor.view.dispatch(editor.state.tr.replaceSelection(pasted));
+    const content = editor.getJSON().content!;
+    expect(content.map((node) => node.type)).toEqual(['blockquote', 'paragraph', 'blockquote', 'paragraph']);
+    expect(content[2]!.attrs?.blockId).toBe('q2');
+    const blocks: string[] = [];
+    editor.state.doc.forEach((node) => blocks.push(node.textContent));
+    expect(blocks).toEqual(['Quoted words here', 'After the quote', 'words here', 'After the quote']);
+    editor.destroy();
+  });
+
   it('shows a space as room, its height in column widths', () => {
     const editor = make(p('', { blockId: 'room', space: 0.4 }));
     const room = editor.view.dom.querySelector('p[data-space]') as HTMLElement;
