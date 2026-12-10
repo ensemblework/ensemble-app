@@ -11,6 +11,7 @@ import { shellKeys } from './hub/shell';
 import { threadKeys } from './hub/threads';
 import { todayKeys } from './hub/today';
 import { workKeys } from './hub/today-work';
+import { watchDrawings } from './hub/drawing-notices';
 import { applyLiveEvent, AREA_EVENTS, HUB_EVENTS, mergeEventMaps, NODE_EVENTS, queriesForEvent } from './live-events';
 import { nodeKeys } from './node/bootstrap';
 import { mergeNodeFrame } from './node/frames';
@@ -111,4 +112,18 @@ test('each area keeps hub events and Node events in their own map', () => {
     for (const name of Object.keys(area.node)) expect(name.startsWith('node.')).toBe(true);
     expect('node.frame' in area.node).toBe(false);
   }
+});
+
+test('a whiteboard’s live frames go to the open boards and refresh nothing', () => {
+  const invalidated: QueryKey[] = [];
+  const client = { invalidateQueries: ({ queryKey }: { queryKey: QueryKey }) => void invalidated.push(queryKey) } as unknown as QueryClient;
+  const frames: [string, unknown][] = [];
+  const unwatch = watchDrawings({ notice: () => undefined, resume: () => undefined, frame: (event, data) => void frames.push([event, data]) });
+  applyLiveEvent(client, 'drawing.watchers', { kind: 'whiteboard', id: 'b1', screens: 2, people: [] });
+  applyLiveEvent(client, 'drawing.pointer', { kind: 'whiteboard', id: 'b1', x: 1, y: 2 });
+  applyLiveEvent(client, 'drawing.live', { kind: 'whiteboard', id: 'b1', stroke: { id: 's' } });
+  unwatch();
+  applyLiveEvent(client, 'drawing.live', { kind: 'whiteboard', id: 'b1' });
+  expect(frames.map(([event]) => event)).toEqual(['drawing.watchers', 'drawing.pointer', 'drawing.live']);
+  expect(invalidated).toEqual([]);
 });

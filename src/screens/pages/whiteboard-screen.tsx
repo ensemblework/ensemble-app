@@ -11,7 +11,9 @@ import type { Refusal, StoredElement } from '@/api/hub/drawing';
 import { SAVE_LABELS, type SaveStatus } from '@/api/hub/drawing-sync';
 import { useShell } from '@/api/hub/shell';
 import { watchDrawings } from '@/api/hub/drawing-notices';
+import { BoardLive, liveApi, liveCursors, liveStrokes, type DrawnStroke, type LivePointer } from '@/api/hub/whiteboard-live';
 import { BoardWatch, fullBoardLine, postWatch } from '@/api/hub/whiteboard-watch';
+import { PRESENCE_CLIENT } from '@/api/presence';
 import { fetchWhiteboardPicture, refreshWhiteboards, saveWhiteboardThumbnail, useUpdateWhiteboard, useWhiteboard, whiteboardTitle, type Whiteboard } from '@/api/hub/whiteboards';
 import { AppText } from '@/components/app-text';
 import { ErrorState } from '@/components/error-state';
@@ -40,6 +42,8 @@ import { useWhiteboardPen } from './whiteboard-pen';
 export const PHONE_BOARD_WIDTH = 600;
 /** After this long without the canvas, offer to start it again. */
 const SLOW_MS = 12_000;
+/** Other people's strokes and cursors go over to the canvas at most this often. */
+const LIVE_PUSH_MS = 40;
 const PHONE_TOOLS = ['Look', 'Draw', 'Erase'] as const;
 const TOOL_OF: readonly PhoneTool[] = ['look', 'draw', 'erase'];
 
@@ -122,19 +126,6 @@ export function WhiteboardScreen({ whiteboardId }: { whiteboardId: string }) {
   const canvas = useRef<WhiteboardCanvasHandle | null>(null);
   const lastInput = useRef<'pen' | 'pointer' | undefined>(undefined);
 
-  const onRefused = useCallback((refusals: Refusal[]) => {
-    canvas.current?.remove(refusals.map((refusal) => refusal.id));
-    const reason = refusals[0]?.reason ?? '';
-    haptics.error();
-    showPagesSnackbar(refusals.length === 1 ? `A change couldn't be saved. ${reason}`.trim() : `${refusals.length} changes couldn't be saved. ${reason}`.trim());
-  }, []);
-  const { sync, snapshot } = useWhiteboardSync(whiteboardId, scope, {
-    onRemote: (elements) => canvas.current?.applyRemote(elements),
-    onReset: (elements) => canvas.current?.reset(elements),
-    onRefused,
-    lastInput: () => lastInput.current,
-  });
-
   const archived = Boolean(board?.archivedAt);
   // Up to five people draw on a board at once: this screen holds a place while it is in front (whiteboard-watch.ts).
   // It asks to edit from the first watch, before the board is read (a board opened from a link is in no list yet).
@@ -142,10 +133,44 @@ export function WhiteboardScreen({ whiteboardId }: { whiteboardId: string }) {
   const [watcher] = useState(() => new BoardWatch({ boardId: whiteboardId, post: postWatch(whiteboardId), wantsEdit }));
   const watch = useSyncExternalStore(watcher.subscribe, watcher.getState, watcher.getState);
   useEffect(() => watcher.setWantsEdit(wantsEdit), [wantsEdit, watcher]);
-  // Someone joined or left the board (`whiteboard.live` on the hub stream): who may draw is asked at once.
-  useEffect(() => watchDrawings({ notice: () => undefined, resume: () => undefined, live: (id) => id === whiteboardId && watcher.renew() }), [watcher, whiteboardId]);
+  // Other people's pointers and strokes in progress, and this person's going out while another screen is on the
+  // board (whiteboard-live.ts). They run with the watch: only while the screen is in front.
+  const [live] = useState(() => new BoardLive({ boardId: whiteboardId, client: PRESENCE_CLIENT, api: liveApi(whiteboardId), watch: watcher }));
+  useEffect(() => live.setMe(accountId ?? null), [accountId, live]);
+  const liveSignedOut = useSyncExternalStore(live.subscribe, () => live.getState().signedOut, () => false);
+
+  const onRefused = useCallback((refusals: Refusal[]) => {
+    canvas.current?.remove(refusals.map((refusal) => refusal.id));
+    const reason = refusals[0]?.reason ?? '';
+    haptics.error();
+    showPagesSnackbar(refusals.length === 1 ? `A change couldn't be saved. ${reason}`.trim() : `${refusals.length} changes couldn't be saved. ${reason}`.trim());
+  }, []);
+  const { sync, snapshot } = useWhiteboardSync(whiteboardId, scope, {
+    // A finished element takes the place of its stroke in progress over the canvas.
+    onRemote: (elements) => {
+      canvas.current?.applyRemote(elements);
+      live.arrived(elements);
+    },
+    onReset: (elements) => {
+      canvas.current?.reset(elements);
+      live.arrived(elements);
+    },
+    onRefused,
+    lastInput: () => lastInput.current,
+  });
+
+  // Someone joined or left the board (`whiteboard.live` on the hub stream): who may draw is asked at once. The board's
+  // own frames (who is on it, pointers, strokes in progress) go to the live state.
+  useEffect(
+    () => watchDrawings({ notice: () => undefined, resume: () => undefined, live: (id) => id === whiteboardId && watcher.renew(), frame: (event, data) => live.frame(event, data) }),
+    [live, watcher, whiteboardId],
+  );
   const full = watch.joined && !watch.editing && wantsEdit;
   const readOnly = archived || snapshot.stopped || snapshot.status === 'off' || full;
+  // This person's pointer and stroke go out only while another screen is on the board to see them.
+  const shareLive = !readOnly && watch.editing && watch.screens > 1 && !liveSignedOut;
+  const onPointer = useCallback((pointer: LivePointer) => live.pointer(pointer), [live]);
+  const onDrawing = useCallback((stroke: DrawnStroke | null) => live.drawing(stroke), [live]);
   // A place was given (someone left): what waited in the outbox goes now.
   const wasEditing = useRef(false);
   useEffect(() => {
@@ -179,6 +204,31 @@ export function WhiteboardScreen({ whiteboardId }: { whiteboardId: string }) {
   useLayoutEffect(() => {
     latest.current = { sync, scene, board, readOnly };
   });
+
+  // Other people on the board, drawn over the canvas: what changed goes over at most every LIVE_PUSH_MS.
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let showing = false;
+    const push = () => {
+      timer = null;
+      const state = live.getState();
+      const cursors = liveCursors(state.pointers, watcher.getState().people, accountId ?? null);
+      const strokes = liveStrokes(state.strokes);
+      if (!showing && !cursors.length && !strokes.length) return;
+      showing = cursors.length > 0 || strokes.length > 0;
+      canvas.current?.showLive(strokes, cursors);
+    };
+    const schedule = () => {
+      timer ??= setTimeout(push, LIVE_PUSH_MS);
+    };
+    const offLive = live.subscribe(schedule);
+    const offWatch = watcher.subscribe(schedule);
+    return () => {
+      offLive();
+      offWatch();
+      if (timer) clearTimeout(timer);
+    };
+  }, [accountId, live, watcher, ready]);
 
   const onReady = useCallback((key: string) => {
     const { sync: current, scene: start } = latest.current;
@@ -302,31 +352,37 @@ export function WhiteboardScreen({ whiteboardId }: { whiteboardId: string }) {
   // outbox and is sent first, then the place is given back (a write after the leave would be refused).
   const focused = useRef(false);
   const away = useCallback(() => {
+    live.stop();
     void settleNow()
       .then(() => latest.current.sync?.flush())
       .catch(() => undefined)
       .finally(() => watcher.stop());
-  }, [settleNow, watcher]);
+  }, [live, settleNow, watcher]);
+  const open = useCallback(() => {
+    watcher.start();
+    live.start();
+  }, [live, watcher]);
   useFocusEffect(
     useCallback(() => {
       focused.current = true;
-      if (AppState.currentState !== 'background') watcher.start();
+      if (AppState.currentState !== 'background') open();
       return () => {
         focused.current = false;
         away();
       };
-    }, [away, watcher]),
+    }, [away, open]),
   );
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {
       if (state === 'background') away();
-      else if (state === 'active' && focused.current) watcher.start();
+      else if (state === 'active' && focused.current) open();
     });
     return () => {
       subscription.remove();
+      live.stop();
       watcher.stop();
     };
-  }, [away, watcher]);
+  }, [away, live, open, watcher]);
   // A screen torn down some other way (a tab reset): best effort.
   useLayoutEffect(() => () => canvas.current?.settle(), []);
 
@@ -453,6 +509,9 @@ export function WhiteboardScreen({ whiteboardId }: { whiteboardId: string }) {
               loadPicture={loadPicture}
               onSettled={onSettled}
               onOpenLink={onOpenLink}
+              shareLive={shareLive}
+              onPointer={onPointer}
+              onDrawing={onDrawing}
               dom={DOM}
             />
           ) : null}

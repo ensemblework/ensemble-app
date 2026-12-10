@@ -289,6 +289,9 @@ importers:
       marked:
         specifier: ^18.4.0
         version: 18.4.0
+      perfect-freehand:
+        specifier: 1.2.0
+        version: 1.2.0
       prism-react-renderer:
         specifier: ^2.4.1
         version: 2.4.1(react@19.3.0)

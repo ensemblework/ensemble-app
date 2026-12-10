@@ -11,11 +11,19 @@ import { orderedSender, PRESENCE_CLIENT, WATCH_TIMEOUT_MS } from '../presence';
  * refused (409 `editor_place`) and wait in the outbox. The web does the same (`components/whiteboard/live.ts`).
  */
 
-const PersonSchema = z.object({ accountId: z.string(), name: z.string(), editing: z.boolean(), waiting: z.boolean().optional() }).loose();
+const PersonSchema = z
+  .object({ accountId: z.string(), name: z.string(), initials: z.string().optional(), color: z.string().optional(), editing: z.boolean(), waiting: z.boolean().optional() })
+  .loose();
+/** Someone on the board: drawing (`editing`) or watching, with the colour the board gave them. */
+export type BoardPerson = z.infer<typeof PersonSchema>;
 export const WatchAnswerSchema = z
   .object({ editing: z.boolean(), limit: z.number(), renewMs: z.number(), expiresMs: z.number().optional(), screens: z.number().optional(), people: z.array(PersonSchema) })
   .loose();
 export type WatchAnswer = z.infer<typeof WatchAnswerSchema>;
+/** `drawing.watchers`: who is on a board changed. Only the board's own screens hear it. */
+const WatchersFrameSchema = z
+  .object({ kind: z.literal('whiteboard'), id: z.string(), limit: z.number().optional(), screens: z.number().optional(), people: z.array(PersonSchema) })
+  .loose();
 
 export type WatchState = {
   /** The first answer arrived (or the server could not be reached): whether this person may draw is known. */
@@ -24,12 +32,16 @@ export type WatchState = {
   limit: number;
   /** How many people draw now. */
   drawing: number;
+  /** Screens on the board, this one included (0 until the first answer): this screen's frames go out only above 1. */
+  screens: number;
+  /** People on the board: drawing first, then watching. */
+  people: readonly BoardPerson[];
 };
 
 export const RENEW_MS = 15_000;
 /** A save refused for want of a place asks for one again at most this often. */
 export const ASK_AGAIN_MS = 5_000;
-const START: WatchState = { joined: false, editing: false, limit: 5, drawing: 0 };
+const START: WatchState = { joined: false, editing: false, limit: 5, drawing: 0, screens: 0, people: [] };
 
 type Post = (body: { open: boolean; edit: boolean }, signal: AbortSignal) => Promise<WatchAnswer | void>;
 type Timers = { set: (run: () => void, ms: number) => unknown; clear: (handle: unknown) => void };
@@ -42,9 +54,11 @@ export function postWatch(id: string): Post {
   };
 }
 
-/** The words for a board whose places are all taken. */
-export function fullBoardLine(state: Pick<WatchState, 'limit'>): string {
-  return `${state.limit} people are drawing on this whiteboard. You can draw once one of them leaves.`;
+/** The words for a board whose places are all taken: who draws, as the web says it (`components/whiteboard/live.ts`). */
+export function fullBoardLine(state: Pick<WatchState, 'limit' | 'people'>): string {
+  const drawing = state.people.filter((person) => person.editing).map((person) => person.name);
+  const names = drawing.length <= 1 ? drawing.join('') : `${drawing.slice(0, -1).join(', ')} and ${drawing.at(-1)}`;
+  return `${state.limit} people are drawing on this whiteboard${names ? `: ${names}` : ''}. You can watch, and you can draw once one of them leaves.`;
 }
 
 /** Screens of each board open in this launch: they share one client id, so only the last to close leaves. */
@@ -101,7 +115,14 @@ export class BoardWatch {
       const answer = await this.options.post({ open: true, edit: this.wantsEdit }, signal);
       if (!this.running || !answer) return;
       this.renewMs = answer.renewMs || RENEW_MS;
-      this.set({ joined: true, editing: answer.editing, limit: answer.limit, drawing: answer.people.filter((person) => person.editing).length });
+      this.set({
+        joined: true,
+        editing: answer.editing,
+        limit: answer.limit,
+        drawing: answer.people.filter((person) => person.editing).length,
+        screens: answer.screens ?? this.state.screens,
+        people: answer.people,
+      });
     } catch {
       // Offline, or the server restarted: the next renewal asks again; saving waits in the outbox meanwhile.
       if (this.running && !this.state.joined) this.set({ ...this.state, joined: true, editing: this.wantsEdit });
@@ -138,6 +159,26 @@ export class BoardWatch {
     this.renew();
   }
 
+  /**
+   * A `drawing.watchers` frame from the hub stream: who is on the board, how many screens, and whether this person
+   * holds a place now (`me`, the signed-in account; unknown leaves that as it was). Other boards' frames are skipped.
+   */
+  watchers(data: unknown, me: string | null): void {
+    if (!this.running) return;
+    const parsed = WatchersFrameSchema.safeParse(data);
+    if (!parsed.success || parsed.data.id !== this.options.boardId) return;
+    const { people, screens, limit } = parsed.data;
+    const mine = me === null ? undefined : people.find((person) => person.accountId === me);
+    this.set({
+      joined: me === null ? this.state.joined : true,
+      editing: me === null ? this.state.editing : Boolean(mine?.editing),
+      limit: limit ?? this.state.limit,
+      drawing: people.filter((person) => person.editing).length,
+      screens: screens ?? this.state.screens,
+      people,
+    });
+  }
+
   /** A save was refused for want of a place: ask for one again, at most every ASK_AGAIN_MS. */
   askAgain(): void {
     if (!this.running || this.now() - this.lastAsk < ASK_AGAIN_MS) return;
@@ -161,7 +202,8 @@ export class BoardWatch {
       openHere.delete(this.options.boardId);
       this.send(this.options.boardId, false, true);
     }
-    if (this.state.editing) this.set({ ...this.state, editing: false });
+    // Nothing more goes out from this screen, and nobody is counted as here until it opens the board again.
+    if (this.state.editing || this.state.screens) this.set({ ...this.state, editing: false, screens: 0 });
   }
 }
 
