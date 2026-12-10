@@ -1,6 +1,7 @@
 import { Extension } from '@tiptap/core';
 import { Fragment, Slice, type Node as ProseMirrorNode, type NodeType, type ResolvedPos } from '@tiptap/pm/model';
 import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state';
+import { ReplaceAroundStep } from '@tiptap/pm/transform';
 
 import { PAGE_SCHEMA } from './page-doc';
 
@@ -216,20 +217,24 @@ function touchedBlocks(transactions: readonly Transaction[], doc: ProseMirrorNod
   transactions.forEach((tr, at) => {
     if (!typedHere(tr)) return;
     const maps = tr.mapping.maps;
+    const forward = (index: number, start: number, end: number) => {
+      let from = start;
+      let to = end;
+      for (let next = index + 1; next < maps.length; next += 1) {
+        from = maps[next]!.map(from, -1);
+        to = maps[next]!.map(to, 1);
+      }
+      for (const later of transactions.slice(at + 1)) {
+        from = later.mapping.map(from, -1);
+        to = later.mapping.map(to, 1);
+      }
+      ranges.push([from, to]);
+    };
     maps.forEach((map, index) => {
-      map.forEach((_oldStart, _oldEnd, newStart, newEnd) => {
-        let from = newStart;
-        let to = newEnd;
-        for (let next = index + 1; next < maps.length; next += 1) {
-          from = maps[next]!.map(from, -1);
-          to = maps[next]!.map(to, 1);
-        }
-        for (const later of transactions.slice(at + 1)) {
-          from = later.mapping.map(from, -1);
-          to = later.mapping.map(to, 1);
-        }
-        ranges.push([from, to]);
-      });
+      map.forEach((_oldStart, _oldEnd, newStart, newEnd) => forward(index, newStart, newEnd));
+      // A wrap or a lift maps only its edges; what moved between them (a rule lifted out of a list) is touched too.
+      const step = tr.steps[index];
+      if (step instanceof ReplaceAroundStep) forward(index, map.map(step.from, -1), map.map(step.to, 1));
     });
   });
   const touched = new Set<number>();
@@ -321,7 +326,10 @@ export const BlockIds = Extension.create({
         if (!namings.length) return null;
         const tr = state.tr;
         for (const change of namings) tr.setNodeAttribute(change.pos, change.attr, change.value);
-        return following(tr, transactions, state).setMeta('addToHistory', false);
+        // Out of the undo history, and invisible to it: an id moves no position, and without collaboration the
+        // history misplaces an Undo's steps around the map-only items it would otherwise record mid-change.
+        const history = (state as unknown as Record<string, unknown>)['history$'];
+        return history ? following(tr, transactions, state).setMeta('history$', { redo: false, historyState: history }) : following(tr, transactions, state).setMeta('addToHistory', false);
       },
       props: {
         // A pasted copy of a block on this page gets its own id; a block cut and pasted keeps its id and its ink.

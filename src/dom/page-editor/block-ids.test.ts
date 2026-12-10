@@ -196,6 +196,32 @@ describe('block ids and writing spaces', () => {
     expect(typeof dropEvent).toBe('function');
   });
 
+  it('Select All, Delete, `1. a`, select `a`, then Undo, Undo, Undo brings the deleted lines back, as before', () => {
+    const type = (editor: EditorType, text: string) => {
+      for (const character of text) {
+        const { from, to } = editor.state.selection;
+        const handled = editor.view.someProp('handleTextInput', (handle) => handle(editor.view, from, to, character, () => editor.state.tr.insertText(character, from, to)));
+        if (!handled) editor.view.dispatch(editor.state.tr.insertText(character, from, to));
+      }
+    };
+    const key = (editor: EditorType, name: string) => editor.view.someProp('handleKeyDown', (handle) => handle(editor.view, new KeyboardEvent('keydown', { key: name, cancelable: true })));
+    const editor = make(p('First line', { blockId: 'first' }), p('Second line', { blockId: 'second' }), p('Third line', { blockId: 'third' }));
+    editor.commands.selectAll();
+    key(editor, 'Delete');
+    type(editor, '1. a');
+    const end = editor.state.selection.from;
+    editor.commands.setTextSelection({ from: end - 1, to: end });
+    expect(() => {
+      editor.commands.undo();
+      editor.commands.undo();
+      editor.commands.undo();
+    }).not.toThrow();
+    const lines: string[] = [];
+    editor.state.doc.forEach((node) => lines.push(node.textContent));
+    expect(lines).toEqual(['First line', 'Second line', 'Third line']);
+    editor.destroy();
+  });
+
   it('shows a space as room, its height in column widths', () => {
     const editor = make(p('', { blockId: 'room', space: 0.4 }));
     const room = editor.view.dom.querySelector('p[data-space]') as HTMLElement;
