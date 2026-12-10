@@ -12,6 +12,8 @@ import { usePageDraft } from '@/api/hub/pages-draft';
 import { useMentionEntities } from '@/api/hub/pages-mentions';
 import { useTask, useTaskRuns } from '@/api/hub/pages-task';
 import { ApiError } from '@/api/client';
+import { config } from '@/api/config';
+import { useShell } from '@/api/hub/shell';
 import { useAdaptive } from '@/components/adaptive';
 import { AgentGlyph } from '@/components/agent-logo';
 import { AppText } from '@/components/app-text';
@@ -30,6 +32,7 @@ import { haptics } from '@/utils/haptics';
 import { KeyboardToolbar, StylePanel, type ToolbarPanel } from './editor-toolbar';
 import { pageIcon } from './format';
 import { pageHref } from './links';
+import { LostInkBar, PageInkPalette, PageInkRow } from './page-ink-tools';
 import { PageMenu } from './page-menu';
 import { PageSheet } from './page-sheet';
 import { EditorHost, EditorSkeleton } from './page-editor-host';
@@ -37,6 +40,8 @@ import { PageProperties } from './page-properties';
 import { PagesSnackbar } from './pages-snackbar';
 import { insertRows, mentionRows, slashRows, type SuggestionRow } from './page-suggestions';
 import { SuggestionList } from './suggestion-list';
+import { usePageInk } from './use-page-ink';
+import { drawingScope } from './use-whiteboard-sync';
 
 const SIDE = 22;
 const LEAVE_WAIT_MS = 6000;
@@ -130,6 +135,13 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
   const titleDirty = typedTitle !== null && typedTitle.trim() !== '' && typedTitle.trim() !== savedTitle;
   const icon = data ? pageIcon(data) : listed ? pageIcon(listed) : null;
   const editable = !version?.fromNotes;
+
+  // Pen ink on the page (the drawings module on): the page's sync natively, the ink in the editor's web view.
+  const shell = useShell();
+  const accountId = shell.data?.user.id;
+  const inkScope = config.useMocks ? 'mock' : accountId ? drawingScope(config.apiUrl, accountId) : null;
+  const pageInk = usePageInk({ target, editable, scope: inkScope, editor });
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const emptyPage = Boolean(version && !version.fromNotes && isEmptyDoc(version.content));
 
   // A page just made, or one still untitled and empty: the title is ready to type.
@@ -256,12 +268,15 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
   // The editor reports each start. The same content key twice: its web view was reloaded and
   // shows the text it first opened with, so hand it the newest text.
   const started = useRef(new Set<string>());
+  const { onEditorReady } = pageInk;
   const onReady = useCallback(
     (key: string) => {
       if (started.current.has(key)) remounted();
       else started.current.add(key);
+      // Its handle exists now: the page's ink goes in whole (again after a reload).
+      onEditorReady();
     },
-    [remounted],
+    [remounted, onEditorReady],
   );
 
   const openRecord = useCallback(
@@ -405,6 +420,38 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
     if (needsYou) haptics.warning();
   }, [needsYou]);
 
+  // The ink's tool row, its palette, "N marks lost their place", and ink that isn't saved.
+  const inkRow =
+    pageInk.toolsShown && pageInk.state ? (
+      <PageInkRow
+        state={pageInk.state}
+        mode={pageInk.mode}
+        paletteOpen={paletteOpen}
+        onPalette={setPaletteOpen}
+        onCommand={pageInk.command}
+        onDone={() => pageInk.setDraw(false)}
+      />
+    ) : null;
+
+  // Ink that isn't saved yet says so, as the web's status line does (a page whose ink is saved shows nothing).
+  const inkProblem =
+    pageInk.status === 'device' ? 'Ink saved on this device. It goes up when you are back online.' : pageInk.status === 'failed' ? `Ink couldn't be saved.${pageInk.reason ? ` ${pageInk.reason}` : ''}` : pageInk.status === 'off' ? 'Drawing is turned off in this space. Your ink stays on this device.' : null;
+
+  const inkNotes =
+    pageInk.active && editable && ((paletteOpen && inkRow) || pageInk.state?.lost || inkProblem) ? (
+      <>
+        {paletteOpen && inkRow && pageInk.state ? <PageInkPalette state={pageInk.state} onCommand={pageInk.command} /> : null}
+        {pageInk.state?.lost ? <LostInkBar count={pageInk.state.lost} onShow={() => pageInk.command({ type: 'showLost' })} onDelete={() => pageInk.command({ type: 'deleteLost' })} /> : null}
+        {inkProblem ? (
+          <GlassSurface style={{ borderRadius: radius.xl, paddingHorizontal: space.md, paddingVertical: space.xs }}>
+            <AppText variant="caption" style={{ color: pageInk.status === 'failed' ? colors.red : colors.tx2 }} accessibilityRole="alert">
+              {inkProblem}
+            </AppText>
+          </GlassSurface>
+        ) : null}
+      </>
+    ) : null;
+
   // Room under the text: for the bar while the keyboard is down, for the keyboard and its toolbar while typing.
   const restingBottom = FLOAT_BAR + insets.bottom + space.lg;
   const bottomSpace = editing ? keyboardHeight + overlayHeight + space.xl : restingBottom;
@@ -420,6 +467,8 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <Stack.Screen
         options={{
+          // iPad: the ink's tool row in the header's middle, at the top, covering no text.
+          headerTitle: split && inkRow ? () => inkRow : undefined,
           headerRight: () => (
             <View style={{ flexDirection: 'row', gap: 10 }}>
               {split && isTask ? (
@@ -428,6 +477,10 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
                 </FloatingButton>
               ) : null}
               {split && editable && state.ready ? <GlassButton icon="insertBlock" label="Insert a block" onPress={() => setPanel('insert')} /> : null}
+              {/* Draw: a finger draws too (a pen draws without it). One quiet control, only with ink on. */}
+              {pageInk.active && editable && state.ready ? (
+                <GlassButton icon="draw" label={pageInk.draw ? 'Stop drawing' : 'Draw'} selected={pageInk.draw} onPress={() => pageInk.setDraw(!pageInk.draw)} />
+              ) : null}
               <GlassButton icon="share" label="Share" onPress={() => void Share.share({ message: `${savedTitle || 'Page'}: ${pageWebUrl(target)}`, url: pageWebUrl(target) })} />
               <GlassButton icon="more" label="More" onPress={() => setMenu(true)} />
             </View>
@@ -436,6 +489,8 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
       />
       <ScrollView
         ref={scroll}
+        // A stroke in progress holds the page still: a pen drag never scrolls it (the device check confirms the default).
+        scrollEnabled={!pageInk.busy}
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
@@ -513,6 +568,11 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
               onOpenPage={openPage}
               onOpenMention={openMention}
               loadImage={fetchPageImage}
+              ink={pageInk.ink}
+              onInk={pageInk.onInk}
+              onInkState={pageInk.onInkState}
+              onInkBusy={pageInk.onInkBusy}
+              onInkMode={pageInk.onInkMode}
             />
           ) : (
             <EditorSkeleton />
@@ -552,6 +612,13 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
       ) : keyboardVisible ? null : (
         <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 10 }}>
           <SaveBanner status={state.status} error={state.error} onRetry={retry} onReload={() => void reload()} onKeep={() => void overwrite()} />
+          {/* A phone: the ink's tools at the bottom, where the hand is (the header has no room for them). */}
+          {!split && (inkNotes || inkRow) ? (
+            <View pointerEvents="box-none" style={{ alignItems: 'center', gap: space.xs, marginBottom: space.sm }}>
+              {inkNotes}
+              {inkRow}
+            </View>
+          ) : null}
           <View pointerEvents="box-none" style={{ flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: space.sm + 2, paddingHorizontal: space.screen }}>
             {isTask && !split ? (
               <FloatingButton label="Assign to an agent" hint="Choose a run profile or an agent for this task" onPress={assign}>
@@ -570,6 +637,13 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
       <PageSheet visible={!editing && panel === 'insert'} title="Insert a block" subtitle="It goes after the line you were on. Tap it to write." onClose={() => setPanel(null)} closeButton>
         <SuggestionList title="Blocks" rows={insertRows()} onPick={pickInsert} onClose={() => setPanel(null)} bare />
       </PageSheet>
+
+      {/* Under the header: the palette (iPad), marks that lost their place, and ink that isn't saved. */}
+      {inkNotes && split ? (
+        <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, top: headerHeight + space.sm, alignItems: 'center', gap: space.xs }}>
+          {inkNotes}
+        </View>
+      ) : null}
 
       <PageMenu target={target} task={task.data} visible={menu} onClose={() => setMenu(false)} waitForSaved={waitForSaved} onDeleted={leaveDeleted} />
 

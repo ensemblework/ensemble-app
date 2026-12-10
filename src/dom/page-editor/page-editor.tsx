@@ -10,11 +10,15 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 
 import { colors } from '@/theme/tokens';
 
-import type { PageEditorHandle, PageEditorState, PageMentionTarget, PageSuggestion } from './commands';
+import type { InkElement, InkMode } from '@/vendor/ink';
+
+import type { InkElementJson, InkModeName, PageEditorHandle, PageEditorState, PageInkState, PageMentionTarget, PageSuggestion } from './commands';
 import { applySuggestion, editorState, indent, insertBlock, insertPageLink, outdent, setBlock, startMention, toggleMark } from './editor-commands';
 import { pageExtensions, type EditorHandlers } from './extensions';
 import { themeVars } from './theme-vars';
 import { rememberOriginals, toEditorDoc, toPageDoc, type Originals, type PageDocument, type PageNode } from './page-doc';
+import { PageInkHost, type PageInkController } from './page-ink';
+import { PageInkInbox } from './page-ink-inbox';
 import { activeSuggestion } from './suggestions';
 
 /** How long typing pauses before `onChange` sends the page. */
@@ -58,6 +62,20 @@ export type PageEditorProps = {
   onOpenPage?: (pageId: string) => void | Promise<void>;
   /** An image kept in Files, as a data URI: native fetches it with the signed-in key. */
   loadImage?: (fileId: string) => Promise<string>;
+  /**
+   * Pen ink on the page (the `drawings` module on): the page's canvas key, the ink's mode (`pen`: a pen draws;
+   * `draw`: the page's Draw control, so a finger draws too; `off`: read only), and whether a pen was used on this
+   * device before. Absent, the page has no ink and none of it runs. Its elements come through the handle.
+   */
+  ink?: { frameId: string; mode: InkModeName; penFirst: boolean } | null;
+  /** The person drew, erased or moved ink: whole elements, `version + 1`, for the sync. */
+  onInk?: (changed: InkElementJson[], input: 'pen' | 'pointer') => void | Promise<void>;
+  /** The ink's tool state, for the native tool row. */
+  onInkState?: (state: PageInkState) => void | Promise<void>;
+  /** A stroke, erase, lasso or move is in progress (native keeps its scrolling still meanwhile). */
+  onInkBusy?: (busy: boolean) => void | Promise<void>;
+  /** The ink asked for another mode (Escape ends Draw). */
+  onInkMode?: (mode: InkModeName) => void | Promise<void>;
   ref?: Ref<PageEditorHandle>;
   dom?: DOMProps;
 };
@@ -78,7 +96,7 @@ function isValidBlock(schema: Schema, block: PageNode) {
  * screen around it draws the title, properties and toolbar.
  */
 export default function PageEditor(props: PageEditorProps) {
-  const { content, contentKey, editable = true, placeholder, emptyPlaceholder, inset = {}, ref, dom: _dom, ...callbacks } = props;
+  const { content, contentKey, editable = true, placeholder, emptyPlaceholder, inset = {}, ink, ref, dom: _dom, ...callbacks } = props;
   // The latest callbacks, for the handlers the editor registered when it was made.
   const latest = useRef(callbacks);
   useLayoutEffect(() => {
@@ -119,6 +137,12 @@ export default function PageEditor(props: PageEditorProps) {
   const current = useRef<Editor | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
+  // The ink's surface and the text's box, once they exist (the ink attaches to them by reference).
+  const [rootElement, setRootElement] = useState<HTMLDivElement | null>(null);
+  const [bodyElement, setBodyElement] = useState<HTMLDivElement | null>(null);
+  const inkController = useRef<PageInkController | null>(null);
+  // What native sent, for the ink to start from when it mounts (the handle exists first).
+  const [inkInbox] = useState(() => new PageInkInbox());
   const originals = useRef<Originals>(new Map());
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const touched = useRef(false);
@@ -224,6 +248,21 @@ export default function PageEditor(props: PageEditorProps) {
         focus: run((editor) => editor.commands.focus(touched.current ? undefined : 'end')),
         blur: run((editor) => editor.commands.blur()),
         flush: () => flush(),
+        inkReset: (elements) => {
+          const list = elements as unknown as InkElement[];
+          inkInbox.reset(list);
+          inkController.current?.reset(list);
+        },
+        inkApply: (elements) => {
+          const list = elements as unknown as InkElement[];
+          inkInbox.apply(list);
+          inkController.current?.apply(list);
+        },
+        inkDrop: (ids) => {
+          inkInbox.drop(ids);
+          inkController.current?.drop(ids);
+        },
+        inkCommand: (command) => inkController.current?.command(command),
       };
       return handle as unknown as DOMImperativeFactory;
     },
@@ -283,10 +322,39 @@ export default function PageEditor(props: PageEditorProps) {
   };
 
   return (
-    <div ref={root} className="ens-page-editor" style={style} onClick={writeAtEnd}>
-      <div ref={body}>
+    <div
+      ref={(node) => {
+        root.current = node;
+        setRootElement(node);
+      }}
+      className="ens-page-editor"
+      style={style}
+      onClick={writeAtEnd}>
+      <div
+        ref={(node) => {
+          body.current = node;
+          setBodyElement(node);
+        }}
+        // The ink's frame is placed in the text's box.
+        style={ink ? { position: 'relative' } : undefined}>
         <EditorContent editor={editor} />
       </div>
+      {ink ? (
+        <PageInkHost
+          frameId={ink.frameId}
+          mode={ink.mode as InkMode}
+          penFirst={ink.penFirst}
+          editor={editor}
+          wrapper={rootElement}
+          body={bodyElement}
+          controllerRef={inkController}
+          inbox={inkInbox}
+          onInk={(changed, input) => void latest.current.onInk?.(changed as unknown as InkElementJson[], input)}
+          onInkState={(state) => void latest.current.onInkState?.(state)}
+          onInkBusy={(busy) => void latest.current.onInkBusy?.(busy)}
+          onModeChange={(mode) => void latest.current.onInkMode?.(mode)}
+        />
+      ) : null}
     </div>
   );
 }

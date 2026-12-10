@@ -148,6 +148,12 @@ const ICONS = {
 
   // iPad and tablet layout (src/components/split-view.tsx)
   sidebar: { sf: 'sidebar.left', md: 'view-sidebar' }, // detail header: show or hide the list beside it
+  // Pen ink on a page: the page's Draw control and the tool row.
+  draw: { sf: 'pencil.and.scribble', md: 'draw' },
+  inkPen: { sf: 'pencil.tip', md: 'create' },
+  highlighter: { sf: 'highlighter', md: 'border-color' },
+  eraser: { sf: 'eraser', md: 'auto-fix-normal' },
+  lasso: { sf: 'lasso', md: 'gesture' },
 } as const satisfies Record<string, { sf: SFSymbol; md: MaterialName }>;
 
 export type IconName = keyof typeof ICONS;

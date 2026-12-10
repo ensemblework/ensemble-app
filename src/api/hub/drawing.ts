@@ -10,10 +10,21 @@ import type { StoredElement } from './drawing-merge';
 export { BATCH_BYTES, BATCH_MAX_ELEMENTS, compareIndex, dedupeById, orderElements, sameVersion, wins, type Refusal, type StoredElement, type Versioned } from './drawing-merge';
 
 /**
- * Ink on a whiteboard (hub-api routes/drawings.ts, kind `whiteboard`): the response shapes, the calls the
- * sync makes, and pictures as data URIs. The merge rule is in `drawing-merge.ts`. Contract: ensemblework/
- * ensemble docs/stylus-drawing-feature-plan.md, "Drawings API and sync".
+ * Ink on a whiteboard or a page (hub-api routes/drawings.ts): the response shapes, the calls the sync makes, and
+ * pictures as data URIs. The merge rule is in `drawing-merge.ts`. Contract: ensemblework/ensemble
+ * docs/stylus-drawing-feature-plan.md, "Drawings API and sync".
  */
+
+/**
+ * What a drawing belongs to: a whiteboard, or a page, a task's page, a project page or meeting notes (their
+ * routes' kinds). A task reaches its page's ink by the task's id.
+ */
+export type DrawingTarget = { kind: 'whiteboard' | 'page' | 'task' | 'project' | 'meeting'; id: string };
+
+/** The canvas key of a target's drawing (the web's `canvasKey`, so outbox keys read alike): known before its drawing exists. */
+export function canvasKey(target: DrawingTarget): string {
+  return `${target.kind}:${target.id}:0`;
+}
 
 export const ElementSchema = z
   .object({ id: z.string(), type: z.string(), version: z.number(), versionNonce: z.number(), index: z.string().nullish(), isDeleted: z.boolean().optional() })
@@ -57,34 +68,45 @@ export const WriteSchema = z
   .loose();
 export type DrawingWrite = z.infer<typeof WriteSchema>;
 
-/** `drawing.changed` on the hub stream: rows were written on `pageId`. It carries no elements. */
+/**
+ * `drawing.changed` on the hub stream: rows were written on `pageId`. It carries no elements. `kind` and `id` are
+ * the stored target (a task's page is `page` with its `taskId`), for a screen whose drawing it has not read yet.
+ */
 export const DrawingChangedSchema = z
-  .object({ documentId: z.string(), pageId: z.string(), seq: z.number(), clientId: z.string().nullable().optional() })
+  .object({
+    documentId: z.string(),
+    pageId: z.string(),
+    seq: z.number(),
+    clientId: z.string().nullable().optional(),
+    kind: z.string().optional(),
+    id: z.string().optional(),
+    taskId: z.string().nullable().optional(),
+  })
   .loose();
 export type DrawingChangedNotice = z.infer<typeof DrawingChangedSchema>;
 
-/** What the sync needs from the server, for one whiteboard. Mock mode passes a fake. */
+/** What the sync needs from the server, for one target's drawing. Mock mode passes a fake. */
 export type DrawApi = {
-  /** The whiteboard's drawing document (its id is the whiteboard's). */
-  document(boardId: string): Promise<DrawingDocument | null>;
-  /** Makes the drawing document if it is missing (an older board). */
-  open(boardId: string): Promise<DrawingDocument>;
-  page(boardId: string, pageId: string): Promise<DrawingPageRead>;
+  /** The target's drawing document; null until its first stroke (a whiteboard's always exists, its id the board's). */
+  document(target: DrawingTarget): Promise<DrawingDocument | null>;
+  /** Makes the drawing document if it is missing (a page's first stroke, an older board). */
+  open(target: DrawingTarget): Promise<DrawingDocument>;
+  page(target: DrawingTarget, pageId: string): Promise<DrawingPageRead>;
   /** Rows written after `since`, tombstones included. A 410 means read the whole page again. */
-  changes(boardId: string, pageId: string, since: number): Promise<DrawingChanges>;
-  write(boardId: string, pageId: string, body: { clientId: string; elements: StoredElement[]; lastInput?: 'pen' | 'pointer' }): Promise<DrawingWrite>;
+  changes(target: DrawingTarget, pageId: string, since: number): Promise<DrawingChanges>;
+  write(target: DrawingTarget, pageId: string, body: { clientId: string; elements: StoredElement[]; lastInput?: 'pen' | 'pointer' }): Promise<DrawingWrite>;
 };
 
-const base = (boardId: string) => `/api/drawings/whiteboard/${encodeURIComponent(boardId)}`;
-const pageBase = (boardId: string, pageId: string) => `${base(boardId)}/pages/${encodeURIComponent(pageId)}`;
+const base = (target: DrawingTarget) => `/api/drawings/${target.kind}/${encodeURIComponent(target.id)}`;
+const pageBase = (target: DrawingTarget, pageId: string) => `${base(target)}/pages/${encodeURIComponent(pageId)}`;
 
-/** The hub API with the signed-in key (`GET|POST /api/drawings/whiteboard/:id…`). */
+/** The hub API with the signed-in key (`GET|POST /api/drawings/:kind/:id…`). */
 export const liveDrawApi: DrawApi = {
-  document: async (boardId) => (await apiFetch(base(boardId), { schema: DocumentReadSchema })).document,
-  open: async (boardId) => (await apiFetch(base(boardId), { method: 'POST', body: {}, schema: z.object({ document: DrawingDocumentSchema }).loose() })).document,
-  page: (boardId, pageId) => apiFetch(pageBase(boardId, pageId), { schema: PageReadSchema }),
-  changes: (boardId, pageId, since) => apiFetch(`${pageBase(boardId, pageId)}/elements?since=${since}`, { schema: ChangesSchema }),
-  write: (boardId, pageId, body) => apiFetch(`${pageBase(boardId, pageId)}/elements`, { method: 'POST', body, schema: WriteSchema }),
+  document: async (target) => (await apiFetch(base(target), { schema: DocumentReadSchema })).document,
+  open: async (target) => (await apiFetch(base(target), { method: 'POST', body: {}, schema: z.object({ document: DrawingDocumentSchema }).loose() })).document,
+  page: (target, pageId) => apiFetch(pageBase(target, pageId), { schema: PageReadSchema }),
+  changes: (target, pageId, since) => apiFetch(`${pageBase(target, pageId)}/elements?since=${since}`, { schema: ChangesSchema }),
+  write: (target, pageId, body) => apiFetch(`${pageBase(target, pageId)}/elements`, { method: 'POST', body, schema: WriteSchema }),
 };
 
 /** A picture from the API as a data URI, fetched with the signed-in key (thumbnails and pictures on a board). */

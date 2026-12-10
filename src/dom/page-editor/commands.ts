@@ -69,6 +69,14 @@ export interface PageEditorHandle {
   blur(): void;
   /** Send `onChange` now instead of after the pause (before saving or leaving the page). */
   flush(): void;
+  /** Pen ink (while the page has ink on): the page's elements whole, as the sync has them. */
+  inkReset(elements: InkElementJson[]): void;
+  /** Copies from elsewhere, set as given (another device's changes, the server's copy that won). */
+  inkApply(elements: InkElementJson[]): void;
+  /** Elements that were never stored and never can be: off the page and out of undo. */
+  inkDrop(ids: string[]): void;
+  /** A tool row command. */
+  inkCommand(command: PageInkCommand): void;
 }
 
 /** What the toolbar shows: the block with the caret, the marks on, and undo / redo. */
@@ -89,3 +97,37 @@ export type PageEditorState = {
 };
 
 export type PageMentionTarget = { kind: string; id: string; label: string };
+
+/** An ink element as it crosses the bridge (Excalidraw's freedraw JSON; the sync's `StoredElement`). */
+export type InkElementJson = { id: string; type: string; version: number; versionNonce: number; index?: string | null; isDeleted?: boolean; [field: string]: unknown };
+
+export type InkToolName = 'pen' | 'highlighter' | 'eraser' | 'lasso';
+export type InkDrawingTool = 'pen' | 'highlighter';
+export type InkModeName = 'pen' | 'draw' | 'off';
+
+/** What the page's ink layer reports to the native tool row. */
+export type PageInkState = {
+  mode: InkModeName;
+  tool: InkToolName;
+  /** The pen or highlighter last in hand: the eraser and lasso go back to it. */
+  drawingTool: InkDrawingTool;
+  styles: Readonly<Record<InkDrawingTool, { color: string; width: number }>>;
+  /** A pen has touched this page: the tool row shows, and a pen draws without Draw. */
+  penSeen: boolean;
+  canUndo: boolean;
+  canRedo: boolean;
+  /** Strokes the lasso holds. */
+  selection: number;
+  /** Marks whose block or words are gone ("N marks lost their place"). */
+  lost: number;
+};
+
+/** The native tool row's commands to the page's ink layer. */
+export type PageInkCommand =
+  | { type: 'tool'; tool: InkToolName }
+  | { type: 'style'; tool: InkDrawingTool; color?: string; width?: number; restyleSelection?: boolean }
+  | { type: 'undo' }
+  | { type: 'redo' }
+  | { type: 'deleteSelection' }
+  | { type: 'showLost' }
+  | { type: 'deleteLost' };

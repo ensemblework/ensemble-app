@@ -2,6 +2,7 @@ import { ApiError } from '../client';
 import {
   BATCH_BYTES,
   BATCH_MAX_ELEMENTS,
+  canvasKey,
   dedupeById,
   orderElements,
   sameVersion,
@@ -10,6 +11,7 @@ import {
   type DrawingChangedNotice,
   type DrawingDocument,
   type DrawingPageView,
+  type DrawingTarget,
   type Refusal,
   type StoredElement,
   type Versioned,
@@ -18,10 +20,10 @@ import { OUTBOX_MAX_AGE_MS, type Outbox } from './drawing-outbox';
 import { tidyForSave } from './drawing-tidy';
 
 /**
- * The sync of one whiteboard's ink on the phone, the web's `DrawingSync` (ensemblework/ensemble,
- * apps/hub-web/lib/draw/sync.ts) for kind `whiteboard`: the elements, what this phone changed and has
- * not had confirmed, and the save status. Native owns it; the canvas (a DOM component) only shows what it
- * is given and hands back what the person changed. Changes go to the outbox first, then to the server a
+ * The sync of one drawing's ink on the phone (a whiteboard's, or a page's: `target`), the web's `DrawingSync`
+ * (ensemblework/ensemble, apps/hub-web/lib/draw/sync.ts): the elements, what this phone changed and has not
+ * had confirmed, and the save status. Native owns it; the canvas (a DOM component: the whiteboard, or the page
+ * editor's ink layer) only shows what it is given and hands back what the person changed. Changes go to the outbox first, then to the server a
  * quarter second later, one request at a time. Other devices' changes arrive as `drawing.changed` notices
  * and are fetched with `?since=`.
  */
@@ -60,7 +62,8 @@ export type SyncSnapshot = {
 };
 
 export type SyncOptions = {
-  boardId: string;
+  /** Whose drawing: a whiteboard, or a page, a task's page, a project page or meeting notes. */
+  target: DrawingTarget;
   /** Account and server: outbox entries never cross scopes. */
   scope: string;
   api: DrawApi;
@@ -97,7 +100,18 @@ export function newDrawingClientId(): string {
 
 /** The outbox key of a whiteboard's canvas (the web's `canvasKey`, so the two read alike). */
 export function boardKey(boardId: string): string {
-  return `whiteboard:${boardId}:0`;
+  return canvasKey({ kind: 'whiteboard', id: boardId });
+}
+
+/**
+ * Whether a `drawing.changed` notice is about this sync's drawing: by its document once that is known (a
+ * whiteboard's is the board's own id), else by the target it names (a page's first stroke made elsewhere).
+ */
+export function noticeIsFor(notice: DrawingChangedNotice, target: DrawingTarget, documentId: string | null): boolean {
+  const known = documentId ?? (target.kind === 'whiteboard' ? target.id : null);
+  if (known) return notice.documentId === known;
+  if (target.kind === 'task') return notice.taskId === target.id;
+  return notice.kind === target.kind && notice.id === target.id;
 }
 
 export class DrawingSync {
@@ -138,7 +152,7 @@ export class DrawingSync {
       now: options.now ?? Date.now,
     };
     this.clientId = options.clientId ?? newDrawingClientId();
-    this.key = boardKey(options.boardId);
+    this.key = canvasKey(options.target);
     this.snapshot = this.build();
   }
 
@@ -199,13 +213,13 @@ export class DrawingSync {
   }
 
   private async read(): Promise<void> {
-    const { api, boardId, outbox, scope } = this.options;
+    const { api, target, outbox, scope } = this.options;
     try {
-      const document = await api.document(boardId);
+      const document = await api.document(target);
       this.document = document;
       const page = document?.pages[0];
       if (page) {
-        const read = await api.page(boardId, page.id);
+        const read = await api.page(target, page.id);
         this.document = read.document;
         this.page = read.page;
         this.known = Math.max(this.known, read.seq);
@@ -384,11 +398,11 @@ export class DrawingSync {
   /** The board's page; an older board without a drawing document gets one on the first stroke. */
   private async ensurePage(): Promise<string> {
     if (this.page) return this.page.id;
-    const document = await this.options.api.open(this.options.boardId);
+    const document = await this.options.api.open(this.options.target);
     this.document = document;
     const page = document.pages[0];
-    if (!page) throw new ApiError(404, 'This whiteboard has no drawing page.');
-    const read = await this.options.api.page(this.options.boardId, page.id);
+    if (!page) throw new ApiError(404, 'This drawing has no page.');
+    const read = await this.options.api.page(this.options.target, page.id);
     this.document = read.document;
     this.page = read.page;
     this.applyRemote(read.elements);
@@ -400,11 +414,11 @@ export class DrawingSync {
     if (!this.loaded || this.inFlight || this.stopped || this.off || this.disposed || !this.unsent.size) return;
     this.inFlight = true;
     this.emit();
-    const { api, boardId, scope, outbox } = this.options;
+    const { api, target, scope, outbox } = this.options;
     try {
       const pageId = await this.ensurePage();
       const batch = this.nextBatch();
-      const result = await api.write(boardId, pageId, { clientId: this.clientId, elements: batch, lastInput: this.options.lastInput?.() });
+      const result = await api.write(target, pageId, { clientId: this.clientId, elements: batch, lastInput: this.options.lastInput?.() });
       const sent = new Map(batch.map((element) => [element.id, element]));
       const settled: Versioned[] = [];
       for (const id of result.accepted) {
@@ -480,7 +494,7 @@ export class DrawingSync {
 
   /** A `drawing.changed` notice from the hub stream. This phone's own notices, and other boards', are skipped. */
   notice(notice: DrawingChangedNotice): void {
-    if (notice.clientId === this.clientId || notice.documentId !== (this.document?.id ?? this.options.boardId)) return;
+    if (notice.clientId === this.clientId || !noticeIsFor(notice, this.options.target, this.document?.id ?? null)) return;
     if (!this.loaded || this.loading) {
       this.missed = true;
       return;
@@ -516,7 +530,7 @@ export class DrawingSync {
         do {
           this.catchAgain = false;
           try {
-            const changes = await this.options.api.changes(this.options.boardId, pageId, this.known);
+            const changes = await this.options.api.changes(this.options.target, pageId, this.known);
             this.applyRemote(changes.elements);
             if (changes.seq > this.known) this.known = changes.seq;
           } catch (error) {
@@ -537,7 +551,7 @@ export class DrawingSync {
 
   /** Reads the page whole again (its tombstones were swept past this phone's seq), keeping unsent changes on top. */
   private async reload(pageId: string): Promise<void> {
-    const read = await this.options.api.page(this.options.boardId, pageId);
+    const read = await this.options.api.page(this.options.target, pageId);
     this.elements.clear();
     for (const element of read.elements) this.elements.set(element.id, element);
     for (const [id, element] of this.unsent) {
