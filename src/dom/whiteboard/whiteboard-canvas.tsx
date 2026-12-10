@@ -9,12 +9,28 @@ import { CaptureUpdateAction, Excalidraw, exportToBlob, MainMenu, newElementWith
 import type { ExcalidrawElement, ExcalidrawTextElement, FileId, OrderedExcalidrawElement } from '@excalidraw/excalidraw/element/types';
 import type { AppState, BinaryFileData, ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types';
 import { IS_DOM, useDOMImperativeHandle, type DOMImperativeFactory, type DOMProps } from 'expo/dom';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Ref } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type Ref } from 'react';
 
 import { orderElements, type StoredElement } from '@/api/hub/drawing-merge';
+import type { DrawnPart, LivePointer } from '@/api/hub/whiteboard-live';
 import { colors } from '@/theme/tokens';
 
 import { changedHere, isBusy, mergeRemote, missingPictures, settleHeld, SETTLE_MS } from './canvas-merge';
+import {
+  applyLiveUpdate,
+  cursorTransform,
+  inkTransform,
+  labelInk,
+  mayReportPointer,
+  NO_LIVE,
+  sameStroke,
+  strokeReport,
+  strokeSvgPath,
+  type CanvasCursor,
+  type CanvasStroke,
+  type LiveUpdate,
+  type LiveViewport,
+} from './live-ink';
 
 /**
  * The whiteboard canvas: Excalidraw 0.18.1 in an Expo DOM component (a web view on iPhone, iPad and
@@ -40,6 +56,8 @@ export type WhiteboardCanvasHandle = {
   thumbnail(seq: number): void;
   undo(): void;
   redo(): void;
+  /** Other people's strokes in progress and cursors, drawn over the board (never part of the scene): what changed since the last update. */
+  live(update: LiveUpdate): void;
 };
 
 export type WhiteboardCanvasProps = {
@@ -73,6 +91,12 @@ export type WhiteboardCanvasProps = {
   onSettled?: (ack: number) => void | Promise<void>;
   /** A link was opened (an element's link, a link in Excalidraw's dialogs): native opens it; the web view never navigates. */
   onOpenLink?: (url: string) => void | Promise<void>;
+  /** Another screen is on the board and this person holds a place: their pointer and stroke in progress are reported. */
+  shareLive?: boolean;
+  /** This person's pointer, in scene units (at most every `POINTER_REPORT_MS`). */
+  onPointer?: (pointer: LivePointer) => void | Promise<void>;
+  /** The freehand stroke being drawn as it grows: the points since the last report (at most every `DRAWING_REPORT_MS`), then null when the pen lifts. */
+  onDrawing?: (part: DrawnPart | null) => void | Promise<void>;
   ref?: Ref<WhiteboardCanvasHandle>;
   dom?: DOMProps;
 };
@@ -158,6 +182,98 @@ function blobToBase64(blob: Blob): Promise<string> {
   });
 }
 
+/**
+ * How often the canvas reports this person's pointer and stroke while they are shared: twice as often as they go
+ * out (native sends at most every 80 ms and 100 ms, whiteboard-live.ts), so a frame never waits long for news.
+ */
+const POINTER_REPORT_MS = 40;
+const DRAWING_REPORT_MS = 50;
+
+/** The canvas's scroll and zoom, for the live layer: updated on every scroll without re-rendering the canvas. */
+function viewportStore() {
+  let view: LiveViewport = { scrollX: 0, scrollY: 0, zoom: 1 };
+  const listeners = new Set<() => void>();
+  return {
+    get: () => view,
+    set(next: LiveViewport) {
+      if (next.scrollX === view.scrollX && next.scrollY === view.scrollY && next.zoom === view.zoom) return;
+      view = next;
+      for (const listener of listeners) listener();
+    },
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+}
+type ViewportStore = ReturnType<typeof viewportStore>;
+
+/** One stroke in progress: its outline is worked out again only when a frame brings it new points. */
+const LiveStrokeInk = memo(
+  function LiveStrokeInk({ element }: { element: CanvasStroke['element'] }) {
+    return (
+      <path
+        d={strokeSvgPath(element)}
+        transform={`translate(${element.x} ${element.y})`}
+        fill={element.strokeColor}
+        fillOpacity={element.opacity < 100 ? element.opacity / 100 : undefined}
+      />
+    );
+  },
+  (before, after) => sameStroke(before.element, after.element),
+);
+
+/**
+ * Other people's strokes in progress and cursors, over the canvas (the web's `LiveLayer`). Strokes are drawn with
+ * Excalidraw's own freehand outline (live-ink.ts), so a stroke looks the same before and after it lands.
+ */
+const LiveLayer = memo(function LiveLayer({ strokes, cursors, view }: { strokes: readonly CanvasStroke[]; cursors: readonly CanvasCursor[]; view: ViewportStore }) {
+  const viewport = useSyncExternalStore(view.subscribe, view.get, view.get);
+  if (!strokes.length && !cursors.length) return null;
+  return (
+    <div className="wb-live" aria-hidden="true">
+      {strokes.length ? (
+        <div className="wb-live-ink" style={{ transform: inkTransform(viewport) }}>
+          <svg focusable="false">
+            {strokes.map((stroke) => (
+              <LiveStrokeInk key={stroke.key} element={stroke.element} />
+            ))}
+          </svg>
+        </div>
+      ) : null}
+      {cursors.map((cursor) => (
+        <div
+          key={cursor.key}
+          className="wb-cursor"
+          data-down={cursor.down || undefined}
+          style={{ transform: cursorTransform(cursor, viewport), ['--wb-cursor' as string]: cursor.color, ['--wb-cursor-ink' as string]: labelInk(cursor.color) } as CSSProperties}>
+          <svg viewBox="0 0 16 16" width="16" height="16" focusable="false">
+            <path d="M1.5 1.5v11.2l3.1-2.9 2.3 5.2 2.3-1-2.3-5.1 4.4-.3z" />
+          </svg>
+          <span className="wb-cursor-name">{cursor.name}</span>
+        </div>
+      ))}
+    </div>
+  );
+});
+
+/** The freehand stroke in Excalidraw's hands, as native sends it out. */
+function drawnStroke(element: unknown): Omit<DrawnPart, 'from'> | null {
+  const stroke = element as { id: string; type: string; isDeleted?: boolean; x: number; y: number; points: [number, number][]; pressures?: number[]; simulatePressure?: boolean; strokeColor?: string; strokeWidth?: number; opacity?: number } | null;
+  if (!stroke || stroke.type !== 'freedraw' || stroke.isDeleted) return null;
+  return {
+    id: stroke.id,
+    x: stroke.x,
+    y: stroke.y,
+    points: stroke.points,
+    pressures: stroke.pressures,
+    simulatePressure: stroke.simulatePressure ?? true,
+    strokeColor: stroke.strokeColor ?? '#1e1e1e',
+    strokeWidth: stroke.strokeWidth ?? 2,
+    opacity: stroke.opacity ?? 100,
+  };
+}
+
 /** Pictures fetched at once: each comes through the bridge as base64, so a board full of them loads a few at a time. */
 const PICTURES_AT_ONCE = 3;
 
@@ -199,6 +315,9 @@ export default function WhiteboardCanvas(props: WhiteboardCanvasProps) {
   const lastBackground = useRef(background);
   /** The scene the canvas was fitted to: each scene opens zoomed out to show all of it, never past 100%. */
   const fitted = useRef<string | null>(null);
+  /** Other people on the board, from native (`showLive`), and the scroll and zoom their layer follows. */
+  const [live, setLive] = useState(NO_LIVE);
+  const [view] = useState(viewportStore);
 
   const initialData = useMemo(() => {
     const scene = measured(restoreAsGiven(liveOnly(shown.elements)));
@@ -363,6 +482,9 @@ export default function WhiteboardCanvas(props: WhiteboardCanvasProps) {
           pressShortcut(frame.current, 'z', true);
           if (api) setTimeout(() => settle(api), 0);
         },
+        live(update: LiveUpdate) {
+          setLive((shown) => applyLiveUpdate(shown, update));
+        },
       }) satisfies WhiteboardCanvasHandle as unknown as DOMImperativeFactory,
     [api],
   );
@@ -445,6 +567,71 @@ export default function WhiteboardCanvas(props: WhiteboardCanvasProps) {
     return () => node.removeEventListener('pointerdown', onDown, true);
   }, [api, readOnly, phone, tool]);
 
+  // This person's pointer, while it is shared: at most every POINTER_REPORT_MS, with the latest position.
+  const pointerOut = useRef<{ timer: ReturnType<typeof setTimeout> | null; pending: LivePointer | null }>({ timer: null, pending: null });
+  const reportPointer = (pointer: LivePointer) => {
+    // A finger moving the board on a phone (Look) is not a pointer anyone needs to see.
+    if (!mayReportPointer(callbacks.current)) return;
+    const out = pointerOut.current;
+    out.pending = pointer;
+    if (out.timer) return;
+    out.timer = setTimeout(() => {
+      out.timer = null;
+      const next = out.pending;
+      out.pending = null;
+      if (next && callbacks.current.shareLive) void callbacks.current.onPointer?.(next);
+    }, POINTER_REPORT_MS);
+  };
+  useEffect(() => () => {
+    const timer = pointerOut.current.timer;
+    if (timer) clearTimeout(timer);
+  }, []);
+
+  // A stroke in progress: Excalidraw grows its freedraw element in place (`appState.newElement`) without telling
+  // `onChange` on each point, so the pointer's own moves say when to look. Reported while it is shared, at most
+  // every DRAWING_REPORT_MS, then null when the pen or finger lifts.
+  useEffect(() => {
+    const node = frame.current;
+    if (!node || !api) return;
+    let active = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    // What was reported of the stroke being drawn: the next report carries only the points after it.
+    let reported: { id: string; count: number } | null = null;
+    const report = () => {
+      timer = null;
+      const stroke = drawnStroke(api.getAppState().newElement);
+      if (!stroke || !callbacks.current.shareLive) return;
+      const part = strokeReport(stroke, reported);
+      if (!part) return;
+      reported = { id: stroke.id, count: stroke.points.length };
+      void callbacks.current.onDrawing?.(part);
+    };
+    const move = () => {
+      if (!callbacks.current.shareLive || !drawnStroke(api.getAppState().newElement)) return;
+      active = true;
+      timer ??= setTimeout(report, DRAWING_REPORT_MS);
+    };
+    const end = () => {
+      if (!active) return;
+      active = false;
+      if (timer) {
+        clearTimeout(timer);
+        report();
+      }
+      reported = null;
+      void callbacks.current.onDrawing?.(null);
+    };
+    node.addEventListener('pointermove', move, true);
+    window.addEventListener('pointerup', end, true);
+    window.addEventListener('pointercancel', end, true);
+    return () => {
+      if (timer) clearTimeout(timer);
+      node.removeEventListener('pointermove', move, true);
+      window.removeEventListener('pointerup', end, true);
+      window.removeEventListener('pointercancel', end, true);
+    };
+  }, [api]);
+
   // A link anywhere on the canvas (an element's link button, Excalidraw's dialogs) opens natively: the web view never
   // navigates away from the board, and a link with `target="_blank"` would do nothing in it.
   useEffect(() => {
@@ -477,6 +664,7 @@ export default function WhiteboardCanvas(props: WhiteboardCanvasProps) {
   const onChange = (scene: readonly OrderedExcalidrawElement[], appState: AppState) => {
     const excalidraw = api;
     if (!excalidraw) return;
+    view.set({ scrollX: appState.scrollX, scrollY: appState.scrollY, zoom: appState.zoom.value });
     if (fitted.current !== initialData.key && scene.some((element) => !element.isDeleted)) {
       fitted.current = initialData.key;
       requestAnimationFrame(() => excalidraw.scrollToContent(undefined, { fitToViewport: true, viewportZoomFactor: 0.9, maxZoom: 1 }));
@@ -519,6 +707,8 @@ export default function WhiteboardCanvas(props: WhiteboardCanvasProps) {
           event.preventDefault();
           if (element.link) void callbacks.current.onOpenLink?.(element.link);
         }}
+        onScrollChange={(scrollX, scrollY, zoom) => view.set({ scrollX, scrollY, zoom: zoom.value })}
+        onPointerUpdate={(payload) => reportPointer({ x: payload.pointer.x, y: payload.pointer.y, tool: payload.pointer.tool, down: payload.button === 'down' })}
         onPaste={(data) => {
           // Pictures are placed on the web for now (the person is told); text with the server-side font shows in Helvetica.
           if (data.files && Object.keys(data.files).length) {
@@ -531,6 +721,7 @@ export default function WhiteboardCanvas(props: WhiteboardCanvasProps) {
         {/* The web's menu: the shared background colour only (no export, no links out); none when read only. */}
         <MainMenu>{readOnly ? null : <MainMenu.DefaultItems.ChangeCanvasBackground />}</MainMenu>
       </Excalidraw>
+      <LiveLayer strokes={live.strokes} cursors={live.cursors} view={view} />
     </div>
   );
 }

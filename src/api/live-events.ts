@@ -15,8 +15,9 @@ import { nodeCreateEvents } from './events/node-create';
 import { pagesEvents } from './events/pages';
 import { todayNeedsMeEvents } from './events/today-needs-me';
 import type { AreaEvents, EventMap } from './events/types';
-import { noticeBoardLive, noticeDrawings, resumeDrawings } from './hub/drawing-notices';
+import { isBoardFrameEvent, noticeBoardFrame, noticeBoardLive, noticeDrawings, resumeDrawings } from './hub/drawing-notices';
 import { applyNodeStreamEvent, forgetStatuses } from './node/frames';
+import { PRESENCE_CLIENT } from './presence';
 import type { StreamEvent } from './stream-reconnect';
 
 /**
@@ -61,6 +62,8 @@ export function applyLiveEvent(client: QueryClient, event: string, data: unknown
   // An open whiteboard fetches the rows it names (src/api/hub/drawing-notices.ts).
   if (event === 'drawing.changed') noticeDrawings(data);
   if (event === 'whiteboard.live') noticeBoardLive(data);
+  // Pointers, strokes in progress and who is on a board reach only the screens watching it: nothing to refetch.
+  if (isBoardFrameEvent(event)) return noticeBoardFrame(event, data);
   for (const queryKey of queriesForEvent(event)) void client.invalidateQueries({ queryKey });
 }
 
@@ -125,7 +128,8 @@ export function useLiveEvents() {
       const onEvent = (event: StreamEvent) => onStreamEvent(queryClient, event);
       void openEventStream({
         path: async () => {
-          const { ticket } = await apiFetch('/api/events/ticket', { method: 'POST', schema: TicketSchema });
+          // The stream names this screen with the watch's client id, so a whiteboard's live frames reach it.
+          const { ticket } = await apiFetch('/api/events/ticket', { method: 'POST', body: { client: PRESENCE_CLIENT }, schema: TicketSchema });
           return `/api/events?ticket=${encodeURIComponent(ticket)}`;
         },
         onEvent,
