@@ -8,11 +8,12 @@ import { EditorContent, useEditor } from '@tiptap/react';
 import { IS_DOM, useDOMImperativeHandle, type DOMImperativeFactory, type DOMProps } from 'expo/dom';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type Ref } from 'react';
 
-import { colors, radius } from '@/theme/tokens';
+import { colors } from '@/theme/tokens';
 
 import type { PageEditorHandle, PageEditorState, PageMentionTarget, PageSuggestion } from './commands';
 import { applySuggestion, editorState, indent, insertBlock, insertPageLink, outdent, setBlock, startMention, toggleMark } from './editor-commands';
 import { pageExtensions, type EditorHandlers } from './extensions';
+import { themeVars } from './theme-vars';
 import { rememberOriginals, toEditorDoc, toPageDoc, type Originals, type PageDocument, type PageNode } from './page-doc';
 import { activeSuggestion } from './suggestions';
 
@@ -70,28 +71,6 @@ function isValidBlock(schema: Schema, block: PageNode) {
   }
 }
 
-const themeVars = {
-  '--pe-bg': colors.bg,
-  '--pe-s1': colors.s1,
-  '--pe-s2': colors.s2,
-  '--pe-s3': colors.s3,
-  '--pe-tx': colors.tx,
-  '--pe-tx2': colors.tx2,
-  '--pe-mu': colors.mu,
-  '--pe-mu2': colors.mu2,
-  '--pe-line': colors.line,
-  '--pe-blue': colors.blue,
-  '--pe-green': colors.green,
-  '--pe-red': colors.red,
-  '--pe-purple': colors.purple,
-  '--pe-amber': colors.amber,
-  '--pe-ink-brown': colors.inkBrown,
-  '--pe-ink-orange': colors.inkOrange,
-  '--pe-ink-yellow': colors.inkYellow,
-  '--pe-ink-pink': colors.inkPink,
-  '--pe-radius-xs': `${radius.xs}px`,
-  '--pe-radius-sm': `${radius.sm}px`,
-} as CSSProperties;
 
 /**
  * The page document: Ensemble's TipTap editor in an Expo DOM component (a web view on iPhone and
