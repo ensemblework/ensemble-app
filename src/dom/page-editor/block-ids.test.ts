@@ -245,6 +245,13 @@ describe('block ids and writing spaces', () => {
     }
   });
 
+  it("a deleted block's id does not pass to the block that takes its place with other words", () => {
+    const editor = make(p('Gone words', { blockId: 'gone' }), p('Kept', { blockId: 'kept' }));
+    editor.view.dispatch(editor.state.tr.replaceWith(0, editor.state.doc.child(0).nodeSize, editor.schema.nodes.paragraph!.create(null, editor.schema.text('Something else'))));
+    expect(ids(editor)[0]).not.toBe('gone');
+    editor.destroy();
+  });
+
   it('shows a space as room, its height in column widths', () => {
     const editor = make(p('', { blockId: 'room', space: 0.4 }));
     const room = editor.view.dom.querySelector('p[data-space]') as HTMLElement;
