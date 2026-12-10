@@ -151,6 +151,12 @@ export function blockAttrChanges(doc: ProseMirrorNode, newId: () => string = new
 /** Changes typed here, as opposed to a document loaded or set without saving. */
 const typedHere = (tr: Transaction) => tr.docChanged && !tr.getMeta('preventUpdate');
 
+/** Naming a block that had no id (with the space its split leaves behind), apart from every other fix. */
+function sorted(changes: readonly BlockAttrChange[], doc: ProseMirrorNode): { namings: BlockAttrChange[]; renames: BlockAttrChange[] } {
+  const named = new Set(changes.filter((change) => change.attr === BLOCK_ID_ATTR && !isBlockId(doc.nodeAt(change.pos)?.attrs[BLOCK_ID_ATTR])).map((change) => change.pos));
+  return { namings: changes.filter((change) => named.has(change.pos)), renames: changes.filter((change) => !named.has(change.pos)) };
+}
+
 /** The indices of the top-level blocks in `doc` that the typed transactions changed. */
 function touchedBlocks(transactions: readonly Transaction[], doc: ProseMirrorNode): Set<number> {
   const ranges: [number, number][] = [];
@@ -218,14 +224,14 @@ export const BlockIds = Extension.create({
     new Plugin({
       key: new PluginKey('blockIds'),
       // Only the blocks the typed change touched are named (the server names the rest when the page is
-      // saved), outside the undo history, so Undo never strips ids that would then be given out again.
+      // saved), outside the undo history, so Undo never strips an id that would then be given out anew.
       appendTransaction(transactions, _old, state) {
         if (!transactions.some(typedHere)) return null;
         const touched = touchedBlocks(transactions, state.doc);
-        const changes = blockAttrChanges(state.doc, newBlockId, (index) => touched.has(index));
-        if (!changes.length) return null;
+        const { namings } = sorted(blockAttrChanges(state.doc, newBlockId, (index) => touched.has(index)), state.doc);
+        if (!namings.length) return null;
         const tr = state.tr;
-        for (const change of changes) tr.setNodeAttribute(change.pos, change.attr, change.value);
+        for (const change of namings) tr.setNodeAttribute(change.pos, change.attr, change.value);
         return tr.setMeta('addToHistory', false);
       },
       props: {
@@ -255,6 +261,19 @@ export const BlockIds = Extension.create({
           const content = strip(slice.content);
           return content === slice.content ? slice : new Slice(content, slice.openStart, slice.openEnd);
         },
+      },
+    }),
+    new Plugin({
+      key: new PluginKey('blockRenames'),
+      // A copy's new id (a paste, the empty half of a split) and a space taken off are part of the change
+      // they follow: Undo takes them back with it, so the joined line keeps its id and a space its room.
+      appendTransaction(transactions, _old, state) {
+        if (!transactions.some(typedHere)) return null;
+        const { renames } = sorted(blockAttrChanges(state.doc, newBlockId, () => false), state.doc);
+        if (!renames.length) return null;
+        const tr = state.tr;
+        for (const change of renames) tr.setNodeAttribute(change.pos, change.attr, change.value);
+        return tr;
       },
     }),
   ],

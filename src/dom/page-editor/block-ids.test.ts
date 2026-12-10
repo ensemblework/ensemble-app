@@ -79,6 +79,22 @@ describe('block ids and writing spaces', () => {
     editor.destroy();
   });
 
+  it('Enter at the start of a line, then Undo: the line keeps its id, and a space its room', () => {
+    for (const attrs of [{ blockId: 'words' }, { blockId: 'words', space: 0.5 }]) {
+      const editor = make(p('Before', { blockId: 'before' }), p('Hand notes', attrs), p('After', { blockId: 'after' }));
+      editor.commands.setTextSelection(editor.state.doc.child(0).nodeSize + 1);
+      enter(editor);
+      expect(ids(editor)[2]).toBe('words');
+      const fresh = ids(editor)[1];
+      expect(fresh).not.toBe('words');
+      editor.commands.undo();
+      expect(editor.getJSON().content!.map((node) => [node.attrs?.blockId, node.attrs?.space ?? null])).toEqual([['before', null], ['words', attrs.space ?? null], ['after', null]]);
+      editor.commands.redo();
+      expect(ids(editor)).toEqual(['before', fresh, 'words', 'after']);
+      editor.destroy();
+    }
+  });
+
   it('shows a space as room, its height in column widths', () => {
     const editor = make(p('', { blockId: 'room', space: 0.4 }));
     const room = editor.view.dom.querySelector('p[data-space]') as HTMLElement;
