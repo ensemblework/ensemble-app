@@ -222,6 +222,29 @@ describe('block ids and writing spaces', () => {
     editor.destroy();
   });
 
+  it('a Markdown shortcut at the start of a line keeps its id on the new block, as the web editor', () => {
+    const type = (editor: EditorType, text: string) => {
+      for (const character of text) {
+        const { from, to } = editor.state.selection;
+        const handled = editor.view.someProp('handleTextInput', (handle) => handle(editor.view, from, to, character, () => editor.state.tr.insertText(character, from, to)));
+        if (!handled) editor.view.dispatch(editor.state.tr.insertText(character, from, to));
+      }
+    };
+    for (const shortcut of ['# ', '> ', '- ', '1. ', '[] ']) {
+      const editor = make(p('', { blockId: 'line' }), p('Other', { blockId: 'other' }));
+      editor.commands.setTextSelection(1);
+      type(editor, shortcut);
+      expect([shortcut, ids(editor)]).toEqual([shortcut, ['line', 'other']]);
+      const nested: string[] = [];
+      editor.state.doc.descendants((node, _pos, parent) => {
+        if (parent !== editor.state.doc && typeof node.attrs.blockId === 'string') nested.push(node.attrs.blockId);
+        return true;
+      });
+      expect(nested).toEqual([]);
+      editor.destroy();
+    }
+  });
+
   it('shows a space as room, its height in column widths', () => {
     const editor = make(p('', { blockId: 'room', space: 0.4 }));
     const room = editor.view.dom.querySelector('p[data-space]') as HTMLElement;

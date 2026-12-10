@@ -153,6 +153,40 @@ export function blockAttrChanges(doc: ProseMirrorNode, newId: () => string = new
 const typedHere = (tr: Transaction) => tr.docChanged && !tr.getMeta('preventUpdate');
 
 /**
+ * A top-level block made anew from another keeps that block's id (as the web editor): a line turned into a list,
+ * a quote, a check list or a toggle (the new wrapper takes the id; the line inside gives it up), a list lifted into
+ * lines (the first line takes it), a heading by "# ", clearNodes. An id that left the top level in the change goes
+ * to the new unnamed top-level block where its old block's start maps to.
+ */
+function carriedIds(transactions: readonly Transaction[], old: ProseMirrorNode, doc: ProseMirrorNode): { pos: number; id: string }[] {
+  const now = new Set<string>();
+  doc.forEach((node) => {
+    const id = node.attrs[BLOCK_ID_ATTR];
+    if (isBlockId(id)) now.add(id);
+  });
+  const gone: { id: string; pos: number }[] = [];
+  old.forEach((node, offset) => {
+    const id = node.attrs[BLOCK_ID_ATTR];
+    if (isBlockId(id) && !now.has(id)) gone.push({ id, pos: offset });
+  });
+  const carried: { pos: number; id: string }[] = [];
+  const taken = new Set<number>();
+  for (const { id, pos } of gone) {
+    let mapped = pos;
+    for (const tr of transactions) mapped = tr.mapping.map(mapped, 1);
+    if (mapped >= doc.content.size) continue;
+    const $pos = doc.resolve(mapped);
+    const index = $pos.index(0);
+    if (index >= doc.childCount || taken.has(index)) continue;
+    const node = doc.child(index);
+    if (!Object.prototype.hasOwnProperty.call(node.attrs, BLOCK_ID_ATTR) || isBlockId(node.attrs[BLOCK_ID_ATTR])) continue;
+    taken.add(index);
+    carried.push({ pos: $pos.posAtIndex(index, 0), id });
+  }
+  return carried;
+}
+
+/**
  * An appended change keeps what the change it follows set for the next keystroke: the stored marks (Enter at
  * the end of a bold line goes on in bold; a step clears them) and an input rule's undo (Backspace right after
  * "# " or "- " gives the characters back; the input rules drop it on any other change to the document).
@@ -319,13 +353,14 @@ export const BlockIds = Extension.create({
       key: new PluginKey('blockIds'),
       // Only the blocks the typed change touched are named (the server names the rest when the page is
       // saved), outside the undo history, so Undo never strips an id that would then be given out anew.
-      appendTransaction(transactions, _old, state) {
+      appendTransaction(transactions, old, state) {
         if (!transactions.some(typedHere)) return null;
-        const touched = touchedBlocks(transactions, state.doc);
-        const { namings } = sorted(blockAttrChanges(state.doc, newBlockId, (index) => touched.has(index)), state.doc);
-        if (!namings.length) return null;
         const tr = state.tr;
+        for (const { pos, id } of carriedIds(transactions, old.doc, state.doc)) tr.setNodeAttribute(pos, BLOCK_ID_ATTR, id);
+        const touched = touchedBlocks(transactions, tr.doc);
+        const { namings } = sorted(blockAttrChanges(tr.doc, newBlockId, (index) => touched.has(index)), tr.doc);
         for (const change of namings) tr.setNodeAttribute(change.pos, change.attr, change.value);
+        if (!tr.docChanged) return null;
         // Out of the undo history, and invisible to it: an id moves no position, and without collaboration the
         // history misplaces an Undo's steps around the map-only items it would otherwise record mid-change.
         const history = (state as unknown as Record<string, unknown>)['history$'];
