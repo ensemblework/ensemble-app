@@ -1,6 +1,6 @@
 import { Extension } from '@tiptap/core';
 import { Fragment, Slice, type Node as ProseMirrorNode, type ResolvedPos } from '@tiptap/pm/model';
-import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state';
+import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state';
 
 import { PAGE_SCHEMA } from './page-doc';
 
@@ -152,6 +152,22 @@ export function blockAttrChanges(doc: ProseMirrorNode, newId: () => string = new
 const typedHere = (tr: Transaction) => tr.docChanged && !tr.getMeta('preventUpdate');
 
 /**
+ * An appended change keeps what the change it follows set for the next keystroke: the stored marks (Enter at
+ * the end of a bold line goes on in bold; a step clears them) and an input rule's undo (Backspace right after
+ * "# " or "- " gives the characters back; the input rules drop it on any other change to the document).
+ */
+function following(tr: Transaction, transactions: readonly Transaction[], state: EditorState): Transaction {
+  tr.setStoredMarks(state.storedMarks);
+  for (const plugin of state.plugins) {
+    if (!(plugin.spec as { isInputRules?: boolean }).isInputRules) continue;
+    let undoable: unknown;
+    for (const each of transactions) undoable = each.getMeta(plugin) ?? undoable;
+    if (undoable) tr.setMeta(plugin, undoable);
+  }
+  return tr;
+}
+
+/**
  * A pasted slice's open start merges into the blocks around the caret when its markup is theirs (ProseMirror's
  * `sameMarkup`, which keeps a defining wrapper such as a quote otherwise): words copied from a quote and pasted
  * into a quote line join that quote. Ids and spaces must not stop it, so an open-start node whose other
@@ -269,7 +285,7 @@ export const BlockIds = Extension.create({
         if (!namings.length) return null;
         const tr = state.tr;
         for (const change of namings) tr.setNodeAttribute(change.pos, change.attr, change.value);
-        return tr.setMeta('addToHistory', false);
+        return following(tr, transactions, state).setMeta('addToHistory', false);
       },
       props: {
         // A pasted copy of a block on this page gets its own id; a block cut and pasted keeps its id and its ink.
@@ -310,7 +326,7 @@ export const BlockIds = Extension.create({
         if (!renames.length) return null;
         const tr = state.tr;
         for (const change of renames) tr.setNodeAttribute(change.pos, change.attr, change.value);
-        return tr;
+        return following(tr, transactions, state);
       },
     }),
   ],

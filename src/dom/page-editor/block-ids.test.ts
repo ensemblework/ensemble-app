@@ -113,6 +113,31 @@ describe('block ids and writing spaces', () => {
     editor.destroy();
   });
 
+  it('Backspace right after a Markdown shortcut gives the characters back; Enter after a bold line stays bold', () => {
+    const type = (editor: EditorType, text: string) => {
+      for (const character of text) {
+        const { from, to } = editor.state.selection;
+        const handled = editor.view.someProp('handleTextInput', (handle) => handle(editor.view, from, to, character, () => editor.state.tr.insertText(character, from, to)));
+        if (!handled) editor.view.dispatch(editor.state.tr.insertText(character, from, to));
+      }
+    };
+    const backspace = (editor: EditorType) =>
+      editor.view.someProp('handleKeyDown', (handle) => handle(editor.view, new KeyboardEvent('keydown', { key: 'Backspace', cancelable: true })));
+    for (const shortcut of ['# ', '> ', '- ', '1. ', '[] ']) {
+      const editor = make(p('Intro', { blockId: 'intro' }), p('', { blockId: 'line' }));
+      editor.commands.setTextSelection(editor.state.doc.child(0).nodeSize + 1);
+      type(editor, shortcut);
+      backspace(editor);
+      expect([editor.state.doc.child(1).type.name, editor.state.doc.child(1).textContent]).toEqual(['paragraph', shortcut]);
+      editor.destroy();
+    }
+    const bold = make({ type: 'paragraph', attrs: { blockId: 'styled' }, content: [{ type: 'text', text: 'Styled', marks: [{ type: 'bold' }] }] } as unknown as Json);
+    bold.commands.setTextSelection(bold.state.doc.content.size - 1);
+    enter(bold);
+    expect((bold.state.storedMarks ?? []).map((mark) => mark.type.name)).toEqual(['bold']);
+    bold.destroy();
+  });
+
   it('shows a space as room, its height in column widths', () => {
     const editor = make(p('', { blockId: 'room', space: 0.4 }));
     const room = editor.view.dom.querySelector('p[data-space]') as HTMLElement;
