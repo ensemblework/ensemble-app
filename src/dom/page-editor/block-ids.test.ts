@@ -15,6 +15,7 @@ for (const name of shared) {
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const { Editor } = require('@tiptap/core') as typeof import('@tiptap/core');
+const { NodeSelection } = require('@tiptap/pm/state') as typeof import('@tiptap/pm/state');
 const { BLOCK_TYPES, SPACE_TYPES, blockAttrChanges } = require('./block-ids') as typeof import('./block-ids');
 const { pageExtensions } = require('./extensions') as typeof import('./extensions');
 const { setBlock } = require('./editor-commands') as typeof import('./editor-commands');
@@ -260,6 +261,26 @@ describe('block ids and writing spaces', () => {
       expect(id).not.toBe('gone');
       editor.destroy();
     }
+  });
+
+  it("deleted blocks' ids do not pass to an unnamed line below: several lines at once, or a block picked and deleted", () => {
+    // Two lines deleted together, with an unnamed line after them.
+    const two = make(p('One', { blockId: 'one' }), p('Two', { blockId: 'two' }), p('Alpha beta gamma'));
+    two.view.dispatch(two.state.tr.delete(0, two.state.doc.child(0).nodeSize + two.state.doc.child(1).nodeSize));
+    const [left] = ids(two);
+    expect(two.state.doc.child(0).textContent).toBe('Alpha beta gamma');
+    expect(left).toBeTruthy();
+    expect(['one', 'two']).not.toContain(left);
+    two.destroy();
+    // A block picked as a whole (NodeSelection) and deleted, with an unnamed line after it.
+    const picked = make(p('Picked', { blockId: 'picked' }), p('Unnamed line'));
+    picked.view.dispatch(picked.state.tr.setSelection(NodeSelection.create(picked.state.doc, 0)));
+    picked.commands.deleteSelection();
+    const [next] = ids(picked);
+    expect(picked.state.doc.child(0).textContent).toBe('Unnamed line');
+    expect(next).toBeTruthy();
+    expect(next).not.toBe('picked');
+    picked.destroy();
   });
 
   it('shows a space as room, its height in column widths', () => {
