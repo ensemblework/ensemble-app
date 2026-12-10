@@ -1,0 +1,181 @@
+{
+  "repo": "ensemblework/ensemble",
+  "commit": "1c089c67ff291db55c51b6cf2c7b1057a935cbe8",
+  "files": [
+    {
+      "to": "src/vendor/drawing/anchor.ts",
+      "from": "packages/drawing/src/anchor.ts",
+      "sha256": "9e92be5bbc127873beaf151f7224f0f248856744bed33f31d17d97daeabbda3e"
+    },
+    {
+      "to": "src/vendor/drawing/factory.ts",
+      "from": "packages/drawing/src/factory.ts",
+      "sha256": "7f90d8bcd5686a9e47438829238012a3b1f32354dbc9fcb6b1ac23f25b5b529f"
+    },
+    {
+      "to": "src/vendor/drawing/file.ts",
+      "from": "packages/drawing/src/file.ts",
+      "sha256": "b05fe8a4c3ee47755492fd14bf51c158aa168649a740c0f0541f91e8cd30736f"
+    },
+    {
+      "to": "src/vendor/drawing/index.ts",
+      "from": "packages/drawing/src/index.ts",
+      "sha256": "763f6cc0405cf4686f4d7e2f4eff6fabd0d15c13386bb0fbff788ef5c6f72287"
+    },
+    {
+      "to": "src/vendor/drawing/limits.ts",
+      "from": "packages/drawing/src/limits.ts",
+      "sha256": "8c75d38ea84f8538279adb17cb2a714dffa6ad100c6324e1e91090f80e138387"
+    },
+    {
+      "to": "src/vendor/drawing/merge.ts",
+      "from": "packages/drawing/src/merge.ts",
+      "sha256": "aad886a99ed83156bb2b10dde4a705472c78f6364ee9257abeb5a351a99945b5"
+    },
+    {
+      "to": "src/vendor/drawing/order.ts",
+      "from": "packages/drawing/src/order.ts",
+      "sha256": "a15a96b0f1de1831b17e5e4018a81ef8358257f194e43bb611cc474deb1d6745"
+    },
+    {
+      "to": "src/vendor/drawing/render-spec.ts",
+      "from": "packages/drawing/src/render-spec.ts",
+      "sha256": "6bcdea094b06182aa5aa53f9a96a3222a82c1e6b31aadc06c25cdfe04b7aa4be"
+    },
+    {
+      "to": "src/vendor/drawing/spec.ts",
+      "from": "packages/drawing/src/spec.ts",
+      "sha256": "aadc4f175013b89fa608557ee4ac618bbc8de022084f9bbd5acb882d52a41544"
+    },
+    {
+      "to": "src/vendor/drawing/stroke.ts",
+      "from": "packages/drawing/src/stroke.ts",
+      "sha256": "00e9d86cbdbc540a492edfc92e1f882d423537df8cbda2b342c6f8606d9cd696"
+    },
+    {
+      "to": "src/vendor/drawing/style.ts",
+      "from": "packages/drawing/src/style.ts",
+      "sha256": "66aae363f16d49137966b7c5bc6b2d77b090709dbfe0c97059283c52d068d8ce"
+    },
+    {
+      "to": "src/vendor/drawing/types.ts",
+      "from": "packages/drawing/src/types.ts",
+      "sha256": "cf5c0b24ba44556bb6af81304c5f131a13764038c1d9b499655e0ad8747eb19a"
+    },
+    {
+      "to": "src/vendor/drawing/validate.ts",
+      "from": "packages/drawing/src/validate.ts",
+      "sha256": "a3b855396e64865d433bf25ed548cfb092088962a2fa2bffff60b9facc4e4fe3"
+    },
+    {
+      "to": "src/vendor/ink/context.ts",
+      "from": "apps/hub-web/components/ink/context.ts",
+      "sha256": "061441af049c2cbfa3c702e3d148d7b91da8008016183d263533265fb49118b2"
+    },
+    {
+      "to": "src/vendor/ink/driver.ts",
+      "from": "apps/hub-web/components/ink/driver.ts",
+      "sha256": "32c2ac262906d51b2db0ad8651706e0878970b7912c4c78ebdb12a0d3d9a6c2f"
+    },
+    {
+      "to": "src/vendor/ink/element.ts",
+      "from": "apps/hub-web/components/ink/element.ts",
+      "sha256": "620934273e6f7e5e1432b474bc4b5ac6e46d91eeabf9c3372f4c09918fdfbb55"
+    },
+    {
+      "to": "src/vendor/ink/frame.tsx",
+      "from": "apps/hub-web/components/ink/frame.tsx",
+      "sha256": "ad46587ed71af19f86698da30c85abd86bc34ba275b82ff74c8007a9b8626892"
+    },
+    {
+      "to": "src/vendor/ink/geometry.ts",
+      "from": "apps/hub-web/components/ink/geometry.ts",
+      "sha256": "8e07bfe8c1623ecb0ca70f2c204a09b5160034b9c3ea9a40ac0184901c21c1cf"
+    },
+    {
+      "to": "src/vendor/ink/gestures.ts",
+      "from": "apps/hub-web/components/ink/gestures.ts",
+      "sha256": "094f4482090c25ee1a53e3371d2d0c2e0281075f8d0401240b3e2c201c559767"
+    },
+    {
+      "to": "src/vendor/ink/history.ts",
+      "from": "apps/hub-web/components/ink/history.ts",
+      "sha256": "a6a7b924f21d91607828e2337be02eb8f2c27be294034a78f4afb919bb95cf79"
+    },
+    {
+      "to": "src/vendor/ink/index.ts",
+      "from": "apps/hub-web/components/ink/index.ts",
+      "sha256": "f0eae297c012429b839700c6698f4362449fb4123fdc610c5ddbfb1a06adb695"
+    },
+    {
+      "to": "src/vendor/ink/ink.css",
+      "from": "apps/hub-web/components/ink/ink.css",
+      "sha256": "e568e4df6ef405ff24167ec52178709e132790f7146b964f69d86b58889a1a3f"
+    },
+    {
+      "to": "src/vendor/ink/input.ts",
+      "from": "apps/hub-web/components/ink/input.ts",
+      "sha256": "f774e9df07ffc4eda98b09eca83dcf3724fe841eaa77a18280de097913de07dd"
+    },
+    {
+      "to": "src/vendor/ink/overlay.tsx",
+      "from": "apps/hub-web/components/ink/overlay.tsx",
+      "sha256": "643143d1e4065878803238dc3959031ba5342c73724cda490eefc679bedc4e1a"
+    },
+    {
+      "to": "src/vendor/ink/root.tsx",
+      "from": "apps/hub-web/components/ink/root.tsx",
+      "sha256": "de200dc4fa4052a3424d392651f2672882fdf82e8223a025ab1ed9368b2fcf03"
+    },
+    {
+      "to": "src/vendor/ink/roving.ts",
+      "from": "apps/hub-web/components/ink/roving.ts",
+      "sha256": "fdbaf7be8c3460331e3cff0d5d68a8d849740fc4fc4ac3212a9e8d9fefb2654b"
+    },
+    {
+      "to": "src/vendor/ink/selection-bar.tsx",
+      "from": "apps/hub-web/components/ink/selection-bar.tsx",
+      "sha256": "b6ebd9e0cf95202cd6ff587094ef5bcb074c078aaa8d921c6573d0b7b7e8064e"
+    },
+    {
+      "to": "src/vendor/ink/store.ts",
+      "from": "apps/hub-web/components/ink/store.ts",
+      "sha256": "a4bcc815c0a7312c7cd8b4b2d46b10d7441f0bbeb9829bf98c7809c7189d38b4"
+    },
+    {
+      "to": "src/vendor/ink/surface.tsx",
+      "from": "apps/hub-web/components/ink/surface.tsx",
+      "sha256": "22c8456150ebe46b90081c0a8f4a866a28a482334b5e80c509944c3f926f7f2b"
+    },
+    {
+      "to": "src/vendor/ink/theme.ts",
+      "from": "apps/hub-web/components/ink/theme.ts",
+      "sha256": "648a64b70745ff5fd65381cbc5115cd80e5993a2425dbfbd12efee987ee78de7"
+    },
+    {
+      "to": "src/vendor/ink/tool-row.tsx",
+      "from": "apps/hub-web/components/ink/tool-row.tsx",
+      "sha256": "f9466c45e5c21567179a88c5b9ecba70f8ff74d4f945d6cd2d6f454d17fe44bf"
+    },
+    {
+      "to": "src/vendor/ink/undo-ui.ts",
+      "from": "apps/hub-web/lib/undo-ui.ts",
+      "sha256": "ec5770e42a01fd3a98ea53e40d361c3efae259ee2962fa37127a5744e31a2bdf"
+    },
+    {
+      "to": "src/vendor/page-ink/anchors.ts",
+      "from": "apps/hub-web/components/editor/page-ink/anchors.ts",
+      "sha256": "4c8a644fdcba65d2374053c83db06ceb59d724296177dd1b7e479975da27a6bf"
+    },
+    {
+      "to": "src/vendor/page-ink/layout-pass.ts",
+      "from": "apps/hub-web/components/editor/page-ink/layout-pass.ts",
+      "sha256": "1e7e36e616d68e02803aff7cf9d3c742de3c66fd7b7c15611126cb728139cb3b"
+    },
+    {
+      "to": "src/vendor/page-ink/ink-undo.ts",
+      "from": "apps/hub-web/components/editor/page-ink/ink-undo.ts",
+      "sha256": "945bf4767c3bc25f1b05173f0b3f96ae126598db9466437687544a8c7b248abb"
+    }
+  ]
+}

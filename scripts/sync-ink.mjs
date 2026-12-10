@@ -1,0 +1,152 @@
+#!/usr/bin/env node
+/**
+ * The web's ink layer, vendored (docs/SYSTEM_DESIGN.md §3, "Pen ink on a page"). The app's page editor hosts the
+ * same ink layer as Ensemble's web pages: these files are copied from one commit of ensemblework/ensemble, never
+ * edited here. A fix goes to the web first, then a sync brings it.
+ *
+ *   node scripts/sync-ink.mjs --from <ensemble checkout> [--commit <sha>]   copy (default: that checkout's origin/main)
+ *   node scripts/sync-ink.mjs --check                                      the copies are as synced (pnpm check)
+ *   node scripts/sync-ink.mjs --check --from <ensemble checkout>           ...and match the commit in SOURCE.json
+ *
+ * Files are read from the commit (`git show`), not the checkout's working tree. Only import specifiers change:
+ * the drawing package and the web's undo helper point at their copies here, the web's block-id rules at the
+ * app's own (src/dom/page-editor/block-ids.ts, kept in step with the web's page-blocks), relative imports lose
+ * their `.js`, and `"use client"` goes (Metro has no server components here).
+ */
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const VENDOR = 'src/vendor';
+const SOURCE_FILE = `${VENDOR}/SOURCE.json`;
+const REPO = 'ensemblework/ensemble';
+
+const SOURCES = [
+  {
+    from: 'packages/drawing/src',
+    to: `${VENDOR}/drawing`,
+    files: ['anchor.ts', 'factory.ts', 'file.ts', 'index.ts', 'limits.ts', 'merge.ts', 'order.ts', 'render-spec.ts', 'spec.ts', 'stroke.ts', 'style.ts', 'types.ts', 'validate.ts'],
+  },
+  {
+    from: 'apps/hub-web/components/ink',
+    to: `${VENDOR}/ink`,
+    files: ['context.ts', 'driver.ts', 'element.ts', 'frame.tsx', 'geometry.ts', 'gestures.ts', 'history.ts', 'index.ts', 'ink.css', 'input.ts', 'overlay.tsx', 'root.tsx', 'roving.ts', 'selection-bar.tsx', 'store.ts', 'surface.tsx', 'theme.ts', 'tool-row.tsx'],
+  },
+  { from: 'apps/hub-web/lib', to: `${VENDOR}/ink`, files: ['undo-ui.ts'] },
+  { from: 'apps/hub-web/components/editor/page-ink', to: `${VENDOR}/page-ink`, files: ['anchors.ts', 'layout-pass.ts', 'ink-undo.ts'] },
+];
+
+const SPECIFIERS = new Map([
+  ['@ensemble/drawing', '@/vendor/drawing'],
+  ['../../lib/undo-ui', './undo-ui'],
+  ['@/lib/undo-ui', '@/vendor/ink/undo-ui'],
+  ['@ensemble/shared-types/page-blocks', '@/dom/page-editor/block-ids'],
+]);
+
+const sha256 = (text) => createHash('sha256').update(text).digest('hex');
+
+/** One source file as the app keeps it. */
+export function transform(text, { path, commit }) {
+  const css = path.endsWith('.css');
+  const header = css
+    ? `/* Vendored from ${REPO}@${commit} ${path} by scripts/sync-ink.mjs. Do not edit: change the web, then sync. */\n`
+    : `// Vendored from ${REPO}@${commit} ${path} by scripts/sync-ink.mjs. Do not edit: change the web, then sync.\n`;
+  if (css) return header + text;
+  const body = text
+    .replace(/^(["'])use client\1;?\r?\n(\r?\n)?/, '')
+    .replace(/(\bfrom\s+|\bimport\s+|\bimport\(\s*)(["'])([^"'\n]+)\2/g, (match, lead, quote, specifier) => {
+      let next = SPECIFIERS.get(specifier) ?? specifier;
+      if (next.startsWith('.') && next.endsWith('.js')) next = next.slice(0, -3);
+      return `${lead}${quote}${next}${quote}`;
+    });
+  return header + body;
+}
+
+function git(checkout, args) {
+  return execFileSync('git', ['-C', checkout, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+}
+
+/** Every vendored file, made from `commit` of the checkout. */
+function derive(checkout, commit) {
+  const out = [];
+  for (const source of SOURCES) {
+    for (const file of source.files) {
+      const path = `${source.from}/${file}`;
+      const text = transform(git(checkout, ['show', `${commit}:${path}`]), { path, commit });
+      out.push({ to: `${source.to}/${file}`, from: path, text });
+    }
+  }
+  return out;
+}
+
+function listed(dir) {
+  const files = [];
+  if (!existsSync(dir)) return files;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) files.push(...listed(path));
+    else files.push(relative(ROOT, path));
+  }
+  return files;
+}
+
+function argument(name) {
+  const at = process.argv.indexOf(name);
+  return at >= 0 ? process.argv[at + 1] : undefined;
+}
+
+function check(from) {
+  const problems = [];
+  if (!existsSync(join(ROOT, SOURCE_FILE))) {
+    console.error(`sync-ink: ${SOURCE_FILE} is missing. Run node scripts/sync-ink.mjs --from <ensemble checkout>.`);
+    process.exit(1);
+  }
+  const source = JSON.parse(readFileSync(join(ROOT, SOURCE_FILE), 'utf8'));
+  const known = new Set(source.files.map((file) => file.to));
+  for (const file of source.files) {
+    const path = join(ROOT, file.to);
+    if (!existsSync(path)) problems.push(`${file.to} is missing`);
+    else if (sha256(readFileSync(path, 'utf8')) !== file.sha256) problems.push(`${file.to} was edited here (vendored files change only through a sync)`);
+  }
+  for (const dir of new Set(SOURCES.map((item) => item.to))) {
+    for (const file of listed(join(ROOT, dir))) if (!known.has(file)) problems.push(`${file} is not from the web (remove it, or add it to scripts/sync-ink.mjs)`);
+  }
+  if (from) {
+    for (const file of derive(from, source.commit)) {
+      const path = join(ROOT, file.to);
+      if (existsSync(path) && readFileSync(path, 'utf8') !== file.text) problems.push(`${file.to} differs from ${REPO}@${source.commit.slice(0, 10)} ${file.from}`);
+    }
+  }
+  if (problems.length) {
+    console.error(`sync-ink: the vendored ink layer is not as synced:\n- ${problems.join('\n- ')}`);
+    process.exit(1);
+  }
+  console.log(`sync-ink: ${source.files.length} vendored files match ${REPO}@${source.commit.slice(0, 10)}${from ? ' (checked against the commit)' : ''}.`);
+}
+
+function sync(from, commitArg) {
+  const commit = git(from, ['rev-parse', commitArg ?? 'origin/main']).trim();
+  const files = derive(from, commit);
+  for (const dir of new Set(SOURCES.map((item) => item.to))) rmSync(join(ROOT, dir), { recursive: true, force: true });
+  for (const file of files) {
+    const path = join(ROOT, file.to);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, file.text);
+  }
+  const source = { repo: REPO, commit, files: files.map((file) => ({ to: file.to, from: file.from, sha256: sha256(file.text) })) };
+  writeFileSync(join(ROOT, SOURCE_FILE), `${JSON.stringify(source, null, 2)}\n`);
+  console.log(`sync-ink: ${files.length} files from ${REPO}@${commit.slice(0, 10)}.`);
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  const from = argument('--from');
+  if (process.argv.includes('--check')) check(from);
+  else if (from) sync(from, argument('--commit'));
+  else {
+    console.error('usage: node scripts/sync-ink.mjs --from <ensemble checkout> [--commit <sha>] | --check [--from <ensemble checkout>]');
+    process.exit(64);
+  }
+}
