@@ -152,11 +152,53 @@ export function blockAttrChanges(doc: ProseMirrorNode, newId: () => string = new
 /** Changes typed here, as opposed to a document loaded or set without saving. */
 const typedHere = (tr: Transaction) => tr.docChanged && !tr.getMeta('preventUpdate');
 
+/** The first line in a block (itself, when it is one) and where its content starts. */
+function firstLine(node: ProseMirrorNode, pos: number): { line: ProseMirrorNode; at: number } {
+  if (node.isTextblock) return { line: node, at: pos + 1 };
+  let found: { line: ProseMirrorNode; at: number } | null = null;
+  node.descendants((child, offset) => {
+    if (found) return false;
+    if (child.isTextblock) found = { line: child, at: pos + 1 + offset + 1 };
+    return !found;
+  });
+  return found ?? { line: node, at: pos + 1 };
+}
+
+/**
+ * Whether a block's content came through the change (as the web editor), read from the change's steps and not
+ * from the words: the start of its first line is never deleted across, or a step that deletes across it puts the
+ * same line back. Wrapping, lifting, a block type changed and a Markdown shortcut taking its characters all keep
+ * it; deleting the block does not, whatever the block that takes its place says.
+ */
+function survives(transactions: readonly Transaction[], old: ProseMirrorNode, pos: number): boolean {
+  const block = old.nodeAt(pos);
+  if (!block) return false;
+  const { line, at } = firstLine(block, pos);
+  let mapped = at;
+  for (const tr of transactions) {
+    for (const step of tr.steps) {
+      const result = step.getMap().mapResult(mapped, 1);
+      if (result.deletedAcross) {
+        const slice = (step as { slice?: Slice }).slice;
+        let back = false;
+        slice?.content.descendants((child) => {
+          if (child.type === line.type && child.content.eq(line.content)) back = true;
+          return !back;
+        });
+        if (!back) return false;
+      }
+      mapped = result.pos;
+    }
+  }
+  return true;
+}
+
 /**
  * A top-level block made anew from another keeps that block's id (as the web editor): a line turned into a list,
  * a quote, a check list or a toggle (the new wrapper takes the id; the line inside gives it up), a list lifted into
  * lines (the first line takes it), a heading by "# ", clearNodes. An id that left the top level in the change goes
- * to the new unnamed top-level block where its old block's start maps to.
+ * to the new unnamed top-level block where its old block's start maps to, when the old block's content came
+ * through the change (`survives`).
  */
 function carriedIds(transactions: readonly Transaction[], old: ProseMirrorNode, doc: ProseMirrorNode): { pos: number; id: string }[] {
   const now = new Set<string>();
@@ -180,6 +222,8 @@ function carriedIds(transactions: readonly Transaction[], old: ProseMirrorNode, 
     if (index >= doc.childCount || taken.has(index)) continue;
     const node = doc.child(index);
     if (!Object.prototype.hasOwnProperty.call(node.attrs, BLOCK_ID_ATTR) || isBlockId(node.attrs[BLOCK_ID_ATTR])) continue;
+    // Only a block whose content came through: a deleted block's id never passes to the line in its place.
+    if (!survives(transactions, old, pos)) continue;
     taken.add(index);
     carried.push({ pos: $pos.posAtIndex(index, 0), id });
   }
