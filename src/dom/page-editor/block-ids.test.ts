@@ -17,6 +17,8 @@ for (const name of shared) {
 const { Editor } = require('@tiptap/core') as typeof import('@tiptap/core');
 const { BLOCK_TYPES, SPACE_TYPES, blockAttrChanges } = require('./block-ids') as typeof import('./block-ids');
 const { pageExtensions } = require('./extensions') as typeof import('./extensions');
+const { setBlock } = require('./editor-commands') as typeof import('./editor-commands');
+const { dropEvent } = require('./soft-history') as typeof import('./soft-history');
 const { fromEditorNode, rememberOriginals, toEditorDoc, toPageDoc } = require('./page-doc') as typeof import('./page-doc');
 /* eslint-enable @typescript-eslint/no-require-imports */
 
@@ -136,6 +138,62 @@ describe('block ids and writing spaces', () => {
     enter(bold);
     expect((bold.state.storedMarks ?? []).map((mark) => mark.type.name)).toEqual(['bold']);
     bold.destroy();
+  });
+
+  it('a block keeps its id through every block style, Ctrl+Alt+0 over several blocks too', () => {
+    const editor = make(p('Words', { blockId: 'words' }), p('Other', { blockId: 'other' }));
+    editor.commands.setTextSelection(2);
+    for (const kind of ['heading1', 'bulletList', 'paragraph', 'codeBlock', 'blockquote', 'paragraph'] as const) {
+      setBlock(editor, kind);
+      expect([kind, editor.state.doc.child(0).attrs.blockId]).toEqual([kind, 'words']);
+    }
+    editor.commands.setContent(toEditorDoc({ type: 'doc', content: [{ type: 'heading', attrs: { level: 2, blockId: 'head' }, content: [{ type: 'text', text: 'Title' }] }, p('Body', { blockId: 'body' })] } as never));
+    editor.commands.setTextSelection({ from: 1, to: editor.state.doc.content.size - 1 });
+    expect(editor.commands.setParagraph()).toBe(true);
+    expect(editor.getJSON().content!.map((node) => [node.type, node.attrs?.blockId])).toEqual([['paragraph', 'head'], ['paragraph', 'body']]);
+    editor.destroy();
+  });
+
+  it('Undo and Redo fail softly: an event that no longer applies is dropped, and the page stays as it is', () => {
+    /* eslint-disable @typescript-eslint/no-require-imports */
+    const { redoDepth } = require('@tiptap/pm/history') as typeof import('@tiptap/pm/history');
+    /* eslint-enable @typescript-eslint/no-require-imports */
+    // Enter at the start of a line (the empty half's new id is part of the change), then Undo. The Redo event's
+    // id step is made to throw as a stale step does on a device ("Position 3 out of range").
+    const staleRedo = (soft: boolean) => {
+      const editor = new Editor({
+        element: document.createElement('div'),
+        extensions: pageExtensions().filter((extension) => soft || (extension.name !== 'softHistory' && extension.name !== 'softHistoryInput')),
+        content: toEditorDoc({ type: 'doc', content: [p('One', { blockId: 'one' }), p('Two', { blockId: 'two' })] } as never),
+      });
+      editor.commands.setTextSelection(editor.state.doc.child(0).nodeSize + 1);
+      enter(editor);
+      editor.commands.undo();
+      const history = (editor.state as unknown as Record<string, { undone: { items: { forEach(f: (item: { step?: { apply: unknown; constructor: { name: string } } }) => void): void } } }>)['history$']!;
+      history.undone.items.forEach((item) => {
+        if (item.step && item.step.constructor.name === 'AttrStep') item.step.apply = () => { throw new RangeError('Position 3 out of range'); };
+      });
+      return editor;
+    };
+    const plain = staleRedo(false);
+    expect(() => plain.commands.redo()).toThrow(/out of range/);
+    plain.destroy();
+    const soft = staleRedo(true);
+    const before = soft.getJSON();
+    expect(redoDepth(soft.state)).toBe(1);
+    expect(() => soft.commands.redo()).not.toThrow();
+    expect(soft.getJSON()).toEqual(before);
+    expect(redoDepth(soft.state)).toBe(0);
+    // The toolbar's undo and the browser's own (beforeinput historyRedo) take the same path.
+    const again = staleRedo(true);
+    let prevented = false;
+    const event = { inputType: 'historyRedo', preventDefault: () => (prevented = true) } as unknown as InputEvent;
+    expect(again.view.someProp('handleDOMEvents', (handlers) => handlers.beforeinput?.(again.view, event))).toBe(true);
+    expect(prevented).toBe(true);
+    expect(redoDepth(again.state)).toBe(0);
+    again.destroy();
+    soft.destroy();
+    expect(typeof dropEvent).toBe('function');
   });
 
   it('shows a space as room, its height in column widths', () => {

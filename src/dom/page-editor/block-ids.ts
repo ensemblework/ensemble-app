@@ -1,5 +1,5 @@
 import { Extension } from '@tiptap/core';
-import { Fragment, Slice, type Node as ProseMirrorNode, type ResolvedPos } from '@tiptap/pm/model';
+import { Fragment, Slice, type Node as ProseMirrorNode, type NodeType, type ResolvedPos } from '@tiptap/pm/model';
 import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state';
 
 import { PAGE_SCHEMA } from './page-doc';
@@ -239,8 +239,44 @@ function touchedBlocks(transactions: readonly Transaction[], doc: ProseMirrorNod
   return touched;
 }
 
+/**
+ * The ink attributes a block keeps as it turns into another kind: its id, and its space when it stays a
+ * paragraph. For `setBlockType`'s attribute function, so ink anchored to the block stays on it (as the web).
+ */
+export function keepInk(type: NodeType, extra: Record<string, unknown> = {}): (node: ProseMirrorNode) => Record<string, unknown> {
+  return (node) => {
+    const attrs: Record<string, unknown> = { ...extra };
+    for (const name of [BLOCK_ID_ATTR, SPACE_ATTR]) if (name in (type.spec.attrs ?? {})) attrs[name] = node.attrs[name] ?? null;
+    return attrs;
+  };
+}
+
 export const BlockIds = Extension.create({
   name: 'blockIds',
+  addCommands: () => ({
+    // StarterKit's setParagraph (Ctrl+Alt+0) gives several blocks no attributes, and a paragraph with an id never
+    // has the markup of none: headings and code turn into lines keeping their ids, and lines that are all
+    // paragraphs already leave their lists and quotes (clearNodes), as before ids.
+    setParagraph:
+      () =>
+      ({ state, tr, dispatch, commands }) => {
+        const paragraph = state.schema.nodes.paragraph;
+        if (!paragraph) return false;
+        let applicable = false;
+        for (const range of state.selection.ranges) {
+          state.doc.nodesBetween(range.$from.pos, range.$to.pos, (node, pos) => {
+            if (applicable) return false;
+            if (!node.isTextblock || node.type === paragraph) return undefined;
+            const $pos = state.doc.resolve(pos);
+            applicable = $pos.parent.canReplaceWith($pos.index(), $pos.index() + 1, paragraph);
+            return undefined;
+          });
+        }
+        if (!applicable) return commands.clearNodes();
+        if (dispatch) for (const range of state.selection.ranges) tr.setBlockType(range.$from.pos, range.$to.pos, paragraph, keepInk(paragraph));
+        return true;
+      },
+  }),
   addGlobalAttributes: () => [
     {
       types: BLOCK_TYPES,

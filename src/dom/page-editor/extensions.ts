@@ -8,6 +8,7 @@ import { StarterKit } from '@tiptap/starter-kit';
 
 import type { PageMentionTarget, PageSuggestion } from './commands';
 import { BlockIds } from './block-ids';
+import { SoftHistory, SoftHistoryInput } from './soft-history';
 import { pageSuggestions } from './suggestions';
 import { EXTRA_ATTR, OPAQUE_BLOCK, OPAQUE_INLINE, OPAQUE_MARK, PAGE_SCHEMA, type PageNode } from './page-doc';
 
@@ -492,6 +493,8 @@ export function pageExtensions(options: { placeholder?: string; emptyPlaceholder
     OpaqueMark,
     ExtraAttributes,
     BlockIds,
+    SoftHistory,
+    SoftHistoryInput,
     TableRoles,
     pageSuggestions(() => (suggestion) => handlers().suggest?.(suggestion)),
   ];
