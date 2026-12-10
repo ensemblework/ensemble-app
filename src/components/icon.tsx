@@ -127,6 +127,9 @@ const ICONS = {
   rename: { sf: 'pencil', md: 'edit' }, // Pages list menus: Rename
   insertBlock: { sf: 'text.badge.plus', md: 'post-add' }, // page: insert a block (bottom right, keyboard toolbar)
   duplicate: { sf: 'plus.square.on.square', md: 'library-add' }, // page menu: Duplicate
+  whiteboard: { sf: 'scribble.variable', md: 'gesture' }, // Pages: a whiteboard row, the + menu, the Whiteboards switch
+  archive: { sf: 'archivebox', md: 'archive' }, // whiteboard menu: Archive
+  unarchive: { sf: 'arrow.uturn.backward.circle', md: 'unarchive' }, // whiteboard menu and archived note: Restore
 
   // more-settings
   run: { sf: 'play', md: 'play-arrow' }, // More: Runs row; routine detail Run now

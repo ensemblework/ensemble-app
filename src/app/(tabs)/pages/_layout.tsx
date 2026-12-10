@@ -1,5 +1,6 @@
 import { Stack } from 'expo-router';
 
+import { useAdaptive } from '@/components/adaptive';
 import { SplitView, useSplitStackOptions } from '@/components/split-view';
 import { PagesListScreen } from '@/screens/pages/pages-list';
 
@@ -10,12 +11,21 @@ import { PagesListScreen } from '@/screens/pages/pages-list';
  */
 export const unstable_settings = { anchor: 'index' };
 
-/** On an iPad the pages, boards and projects sit beside the open one (`SplitView`, docs/SYSTEM_DESIGN.md §3). */
+/**
+ * On an iPad the pages, boards and projects sit beside the open one (`SplitView`, docs/SYSTEM_DESIGN.md §3).
+ *
+ * A whiteboard is a canvas: on iOS 26 a swipe anywhere goes back by default, which would take a pan or a
+ * stroke to the right, so it goes back only from the screen's edge (`fullScreenGestureEnabled: false`), and on
+ * a phone not by a swipe at all (a stroke can start at the edge): the header's back button stays.
+ */
 export default function PagesStack() {
   const screenOptions = useSplitStackOptions('pages');
+  const { split } = useAdaptive();
   return (
     <SplitView tab="pages" root="/pages" sidebar={<PagesListScreen />}>
-      <Stack screenOptions={screenOptions} />
+      <Stack screenOptions={screenOptions}>
+        <Stack.Screen name="whiteboard/[whiteboardId]" options={split ? { fullScreenGestureEnabled: false } : { fullScreenGestureEnabled: false, gestureEnabled: false }} />
+      </Stack>
     </SplitView>
   );
 }

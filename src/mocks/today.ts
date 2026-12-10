@@ -14,6 +14,8 @@ export const mockShell: Shell = {
   nodeApprovals: 1,
   // The picture avatar chosen in Ensemble; set it to null to see the initials ("AS").
   user: { id: 'u1', email: 'akash@example.com', name: 'Akash Sharma', avatar: 'dots.3.teal.hills' },
+  // `drawings` is a preview module: on here, so mock mode shows Whiteboards.
+  modules: 'diagrams,drawings',
 };
 
 /**

@@ -10,11 +10,12 @@ import { usePageDirectory, type DirectoryPage } from '@/api/hub/pages';
 import { undoDelete, type DeleteTarget } from '@/api/hub/pages-delete';
 import { ENSEMBLE_BOARD_ID } from '@/api/hub/pages-tree';
 import { useCreateProject, useDeleteProject, useUpdateProject, type ProjectSummary } from '@/api/hub/projects';
+import { useCreateWhiteboard, useUpdateWhiteboard, useWhiteboardsOn, whiteboardTitle, type Whiteboard } from '@/api/hub/whiteboards';
 import { useOpenDetail } from '@/components/split-view';
 import { haptics } from '@/utils/haptics';
 
 import { useFavourites } from './favourites';
-import { boardHref, folderHref, pageHref, projectHref } from './links';
+import { boardHref, folderHref, pageHref, projectHref, whiteboardHref } from './links';
 import { MenuSheet, type MenuItem } from './menu-sheet';
 import { MoveSheet } from './move-sheet';
 import { showPagesSnackbar } from './pages-snackbar';
@@ -86,6 +87,9 @@ export function useStructureActions({ onLeaving }: { onLeaving?: (id: string) =>
   const createProject = useCreateProject();
   const updateProject = useUpdateProject();
   const deleteProject = useDeleteProject();
+  const whiteboardsOn = useWhiteboardsOn();
+  const createWhiteboard = useCreateWhiteboard();
+  const updateWhiteboard = useUpdateWhiteboard();
 
   const pages = directory.data ?? [];
   const hasPagesInside = (id: string) => pages.some((page) => page.parentId === id);
@@ -164,6 +168,24 @@ export function useStructureActions({ onLeaving }: { onLeaving?: (id: string) =>
     });
   }
 
+  /** A new whiteboard, named first, opened at once. */
+  function newWhiteboard() {
+    setAsk({
+      title: 'New whiteboard',
+      placeholder: 'Whiteboard name',
+      maxLength: 200,
+      confirm: 'Create',
+      onSubmit: (title) =>
+        createWhiteboard
+          .mutateAsync(title)
+          .then((board) => {
+            haptics.success();
+            openDetail(whiteboardHref(board.id));
+          })
+          .catch(failed("Couldn't make the whiteboard")),
+    });
+  }
+
   /** The header's +: what to make. */
   function newMenu() {
     setMenu({
@@ -172,8 +194,9 @@ export function useStructureActions({ onLeaving }: { onLeaving?: (id: string) =>
         { key: 'page', label: 'Page', icon: 'document' },
         { key: 'board', label: 'Board', icon: 'board' },
         { key: 'project', label: 'Project', icon: 'project' },
+        ...(whiteboardsOn ? [{ key: 'whiteboard', label: 'Whiteboard', icon: 'whiteboard' as const }] : []),
       ],
-      onSelect: (key) => later(() => (key === 'page' ? newPage(null) : key === 'board' ? newBoard() : newProject())),
+      onSelect: (key) => later(() => (key === 'page' ? newPage(null) : key === 'board' ? newBoard() : key === 'whiteboard' ? newWhiteboard() : newProject())),
     });
   }
 
@@ -408,6 +431,78 @@ export function useStructureActions({ onLeaving }: { onLeaving?: (id: string) =>
     });
   }
 
+  // Whiteboards ---------------------------------------------------------------------------------
+
+  /** Archives a whiteboard (it can still be read, and restored), with Undo. */
+  function archiveWhiteboard(board: Pick<Whiteboard, 'id' | 'title'>) {
+    onLeaving?.(board.id);
+    updateWhiteboard
+      .mutateAsync({ id: board.id, change: { archived: true } })
+      .then(() => {
+        haptics.success();
+        showPagesSnackbar('Whiteboard archived.', {
+          label: 'Undo',
+          run: () =>
+            void updateWhiteboard
+              .mutateAsync({ id: board.id, change: { archived: false } })
+              .then(() => haptics.success())
+              .catch(failed("Couldn't restore the whiteboard")),
+        });
+      })
+      .catch(failed("Couldn't archive the whiteboard"));
+  }
+
+  function restoreWhiteboard(board: Pick<Whiteboard, 'id'>) {
+    updateWhiteboard
+      .mutateAsync({ id: board.id, change: { archived: false } })
+      .then(() => {
+        haptics.success();
+        showPagesSnackbar('Whiteboard restored.');
+      })
+      .catch(failed("Couldn't restore the whiteboard"));
+  }
+
+  function renameWhiteboard(board: Pick<Whiteboard, 'id' | 'title'>) {
+    setAsk({
+      title: 'Rename whiteboard',
+      placeholder: 'Whiteboard name',
+      initial: board.title,
+      maxLength: 200,
+      confirm: 'Rename',
+      onSubmit: (title) =>
+        updateWhiteboard
+          .mutateAsync({ id: board.id, change: { title } })
+          .then(() => haptics.success())
+          .catch(failed("Couldn't rename the whiteboard")),
+    });
+  }
+
+  /**
+   * A whiteboard's menu: open, rename, archive (or restore an archived one). `here`: opened on that
+   * board (no "Open whiteboard"); archiving it there is the board screen's own (it saves first).
+   */
+  function whiteboardMenu(board: Pick<Whiteboard, 'id' | 'title' | 'archivedAt'>, { here = false, canArchive = true, onArchive }: { here?: boolean; canArchive?: boolean; onArchive?: () => void } = {}) {
+    const archived = Boolean(board.archivedAt);
+    setMenu({
+      title: whiteboardTitle(board),
+      items: [
+        ...(here ? [] : [{ key: 'open', label: 'Open whiteboard', icon: 'whiteboard' as const }]),
+        ...(archived
+          ? [{ key: 'restore', label: 'Restore', icon: 'unarchive' as const }]
+          : [
+              { key: 'rename', label: 'Rename', icon: 'rename' as const },
+              ...(canArchive ? [{ key: 'archive', label: 'Archive', icon: 'archive' as const }] : []),
+            ]),
+      ],
+      onSelect: (key) => {
+        if (key === 'open') openDetail(whiteboardHref(board.id));
+        else if (key === 'rename') later(() => renameWhiteboard(board));
+        else if (key === 'archive') (onArchive ?? (() => archiveWhiteboard(board)))();
+        else if (key === 'restore') restoreWhiteboard(board);
+      },
+    });
+  }
+
   const element = (
     <>
       <MenuSheet visible={menu !== null} title={menu?.title} items={menu?.items ?? []} onClose={() => setMenu(null)} onSelect={(key) => menu?.onSelect(key)} />
@@ -431,5 +526,24 @@ export function useStructureActions({ onLeaving }: { onLeaving?: (id: string) =>
     </>
   );
 
-  return { element, ask: setAsk, newMenu, newPage, newBoard, newProject, pageMenu, boardMenu, projectMenu, trashPage, renameProject, trashProject, setProjectDone, busy: createPage.isPending };
+  return {
+    element,
+    ask: setAsk,
+    newMenu,
+    newPage,
+    newBoard,
+    newProject,
+    newWhiteboard,
+    pageMenu,
+    boardMenu,
+    projectMenu,
+    whiteboardMenu,
+    archiveWhiteboard,
+    restoreWhiteboard,
+    trashPage,
+    renameProject,
+    trashProject,
+    setProjectDone,
+    busy: createPage.isPending,
+  };
 }

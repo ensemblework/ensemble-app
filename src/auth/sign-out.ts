@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import { ApiError, apiFetch } from '@/api/client';
 import { config } from '@/api/config';
 import { clearDocumentCache } from '@/api/hub/documents';
+import { forgetUnsentDrawings } from '@/api/hub/drawing-outbox-store';
 import { queryClient } from '@/api/query-client';
 
 import { useAuth } from './auth-store';
@@ -44,10 +45,15 @@ export class SignOutError extends Error {
   }
 }
 
-/** Forget the key and the account's data on this phone, without the server. */
+/**
+ * Forget the key and the account's data on this phone, without the server. Unsent whiteboard changes go too, every
+ * account's on this phone: signing out on purpose leaves nothing drawn here behind (a 401 keeps them for the
+ * account's next sign-in).
+ */
 export async function forgetOnThisPhone(): Promise<void> {
   await useAuth.getState().signOut();
   forgetAccountData();
+  await forgetUnsentDrawings();
 }
 
 /** The account's cached answers and downloaded files. */

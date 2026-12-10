@@ -49,7 +49,7 @@ pnpm start:lan               # same, with the QR code on the real LAN address (u
 pnpm start:tunnel            # same, when the phone is not on the same Wi-Fi
 pnpm start:tunnel:dev        # tunnel for the Android development build only
 pnpm web                     # rough look in a browser (not a target platform)
-pnpm check                   # typecheck + lint + tests: run before every PR
+pnpm check                   # typecheck + lint + tests + the whiteboard font copy: run before every PR
 npx expo install <package>   # ALWAYS use this to add packages (SDK-compatible versions)
 npx expo install --fix       # fix incompatible versions
 pnpm doctor                  # expo-doctor

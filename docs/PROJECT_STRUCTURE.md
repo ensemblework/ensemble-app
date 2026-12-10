@@ -17,6 +17,7 @@ ensemble-app/
 ├── design/                   # Approved mockups (PNG) + HTML sources. Source of truth for UI
 ├── docs/                     # Plan, system design, tech stack, screens, design system, devices
 ├── assets/                   # App icon, splash, fonts, images used by the app
+├── public/excalidraw-assets/ # The whiteboard's fonts and their licences (copied by scripts/excalidraw-assets.mjs); Expo copies public/ into the app
 │
 ├── src/
 │   ├── app/                  # Expo Router: ROUTES ONLY. Every file is a screen or a layout
@@ -36,7 +37,7 @@ ensemble-app/
 │   │       ├── today/
 │   │       ├── agents/       #     index, [threadId]
 │   │       ├── node/         #     index, search, [roomId], node-profile/, crew/
-│   │       ├── pages/        #     index, [pageId], board/[boardId]
+│   │       ├── pages/        #     index, [pageId], board/[boardId], folder/, project/, whiteboard/[whiteboardId]
 │   │       └── more/         #     index, runs/, routines/, metrics, recap, files
 │   │
 │   ├── screens/              # Screen bodies that routes render, one folder per screen
@@ -44,6 +45,7 @@ ensemble-app/
 │   │
 │   ├── components/           # Shared UI used by 2+ screens (kebab-case files)
 │   ├── theme/                # Design tokens and type scale from the mockups
+│   ├── dom/                  # "use dom" components (web views): page-editor (TipTap), whiteboard (Excalidraw)
 │   │
 │   ├── api/                  # Everything that talks to the hub API
 │   │   ├── config.ts         #   API URL, web URL, mock mode
@@ -69,6 +71,7 @@ ensemble-app/
 ├── .claude/settings.json     # Claude Code cloud: installs dependencies at session start
 ├── .cursor/environment.json  # Cursor / Grok cloud agents: install command
 ├── scripts/cloud-setup.sh    # Shared cloud-agent setup (pnpm + dependencies)
+├── scripts/excalidraw-assets.mjs # Copies Excalidraw's fonts into public/ (`--check` runs in pnpm check)
 └── .github/                  # Copilot instructions, Copilot cloud agent setup
 ```
 

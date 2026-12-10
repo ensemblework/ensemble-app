@@ -1,0 +1,419 @@
+import { ApiError } from '../client';
+import type { DrawApi, DrawingChangedNotice, DrawingDocument, DrawingPageRead, DrawingWrite } from './drawing';
+import { orderElements, wins, type StoredElement } from './drawing-merge';
+import { memoryOutbox, OUTBOX_MAX_AGE_MS, type Outbox } from './drawing-outbox';
+import { boardKey, DrawingSync, SAVE_LABELS } from './drawing-sync';
+
+// Ported from the web's sync tests (ensemblework/ensemble, apps/hub-web/lib/draw/sync.test.ts), for a whiteboard.
+
+const BOARD = 'board-1';
+
+/** A server with the store's rules: one page, per-element merge, a seq per batch that wrote. */
+class FakeServer {
+  rows = new Map<string, { element: StoredElement; seq: number }>();
+  seq = 0;
+  writes: { clientId: string; ids: string[] }[] = [];
+  fail: ApiError | null = null;
+  failPage: ApiError | null = null;
+  /** Ids the write refuses, answering the stored copy when there is one. */
+  refuse = new Set<string>();
+  swept = 0;
+
+  doc(): DrawingDocument {
+    return { id: BOARD, pages: [{ id: 'page-1', seq: this.seq }] };
+  }
+
+  notice(clientId: string | null = 'elsewhere'): DrawingChangedNotice {
+    return { documentId: BOARD, pageId: 'page-1', seq: this.seq, clientId };
+  }
+
+  put(element: StoredElement) {
+    this.seq += 1;
+    this.rows.set(element.id, { element, seq: this.seq });
+  }
+
+  api(): DrawApi {
+    const guard = () => {
+      if (this.fail) throw this.fail;
+    };
+    return {
+      document: async () => {
+        guard();
+        return this.doc();
+      },
+      open: async () => {
+        guard();
+        return this.doc();
+      },
+      page: async () => {
+        guard();
+        if (this.failPage) throw this.failPage;
+        const elements = orderElements([...this.rows.values()].map((row) => row.element).filter((element) => !element.isDeleted));
+        return { document: this.doc(), page: { id: 'page-1', seq: this.seq }, seq: this.seq, elements } as DrawingPageRead;
+      },
+      changes: async (_board, _pageId, since) => {
+        guard();
+        if (since < this.swept) throw new ApiError(410, 'Reload it.', 'reload');
+        const elements = [...this.rows.values()].filter((row) => row.seq > since).sort((a, b) => a.seq - b.seq).map((row) => row.element);
+        return { seq: this.seq, elements };
+      },
+      write: async (_board, _pageId, body) => {
+        guard();
+        this.writes.push({ clientId: body.clientId, ids: body.elements.map((element) => element.id) });
+        const result: DrawingWrite = { seq: this.seq, wrote: false, accepted: [], superseded: [], refused: [], kept: [] };
+        const next = this.seq + 1;
+        let wrote = false;
+        for (const element of body.elements) {
+          const row = this.rows.get(element.id);
+          if (this.refuse.has(element.id)) {
+            result.refused.push({ id: element.id, code: 'budget', reason: 'This page holds as much ink as it can.' });
+            if (row) result.kept!.push(row.element);
+            continue;
+          }
+          if (row && row.element.version === element.version && row.element.versionNonce === element.versionNonce) result.accepted.push(element.id);
+          else if (wins(element, row?.element)) {
+            this.rows.set(element.id, { element, seq: next });
+            result.accepted.push(element.id);
+            wrote = true;
+          } else result.superseded.push(row!.element);
+        }
+        if (wrote) this.seq = next;
+        result.seq = this.seq;
+        result.wrote = wrote;
+        return result;
+      },
+    };
+  }
+}
+
+/** Timers the test runs by hand. */
+function manualTimers() {
+  let next = 0;
+  const pending = new Map<number, { run: () => void; ms: number }>();
+  return {
+    timers: {
+      set: (run: () => void, ms: number) => {
+        next += 1;
+        pending.set(next, { run, ms });
+        return next;
+      },
+      clear: (handle: unknown) => void pending.delete(handle as number),
+    },
+    delays: () => [...pending.values()].map((entry) => entry.ms),
+    async runAll() {
+      for (let round = 0; round < 20 && pending.size; round += 1) {
+        const due = [...pending];
+        pending.clear();
+        for (const [, entry] of due) entry.run();
+        await settle();
+      }
+    },
+  };
+}
+
+async function settle() {
+  for (let i = 0; i < 20; i += 1) await Promise.resolve();
+  await new Promise((done) => setTimeout(done, 0));
+  for (let i = 0; i < 20; i += 1) await Promise.resolve();
+}
+
+const stroke = (id: string, version = 1, nonce = 5, index = 'a0'): StoredElement => ({ id, type: 'freedraw', version, versionNonce: nonce, index, isDeleted: false, points: [[0, 0], [3, 4]] });
+
+function client(server: FakeServer, options: { outbox?: Outbox | null; clientId?: string; now?: () => number } = {}) {
+  const clock = manualTimers();
+  const remote: StoredElement[][] = [];
+  const resets: StoredElement[][] = [];
+  const refusals: string[] = [];
+  const sync = new DrawingSync({
+    boardId: BOARD,
+    scope: 'phone',
+    api: server.api(),
+    outbox: options.outbox === undefined ? memoryOutbox() : options.outbox,
+    clientId: options.clientId ?? 'phone-a',
+    timers: clock.timers,
+    now: options.now,
+    onRemote: (elements) => remote.push(elements),
+    onReset: (elements) => resets.push(elements),
+    onRefused: (rows) => refusals.push(...rows.map((row) => row.id)),
+  });
+  return { sync, clock, remote, resets, refusals };
+}
+
+describe('DrawingSync on the phone', () => {
+  it('loads a board, sends a stroke, and says Saved', async () => {
+    const server = new FakeServer();
+    server.put(stroke('old'));
+    const { sync, clock } = client(server);
+    await sync.load();
+    expect(sync.getSnapshot().loaded).toBe(true);
+    expect(sync.getSnapshot().elements.map((element) => element.id)).toEqual(['old']);
+    sync.update([stroke('s1', 1, 5, 'a1')]);
+    expect(sync.getSnapshot().status).toBe('saving');
+    await clock.runAll();
+    expect(server.writes).toEqual([{ clientId: 'phone-a', ids: ['s1'] }]);
+    expect(sync.getSnapshot()).toMatchObject({ status: 'saved', seq: 2, unsent: 0 });
+  });
+
+  it('only sends elements whose version moved, and never echoes what it applied', async () => {
+    const server = new FakeServer();
+    server.put(stroke('old'));
+    const { sync, clock } = client(server);
+    await sync.load();
+    sync.update([stroke('old'), stroke('s1', 1, 5, 'a1')]);
+    await clock.runAll();
+    expect(server.writes.map((write) => write.ids)).toEqual([['s1']]);
+    sync.update(sync.getSnapshot().elements);
+    await clock.runAll();
+    expect(server.writes).toHaveLength(1);
+  });
+
+  it('catches up on a notice from elsewhere, and skips its own', async () => {
+    const server = new FakeServer();
+    const { sync, clock, remote } = client(server);
+    await sync.load();
+    sync.update([stroke('mine')]);
+    await clock.runAll();
+    sync.notice(server.notice('phone-a'));
+    await settle();
+    expect(remote).toHaveLength(0);
+    server.put(stroke('theirs', 1, 5, 'a1'));
+    sync.notice(server.notice());
+    await settle();
+    expect(remote.flat().map((element) => element.id)).toEqual(['theirs']);
+    expect(sync.getSnapshot().seq).toBe(2);
+  });
+
+  it('skips notices about other boards', async () => {
+    const server = new FakeServer();
+    const { sync, remote } = client(server);
+    await sync.load();
+    server.put(stroke('theirs'));
+    sync.notice({ ...server.notice(), documentId: 'board-2' });
+    await settle();
+    expect(remote).toHaveLength(0);
+  });
+
+  it('applies the server copy when this phone lost the merge', async () => {
+    const server = new FakeServer();
+    server.put(stroke('s1', 5, 1));
+    const { sync, clock, remote } = client(server);
+    await sync.load();
+    // An edit made from an older copy: the server keeps its newer one.
+    server.put(stroke('s1', 7, 1));
+    sync.update([stroke('s1', 6, 1)]);
+    await clock.runAll();
+    expect(remote.flat().map((element) => [element.id, element.version])).toContainEqual(['s1', 7]);
+    expect(sync.getSnapshot()).toMatchObject({ replaced: 1, status: 'saved' });
+  });
+
+  it('keeps changes on this device while the server is away, and sends them when it is back', async () => {
+    const server = new FakeServer();
+    const outbox = memoryOutbox();
+    const { sync, clock } = client(server, { outbox });
+    await sync.load();
+    server.fail = new ApiError(503, 'Ensemble is restarting.');
+    sync.update([stroke('s1')]);
+    await clock.runAll();
+    expect(sync.getSnapshot().status).toBe('device');
+    expect(await outbox.list('phone', boardKey(BOARD))).toHaveLength(1);
+    server.fail = null;
+    sync.resume();
+    await clock.runAll();
+    expect(sync.getSnapshot().status).toBe('saved');
+    expect(await outbox.list('phone', boardKey(BOARD))).toHaveLength(0);
+  });
+
+  it("says Couldn't save without an outbox, and stops for good on a permanent refusal", async () => {
+    const away = new FakeServer();
+    const first = client(away, { outbox: null });
+    await first.sync.load();
+    away.fail = new ApiError(503, 'Away.');
+    first.sync.update([stroke('s1')]);
+    await first.clock.runAll();
+    expect(first.sync.getSnapshot().status).toBe('failed');
+
+    const gone = new FakeServer();
+    const second = client(gone);
+    await second.sync.load();
+    gone.fail = new ApiError(404, 'Whiteboard not found');
+    second.sync.update([stroke('s1')]);
+    await second.clock.runAll();
+    expect(second.sync.getSnapshot()).toMatchObject({ status: 'failed', stopped: true, reason: 'Whiteboard not found' });
+    expect(second.clock.delays()).toEqual([]);
+  });
+
+  it('keeps the outbox and says drawing is off when the space turned the module off', async () => {
+    const server = new FakeServer();
+    const outbox = memoryOutbox();
+    const { sync, clock } = client(server, { outbox });
+    await sync.load();
+    server.fail = new ApiError(404, 'Not part of this template.');
+    sync.update([stroke('s1')]);
+    await clock.runAll();
+    expect(sync.getSnapshot().status).toBe('off');
+    expect(SAVE_LABELS.off).toBe('Drawing is turned off in this space');
+    expect(await outbox.list('phone', boardKey(BOARD))).toHaveLength(1);
+  });
+
+  it('replays the outbox over the server page on open, and counts what lost to newer edits', async () => {
+    const server = new FakeServer();
+    const outbox = memoryOutbox();
+    await outbox.put('phone', boardKey(BOARD), [stroke('kept', 2, 1), stroke('lost', 2, 1)], Date.now());
+    server.put(stroke('lost', 3, 1));
+    const { sync, clock } = client(server, { outbox });
+    await sync.load();
+    expect(sync.getSnapshot()).toMatchObject({ unsent: 1, replaced: 1 });
+    await clock.runAll();
+    expect(server.writes.map((write) => write.ids)).toEqual([['kept']]);
+    expect(await outbox.list('phone', boardKey(BOARD))).toHaveLength(0);
+  });
+
+  it('does not replay outbox entries past 30 days', async () => {
+    const server = new FakeServer();
+    const outbox = memoryOutbox();
+    const now = Date.now();
+    await outbox.put('phone', boardKey(BOARD), [stroke('ancient')], now - OUTBOX_MAX_AGE_MS - 1);
+    const { sync, clock } = client(server, { outbox, now: () => now });
+    await sync.load();
+    await clock.runAll();
+    expect(server.writes).toHaveLength(0);
+    expect(await outbox.list('phone', boardKey(BOARD))).toHaveLength(0);
+  });
+
+  it('reads the board again when catch-up gets 410, keeping unsent changes on top', async () => {
+    const server = new FakeServer();
+    const { sync, clock, resets } = client(server);
+    await sync.load();
+    server.put(stroke('theirs'));
+    server.swept = 5;
+    server.fail = null;
+    // An unsent change of this phone's, waiting while the server is away for a moment.
+    sync.update([stroke('mine', 1, 5, 'a1')]);
+    await sync.catchUp();
+    expect(resets.at(-1)?.map((element) => element.id)).toEqual(['theirs', 'mine']);
+    await clock.runAll();
+    expect(sync.getSnapshot().status).toBe('saved');
+  });
+
+  it('a write that wrote nothing does not skip a batch from elsewhere', async () => {
+    const server = new FakeServer();
+    const { sync, clock, remote } = client(server);
+    await sync.load();
+    sync.update([stroke('s1')]);
+    await clock.runAll();
+    // Another device writes; this phone sends the same copy again (nothing written) and must still fetch theirs.
+    server.put(stroke('theirs', 1, 5, 'a1'));
+    sync.update([stroke('s1', 2, 1)]);
+    server.rows.set('s1', { element: stroke('s1', 2, 1), seq: server.seq });
+    await clock.runAll();
+    await settle();
+    expect(remote.flat().map((element) => element.id)).toContain('theirs');
+  });
+
+  it('puts a refused edit of a stored mark back as the stored copy, and removes a never-stored one', async () => {
+    const server = new FakeServer();
+    server.put(stroke('stored', 1, 5));
+    const { sync, clock, remote, refusals } = client(server);
+    await sync.load();
+    server.refuse.add('stored');
+    server.refuse.add('fresh');
+    sync.update([stroke('stored', 2, 1), stroke('fresh', 1, 1, 'a1')]);
+    await clock.runAll();
+    expect(remote.flat().map((element) => [element.id, element.version])).toContainEqual(['stored', 1]);
+    expect(refusals).toEqual(['fresh']);
+    expect(sync.getSnapshot().elements.map((element) => element.id)).toEqual(['stored']);
+    // The refused copy passed back by the canvas is not sent again.
+    const before = server.writes.length;
+    sync.update([stroke('stored', 2, 1)]);
+    await clock.runAll();
+    expect(server.writes.length).toBe(before);
+  });
+
+  it('a host callback that throws does not break the store', async () => {
+    const server = new FakeServer();
+    const clock = manualTimers();
+    const spy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const sync = new DrawingSync({
+      boardId: BOARD,
+      scope: 'phone',
+      api: server.api(),
+      outbox: memoryOutbox(),
+      timers: clock.timers,
+      onRemote: () => {
+        throw new Error('canvas gone');
+      },
+    });
+    await sync.load();
+    server.put(stroke('theirs'));
+    sync.notice(server.notice());
+    await settle();
+    expect(sync.getSnapshot().seq).toBe(1);
+    spy.mockRestore();
+  });
+
+  it('splits a large set into batches the server accepts', async () => {
+    const server = new FakeServer();
+    const { sync, clock } = client(server);
+    await sync.load();
+    sync.update(Array.from({ length: 1_500 }, (_, index) => stroke(`s${index}`, 1, 5, `a${index}`)));
+    await clock.runAll();
+    expect(server.writes.map((write) => write.ids.length)).toEqual([1_000, 500]);
+    expect(sync.getSnapshot().status).toBe('saved');
+  });
+
+  it('catches up on a notice that arrived while the board was being read', async () => {
+    const server = new FakeServer();
+    const { sync, remote } = client(server);
+    const loading = sync.load();
+    server.put(stroke('late'));
+    sync.notice(server.notice());
+    await loading;
+    await settle();
+    expect(sync.getSnapshot().elements.map((element) => element.id)).toContain('late');
+    expect(remote.flat().length + sync.getSnapshot().elements.length).toBeGreaterThan(0);
+  });
+
+  it('cleans an element before it is kept: an unsafe link is dropped, and the canvas gets the cleaned copy', async () => {
+    const server = new FakeServer();
+    const { sync, clock, remote } = client(server);
+    await sync.load();
+    sync.update([{ ...stroke('l1'), link: 'about:blank', libraryId: 'x' }]);
+    expect(remote.flat()).toEqual([expect.objectContaining({ id: 'l1', link: null })]);
+    await clock.runAll();
+    const stored = server.rows.get('l1')!.element;
+    expect(stored.link).toBeNull();
+    expect('libraryId' in stored).toBe(false);
+  });
+
+  it('a write refused for want of an editor place waits on this device and goes once a place is given', async () => {
+    const server = new FakeServer();
+    const outbox = memoryOutbox();
+    const { sync, clock } = client(server, { outbox });
+    await sync.load();
+    server.fail = new ApiError(409, '5 people are drawing on this whiteboard.', 'editor_place');
+    sync.update([stroke('s1')]);
+    await clock.runAll();
+    expect(sync.getSnapshot()).toMatchObject({ status: 'device', stopped: false, unsent: 1 });
+    expect(await outbox.list('phone', boardKey(BOARD))).toHaveLength(1);
+    // A place is given: the screen resumes the sync.
+    server.fail = null;
+    sync.resume();
+    await clock.runAll();
+    expect(sync.getSnapshot()).toMatchObject({ status: 'saved', unsent: 0 });
+    expect(server.rows.has('s1')).toBe(true);
+  });
+
+  it('a store that never answers does not keep the board from opening', async () => {
+    const server = new FakeServer();
+    server.put(stroke('old'));
+    const stuck: Outbox = { list: () => new Promise(() => undefined), put: async () => undefined, settle: async () => undefined };
+    const { sync, clock } = client(server, { outbox: stuck });
+    const loading = sync.load();
+    await settle();
+    expect(sync.getSnapshot().loaded).toBe(false);
+    await clock.runAll();
+    await loading;
+    expect(sync.getSnapshot()).toMatchObject({ loaded: true, outboxFailed: true });
+    expect(sync.getSnapshot().elements.map((element) => element.id)).toEqual(['old']);
+  });
+});

@@ -15,6 +15,7 @@ import { nodeCreateEvents } from './events/node-create';
 import { pagesEvents } from './events/pages';
 import { todayNeedsMeEvents } from './events/today-needs-me';
 import type { AreaEvents, EventMap } from './events/types';
+import { noticeBoardLive, noticeDrawings, resumeDrawings } from './hub/drawing-notices';
 import { applyNodeStreamEvent, forgetStatuses } from './node/frames';
 import type { StreamEvent } from './stream-reconnect';
 
@@ -57,6 +58,9 @@ export function applyLiveEvent(client: QueryClient, event: string, data: unknown
   if (event === 'ping' || event === 'message') return;
   // Node messages and frames patch the room's caches (src/api/node/frames.ts); a frame stops here.
   if (applyNodeStreamEvent(client, event, data)) return;
+  // An open whiteboard fetches the rows it names (src/api/hub/drawing-notices.ts).
+  if (event === 'drawing.changed') noticeDrawings(data);
+  if (event === 'whiteboard.live') noticeBoardLive(data);
   for (const queryKey of queriesForEvent(event)) void client.invalidateQueries({ queryKey });
 }
 
@@ -125,7 +129,10 @@ export function useLiveEvents() {
           return `/api/events?ticket=${encodeURIComponent(ticket)}`;
         },
         onEvent,
-        onReconnect: refetch,
+        onReconnect: () => {
+          resumeDrawings();
+          refetch();
+        },
         signal: controller.signal,
       });
       // What nodes were doing may have changed while the stream was shut: each opening forgets it.

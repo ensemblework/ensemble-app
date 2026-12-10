@@ -4,6 +4,7 @@ import { labelKeys } from '../hub/labels';
 import { pageKeys } from '../hub/pages';
 import { taskKeys } from '../hub/pages-task';
 import { projectKeys } from '../hub/projects';
+import { whiteboardKeys } from '../hub/whiteboards';
 import type { AreaEvents } from './types';
 
 /**
@@ -11,6 +12,8 @@ import type { AreaEvents } from './types';
  * phone it shows the newer version; with edits it keeps them, and the next save finds the conflict
  * (src/api/hub/pages-draft.ts). Board moves, new tasks and label changes refresh boards and the tree;
  * a project changed elsewhere (`context`, kind `project`) refreshes Projects, and a task refreshes its project.
+ * A whiteboard made, renamed, archived or given a new list picture elsewhere (`whiteboard`) refreshes
+ * Whiteboards; an open board's ink follows `drawing.changed` through its own sync (`drawing-notices.ts`).
  */
 export const pagesEvents: AreaEvents = {
   hub: {
@@ -23,6 +26,8 @@ export const pagesEvents: AreaEvents = {
     // A run starting, finishing or pausing changes a card's "Codex is working" and the page's owner.
     workspace: [liveJobKeys.all, taskKeys.all],
     agent: [liveJobKeys.all, taskKeys.all],
+    // The lists and the boards; each list picture is keyed by its seq, so only a changed one is fetched.
+    whiteboard: [whiteboardKeys.lists(), whiteboardKeys.details()],
   },
   node: {},
 };

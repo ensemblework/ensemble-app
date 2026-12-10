@@ -24,6 +24,11 @@ export function projectHref(projectId: string): Href {
   return { pathname: '/pages/project/[projectId]', params: { projectId } };
 }
 
+/** A whiteboard: its canvas (Excalidraw in a DOM component). */
+export function whiteboardHref(whiteboardId: string): Href {
+  return { pathname: '/pages/whiteboard/[whiteboardId]', params: { whiteboardId } };
+}
+
 /**
  * Whether deleting `goneId` takes away the detail open beside the Pages list
  * on an iPad (`openPath`, e.g. `/pages/p1` or `/pages/board/b1`): it is that
