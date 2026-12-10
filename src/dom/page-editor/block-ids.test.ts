@@ -245,6 +245,23 @@ describe('block ids and writing spaces', () => {
     }
   });
 
+  it("a deleted block's id does not pass to the block that takes its place, whatever it says", () => {
+    const replaced = make(p('Gone words', { blockId: 'gone' }), p('Kept', { blockId: 'kept' }));
+    replaced.view.dispatch(replaced.state.tr.replaceWith(0, replaced.state.doc.child(0).nodeSize, replaced.schema.nodes.paragraph!.create(null, replaced.schema.text('Something else'))));
+    expect(ids(replaced)[0]).not.toBe('gone');
+    replaced.destroy();
+    // An unnamed line below (a page saved before ids) does not take it either, whether its words hold the deleted
+    // block's, sit inside them, or both lines are empty.
+    for (const [gone, next] of [['Yes, ship it', 'Yes'], ['Budget', 'Budget review on Friday'], ['', '']]) {
+      const editor = make(p(gone, { blockId: 'gone' }), p(next), p('Kept', { blockId: 'kept' }));
+      editor.view.dispatch(editor.state.tr.delete(0, editor.state.doc.child(0).nodeSize));
+      const [id] = ids(editor);
+      expect(id).toBeTruthy();
+      expect(id).not.toBe('gone');
+      editor.destroy();
+    }
+  });
+
   it('shows a space as room, its height in column widths', () => {
     const editor = make(p('', { blockId: 'room', space: 0.4 }));
     const room = editor.view.dom.querySelector('p[data-space]') as HTMLElement;
