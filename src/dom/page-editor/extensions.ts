@@ -12,6 +12,7 @@ import type { PageMentionTarget, PageSuggestion } from './commands';
 import { BlockIds } from './block-ids';
 import { SoftHistory, SoftHistoryInput } from './soft-history';
 import { pageSuggestions } from './suggestions';
+import { WritingSpace } from './writing-space';
 import { EXTRA_ATTR, OPAQUE_BLOCK, OPAQUE_INLINE, OPAQUE_MARK, PAGE_SCHEMA, type PageNode } from './page-doc';
 
 /**
@@ -33,6 +34,8 @@ export type EditorHandlers = {
   loadImage?: (fileId: string) => Promise<string>;
   /** `@` or `/` being typed (or null once the caret leaves it). */
   suggest?: (suggestion: PageSuggestion | null) => void;
+  /** Whether Insert space is offered (drawings on); spaces already on a page always show, and keep their guard. */
+  spacesAllowed?: () => boolean;
 };
 type Handlers = () => EditorHandlers;
 
@@ -499,6 +502,8 @@ export function pageExtensions(options: { placeholder?: string; emptyPlaceholder
     SoftHistoryInput,
     // ⌘Z after a pen stroke takes the stroke back (inert on a page without ink: nothing registers with it).
     InkUndo,
+    // Writing spaces: Insert and Remove space, and deletions beside a space select it first (writing-space.ts).
+    WritingSpace.configure({ allowed: () => Boolean(handlers().spacesAllowed?.()) }),
     TableRoles,
     pageSuggestions(() => (suggestion) => handlers().suggest?.(suggestion)),
   ];

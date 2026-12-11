@@ -60,6 +60,20 @@ describe('block ids and writing spaces', () => {
     editor.destroy();
   });
 
+  it('a space is a top-level paragraph\'s only: below the top level it goes, as the web\'s rules have it', () => {
+    const editor = make(p('Intro', { blockId: 'a' }), p('Room', { blockId: 'b', space: 1.5 }));
+    const schema = editor.schema;
+    // A page stored with a space inside a list (an older editor, or a paste): the space attribute is cleared.
+    const nested = schema.nodeFromJSON({ type: 'doc', content: [{ type: 'bulletList', attrs: { blockId: 'l' }, content: [{ type: 'listItem', content: [{ type: 'paragraph', attrs: { space: 1.5 }, content: [{ type: 'text', text: 'x' }] }] }] }] });
+    const changes = blockAttrChanges(nested);
+    expect(changes).toEqual([{ pos: 2, attr: 'space', value: null }]);
+    // Turned into a list in the editor: a space no more.
+    editor.commands.setTextSelection(editor.state.doc.child(0).nodeSize + 2);
+    expect(editor.commands.toggleBulletList()).toBe(true);
+    expect(JSON.stringify(editor.getJSON()).includes('"space":1.5')).toBe(false);
+    editor.destroy();
+  });
+
   it('keeps ids and spaces through editing and saving, and Enter keeps the id with the words', () => {
     const original = { type: 'doc' as const, content: [p('Hello world', { blockId: 'hello' }), p('', { blockId: 'room', space: 0.5 }), p('End', { blockId: 'end' })] };
     const loaded = toEditorDoc(original);
