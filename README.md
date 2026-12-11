@@ -9,6 +9,10 @@ The app is a client of the existing Ensemble API (`api.ensemblework.com`, self-h
 
 > **Status:** every screen in the designs is in the app (milestones M2 to M8): Today, Agents, Needs me, Node, Pages & Boards, More and Settings, on the real API once you sign in and on the design fixtures in mock mode. A few details wait on server changes; what is left is listed in [docs/PLAN.md](docs/PLAN.md). The native extras (M9: Quick Look, Android push, voice) wait for development builds. Every screen's state: [docs/SCREENS.md](docs/SCREENS.md).
 
+## Install on Android
+
+Download the APK from the [latest release](https://github.com/ensemblework/ensemble-app/releases/latest) on the phone or tablet and open it. It works on its own (no dev server), on any network, with the real Ensemble once you sign in. Android asks once to allow installs from your browser. A newer release installs over the old one and keeps you signed in. iPhone and iPad: see [docs/RUNNING_ON_DEVICES.md](docs/RUNNING_ON_DEVICES.md).
+
 ## Run it
 
 ```bash

@@ -111,7 +111,35 @@ The same Expo Go route: install Expo Go on the iPad, sign in to the same Expo ac
 
 ## Android
 
-Android needs no paid account. The Android phone runs the **development build**: the Ensemble app with Expo's developer tools, built on EAS. It loads the JavaScript from the dev server on this computer, like Expo Go does, so a code change shows up without a new build. A new build is needed only when native code changes (a new library with native code, a change in `app.json`, an Expo SDK upgrade).
+Android needs no paid account. There are two Android builds:
+
+- **The app** (the `preview` profile): a normal APK with the JavaScript inside. It works on its own, on any network, with the real Ensemble. Use it to test on an Android phone or tablet without this computer, and to share with friends.
+- **The development build**: the app with Expo's developer tools, loading the JavaScript from the dev server on this computer, so a code change shows up without a new build.
+
+### Install the app (no dev server)
+
+Open the [latest release](https://github.com/ensemblework/ensemble-app/releases/latest) on the phone or tablet, tap the `.apk` file under **Assets**, then open the download and tap **Install**. When Android asks, allow your browser to install unknown apps; if Play Protect warns about an unknown developer, tap **More details**, then **Install anyway**. The same release names its build page on [expo.dev](https://expo.dev/accounts/akash82228/projects/ensemble-app/builds), which has an install QR code.
+
+A newer release installs over the old one and keeps you signed in, because each release raises `android.versionCode` in `app.json`. Installing the app replaces a development build on the same device (both are `com.ensemblework.app`); install the development build again to go back to the dev server, or use Expo Go for that.
+
+### Release a new version of the app
+
+1. Raise `expo.version` and `expo.android.versionCode` in `app.json` (the code by one) in a PR, and merge it.
+2. Build from a clean checkout of `main`, so nothing untracked is uploaded:
+
+   ```bash
+   git worktree add .claude/worktrees/release origin/main
+   cd .claude/worktrees/release
+   pnpm build:android
+   ```
+
+3. When the build finishes, download its APK and publish it as a GitHub release named for the version, with the build page's link in the notes:
+
+   ```bash
+   gh release create android-v<version> ensemble-<version>.apk --title "Ensemble <version> for Android" --notes "<what is new; the expo.dev build page>"
+   ```
+
+The rest of this section is about the **development build**: the Ensemble app with Expo's developer tools, built on EAS. It loads the JavaScript from the dev server on this computer, like Expo Go does, so a code change shows up without a new build. A new build is needed only when native code changes (a new library with native code, a change in `app.json`, an Expo SDK upgrade).
 
 ### 1. Install the development build (once per build)
 
@@ -156,19 +184,13 @@ If nothing happens on the phone, check the tunnel as described under the iPhone 
 ### Other ways
 
 - **Expo Go** from the Play Store also opens the project, as on the iPhone. Scan the QR code with the phone camera and tap **Expo Go** on the page, or type the `exps://…` address in Expo Go under **Enter URL manually**. Android Expo Go needs no Expo sign-in.
-- **An APK with no dev server** (real data, mock mode off; the app works on its own, from any network):
-
-  ```bash
-  pnpm build:android
-  ```
-
-  This runs the `preview` profile in `eas.json`. When the build finishes, open its link on the phone and install it the same way, or download the APK and run `adb install <file>.apk`.
+- **The app with no dev server**: see [Install the app (no dev server)](#install-the-app-no-dev-server) above; a new one is made as described under [Release a new version of the app](#release-a-new-version-of-the-app).
 
 ## Friends' phones
 
 | Phone | How |
 | --- | --- |
-| Android | Send them an APK from the EAS build page (or its install link): the `preview` APK works on its own; the development build needs your running `pnpm start:tunnel` |
+| Android | Send them the [latest release](https://github.com/ensemblework/ensemble-app/releases/latest): its APK works on its own. The development build needs your running `pnpm start:tunnel` |
 | iPhone | Expo Go plus your running `pnpm start:tunnel`; or the Mac route with their phone plugged in |
 
 ## For coding agents

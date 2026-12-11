@@ -2,7 +2,7 @@
   "expo": {
     "name": "Ensemble",
     "slug": "ensemble-app",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "ensemble",
@@ -20,7 +20,8 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.ensemblework.app"
+      "package": "com.ensemblework.app",
+      "versionCode": 2
     },
     "web": {
       "favicon": "./assets/images/favicon.png",
