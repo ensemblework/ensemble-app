@@ -272,9 +272,11 @@ export default function PageEditor(props: PageEditorProps) {
         inkLoad: (load) => {
           const whole = inkParts.add({ ...load, elements: load.elements as unknown as InkElement[] });
           if (!whole) return;
-          // The ink takes it at once when it is there; until then the inbox keeps it for the ink to start from.
-          if (inkController.current) inkController.current.reset(whole.elements);
-          else inkInbox.reset(whole.elements);
+          // The ink starts from each ask once: at once when it is there, else from the inbox when it mounts.
+          if (whole.fresh) {
+            if (inkController.current) inkController.current.reset(whole.elements);
+            else inkInbox.reset(whole.elements);
+          }
           void latest.current.onInkLoaded?.(whole.generation);
         },
         inkApply: (elements) => {

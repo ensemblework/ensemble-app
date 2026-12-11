@@ -4,7 +4,7 @@ import { AppState } from 'react-native';
 
 import type { PageEditorHandle, PageInkLoad, PageInkState } from '@/dom/page-editor/commands';
 
-import { INK_RESEND_MS, inkFrameId, inkModeFor, inkParts, inkTargetFor, usePageInk, wholeInkOnReady } from './use-page-ink';
+import { INK_RESEND_MS, INK_SEND_TRIES, inkFrameId, inkModeFor, inkParts, inkTargetFor, usePageInk, wholeInkOnReady } from './use-page-ink';
 
 let mockDrawings = true;
 jest.mock('@/api/hub/shell', () => ({ useModuleOn: () => mockDrawings }));
@@ -35,6 +35,11 @@ jest.mock('./use-whiteboard-sync', () => ({
 const mockSnackbar: string[] = [];
 jest.mock('./pages-snackbar', () => ({ showPagesSnackbar: (text: string) => mockSnackbar.push(text) }));
 jest.mock('@/utils/haptics', () => ({ haptics: { error: () => undefined } }));
+
+/** Time passing as on a device: React runs the effects a timer's update asks for before the next timer is due. */
+async function elapse(ms: number) {
+  for (let left = ms; left > 0; left -= 250) await act(async () => jest.advanceTimersByTime(Math.min(250, left)));
+}
 
 const stroke = (id: string, isDeleted = false) => ({ id, type: 'freedraw', version: 1, versionNonce: 1, isDeleted });
 
@@ -140,6 +145,67 @@ test('the same editor ready again sends nothing (a new version, or TipTap making
   expect(editor.loads()).toHaveLength(2);
 });
 
+test('two sends of one ask out, answered in order: nothing more is sent (an ack never sends)', async () => {
+  const editor = handle();
+  editor.register();
+  setLoaded([stroke('a')]);
+  const { result } = await renderHook(() => usePageInk(props(editor)));
+  await act(async () => result.current.onEditorReady('e1'));
+  // A slow first answer: the resend goes after 1 s, so two generations of the ask are out.
+  await elapse(INK_RESEND_MS[0]!);
+  const [first, second] = editor.loads();
+  expect([first?.ask, second?.ask, first?.generation, second?.generation]).toEqual([first?.ask, first?.ask, 1, 2]);
+  await act(async () => result.current.onInkLoaded(first!.generation));
+  await act(async () => result.current.onInkLoaded(second!.generation));
+  await elapse(60_000);
+  expect(editor.loads()).toHaveLength(2);
+});
+
+test('an earlier ask answered late sends nothing, and the new ask is sent again until it is answered', async () => {
+  const editor = handle();
+  editor.register();
+  setLoaded([stroke('a')]);
+  const { result } = await renderHook(() => usePageInk(props(editor)));
+  await act(async () => result.current.onEditorReady('e1'));
+  // The page read whole again while the first send is out: a new ask.
+  await act(async () => mockFake.handlers?.onReset?.([]));
+  const [old, current] = editor.loads();
+  expect(current!.ask).not.toBe(old!.ask);
+  await act(async () => result.current.onInkLoaded(old!.generation));
+  expect(editor.loads()).toHaveLength(2);
+  await elapse(INK_RESEND_MS[0]!);
+  const resent = editor.loads().at(-1)!;
+  expect([editor.loads().length, resent.ask]).toEqual([3, current!.ask]);
+  await act(async () => result.current.onInkLoaded(resent.generation));
+  await elapse(60_000);
+  expect(editor.loads()).toHaveLength(3);
+});
+
+test('sends never answered stop after a few tries and say so; Try again and a new editor ask again', async () => {
+  const editor = handle();
+  editor.register();
+  setLoaded([stroke('a')]);
+  const { result } = await renderHook(() => usePageInk(props(editor)));
+  await act(async () => result.current.onEditorReady('e1'));
+  expect(result.current.loadFailed).toBe(false);
+  await elapse(120_000);
+  expect(editor.loads()).toHaveLength(INK_SEND_TRIES);
+  expect(result.current.loadFailed).toBe(true);
+  // Try again: a new ask, sent at once; its answer clears the message.
+  await act(async () => result.current.retryLoad());
+  expect(result.current.loadFailed).toBe(false);
+  expect(editor.loads()).toHaveLength(INK_SEND_TRIES + 1);
+  await act(async () => result.current.onInkLoaded(editor.loads().at(-1)!.generation));
+  await elapse(60_000);
+  expect(editor.loads()).toHaveLength(INK_SEND_TRIES + 1);
+  // Failing again, then a new editor (a reloaded web view): it asks afresh.
+  await act(async () => mockFake.handlers?.onReset?.([]));
+  await elapse(120_000);
+  expect(result.current.loadFailed).toBe(true);
+  await act(async () => result.current.onEditorReady('e2'));
+  expect(result.current.loadFailed).toBe(false);
+});
+
 test('ink goes both ways; the page read whole again (a 410) sends it whole; refusals leave the page', async () => {
   const editor = handle();
   editor.register();
@@ -191,4 +257,14 @@ test('Draw lets a finger draw, a read-only page draws nothing, and the tool row 
   expect(result.current.toolsShown).toBe(true);
   await rerender(props(editor, { editable: false }));
   expect([result.current.mode, result.current.toolsShown]).toEqual(['off', false]);
+});
+
+test('Draw ends with the ink: drawings turned off while Draw is on gives the page its scrolling back', async () => {
+  const editor = handle();
+  const { result, rerender } = await renderHook((next: ReturnType<typeof props>) => usePageInk(next), { initialProps: props(editor) });
+  await act(async () => result.current.setDraw(true));
+  expect([result.current.draw, result.current.mode]).toEqual([true, 'draw']);
+  mockDrawings = false;
+  await rerender(props(editor));
+  expect([result.current.active, result.current.draw, result.current.ink]).toEqual([false, false, null]);
 });

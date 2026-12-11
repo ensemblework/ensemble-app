@@ -25,6 +25,7 @@ import { Icon } from '@/components/icon';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
 import { MarkdownView } from '@/components/markdown-view';
 import { readableContent } from '@/components/readable-column';
+import { usePaneWidth } from '@/components/split-view';
 import type { PageEditorHandle, PageEditorState, PageMentionTarget, PageSuggestion } from '@/dom/page-editor/commands';
 import { colors, radius, size, space, type } from '@/theme';
 import { goBackOr } from '@/utils/go-back';
@@ -33,7 +34,7 @@ import { haptics } from '@/utils/haptics';
 import { KeyboardToolbar, StylePanel, type ToolbarPanel } from './editor-toolbar';
 import { pageIcon } from './format';
 import { pageHref } from './links';
-import { INK_ROW_MARGIN, LostInkBar, PageInkPalette, PageInkRow } from './page-ink-tools';
+import { INK_ROW_MARGIN, inkRowWidth, PageInkPalette, PageInkRow, PageInkStatus } from './page-ink-tools';
 import { PageMenu } from './page-menu';
 import { PageSheet } from './page-sheet';
 import { EditorHost, EditorSkeleton } from './page-editor-host';
@@ -41,7 +42,7 @@ import { PageProperties } from './page-properties';
 import { PagesSnackbar } from './pages-snackbar';
 import { insertRows, mentionRows, slashRows, type SuggestionRow } from './page-suggestions';
 import { SuggestionList } from './suggestion-list';
-import { usePageInk } from './use-page-ink';
+import { INK_LOAD_FAILED, usePageInk } from './use-page-ink';
 import { drawingScope } from './use-whiteboard-sync';
 
 const SIDE = 22;
@@ -439,10 +440,29 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
     ) : null;
 
   // Ink that isn't saved yet says so, as the web's status line does (a page whose ink is saved shows nothing).
-  const inkProblem =
-    pageInk.status === 'device' ? 'Ink saved on this device. It goes up when you are back online.' : pageInk.status === 'failed' ? `Ink couldn't be saved.${pageInk.reason ? ` ${pageInk.reason}` : ''}` : pageInk.status === 'off' ? 'Drawing is turned off in this space. Your ink stays on this device.' : null;
+  const inkProblem = pageInk.loadFailed
+    ? INK_LOAD_FAILED
+    : pageInk.status === 'device' ? 'Ink saved on this device. It goes up when you are back online.' : pageInk.status === 'failed' ? `Ink couldn't be saved.${pageInk.reason ? ` ${pageInk.reason}` : ''}` : pageInk.status === 'off' ? 'Drawing is turned off in this space. Your ink stays on this device.' : null;
 
   const inkPalette = paletteOpen && inkRow && pageInk.state ? <PageInkPalette state={pageInk.state} onCommand={pageInk.command} /> : null;
+  // The ink's status floats beside the row (under it on an iPad, above it on a phone), so it never moves the text.
+  const lost = pageInk.state?.lost ?? 0;
+  const inkStatus =
+    pageInk.active && editable && (lost || inkProblem) ? (
+      <PageInkStatus
+        lost={lost}
+        problem={inkProblem}
+        failed={pageInk.loadFailed || pageInk.status === 'failed'}
+        onShow={() => pageInk.command({ type: 'showLost' })}
+        onDelete={() => pageInk.command({ type: 'deleteLost' })}
+        onRetry={pageInk.loadFailed ? pageInk.retryLoad : undefined}
+      />
+    ) : null;
+  // iPad: the row floats on the title's line at the header's trailing end; while the page has ink the title stops
+  // short of it (from the start, so nothing moves when the first stroke brings the row).
+  const paneWidth = usePaneWidth();
+  const column = Math.min(paneWidth, size.readable);
+  const titleInset = split && pageInk.active && editable ? Math.max(0, (paneWidth + column) / 2 - SIDE - (paneWidth - space.lg - inkRowWidth('draw')) + space.sm) : 0;
   // VoiceOver hears when ink isn't saved (an alert role is not read out on iOS).
   useEffect(() => {
     if (inkProblem) AccessibilityInfo.announceForAccessibility(inkProblem);
@@ -530,10 +550,10 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
               placeholder={NEW_PAGE_TITLE}
               placeholderTextColor={colors.mu2}
               accessibilityLabel="Title"
-              style={[type.pageTitle, { marginTop: icon ? space.md : 0, marginBottom: 14, padding: 0 }]}
+              style={[type.pageTitle, { marginTop: icon ? space.md : 0, marginBottom: 14, marginRight: titleInset, padding: 0 }]}
             />
           ) : (
-            <View style={{ marginTop: icon ? space.md : 0, marginBottom: 14, height: type.pageTitle.lineHeight, justifyContent: 'center' }}>
+            <View style={{ marginTop: icon ? space.md : 0, marginBottom: 14, marginRight: titleInset, height: type.pageTitle.lineHeight, justifyContent: 'center' }}>
               <LoadingSkeleton height={26} width="70%" />
             </View>
           )}
@@ -543,17 +563,6 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
             <PropertiesSkeleton rows={isTask ? 4 : 1} />
           )}
           <View style={{ height: 1, backgroundColor: colors.line, marginTop: space.md, marginBottom: space.lg }} />
-          {/* The ink's status line, above the text as on the web: marks that lost their place, and ink that isn't saved. */}
-          {pageInk.active && editable && (pageInk.state?.lost || inkProblem) ? (
-            <View style={{ gap: space.xs, marginBottom: space.md }}>
-              {pageInk.state?.lost ? <LostInkBar count={pageInk.state.lost} onShow={() => pageInk.command({ type: 'showLost' })} onDelete={() => pageInk.command({ type: 'deleteLost' })} /> : null}
-              {inkProblem ? (
-                <AppText variant="caption" style={{ color: pageInk.status === 'failed' ? colors.red : colors.tx2 }}>
-                  {inkProblem}
-                </AppText>
-              ) : null}
-            </View>
-          ) : null}
           {version?.fromNotes ? (
             <AppText variant="caption" style={{ marginBottom: space.md }}>
               This task has notes but no page yet. Edit it on the web, which turns the notes into a page.
@@ -632,8 +641,9 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
         <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 10 }}>
           <SaveBanner status={state.status} error={state.error} onRetry={retry} onReload={() => void reload()} onKeep={() => void overwrite()} />
           {/* A phone: the ink's tools at the bottom, where the hand is (the header has no room for them). */}
-          {!split && inkRow ? (
+          {!split && (inkRow || inkStatus) ? (
             <View pointerEvents="box-none" style={{ alignItems: 'center', gap: space.xs, marginBottom: space.sm, paddingHorizontal: INK_ROW_MARGIN }}>
+              {inkStatus}
               {inkPalette}
               {inkRow}
             </View>
@@ -659,10 +669,11 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
 
       {/* iPad: the ink's tool row floats under the header, at its trailing end under Draw (the header's middle has no room
           with the list beside it), clear of the title and the start of the text, and takes no room from the page. */}
-      {inkRow && split ? (
+      {(inkRow || inkStatus) && split ? (
         <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, top: headerOverlap + space.sm, alignItems: 'flex-end', paddingHorizontal: space.lg, gap: space.xs }}>
           {inkRow}
           {inkPalette}
+          {inkStatus}
         </View>
       ) : null}
 

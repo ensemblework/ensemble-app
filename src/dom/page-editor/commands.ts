@@ -71,7 +71,9 @@ export interface PageEditorHandle {
   flush(): void;
   /**
    * Pen ink (while the page has ink on): the page's live elements whole, in parts. Once every part of a
-   * generation has landed the editor says so (`onInkLoaded`); native sends again until it does.
+   * generation has landed the editor says so (`onInkLoaded`); native sends again (a new generation of the same
+   * `ask`) until it does. The editor starts its ink from an ask once: a later generation of an ask it already took
+   * is only acknowledged, so its undo and any stroke made since stay.
    */
   inkLoad(load: PageInkLoad): void;
   /** Copies from elsewhere, set as given (another device's changes, the server's copy that won). */
@@ -135,5 +137,9 @@ export type PageInkCommand =
   | { type: 'showLost' }
   | { type: 'deleteLost' };
 
-/** One part of the page's ink sent whole (its live strokes; a big page goes in several). */
-export type PageInkLoad = { generation: number; part: number; parts: number; elements: InkElementJson[] };
+/**
+ * One part of the page's ink sent whole (its live strokes; a big page goes in several). `ask` names why native
+ * sent it (the editor started, the sync read the page again): every resend of one ask carries the same `ask` and a
+ * newer `generation`.
+ */
+export type PageInkLoad = { ask: number; generation: number; part: number; parts: number; elements: InkElementJson[] };

@@ -5,7 +5,7 @@ import type { DrawingTarget, StoredElement } from '@/api/hub/drawing';
 import type { DrawingSync, SaveStatus } from '@/api/hub/drawing-sync';
 import { useModuleOn } from '@/api/hub/shell';
 import type { PageTarget } from '@/api/hub/pages';
-import type { InkElementJson, InkModeName, PageEditorHandle, PageInkCommand, PageInkLoad, PageInkState } from '@/dom/page-editor/commands';
+import type { InkElementJson, InkModeName, PageEditorHandle, PageInkCommand, PageInkState } from '@/dom/page-editor/commands';
 import { haptics } from '@/utils/haptics';
 
 import { showPagesSnackbar } from './pages-snackbar';
@@ -38,6 +38,9 @@ export function inkFrameId(target: PageTarget): string {
 export const INK_PART_BYTES = 500_000;
 /** Until the editor says the page's ink has landed, it is sent again this long after (then longer). */
 export const INK_RESEND_MS = [1_000, 2_000, 5_000];
+/** Sends of one ask before the page says its ink couldn't be shown (about 18 s), with Try again. */
+export const INK_SEND_TRIES = 5;
+export const INK_LOAD_FAILED = "Ink couldn't be shown on this page.";
 
 /** The page's live strokes in parts of about `bytes` each (tombstones stay out: the editor never shows them). */
 export function inkParts(elements: readonly StoredElement[], bytes = INK_PART_BYTES): InkElementJson[][] {
@@ -100,10 +103,15 @@ export function usePageInk(options: { target: PageTarget; editable: boolean; has
   const status = statusText as SaveStatus;
   const reason = reasonParts.join('|') || null;
 
-  // Each whole send has its own generation; the editor acknowledges the newest it took in full.
+  // Each reason to send the ink whole (the editor started, the sync read the page again, a new sync, Try again) is
+  // one ask; each send of it is a generation (`askFrom` is the ask's first). The editor acknowledges each generation
+  // it put together; any of the current ask's ends it. An ack never sends: only a new ask or the resend timer does.
   const generation = useRef(0);
+  const askFrom = useRef(1);
   const acked = useRef(0);
-  const [ackCount, setAckCount] = useState(0);
+  const [resendDue, setResendDue] = useState(0);
+  // The ask whose sends ran out unanswered (the page says so, with Try again).
+  const [failed, setFailed] = useState<{ sync: DrawingSync; wanted: number } | null>(null);
   const resend = useRef<ReturnType<typeof setTimeout> | null>(null);
   const attempt = useRef(0);
   const sentFor = useRef({ sync: null as DrawingSync | null, wanted: -1 });
@@ -113,36 +121,43 @@ export function usePageInk(options: { target: PageTarget; editable: boolean; has
       resend.current = null;
     };
     if (!sync || !loaded || wanted === 0) return clear;
-    // Done for this ask (and this sync): the editor has the page's ink.
-    if (sentFor.current.sync === sync && sentFor.current.wanted === wanted && acked.current >= generation.current) return clear;
-    if (sentFor.current.sync !== sync || sentFor.current.wanted !== wanted) attempt.current = 0;
-    sentFor.current = { sync, wanted };
-    const send = () => {
-      generation.current += 1;
-      const parts = inkParts(sync.getSnapshot().elements);
-      const mine = generation.current;
-      parts.forEach((elements, part) => {
-        const load: PageInkLoad = { generation: mine, part, parts: parts.length, elements };
-        editor.current?.inkLoad(load);
-      });
-      // Not acknowledged in time (the web view's handle was not there yet, or it restarted): send it again.
-      resend.current = setTimeout(() => {
-        resend.current = null;
-        if (acked.current < mine) {
-          attempt.current += 1;
-          setAckCount((count) => count + 1);
-        }
-      }, INK_RESEND_MS[Math.min(attempt.current, INK_RESEND_MS.length - 1)]);
-    };
+    if (sentFor.current.sync !== sync || sentFor.current.wanted !== wanted) {
+      sentFor.current = { sync, wanted };
+      attempt.current = 0;
+      askFrom.current = generation.current + 1;
+    }
+    // Done for this ask: the editor has the page's ink.
+    if (acked.current >= askFrom.current) return clear;
+    const ask = askFrom.current;
+    generation.current += 1;
+    const mine = generation.current;
+    const parts = inkParts(sync.getSnapshot().elements);
+    parts.forEach((elements, part) => editor.current?.inkLoad({ ask, generation: mine, part, parts: parts.length, elements }));
+    // Not acknowledged in time (the web view's handle was not there yet, or it restarted): send it again, a few
+    // times, then say so.
     clear();
-    send();
+    resend.current = setTimeout(() => {
+      resend.current = null;
+      if (acked.current >= ask) return;
+      if (attempt.current + 1 >= INK_SEND_TRIES) {
+        setFailed({ sync, wanted });
+        return;
+      }
+      attempt.current += 1;
+      setResendDue((count) => count + 1);
+    }, INK_RESEND_MS[Math.min(attempt.current, INK_RESEND_MS.length - 1)]);
     return clear;
-  }, [sync, loaded, wanted, ackCount, editor]);
+  }, [sync, loaded, wanted, resendDue, editor]);
   const onInkLoaded = useCallback((loadedGeneration: number) => {
     if (loadedGeneration <= acked.current) return;
     acked.current = loadedGeneration;
-    setAckCount((count) => count + 1);
+    // An earlier ask's answer changes nothing: the current one is still sent until it is answered.
+    if (loadedGeneration < askFrom.current) return;
+    if (resend.current) clearTimeout(resend.current);
+    resend.current = null;
+    setFailed(null);
   }, []);
+  const inkLoadFailed = Boolean(sync && failed && failed.sync === sync && failed.wanted === wanted);
 
   // The editors (by instance) that said they are ready on this page.
   const started = useRef(new Set<string>());
@@ -164,8 +179,10 @@ export function usePageInk(options: { target: PageTarget; editable: boolean; has
     if (sync && started.current.size > 0) askWhole();
   }, [sync, askWhole]);
 
-  const mode = inkModeFor(editable, draw);
   const active = Boolean(sync);
+  // Draw ends with the ink (drawings turned off, the page read-only): the page scrolls again.
+  const drawing = active && editable && draw;
+  const mode = inkModeFor(editable, drawing);
   // Leaving the app ends any stroke: nothing is held still after it.
   useEffect(() => {
     const subscription = AppState.addEventListener('change', () => setBusy(false));
@@ -189,7 +206,27 @@ export function usePageInk(options: { target: PageTarget; editable: boolean; has
   const toolsShown = Boolean(active && editable && state && (state.penSeen || mode === 'draw'));
   const shownStatus: SaveStatus | null = active && loaded ? status : null;
 
-  return { active, ink, mode, draw, setDraw, state, busy: active && busy, toolsShown, status: shownStatus, reason, onInk, onInkState, onInkBusy, onInkMode, onInkLoaded, onEditorReady, command };
+  return {
+    active,
+    ink,
+    mode,
+    draw: drawing,
+    setDraw,
+    state,
+    busy: active && busy,
+    toolsShown,
+    status: shownStatus,
+    reason,
+    loadFailed: inkLoadFailed,
+    retryLoad: askWhole,
+    onInk,
+    onInkState,
+    onInkBusy,
+    onInkMode,
+    onInkLoaded,
+    onEditorReady,
+    command,
+  };
 }
 
 const noSubscribe = () => () => {};

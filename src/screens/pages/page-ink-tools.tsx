@@ -16,8 +16,8 @@ import { HIGHLIGHTER_COLORS, HIGHLIGHTER_WIDTHS, PEN_COLORS, PEN_WIDTHS } from '
  * first stroke moves nothing): on an iPad floating under the header at its trailing end, under Draw (the header's
  * middle has no room with the list beside it); on a phone at the bottom, where the floating buttons are. Every
  * target is 44 pt, and the row fits a 375 pt phone in Draw (`inkRowWidth`). The colours and widths are the web's
- * own (src/vendor/ink/theme.ts), shown as the dark page draws them. `LostInkBar` is the line above the text when
- * marks lost their place: Show and Delete.
+ * own (src/vendor/ink/theme.ts), shown as the dark page draws them. `PageInkStatus` floats beside the row: marks
+ * that lost their place (Show and Delete), ink not saved yet, and ink that couldn't be shown (Try again).
  */
 
 const TOOLS: readonly { tool: InkToolName; icon: IconName; label: string }[] = [
@@ -155,6 +155,27 @@ export function PageInkPalette({ state, onCommand }: { state: PageInkState; onCo
           </Pressable>
         ))}
       </View>
+    </GlassSurface>
+  );
+}
+
+/**
+ * The ink's status beside the tool row, as the web docks it under its row: marks that lost their place, ink not
+ * saved yet, or ink that couldn't be shown (with Try again). It floats, so it never moves the text or the ink on
+ * it as it comes and goes.
+ */
+export function PageInkStatus({ lost, problem, failed, onShow, onDelete, onRetry }: { lost: number; problem: string | null; failed: boolean; onShow: () => void; onDelete: () => void; onRetry?: () => void }) {
+  return (
+    <GlassSurface style={{ borderRadius: radius.lg, paddingHorizontal: space.md, maxWidth: inkRowWidth('draw') }}>
+      {lost ? <LostInkBar count={lost} onShow={onShow} onDelete={onDelete} /> : null}
+      {problem ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.xs, minHeight: TARGET }}>
+          <AppText variant="caption" style={{ color: failed ? colors.red : colors.tx2, flexShrink: 1 }}>
+            {problem}
+          </AppText>
+          {onRetry ? <TextButton label="Try again" accessibilityLabel="Try showing the ink again" onPress={onRetry} /> : null}
+        </View>
+      ) : null}
     </GlassSurface>
   );
 }

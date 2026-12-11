@@ -7,7 +7,8 @@
  *   node scripts/sync-ink.mjs --from <ensemble checkout> [--commit <sha>]   copy (default: that checkout's origin/main)
  *   node scripts/sync-ink.mjs --check                                      the copies are as synced (pnpm check)
  *   node scripts/sync-ink.mjs --check --from <ensemble checkout>           ...and match the commit in SOURCE.json
- *   node scripts/sync-ink.mjs --verify                                     ...fetching that commit from GitHub (PR checklist)
+ *   node scripts/sync-ink.mjs --verify                                     ...fetching that commit from GitHub, and
+ *                                                                          checking it is on main there (PR checklist)
  *
  * Files are read from the commit (`git show`), not the checkout's working tree. Only import specifiers change:
  * the drawing package and the web's undo helper point at their copies here, the web's block-id rules at the
@@ -167,14 +168,28 @@ function sync(from, commitArg) {
   console.log(`sync-ink: ${files.length} files from ${REPO}@${commit.slice(0, 10)}.`);
 }
 
-/** `--check --from` against the pinned commit fetched from GitHub alone (ensemblework/ensemble is public). */
-function verify() {
+/** Whether `commit` is on ensemblework/ensemble's main, by GitHub's compare (main is ahead of it, or it is main). */
+async function onMainOnGitHub(commit) {
+  const response = await fetch(`https://api.github.com/repos/${REPO}/compare/${commit}...main`, { headers: { accept: 'application/vnd.github+json', 'user-agent': 'ensemble-app-sync-ink' } });
+  if (!response.ok) throw new Error(`GitHub's compare answered ${response.status}.`);
+  const { status } = await response.json();
+  return status === 'ahead' || status === 'identical';
+}
+
+/**
+ * `--check --from` against the pinned commit fetched from GitHub alone (ensemblework/ensemble is public), after
+ * GitHub confirms the commit is on main (a shallow fetch cannot show that).
+ */
+async function verify() {
   const source = JSON.parse(readFileSync(join(ROOT, SOURCE_FILE), 'utf8'));
+  if (!(await onMainOnGitHub(source.commit))) {
+    console.error(`sync-ink: ${source.commit.slice(0, 10)} is not on ${REPO}'s main.`);
+    process.exit(1);
+  }
   const dir = mkdtempSync(join(tmpdir(), 'sync-ink-'));
   try {
     git(dir, ['init', '-q']);
     git(dir, ['fetch', '-q', '--depth', '1', `https://github.com/${REPO}.git`, source.commit]);
-    git(dir, ['update-ref', 'refs/remotes/origin/main', source.commit]);
     check(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -183,7 +198,7 @@ function verify() {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const from = argument('--from');
-  if (process.argv.includes('--verify')) verify();
+  if (process.argv.includes('--verify')) await verify();
   else if (process.argv.includes('--check')) check(from);
   else if (from) sync(from, argument('--commit'));
   else {

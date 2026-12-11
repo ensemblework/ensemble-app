@@ -24,16 +24,18 @@ test('the inbox is emptied once the ink took it', () => {
   expect(inbox.current()).toBeNull();
 });
 
-test('a whole send in parts gives the page once every part of the newest send came', () => {
+test('a whole send in parts gives the page once every part of the newest send came, fresh once per ask', () => {
   const parts = new PageInkParts();
-  const ids = (result: ReturnType<PageInkParts['add']>) => result && { generation: result.generation, ids: result.elements.map((element: { id: string }) => element.id) };
-  // Parts may arrive in any order; the page is put together in part order.
-  expect(parts.add({ generation: 1, part: 1, parts: 2, elements: [stroke('c')] })).toBeNull();
-  expect(ids(parts.add({ generation: 1, part: 0, parts: 2, elements: [stroke('a'), stroke('b')] }))).toEqual({ generation: 1, ids: ['a', 'b', 'c'] });
-  // A newer send overtakes an older one: the older's late part is dropped.
-  expect(parts.add({ generation: 3, part: 0, parts: 2, elements: [stroke('x')] })).toBeNull();
-  expect(parts.add({ generation: 2, part: 1, parts: 2, elements: [stroke('old')] })).toBeNull();
-  expect(ids(parts.add({ generation: 3, part: 1, parts: 2, elements: [stroke('y')] }))).toEqual({ generation: 3, ids: ['x', 'y'] });
-  // The same send again (native heard no answer) is put together again, and an empty page is one part.
-  expect(ids(parts.add({ generation: 3, part: 0, parts: 1, elements: [] }))).toEqual({ generation: 3, ids: [] });
+  const shown = (result: ReturnType<PageInkParts['add']>) => result && { generation: result.generation, fresh: result.fresh, ids: result.elements.map((element: { id: string }) => element.id) };
+  // Parts may arrive in any order; the page is put together in part order, and the first of an ask starts the ink.
+  expect(parts.add({ ask: 1, generation: 1, part: 1, parts: 2, elements: [stroke('c')] })).toBeNull();
+  expect(shown(parts.add({ ask: 1, generation: 1, part: 0, parts: 2, elements: [stroke('a'), stroke('b')] }))).toEqual({ generation: 1, fresh: true, ids: ['a', 'b', 'c'] });
+  // Native's resend of the same ask crossing a slow answer: acknowledged, and the ink is not started again.
+  expect(shown(parts.add({ ask: 1, generation: 2, part: 0, parts: 1, elements: [stroke('a')] }))).toEqual({ generation: 2, fresh: false, ids: ['a'] });
+  // A new ask (the page read again) starts the ink again; a newer send overtakes an older one, whose late part is dropped.
+  expect(parts.add({ ask: 3, generation: 4, part: 0, parts: 2, elements: [stroke('x')] })).toBeNull();
+  expect(parts.add({ ask: 3, generation: 3, part: 1, parts: 2, elements: [stroke('old')] })).toBeNull();
+  expect(shown(parts.add({ ask: 3, generation: 4, part: 1, parts: 2, elements: [stroke('y')] }))).toEqual({ generation: 4, fresh: true, ids: ['x', 'y'] });
+  // An empty page is one part.
+  expect(shown(parts.add({ ask: 5, generation: 5, part: 0, parts: 1, elements: [] }))).toEqual({ generation: 5, fresh: true, ids: [] });
 });

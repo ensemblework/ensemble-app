@@ -24,14 +24,17 @@ export class PageInkInbox {
 
 /**
  * The parts of one whole send (`inkLoad`), put together: `add` gives the page once every part of the newest
- * generation has come. An older generation's part (a send overtaken by a newer one) is dropped; the same
- * generation sent again (native heard no answer) is put together again.
+ * generation has come, with `fresh` when it is the first of its ask to complete (the ink starts from it). A later
+ * generation of an ask already taken (native's resend crossing a slow answer) completes with `fresh` false: it is
+ * acknowledged, and the ink keeps its undo and any stroke made since. An older generation's part (a send
+ * overtaken by a newer one) is dropped.
  */
 export class PageInkParts {
   private generation = 0;
   private received = new Map<number, readonly InkElement[]>();
+  private taken: number | null = null;
 
-  add(load: { generation: number; part: number; parts: number; elements: readonly InkElement[] }): { generation: number; elements: InkElement[] } | null {
+  add(load: { ask: number; generation: number; part: number; parts: number; elements: readonly InkElement[] }): { generation: number; fresh: boolean; elements: InkElement[] } | null {
     if (load.generation < this.generation) return null;
     if (load.generation > this.generation) {
       this.generation = load.generation;
@@ -42,6 +45,8 @@ export class PageInkParts {
     const elements: InkElement[] = [];
     for (let part = 0; part < load.parts; part += 1) elements.push(...(this.received.get(part) ?? []));
     this.received = new Map();
-    return { generation: load.generation, elements };
+    const fresh = this.taken !== load.ask;
+    this.taken = load.ask;
+    return { generation: load.generation, fresh, elements };
   }
 }
