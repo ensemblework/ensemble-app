@@ -1,4 +1,4 @@
-// Vendored from ensemblework/ensemble@273e0890197cfc0b0fda4aa0307abfe418a0c67a packages/drawing/src/index.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
+// Vendored from ensemblework/ensemble@82e713ec4216db26b032cf072d5769aac1ec87fe packages/drawing/src/index.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
 export * from "./types";
 export * from "./limits";
 export { compareIndex, isIndexKey, keyBetween, keysBetween, orderElements } from "./order";
@@ -8,6 +8,7 @@ export {
   ELEMENT_KEYS,
   isSafeLink,
   isStorableString,
+  storableSlice,
   jsonBytes,
   sanitizeForSave,
   validateBatch,
@@ -26,11 +27,16 @@ export {
   blockAnchorFor,
   elementBox,
   ensembleData,
+  findLineIndex,
+  framesOf,
   freeElement,
   nodeAnchorFor,
   placeElement,
   type AnchorFrame,
+  type AnchorFrames,
+  type BlockLineText,
   type Box,
+  type PlaceCopy,
   type Placement,
   type PlacementState,
   type Rect,
@@ -44,6 +50,7 @@ export {
   distanceToSegment,
   frameBounds,
   framePoints,
+  framePolylines,
   inkColor,
   inkOnNodes,
   inkToSvg,
@@ -52,7 +59,9 @@ export {
   pointsBounds,
   polylineWithin,
   rescaleStroke,
+  placeCopies,
   samePlace,
+  strokeGroupGap,
   strokeOptions,
   strokeOutline,
   strokeRadius,

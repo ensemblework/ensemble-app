@@ -1,4 +1,4 @@
-// Vendored from ensemblework/ensemble@273e0890197cfc0b0fda4aa0307abfe418a0c67a apps/hub-web/lib/undo-ui.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
+// Vendored from ensemblework/ensemble@82e713ec4216db26b032cf072d5769aac1ec87fe apps/hub-web/lib/undo-ui.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
 /** "Undo: Deleted “Roadmap”". The API's labels name the action in the past tense. */
 export function undoButtonLabel(verb: "Undo" | "Redo", label: string | null | undefined): string {
   const text = label?.trim();

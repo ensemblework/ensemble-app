@@ -1,8 +1,8 @@
-// Vendored from ensemblework/ensemble@273e0890197cfc0b0fda4aa0307abfe418a0c67a apps/hub-web/components/ink/geometry.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
+// Vendored from ensemblework/ensemble@82e713ec4216db26b032cf072d5769aac1ec87fe apps/hub-web/components/ink/geometry.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
 import { type Placement, type StrokePlace, pointsBounds } from "@/vendor/drawing";
 import type { Bounds, Point } from "./element";
 
-export { framePoints, frameBounds, placeStroke, rescaleStroke, samePlace } from "@/vendor/drawing";
+export { framePoints, framePolylines, frameBounds, placeCopies, placeStroke, rescaleStroke, samePlace } from "@/vendor/drawing";
 export type { Placement, StrokePlace };
 
 /** Box of absolute points, unpadded. */
