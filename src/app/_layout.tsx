@@ -93,6 +93,8 @@ export default function RootLayout() {
                   <Stack.Screen name="assign" options={{ presentation: 'modal', contentStyle: { backgroundColor: colors.sheet, paddingTop: modalTop } }} />
                   {/* The view-only file sheet draws its own Close and Share. */}
                   <Stack.Screen name="file/[id]" options={{ presentation: 'formSheet', sheetAllowedDetents: [0.92], sheetGrabberVisible: true, contentStyle: { backgroundColor: colors.sheet } }} />
+                  {/* A file with pen ink on it (a tablet): pushed full screen, with the native back button. */}
+                  <Stack.Screen name="annotate/[id]" options={pushOptions} />
                   <Stack.Screen name="dev" />
                 </Stack.Protected>
                 <Stack.Protected guard={!signedIn}>

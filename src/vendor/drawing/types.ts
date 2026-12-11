@@ -1,4 +1,4 @@
-// Vendored from ensemblework/ensemble@273e0890197cfc0b0fda4aa0307abfe418a0c67a packages/drawing/src/types.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
+// Vendored from ensemblework/ensemble@82e713ec4216db26b032cf072d5769aac1ec87fe packages/drawing/src/types.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
 // Structural types for the Excalidraw 0.18.1 element subset Ensemble stores. They mirror
 // `@excalidraw/excalidraw`'s `element/types.d.ts` without importing the package, so hub-api, tests
 // and the ink layer never load Excalidraw.
@@ -55,13 +55,32 @@ export interface TextAnchor {
 }
 
 /**
+ * A line inside a block (a list item, a line of a quote or of a toggle's body), found again by its words and
+ * the lines beside it: `quote` is the line's words, `prefix` the end of the line before it and `suffix` the
+ * start of the line after it ("" when it is the block's first or last line), `start` where the line began in
+ * the block's text when it was drawn (a hint), and `dy` how far the line's top was below the block's top then,
+ * in the units of the ink's own x and y.
+ */
+export interface AnchorLine {
+  quote: string;
+  prefix?: string;
+  suffix?: string;
+  start: number;
+  dy: number;
+}
+
+/**
  * Other ink in a page (handwriting in a writing space, margin notes, drawings beside a paragraph): an
  * offset from the block's top-left. `customData.ensemble.w` is the column width when it was drawn, and the
- * ink scales uniformly with the column.
+ * ink scales uniformly with the column. With `line`, ink beside one line inside the block follows that line:
+ * a host that finds the line measures the ink's y from `line.dy` (scaled with the column) above the line's top
+ * instead of from the block's top. x and y stay an offset from the block's top-left, so a client that does not
+ * know `line`, or a host that cannot find the line, places the ink where it was drawn in the block.
  */
 export interface BlockAnchor {
   kind: "block";
   id: string;
+  line?: AnchorLine;
 }
 
 /** Ink inside a diagram block: an offset from the node's position; `w`, `h` are its size when attached. */
@@ -96,6 +115,11 @@ export interface EnsembleData {
   text?: string;
   /** Whiteboard text-ink attachment: the stroke shares an innermost group with exactly one text element. */
   attached?: true;
+  /**
+   * Set by Ensemble when an agent recoloured or re-widthed ink it did not write: still the writer's hand (read as
+   * theirs), but its colour and width are not learned as their pen's.
+   */
+  restyled?: "agent";
 }
 
 export interface CustomData {

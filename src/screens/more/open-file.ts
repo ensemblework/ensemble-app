@@ -2,10 +2,13 @@ import { Directory, File } from 'expo-file-system';
 import { router } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import { useCallback, useState } from 'react';
-import { Alert } from 'react-native';
+import { Alert, useWindowDimensions } from 'react-native';
 
 import { downloadDocument, type FileRecord } from '@/api/hub/documents';
 import { fileExtension, fileGroup, formatBytes } from '@/api/hub/documents-view';
+import { annotationKind } from '@/api/hub/file-ink';
+import { useModuleOn } from '@/api/hub/shell';
+import { TABLET_SHORT_SIDE } from '@/components/tablet-rotation';
 
 import { showActionSheet } from './web';
 
@@ -17,9 +20,14 @@ import { showActionSheet } from './web';
  *   cache first; it is never drawn inside the app.
  * Quick Look is `File.preview` from expo-file-system (in Expo Go). The mockup's
  * "Open in Files" needs native code the app does not have; Share offers "Open in".
+ * On a tablet, a PDF or a picture also offers Annotate first: the file opens in the
+ * app with pen ink on it (`/annotate/[id]`), with the drawings module on.
  */
 export function useOpenFile() {
   const [busyId, setBusyId] = useState<string | null>(null);
+  const window = useWindowDimensions();
+  const drawings = useModuleOn('drawings');
+  const annotates = drawings && canAnnotateOn(window.width, window.height);
 
   const act = useCallback(async (file: FileRecord, action: 'look' | 'save' | 'share') => {
     setBusyId(file.id);
@@ -55,13 +63,14 @@ export function useOpenFile() {
         title: file.filename,
         message: [fileExtension(file).toUpperCase(), formatBytes(file.byteSize)].filter(Boolean).join(' · '),
         actions: [
+          ...(annotates && annotationKind(file) ? [{ label: 'Annotate', onPress: () => router.push({ pathname: '/annotate/[id]', params: { id: file.id } }) }] : []),
           { label: 'Quick Look', onPress: () => void act(file, 'look') },
           { label: 'Save to Files', onPress: () => void act(file, 'save') },
           { label: 'Share…', onPress: () => void act(file, 'share') },
         ],
       });
     },
-    [act],
+    [act, annotates],
   );
 
   return { open, share: (file: FileRecord) => act(file, 'share'), busyId };
@@ -70,4 +79,9 @@ export function useOpenFile() {
 async function shareLocal(local: File, file: Pick<FileRecord, 'filename' | 'mediaType'>) {
   if (!(await Sharing.isAvailableAsync())) throw new Error('Sharing is not available on this device.');
   await Sharing.shareAsync(local.uri, { mimeType: file.mediaType, dialogTitle: file.filename });
+}
+
+/** Annotation is for tablets: a window whose shorter side is a tablet's (src/components/tablet-rotation.ts). */
+export function canAnnotateOn(width: number, height: number): boolean {
+  return Math.min(width, height) >= TABLET_SHORT_SIDE;
 }

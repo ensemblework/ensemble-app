@@ -1,4 +1,4 @@
-/* Vendored from ensemblework/ensemble@273e0890197cfc0b0fda4aa0307abfe418a0c67a apps/hub-web/components/ink/ink.css by scripts/sync-ink.mjs. Do not edit: change the web, then sync. */
+/* Vendored from ensemblework/ensemble@82e713ec4216db26b032cf072d5769aac1ec87fe apps/hub-web/components/ink/ink.css by scripts/sync-ink.mjs. Do not edit: change the web, then sync. */
 /* Ensemble ink layer: the frame SVGs, the input surface, the tool row, and the selection bar.
    The bar follows the canvas bars in components/diagrams/diagrams.css at pen size: 4px padding
    around 44px targets, so a 16px bar radius and 12px button radius stay concentric. */

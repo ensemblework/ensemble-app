@@ -1,0 +1,211 @@
+import { useQuery } from '@tanstack/react-query';
+import { Stack, useLocalSearchParams } from 'expo-router';
+import type { DOMProps } from 'expo/dom';
+import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { AccessibilityInfo, ActivityIndicator, View } from 'react-native';
+
+import { config } from '@/api/config';
+import { useDocument, type FileRecord } from '@/api/hub/documents';
+import { annotationKind, fileBase64, fileDrawApi, FILE_INK_PAGES_MAX } from '@/api/hub/file-ink';
+import { useModuleOn, useShell } from '@/api/hub/shell';
+import { AppText } from '@/components/app-text';
+import { ErrorState } from '@/components/error-state';
+import { GlassButton } from '@/components/glass-button';
+import { useHeaderOverlap } from '@/components/header-overlap';
+import type { InkModeName, PageInkState } from '@/dom/page-editor/commands';
+import FileAnnotate, { type FileAnnotateHandle } from '@/dom/file-annotate/file-annotate';
+import { base64Parts } from '@/dom/file-annotate/file-pages';
+import { colors, radius, space } from '@/theme';
+
+import { PageInkPalette, PageInkRow, PageInkStatus } from '../pages/page-ink-tools';
+import { PagesSnackbar } from '../pages/pages-snackbar';
+import { drawingScope } from '../pages/use-whiteboard-sync';
+import { useFileInk, type FileInkSummary } from './use-file-ink';
+
+/**
+ * A PDF or a picture with pen ink on it, on a tablet (docs/SYSTEM_DESIGN.md §3, "File annotation"; the web's
+ * annotation on a file's screen). Annotate in the file's sheet (src/screens/more/open-file.ts) opens it. The file
+ * downloads to the cache and its bytes go into the web view (src/dom/file-annotate), which draws the pages and the
+ * ink; each page's ink is the file's drawing on the hub (`/api/drawings/file/:id`), saved through a `DrawingSync`
+ * per page (use-file-ink.ts). A pen draws at once; Draw lets a finger draw too. The original file is never changed.
+ */
+
+const Annotate = memo(FileAnnotate);
+const DOM: DOMProps = { scrollEnabled: false, bounces: false, contentInsetAdjustmentBehavior: 'never' };
+/** The most of the file one message into the web view carries (base64 characters). */
+const FILE_PART_CHARS = 1_000_000;
+
+export function FileAnnotateScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const fileId = String(id ?? '');
+  const file = useDocument(fileId);
+  const title = file.data?.filename ?? 'File';
+  const header = <Stack.Screen options={{ title, headerTitle: title }} />;
+  const headerHeight = useHeaderOverlap();
+  const kind = file.data ? annotationKind(file.data) : null;
+
+  if (file.isError || (file.data && !kind)) {
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: headerHeight, justifyContent: 'center' }}>
+        {header}
+        <ErrorState
+          title={file.isError ? "Couldn't open this file" : "This file can't be annotated here"}
+          body={file.isError ? 'Check the connection and try again.' : 'PDFs and pictures can be annotated in the app. Annotate slides on the web.'}
+          onRetry={file.isError ? () => void file.refetch() : undefined}
+        />
+      </View>
+    );
+  }
+  if (!file.data || !kind) {
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: headerHeight, justifyContent: 'center' }}>
+        {header}
+        <ActivityIndicator color={colors.mu} accessibilityLabel="Opening the file" />
+      </View>
+    );
+  }
+  return <Annotation file={file.data} kind={kind} />;
+}
+
+function Annotation({ file, kind }: { file: FileRecord; kind: 'pdf' | 'image' }) {
+  const headerHeight = useHeaderOverlap();
+  const shell = useShell();
+  const accountId = shell.data?.user.id;
+  const scope = config.useMocks ? 'mock' : accountId ? drawingScope(config.apiUrl, accountId) : null;
+  // Ink needs the drawings module, as everywhere; without it the file only shows.
+  const drawings = useModuleOn('drawings');
+  const bytes = useQuery({
+    queryKey: ['documents', 'annotate-bytes', file.id, file.byteSize],
+    queryFn: () => fileBase64(file),
+    // The bytes cross into the web view once; they are not kept after the screen closes.
+    staleTime: Infinity,
+    gcTime: 0,
+    retry: 1,
+  });
+
+  const editor = useRef<FileAnnotateHandle | null>(null);
+  const [api] = useState(fileDrawApi);
+  const fileInk = useFileInk({ fileId: file.id, scope, on: drawings, api, editor });
+  const [instance, setInstance] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [pageCount, setPageCount] = useState(0);
+  const [shownPage, setShownPage] = useState(0);
+  const [inkState, setInkState] = useState<PageInkState | null>(null);
+  const [draw, setDraw] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const inkOn = drawings && pageCount <= FILE_INK_PAGES_MAX;
+  const mode: InkModeName = inkOn ? (draw ? 'draw' : 'pen') : 'off';
+
+  const { ready: inkReady, opened: inkOpened } = fileInk;
+  const onReady = useCallback(
+    (next: string) => {
+      inkReady(next);
+      setInstance(next);
+    },
+    [inkReady],
+  );
+  const onOpened = useCallback(
+    (pages: { width: number; height: number }[]) => {
+      inkOpened(pages);
+      setPageCount(pages.length);
+      setFailed(null);
+    },
+    [inkOpened],
+  );
+  const onFailed = useCallback((message: string) => setFailed(message), []);
+  const onInkMode = useCallback((next: InkModeName) => setDraw(next === 'draw'), []);
+
+  // The web view started (again) and the bytes are here: the file goes in, in parts.
+  useEffect(() => {
+    if (!instance || !bytes.data) return;
+    const parts = base64Parts(bytes.data, FILE_PART_CHARS);
+    const transfer = `${instance}-${Date.now()}`;
+    parts.forEach((part, index) => editor.current?.filePart(transfer, index, parts.length, part));
+  }, [instance, bytes.data]);
+
+  const toolsShown = Boolean(inkOn && inkState && (inkState.penSeen || mode === 'draw'));
+  const problem = inkProblem(fileInk.summary);
+  useEffect(() => {
+    if (problem) AccessibilityInfo.announceForAccessibility(problem);
+  }, [problem]);
+
+  const command = useCallback((next: Parameters<FileAnnotateHandle['inkCommand']>[0]) => editor.current?.inkCommand(next), []);
+
+  // Draw: a finger draws too (a pen draws without it). Shown once the file is open and takes ink.
+  const headerRight = inkOn && pageCount > 0 ? () => <GlassButton icon="draw" label="Draw" selected={draw} onPress={() => setDraw((on) => !on)} /> : undefined;
+  const header: ReactNode = <Stack.Screen options={{ title: file.filename, headerTitle: file.filename, headerRight }} />;
+
+  const loadError = bytes.isError ? (bytes.error instanceof Error ? bytes.error.message : "The file couldn't be downloaded.") : null;
+  if (loadError || failed) {
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: headerHeight, justifyContent: 'center' }}>
+        {header}
+        <ErrorState title="Couldn't open this file" body={loadError ?? failed ?? undefined} onRetry={loadError ? () => void bytes.refetch() : undefined} />
+      </View>
+    );
+  }
+
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      {header}
+      <View style={{ flex: 1, marginTop: headerHeight }}>
+        <Annotate
+          ref={editor}
+          fileId={file.id}
+          kind={kind}
+          mediaType={file.mediaType}
+          mode={mode}
+          inkPagesMax={FILE_INK_PAGES_MAX}
+          onReady={onReady}
+          onOpened={onOpened}
+          onFailed={onFailed}
+          onPageNear={fileInk.pageNear}
+          onPageShown={setShownPage}
+          onInk={fileInk.ink}
+          onInkState={setInkState}
+          onInkMode={onInkMode}
+          dom={DOM}
+        />
+      </View>
+
+      {/* The tool row floats under the header at its trailing end, under Draw, and takes no room from the pages. */}
+      {toolsShown || problem ? (
+        <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, top: headerHeight + space.sm, alignItems: 'flex-end', paddingHorizontal: space.lg, gap: space.xs }}>
+          {toolsShown && inkState ? <PageInkRow state={inkState} mode={mode} paletteOpen={paletteOpen} onPalette={setPaletteOpen} onCommand={command} onDone={() => setDraw(false)} paper="light" /> : null}
+          {toolsShown && inkState && paletteOpen ? <PageInkPalette state={inkState} onCommand={command} paper="light" /> : null}
+          {problem ? <PageInkStatus lost={0} problem={problem} failed={fileInk.summary.loadFailed || fileInk.summary.status === 'failed'} onShow={() => undefined} onDelete={() => undefined} onRetry={fileInk.summary.loadFailed ? fileInk.retryLoad : undefined} /> : null}
+        </View>
+      ) : null}
+
+      {pageCount > 1 ? (
+        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: space.xl, alignItems: 'center' }}>
+          <View style={{ paddingHorizontal: space.md, paddingVertical: space.xs, borderRadius: radius.capsule, backgroundColor: colors.s1, borderWidth: 1, borderColor: colors.line }}>
+            <AppText variant="caption" style={{ color: colors.tx2 }}>
+              Page {Math.min(shownPage + 1, pageCount)} of {pageCount}
+            </AppText>
+          </View>
+        </View>
+      ) : null}
+      {pageCount > FILE_INK_PAGES_MAX ? (
+        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: headerHeight + space.sm, alignItems: 'center' }}>
+          <AppText variant="caption" style={{ color: colors.mu }}>
+            This PDF has more than {FILE_INK_PAGES_MAX.toLocaleString('en-GB')} pages, so it can&apos;t be annotated.
+          </AppText>
+        </View>
+      ) : null}
+
+      <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, height: 120, bottom: space.xl + 40 }}>
+        <PagesSnackbar tabBar={false} />
+      </View>
+    </View>
+  );
+}
+
+/** What the screen says when the file's ink isn't saved (a file whose ink is saved shows nothing). */
+export function inkProblem(summary: FileInkSummary): string | null {
+  if (summary.loadFailed) return "The file's ink couldn't be loaded.";
+  if (summary.status === 'device') return 'Ink saved on this device. It goes up when you are back online.';
+  if (summary.status === 'failed') return `Ink couldn't be saved.${summary.reason ? ` ${summary.reason}` : ''}`;
+  if (summary.status === 'off') return 'Drawing is turned off in this space. Your ink stays on this device.';
+  return null;
+}

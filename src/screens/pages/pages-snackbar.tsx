@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { AccessibilityInfo, Pressable, View } from 'react-native';
 import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
 import { create } from 'zustand';
@@ -12,14 +12,17 @@ import { haptics } from '@/utils/haptics';
  * The Pages tab's snackbar: one line at the bottom after a change, with one action (Undo after a
  * delete, Open after a new card). It stays 5 seconds, or until the next one replaces it. Any
  * screen of the Pages tab can show one (`showPagesSnackbar`), also just before going back (the
- * page screen after a delete): the screen under it draws it.
+ * page screen after a delete): the screen under it draws it. Every screen mounts one, and only the
+ * one mounted last draws: the screen on top on a phone, the open detail on an iPad, where the list
+ * beside it would otherwise draw it a second time.
  */
 export type PagesSnackbarAction = { label: string; run: () => void };
 type Snackbar = { id: number; message: string; action?: PagesSnackbarAction };
 
-const useSnackbar = create<{ current: Snackbar | null }>()(() => ({ current: null }));
+const useSnackbar = create<{ current: Snackbar | null; drawers: number[] }>()(() => ({ current: null, drawers: [] }));
 
 let next = 0;
+let nextDrawer = 0;
 
 export function showPagesSnackbar(message: string, action?: PagesSnackbarAction) {
   next += 1;
@@ -36,7 +39,12 @@ const SHOWN_MS = 5000;
 
 /** Draw once per screen, last, so it floats over the content; `tabBar`: the screen shows the tab bar under it. */
 export function PagesSnackbar({ tabBar = true }: { tabBar?: boolean }) {
-  const current = useSnackbar((state) => state.current);
+  const [drawer] = useState(() => (nextDrawer += 1));
+  useEffect(() => {
+    useSnackbar.setState((state) => ({ drawers: [...state.drawers, drawer] }));
+    return () => useSnackbar.setState((state) => ({ drawers: state.drawers.filter((one) => one !== drawer) }));
+  }, [drawer]);
+  const current = useSnackbar((state) => (state.drawers.at(-1) === drawer ? state.current : null));
   const aboveBar = useAboveTabBar(space.md);
   const bottom = tabBar ? aboveBar : space.xl;
 
