@@ -31,7 +31,8 @@ Versions are pinned in `package.json`. Always add packages with `npx expo instal
 | Secrets | **`expo-secure-store`** | yes | Keychain / Keystore for the sign-in key |
 | Local cache | **`expo-sqlite`** (key-value store) | yes | Persist the query cache for instant start (later) |
 | Images | `expo-image` | yes | Caching, placeholders |
-| Files | `expo-file-system`, `expo-sharing`; add `expo-document-picker`, `expo-image-picker` with attachments | yes | Download + native share sheet (Save to Files, Open in…); attachments |
+| Files | `expo-file-system`, `expo-sharing`, `expo-document-picker`, `expo-image-picker` | yes | Download + native share sheet (Save to Files, Open in…); attachments; a whiteboard's Add picture (Photos or the camera) |
+| Pictures | `expo-image-manipulator`, `expo-crypto` | yes | A whiteboard picture: a large photo made a JPEG of at most 2048 px; its SHA-256 as its id |
 | Haptics | `expo-haptics` | yes | Light feedback on taps and actions (iOS) |
 | Rotation | `expo-screen-orientation` | yes | Upright for a phone-sized window, every way for a tablet-sized one (`useTabletRotation`: Android tablets and foldables; iPadOS ignores locks while the app supports Split View, so an iPad turns anyway). The layout follows the window's width (SYSTEM_DESIGN.md §3) |
 | Node faces | **`@shopify/react-native-skia`** | yes | Port of the web's canvas face drawing, same shapes and animation states |
