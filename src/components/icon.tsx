@@ -148,6 +148,12 @@ const ICONS = {
 
   // iPad and tablet layout (src/components/split-view.tsx)
   sidebar: { sf: 'sidebar.left', md: 'view-sidebar' }, // detail header: show or hide the list beside it
+  // Pen ink on a page: the page's Draw control and the tool row (symbols from iOS 14 or earlier: Expo Go runs on 15.1).
+  draw: { sf: 'pencil.tip.crop.circle', md: 'draw' },
+  inkPen: { sf: 'pencil.tip', md: 'create' },
+  highlighter: { sf: 'highlighter', md: 'border-color' },
+  eraser: { sf: 'pencil.slash', md: 'auto-fix-normal' },
+  lasso: { sf: 'lasso', md: 'gesture' },
 } as const satisfies Record<string, { sf: SFSymbol; md: MaterialName }>;
 
 export type IconName = keyof typeof ICONS;

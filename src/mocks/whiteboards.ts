@@ -159,13 +159,14 @@ function view(id: string): DrawingPageView {
   return { id: `${id}-page`, seq: pageOf(id).seq, settings: { viewBackgroundColor: board?.background ?? undefined } };
 }
 
-/** The drawing API in mock mode: every write is accepted. */
+/** The drawing API in mock mode (whiteboards and pages): every write is accepted. */
 export const mockDrawApi: DrawApi = {
-  document: async (id) => documentOf(id),
-  open: async (id) => documentOf(id),
-  page: async (id) => ({ document: documentOf(id), page: view(id), seq: pageOf(id).seq, elements: [...pageOf(id).elements.values()] }),
-  changes: async (id) => ({ seq: pageOf(id).seq, elements: [] }),
-  write: async (id, _pageId, body) => {
+  // A page's drawing starts empty here as a board's does (ids of pages and boards never meet in the mocks).
+  document: async ({ id }) => ({ document: documentOf(id) }),
+  open: async ({ id }) => ({ document: documentOf(id) }),
+  page: async ({ id }) => ({ document: documentOf(id), page: view(id), seq: pageOf(id).seq, elements: [...pageOf(id).elements.values()] }),
+  changes: async ({ id }) => ({ seq: pageOf(id).seq, elements: [] }),
+  write: async ({ id }, _pageId, body) => {
     const page = pageOf(id);
     for (const element of body.elements) page.elements.set(element.id, element);
     page.seq += 1;

@@ -6,15 +6,19 @@ import { getSchema, type Editor } from '@tiptap/core';
 import type { Schema } from '@tiptap/pm/model';
 import { EditorContent, useEditor } from '@tiptap/react';
 import { IS_DOM, useDOMImperativeHandle, type DOMImperativeFactory, type DOMProps } from 'expo/dom';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type Ref } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type Ref } from 'react';
 
 import { colors } from '@/theme/tokens';
 
-import type { PageEditorHandle, PageEditorState, PageMentionTarget, PageSuggestion } from './commands';
+import type { InkElement, InkMode } from '@/vendor/ink';
+
+import type { InkElementJson, InkModeName, PageEditorHandle, PageEditorState, PageInkState, PageMentionTarget, PageSuggestion } from './commands';
 import { applySuggestion, editorState, indent, insertBlock, insertPageLink, outdent, setBlock, startMention, toggleMark } from './editor-commands';
 import { pageExtensions, type EditorHandlers } from './extensions';
 import { themeVars } from './theme-vars';
 import { rememberOriginals, toEditorDoc, toPageDoc, type Originals, type PageDocument, type PageNode } from './page-doc';
+import { PageInkHost, type PageInkController } from './page-ink';
+import { PageInkInbox, PageInkParts } from './page-ink-inbox';
 import { activeSuggestion } from './suggestions';
 
 /** How long typing pauses before `onChange` sends the page. */
@@ -47,9 +51,12 @@ export type PageEditorProps = {
   /**
    * The editor has loaded `content` for this `contentKey`. Called again with the same key, the
    * web view was reloaded (iOS or Android ended its process) and shows the first props: replace
-   * the content with the newest text.
+   * the content with the newest text. `instance` is this editor's own id, new only when it starts
+   * afresh (its first start, a reloaded web view, Try again): the page's ink goes in whole then.
+   * TipTap making the editor again inside the same instance (a new version, or twice at its
+   * first start) keeps the ink, its undo and a stroke in progress.
    */
-  onReady?: (contentKey: string) => void | Promise<void>;
+  onReady?: (contentKey: string, instance: string) => void | Promise<void>;
   /** The content's height, when it changes (for a page that scrolls natively). */
   onHeight?: (height: number) => void | Promise<void>;
   /** `@` or `/` is being typed: list the matches, and send the pick with `applySuggestion`. Null once it ends. */
@@ -58,6 +65,22 @@ export type PageEditorProps = {
   onOpenPage?: (pageId: string) => void | Promise<void>;
   /** An image kept in Files, as a data URI: native fetches it with the signed-in key. */
   loadImage?: (fileId: string) => Promise<string>;
+  /**
+   * Pen ink on the page (the `drawings` module on): the page's canvas key and the ink's mode (`pen`: a pen draws;
+   * `draw`: the page's Draw control, so a finger draws too; `off`: read only). Absent, the page has no ink and none
+   * of it runs (its code still loads with the editor). Its elements come through the handle (`inkLoad`).
+   */
+  ink?: { frameId: string; mode: InkModeName } | null;
+  /** The person drew, erased or moved ink: whole elements, `version + 1`, for the sync. */
+  onInk?: (changed: InkElementJson[], input: 'pen' | 'pointer') => void | Promise<void>;
+  /** The ink's tool state, for the native tool row. */
+  onInkState?: (state: PageInkState) => void | Promise<void>;
+  /** A stroke, erase, lasso or move is in progress (native keeps its scrolling still meanwhile). */
+  onInkBusy?: (busy: boolean) => void | Promise<void>;
+  /** The ink asked for another mode (Escape ends Draw). */
+  onInkMode?: (mode: InkModeName) => void | Promise<void>;
+  /** Every part of the whole send `generation` (`inkLoad`) has landed: native stops sending it again. */
+  onInkLoaded?: (generation: number) => void | Promise<void>;
   ref?: Ref<PageEditorHandle>;
   dom?: DOMProps;
 };
@@ -77,8 +100,13 @@ function isValidBlock(schema: Schema, block: PageNode) {
  * Android, plain DOM on web). It loads and emits Ensemble page JSON (`page-doc.ts`); the native
  * screen around it draws the title, properties and toolbar.
  */
+/** This editor's own id (`onReady`): a new one per start of the editor, not per version of the text. */
+function newEditorInstance(): string {
+  return Math.random().toString(36).slice(2, 12);
+}
+
 export default function PageEditor(props: PageEditorProps) {
-  const { content, contentKey, editable = true, placeholder, emptyPlaceholder, inset = {}, ref, dom: _dom, ...callbacks } = props;
+  const { content, contentKey, editable = true, placeholder, emptyPlaceholder, inset = {}, ink, ref, dom: _dom, ...callbacks } = props;
   // The latest callbacks, for the handlers the editor registered when it was made.
   const latest = useRef(callbacks);
   useLayoutEffect(() => {
@@ -108,6 +136,7 @@ export default function PageEditor(props: PageEditorProps) {
   // was reloaded, Expo sends the native side's current props, which leave out content the
   // native side thinks this editor already has: keep the first props' text until it sends more.
   const [shown, setShown] = useState({ key: contentKey, content: content ?? null });
+  const [instance] = useState(newEditorInstance);
   if (contentKey !== shown.key && content !== undefined) setShown({ key: contentKey, content });
 
   // The page as the editor loads it, built once per version.
@@ -119,6 +148,22 @@ export default function PageEditor(props: PageEditorProps) {
   const current = useRef<Editor | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
+  // The ink's surface and the text's box, once they exist (the ink attaches to them by reference).
+  const [rootElement, setRootElement] = useState<HTMLDivElement | null>(null);
+  const [bodyElement, setBodyElement] = useState<HTMLDivElement | null>(null);
+  const inkController = useRef<PageInkController | null>(null);
+  // Stable: an inline ref would detach and attach again on every render, each time a render more.
+  const attachRoot = useCallback((node: HTMLDivElement | null) => {
+    root.current = node;
+    setRootElement(node);
+  }, []);
+  const attachBody = useCallback((node: HTMLDivElement | null) => {
+    body.current = node;
+    setBodyElement(node);
+  }, []);
+  // What native sent, for the ink to start from when it mounts (the handle exists first), and the parts of a whole send.
+  const [inkInbox] = useState(() => new PageInkInbox());
+  const [inkParts] = useState(() => new PageInkParts());
   const originals = useRef<Originals>(new Map());
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const touched = useRef(false);
@@ -162,7 +207,7 @@ export default function PageEditor(props: PageEditorProps) {
         originals.current = rememberOriginals(loaded.page, editor.getJSON() as PageDocument);
         lastState.current = '';
         emitState();
-        void latest.current.onReady?.(shown.key);
+        void latest.current.onReady?.(shown.key, instance);
       },
       onUpdate: () => {
         clearTimeout(timer.current);
@@ -224,6 +269,26 @@ export default function PageEditor(props: PageEditorProps) {
         focus: run((editor) => editor.commands.focus(touched.current ? undefined : 'end')),
         blur: run((editor) => editor.commands.blur()),
         flush: () => flush(),
+        inkLoad: (load) => {
+          const whole = inkParts.add({ ...load, elements: load.elements as unknown as InkElement[] });
+          if (!whole) return;
+          // The ink starts from each ask once: at once when it is there, else from the inbox when it mounts.
+          if (whole.fresh) {
+            if (inkController.current) inkController.current.reset(whole.elements);
+            else inkInbox.reset(whole.elements);
+          }
+          void latest.current.onInkLoaded?.(whole.generation);
+        },
+        inkApply: (elements) => {
+          const list = elements as unknown as InkElement[];
+          if (inkController.current) inkController.current.apply(list);
+          else inkInbox.apply(list);
+        },
+        inkDrop: (ids) => {
+          if (inkController.current) inkController.current.drop(ids);
+          else inkInbox.drop(ids);
+        },
+        inkCommand: (command) => inkController.current?.command(command),
       };
       return handle as unknown as DOMImperativeFactory;
     },
@@ -283,10 +348,32 @@ export default function PageEditor(props: PageEditorProps) {
   };
 
   return (
-    <div ref={root} className="ens-page-editor" style={style} onClick={writeAtEnd}>
-      <div ref={body}>
+    <div
+      ref={attachRoot}
+      className="ens-page-editor"
+      style={style}
+      onClick={writeAtEnd}>
+      <div
+        ref={attachBody}
+        // The ink's frame is placed in the text's box.
+        style={ink ? { position: 'relative' } : undefined}>
         <EditorContent editor={editor} />
       </div>
+      {ink ? (
+        <PageInkHost
+          frameId={ink.frameId}
+          mode={ink.mode as InkMode}
+          editor={editor}
+          wrapper={rootElement}
+          body={bodyElement}
+          controllerRef={inkController}
+          inbox={inkInbox}
+          onInk={(changed, input) => void latest.current.onInk?.(changed as unknown as InkElementJson[], input)}
+          onInkState={(state) => void latest.current.onInkState?.(state)}
+          onInkBusy={(busy) => void latest.current.onInkBusy?.(busy)}
+          onModeChange={(mode) => void latest.current.onInkMode?.(mode)}
+        />
+      ) : null}
     </div>
   );
 }

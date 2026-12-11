@@ -5,6 +5,7 @@ const expoConfig = require('eslint-config-expo/flat');
 module.exports = defineConfig([
   expoConfig,
   {
-    ignores: ['dist/*', '.claude/**', 'design/**'],
+    // src/vendor is the web's code, copied by scripts/sync-ink.mjs: linted there, never edited here.
+    ignores: ['dist/*', '.claude/**', 'design/**', 'src/vendor/**'],
   },
 ]);

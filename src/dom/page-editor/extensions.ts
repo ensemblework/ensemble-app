@@ -6,6 +6,8 @@ import { TaskList } from '@tiptap/extension-task-list';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { StarterKit } from '@tiptap/starter-kit';
 
+import { InkUndo } from '@/vendor/page-ink/ink-undo';
+
 import type { PageMentionTarget, PageSuggestion } from './commands';
 import { BlockIds } from './block-ids';
 import { SoftHistory, SoftHistoryInput } from './soft-history';
@@ -495,6 +497,8 @@ export function pageExtensions(options: { placeholder?: string; emptyPlaceholder
     BlockIds,
     SoftHistory,
     SoftHistoryInput,
+    // ⌘Z after a pen stroke takes the stroke back (inert on a page without ink: nothing registers with it).
+    InkUndo,
     TableRoles,
     pageSuggestions(() => (suggestion) => handlers().suggest?.(suggestion)),
   ];

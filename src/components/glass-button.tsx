@@ -4,7 +4,7 @@ import { Pressable } from 'react-native';
 import { GlassSurface } from '@/components/glass-surface';
 import { Icon, type IconName } from '@/components/icon';
 import { noteAnchor, noteTouch } from '@/components/popover';
-import { size } from '@/theme';
+import { colors, size } from '@/theme';
 import { haptics } from '@/utils/haptics';
 
 type Props = {
@@ -14,10 +14,12 @@ type Props = {
   label: string;
   /** Shown dimmed and not pressable (an action that does nothing right now). */
   disabled?: boolean;
+  /** A toggle that is on (a page's Draw): its icon in the accent colour, and said so to VoiceOver. */
+  selected?: boolean;
 };
 
 /** The 44 pt round glass icon button used for back, •••, +, search and the bell. */
-export function GlassButton({ icon, onPress, label, disabled = false }: Props) {
+export function GlassButton({ icon, onPress, label, disabled = false, selected }: Props) {
   // Its frame, for a menu it opens to sit beside it on an iPad (src/components/popover.ts).
   const ref = useRef<ComponentRef<typeof Pressable>>(null);
   return (
@@ -25,7 +27,7 @@ export function GlassButton({ icon, onPress, label, disabled = false }: Props) {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={label}
-        accessibilityState={disabled ? { disabled } : undefined}
+        accessibilityState={disabled || selected !== undefined ? { disabled, ...(selected !== undefined ? { selected } : {}) } : undefined}
         disabled={disabled}
         hitSlop={6}
         ref={ref}
@@ -39,7 +41,7 @@ export function GlassButton({ icon, onPress, label, disabled = false }: Props) {
           onPress?.();
         }}
         style={{ flex: 1, alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.35 : 1 }}>
-        <Icon name={icon} size={20} />
+        <Icon name={icon} size={20} color={selected ? colors.blue : colors.tx} />
       </Pressable>
     </GlassSurface>
   );

@@ -26,6 +26,7 @@ The backend is **not** here. The app is a client of the existing hub API (`ensem
 - **Don't build what wasn't asked for.** Features marked later (Room, "Work here", push, voice) stay unbuilt and unlinked. Never link to a screen that isn't in SCREENS.md.
 - **Expo Go first.** Everything must keep running in Expo Go (the owner has no paid Apple account). Before adding a library with native code, check it is in Expo Go. `expo-dev-client` is installed for the Android development build, so `npx @expo/agent-cli status` always reports "Expo Go: not compatible" for it; ignore those dev-client reasons. The real check: the library is in Expo Go's bundled modules for this SDK (`node_modules/expo/bundledNativeModules.json` and the Expo docs), and no app code imports a native module Expo Go lacks. If it isn't, stop and say so in the PR.
 - **No backend code here.** A needed server change is a separate PR to `ensemblework/ensemble`; list it in SYSTEM_DESIGN.md section 13.
+- **`src/vendor` is the web's code** (its ink layer and drawing package, copied by `scripts/sync-ink.mjs`). Never edit it here: change ensemblework/ensemble, then sync (`pnpm ink:sync <ensemble checkout>`, from its main only). `pnpm check` fails on a hand edit; `pnpm ink:verify` proves the copies match the commit (run it before a pull request that syncs).
 - **API calls only through `src/api`.** Screens never call `fetch`. Every endpoint gets a zod schema of the fields used, a fetcher, query keys and a hook, plus a mock in `src/mocks` (the `ensemble-app-api` skill).
 - **Tokens only.** No hard-coded colours, radii or font sizes in screens; use `src/theme`.
 - **No secrets** in the repo, ever. `EXPO_PUBLIC_*` values are public. The sign-in key lives in SecureStore only.
@@ -49,7 +50,8 @@ pnpm start:lan               # same, with the QR code on the real LAN address (u
 pnpm start:tunnel            # same, when the phone is not on the same Wi-Fi
 pnpm start:tunnel:dev        # tunnel for the Android development build only
 pnpm web                     # rough look in a browser (not a target platform)
-pnpm check                   # typecheck + lint + tests + the whiteboard font copy: run before every PR
+pnpm check                   # typecheck + lint + tests + the whiteboard font copy + the vendored ink layer: run before every PR
+pnpm ink:sync <ensemble checkout>  # copy the web's ink layer into src/vendor (from that checkout's origin/main)
 npx expo install <package>   # ALWAYS use this to add packages (SDK-compatible versions)
 npx expo install --fix       # fix incompatible versions
 pnpm doctor                  # expo-doctor

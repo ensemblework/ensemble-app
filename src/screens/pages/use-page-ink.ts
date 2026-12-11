@@ -1,0 +1,238 @@
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
+import { AppState } from 'react-native';
+
+import type { DrawingTarget, StoredElement } from '@/api/hub/drawing';
+import type { DrawingSync, SaveStatus } from '@/api/hub/drawing-sync';
+import { useModuleOn } from '@/api/hub/shell';
+import type { PageTarget } from '@/api/hub/pages';
+import type { InkElementJson, InkModeName, PageEditorHandle, PageInkCommand, PageInkState } from '@/dom/page-editor/commands';
+import { haptics } from '@/utils/haptics';
+
+import { showPagesSnackbar } from './pages-snackbar';
+import { useDrawingSyncInstance } from './use-whiteboard-sync';
+
+/**
+ * Pen ink on a page or a task's page (docs/SYSTEM_DESIGN.md §3, "Pen ink on a page"), the native side: the page's
+ * `DrawingSync` (outbox, one write at a time, `drawing.changed` catch-up), the ink's mode, and the tool state the
+ * editor reports for the native tool row. The editor's web view draws the ink (src/dom/page-editor/page-ink.tsx).
+ * With the `drawings` module off, or no editor on the screen, there is no sync and no read.
+ */
+
+/** The ink's mode: a pen draws whenever the page can be written; Draw lets a finger draw too; read only, nothing draws. */
+export function inkModeFor(editable: boolean, draw: boolean): InkModeName {
+  if (!editable) return 'off';
+  return draw ? 'draw' : 'pen';
+}
+
+/** The page's drawing target: a task's page is reached by the task's id, as on the web. */
+export function inkTargetFor(target: PageTarget): DrawingTarget {
+  return { kind: target.kind, id: target.id };
+}
+
+/** The canvas key the editor's ink frame is known by (the web's `canvasKey`). */
+export function inkFrameId(target: PageTarget): string {
+  return `${target.kind}:${target.id}:0`;
+}
+
+/** The most of the page's ink one message into the web view carries; a bigger page goes in parts. */
+export const INK_PART_BYTES = 500_000;
+/** Until the editor says the page's ink has landed, it is sent again this long after (then longer). */
+export const INK_RESEND_MS = [1_000, 2_000, 5_000];
+/** Sends of one ask before the page says its ink couldn't be shown (about 18 s), with Try again. */
+export const INK_SEND_TRIES = 5;
+export const INK_LOAD_FAILED = "Ink couldn't be shown on this page.";
+
+/** The page's live strokes in parts of about `bytes` each (tombstones stay out: the editor never shows them). */
+export function inkParts(elements: readonly StoredElement[], bytes = INK_PART_BYTES): InkElementJson[][] {
+  const parts: InkElementJson[][] = [[]];
+  let size = 0;
+  for (const element of elements) {
+    if (element.isDeleted) continue;
+    const weight = JSON.stringify(element).length;
+    if (size > 0 && size + weight > bytes) {
+      parts.push([]);
+      size = 0;
+    }
+    parts.at(-1)!.push(element as InkElementJson);
+    size += weight;
+  }
+  return parts;
+}
+
+/**
+ * Whether the editor needs the page's ink whole when it says it is ready: when it is an editor this page has not
+ * seen (`instance`, new on its first start, after iOS reloaded its web view, and after Try again: each starts with
+ * no ink). The same editor ready again (a new version of the text from another device or Reload after a conflict,
+ * or TipTap making the editor twice as it first starts) keeps the ink it has, its undo and a stroke in progress.
+ */
+export function wholeInkOnReady(started: ReadonlySet<string>, instance: string): boolean {
+  return !started.has(instance);
+}
+
+const NO_STATUS = 'none';
+
+export function usePageInk(options: { target: PageTarget; editable: boolean; hasEditor: boolean; scope: string | null; editor: RefObject<PageEditorHandle | null> }) {
+  const { target, editable, hasEditor, scope, editor } = options;
+  const drawings = useModuleOn('drawings');
+  // No editor on the screen (a task with notes only): nothing to show ink in, so nothing is read.
+  const syncTarget = useMemo(() => (drawings && hasEditor ? inkTargetFor(target) : null), [drawings, hasEditor, target]);
+  const lastInput = useRef<'pen' | 'pointer' | undefined>(undefined);
+
+  // The page's ink goes to the editor whole (in parts, acknowledged) when it starts, after a reload, and when the
+  // sync read the page again; only what changed otherwise.
+  const [wanted, setWanted] = useState(0);
+  const askWhole = useCallback(() => setWanted((count) => count + 1), []);
+  const sync = useDrawingSyncInstance(syncTarget, scope, {
+    onRemote: (elements) => editor.current?.inkApply(elements as InkElementJson[]),
+    onReset: () => askWhole(),
+    onRefused: (refusals) => {
+      editor.current?.inkDrop(refusals.map((refusal) => refusal.id));
+      haptics.error();
+      showPagesSnackbar(`Couldn't keep that ink. ${refusals[0]?.reason ?? ''}`.trim());
+    },
+    lastInput: () => lastInput.current,
+  });
+  // What the page shows of the sync: whether it has read the page, and its save status. Not every stroke.
+  const summary = useSyncExternalStore(
+    sync?.subscribe ?? noSubscribe,
+    () => (sync ? summaryOf(sync) : NO_STATUS),
+    () => NO_STATUS,
+  );
+  const [loadedText, statusText, ...reasonParts] = summary.split('|');
+  const loaded = loadedText === 'loaded';
+  const status = statusText as SaveStatus;
+  const reason = reasonParts.join('|') || null;
+
+  // Each reason to send the ink whole (the editor started, the sync read the page again, a new sync, Try again) is
+  // one ask; each send of it is a generation (`askFrom` is the ask's first). The editor acknowledges each generation
+  // it put together; any of the current ask's ends it. An ack never sends: only a new ask or the resend timer does.
+  const generation = useRef(0);
+  const askFrom = useRef(1);
+  const acked = useRef(0);
+  const [resendDue, setResendDue] = useState(0);
+  // The ask whose sends ran out unanswered (the page says so, with Try again).
+  const [failed, setFailed] = useState<{ sync: DrawingSync; wanted: number } | null>(null);
+  const resend = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const attempt = useRef(0);
+  const sentFor = useRef({ sync: null as DrawingSync | null, wanted: -1 });
+  useEffect(() => {
+    const clear = () => {
+      if (resend.current) clearTimeout(resend.current);
+      resend.current = null;
+    };
+    if (!sync || !loaded || wanted === 0) return clear;
+    if (sentFor.current.sync !== sync || sentFor.current.wanted !== wanted) {
+      sentFor.current = { sync, wanted };
+      attempt.current = 0;
+      askFrom.current = generation.current + 1;
+    }
+    // Done for this ask: the editor has the page's ink.
+    if (acked.current >= askFrom.current) return clear;
+    const ask = askFrom.current;
+    generation.current += 1;
+    const mine = generation.current;
+    const parts = inkParts(sync.getSnapshot().elements);
+    parts.forEach((elements, part) => editor.current?.inkLoad({ ask, generation: mine, part, parts: parts.length, elements }));
+    // Not acknowledged in time (the web view's handle was not there yet, or it restarted): send it again, a few
+    // times, then say so.
+    clear();
+    resend.current = setTimeout(() => {
+      resend.current = null;
+      if (acked.current >= ask) return;
+      if (attempt.current + 1 >= INK_SEND_TRIES) {
+        setFailed({ sync, wanted });
+        return;
+      }
+      attempt.current += 1;
+      setResendDue((count) => count + 1);
+    }, INK_RESEND_MS[Math.min(attempt.current, INK_RESEND_MS.length - 1)]);
+    return clear;
+  }, [sync, loaded, wanted, resendDue, editor]);
+  const onInkLoaded = useCallback((loadedGeneration: number) => {
+    if (loadedGeneration <= acked.current) return;
+    acked.current = loadedGeneration;
+    // An earlier ask's answer changes nothing: the current one is still sent until it is answered.
+    if (loadedGeneration < askFrom.current) return;
+    if (resend.current) clearTimeout(resend.current);
+    resend.current = null;
+    setFailed(null);
+  }, []);
+  const inkLoadFailed = Boolean(sync && failed && failed.sync === sync && failed.wanted === wanted);
+
+  // The editors (by instance) that said they are ready on this page.
+  const started = useRef(new Set<string>());
+  const [draw, setDraw] = useState(false);
+  const [state, setState] = useState<PageInkState | null>(null);
+  const [busy, setBusy] = useState(false);
+  const onEditorReady = useCallback(
+    (instance: string) => {
+      if (!wholeInkOnReady(started.current, instance)) return;
+      started.current.add(instance);
+      // An editor that started afresh holds no stroke in progress (the same one ready again may: it keeps it).
+      setBusy(false);
+      askWhole();
+    },
+    [askWhole],
+  );
+  // A new sync (another page, drawings turned on again): its ink goes whole.
+  useEffect(() => {
+    if (sync && started.current.size > 0) askWhole();
+  }, [sync, askWhole]);
+
+  const active = Boolean(sync);
+  // Draw ends with the ink (drawings turned off, the page read-only): the page scrolls again.
+  const drawing = active && editable && draw;
+  const mode = inkModeFor(editable, drawing);
+  // Leaving the app ends any stroke: nothing is held still after it.
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', () => setBusy(false));
+    return () => subscription.remove();
+  }, []);
+
+  const onInk = useCallback(
+    (changed: InkElementJson[], input: 'pen' | 'pointer') => {
+      lastInput.current = input;
+      sync?.update(changed as unknown as StoredElement[]);
+    },
+    [sync],
+  );
+  const onInkState = useCallback((next: PageInkState) => setState(next), []);
+  const onInkBusy = useCallback((next: boolean) => setBusy(next), []);
+  const onInkMode = useCallback((next: InkModeName) => setDraw(next === 'draw'), []);
+  const command = useCallback((next: PageInkCommand) => editor.current?.inkCommand(next), [editor]);
+
+  const ink = useMemo(() => (active ? { frameId: inkFrameId(target), mode } : null), [active, target, mode]);
+  // The tool row shows once a pen has touched this page, or while Draw is on.
+  const toolsShown = Boolean(active && editable && state && (state.penSeen || mode === 'draw'));
+  const shownStatus: SaveStatus | null = active && loaded ? status : null;
+
+  return {
+    active,
+    ink,
+    mode,
+    draw: drawing,
+    setDraw,
+    state,
+    busy: active && busy,
+    toolsShown,
+    status: shownStatus,
+    reason,
+    loadFailed: inkLoadFailed,
+    retryLoad: askWhole,
+    onInk,
+    onInkState,
+    onInkBusy,
+    onInkMode,
+    onInkLoaded,
+    onEditorReady,
+    command,
+  };
+}
+
+const noSubscribe = () => () => {};
+
+/** The part of the sync's snapshot the page re-renders for, as one string (so a stroke that changes nothing else is free). */
+function summaryOf(sync: DrawingSync): string {
+  const snapshot = sync.getSnapshot();
+  return `${snapshot.loaded ? 'loaded' : 'loading'}|${snapshot.status}|${snapshot.reason ?? ''}`;
+}

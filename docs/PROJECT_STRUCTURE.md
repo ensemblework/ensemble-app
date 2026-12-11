@@ -45,7 +45,8 @@ ensemble-app/
 │   │
 │   ├── components/           # Shared UI used by 2+ screens (kebab-case files)
 │   ├── theme/                # Design tokens and type scale from the mockups
-│   ├── dom/                  # "use dom" components (web views): page-editor (TipTap), whiteboard (Excalidraw)
+│   ├── dom/                  # "use dom" components (web views): page-editor (TipTap, and the page's pen ink), whiteboard (Excalidraw)
+│   ├── vendor/               # The web's code, copied by scripts/sync-ink.mjs (never edit): ink/ (the ink layer), drawing/ (@ensemble/drawing), page-ink/ (the page host's anchors), SOURCE.json
 │   │
 │   ├── api/                  # Everything that talks to the hub API
 │   │   ├── config.ts         #   API URL, web URL, mock mode
@@ -72,6 +73,8 @@ ensemble-app/
 ├── .cursor/environment.json  # Cursor / Grok cloud agents: install command
 ├── scripts/cloud-setup.sh    # Shared cloud-agent setup (pnpm + dependencies)
 ├── scripts/excalidraw-assets.mjs # Copies Excalidraw's fonts into public/ (`--check` runs in pnpm check)
+├── scripts/sync-ink.mjs      # Copies the web's ink layer into src/vendor from one commit of ensemble's main (`--check` runs in pnpm check; `--verify`, `pnpm ink:verify`, checks it against that commit on GitHub)
+├── scripts/jest-*.cjs        # Jest helpers: the DOM project's setup, a stub for stylesheets, the ink's icons in tests
 └── .github/                  # Copilot instructions, Copilot cloud agent setup
 ```
 

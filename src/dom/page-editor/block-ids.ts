@@ -17,8 +17,9 @@ import { PAGE_SCHEMA } from './page-doc';
  */
 export const BLOCK_ID_ATTR = 'blockId';
 export const SPACE_ATTR = 'space';
-const SPACE_MIN = 0.05;
-const SPACE_MAX = 10;
+/** A writing space's height, in column widths (the web's page-blocks limits). */
+export const SPACE_MIN = 0.05;
+export const SPACE_MAX = 10;
 const BLOCK_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 

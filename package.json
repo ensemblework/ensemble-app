@@ -43,6 +43,8 @@
     "expo-symbols": "~58.0.5",
     "expo-system-ui": "~58.0.7",
     "expo-web-browser": "~58.1.0",
+    "fractional-indexing": "3.2.0",
+    "lucide-react": "^1.89.0",
     "marked": "^18.4.0",
     "perfect-freehand": "1.2.0",
     "prism-react-renderer": "^2.4.1",
@@ -65,6 +67,7 @@
     "@testing-library/react-native": "^14.1.1",
     "@types/jest": "30.0.0",
     "@types/react": "~19.3.0",
+    "@types/react-dom": "~19.3.0",
     "eslint": "^9.39.5",
     "eslint-config-expo": "~58.0.4",
     "jest": "~30.5.2",
@@ -83,7 +86,9 @@
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
     "test": "jest",
-    "check": "pnpm typecheck && pnpm lint && pnpm test && node scripts/excalidraw-assets.mjs --check",
+    "check": "pnpm typecheck && pnpm lint && pnpm test && node scripts/excalidraw-assets.mjs --check && node scripts/sync-ink.mjs --check",
+    "ink:sync": "node scripts/sync-ink.mjs --from",
+    "ink:verify": "node scripts/sync-ink.mjs --verify",
     "doctor": "expo-doctor",
     "build:android": "npx --yes eas-cli@27 build --platform android --profile preview",
     "build:android:dev": "npx --yes eas-cli@27 build --platform android --profile development",
@@ -97,17 +102,53 @@
   "description": "Ensemble and Ensemble Node in one phone app (iPhone first, Android too). Expo + React Native.",
   "license": "SEE LICENSE IN LICENSE.md",
   "jest": {
-    "preset": "jest-expo",
-    "testPathIgnorePatterns": [
-      "/node_modules/",
-      "<rootDir>/design/",
-      "<rootDir>/.claude/"
-    ],
-    "modulePathIgnorePatterns": [
-      "<rootDir>/.claude/"
-    ],
-    "moduleNameMapper": {
-      "^marked$": "<rootDir>/node_modules/marked/lib/marked.umd.js"
-    }
+    "projects": [
+      {
+        "displayName": "app",
+        "preset": "jest-expo",
+        "transformIgnorePatterns": [
+          "/node_modules/(?!(.pnpm|react-native|@react-native|@react-native-community|expo|@expo|@expo-google-fonts|react-navigation|@react-navigation|@sentry/react-native|native-base|standard-navigation|fractional-indexing))",
+          "/node_modules/react-native-reanimated/plugin/",
+          "/node_modules/@react-native/babel-preset/"
+        ],
+        "testPathIgnorePatterns": [
+          "/node_modules/",
+          "<rootDir>/design/",
+          "<rootDir>/.claude/",
+          "<rootDir>/src/vendor/",
+          "\\.dom\\.test\\.tsx$"
+        ],
+        "modulePathIgnorePatterns": [
+          "<rootDir>/.claude/"
+        ],
+        "moduleNameMapper": {
+          "^marked$": "<rootDir>/node_modules/marked/lib/marked.umd.js",
+          "\\.css$": "<rootDir>/scripts/jest-style-stub.cjs"
+        }
+      },
+      {
+        "displayName": "dom",
+        "preset": "jest-expo/web",
+        "testMatch": [
+          "<rootDir>/src/dom/**/*.dom.test.tsx"
+        ],
+        "setupFiles": [
+          "<rootDir>/scripts/jest-dom-setup.cjs"
+        ],
+        "transformIgnorePatterns": [
+          "/node_modules/(?!(.pnpm|react-native|@react-native|@react-native-community|expo|@expo|@expo-google-fonts|react-navigation|@react-navigation|@sentry/react-native|native-base|standard-navigation|fractional-indexing))",
+          "/node_modules/react-native-reanimated/plugin/",
+          "/node_modules/@react-native/babel-preset/"
+        ],
+        "modulePathIgnorePatterns": [
+          "<rootDir>/.claude/"
+        ],
+        "moduleNameMapper": {
+          "^@/dom/page-editor/ink-icons$": "<rootDir>/scripts/jest-ink-icons.cjs",
+          "^marked$": "<rootDir>/node_modules/marked/lib/marked.umd.js",
+          "\\.css$": "<rootDir>/scripts/jest-style-stub.cjs"
+        }
+      }
+    ]
   }
 }

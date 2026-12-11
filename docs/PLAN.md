@@ -115,7 +115,7 @@ Build every shared component the screens need, once, before the screens. The com
 
 **Done when:** every screen works on an iPad in portrait, landscape and Split View, in Expo Go, and nothing changed on the iPhone.
 
-**Left:** the walk through on a real iPad in Expo Go: the list in SYSTEM_DESIGN.md §16 ("iPad on a real device", (a) to (f)), with device screenshots. Built and checked in the web preview at iPad sizes and through the router in tests. Bigger text (Dynamic Type) widening the list, and keyboard shortcuts, come after. The whiteboard is built (Pages & Boards → Whiteboards, SYSTEM_DESIGN.md §3, "The whiteboard"), with live collaboration (other people's cursors and strokes in progress, as on the web) and its device check in §16; Apple Pencil ink in pages comes next.
+**Left:** the walk through on a real iPad in Expo Go: the list in SYSTEM_DESIGN.md §16 ("iPad on a real device", (a) to (f)), with device screenshots. Built and checked in the web preview at iPad sizes and through the router in tests. Bigger text (Dynamic Type) widening the list, and keyboard shortcuts, come after. The whiteboard is built (Pages & Boards → Whiteboards, SYSTEM_DESIGN.md §3, "The whiteboard"), with live collaboration (other people's cursors and strokes in progress, as on the web) and its device check in §16. Pen ink on pages and task pages is built (§3, "Pen ink on a page"), with the Pencil probe's six answers and its device check in §16 left.
 
 ## M9 · Native extras (development builds)
 

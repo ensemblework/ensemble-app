@@ -3,7 +3,9 @@ import type { StoredElement } from './drawing-merge';
 /**
  * The cleaning half of the server's `sanitizeForSave` (ensemblework/ensemble, packages/drawing/src/validate.ts),
  * run before an element enters the outbox: fields drawings don't keep are dropped (a library item carries some),
- * `customData` keeps only Ensemble's own keys, a link loses direction marks and is dropped when it is not safe
+ * `customData` keeps only Ensemble's own namespace, whole (the keys Ensemble sets on an agent's writing, `by`,
+ * `change` and `text`, must come back exactly as stored or the write is refused, and a key the server stored is
+ * one it knows; nothing but Ensemble writes that namespace), a link loses direction marks and is dropped when it is not safe
  * (Excalidraw's `about:blank`, other schemes), and an older arrow gets `elbowed: false`. The server stays strict:
  * what it still refuses comes back as a refusal and is put back. No imports at run time: the canvas uses it too.
  */
@@ -31,7 +33,6 @@ export const ELEMENT_KEYS: Readonly<Record<string, ReadonlySet<string>>> = {
   image: new Set([...BASE_KEYS, ...IMAGE_KEYS]),
 };
 
-const ENSEMBLE_KEYS = new Set(['anchor', 'at', 'w', 'role', 'by', 'change', 'attached']);
 const LINK_MAX = 2_048;
 const LINK_HIDDEN_RE = /[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/;
 const LINK_DIRECTION_RE = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
@@ -74,9 +75,7 @@ export function tidyForSave(element: StoredElement): StoredElement {
   }
   if (copy.customData !== undefined) {
     const ensemble = isRecord(copy.customData) && isRecord(copy.customData.ensemble) ? copy.customData.ensemble : undefined;
-    const kept: Record<string, unknown> = {};
-    if (ensemble) for (const [key, value] of Object.entries(ensemble)) if (ENSEMBLE_KEYS.has(key)) kept[key] = value;
-    if (Object.keys(kept).length > 0) copy.customData = { ensemble: kept };
+    if (ensemble && Object.keys(ensemble).length > 0) copy.customData = { ensemble: { ...ensemble } };
     else delete copy.customData;
   }
   return copy as StoredElement;
