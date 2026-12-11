@@ -76,6 +76,9 @@ export default function RootLayout() {
                   <Stack.Screen name="settings/appearance" options={pushOptions} />
                   <Stack.Screen name="settings/notifications" options={pushOptions} />
                   <Stack.Screen name="settings/agents" options={pushOptions} />
+                  <Stack.Screen name="settings/handwriting" options={pushOptions} />
+                  {/* Writing with a finger in a box is not a swipe back. */}
+                  <Stack.Screen name="settings/teach-handwriting" options={{ ...pushOptions, fullScreenGestureEnabled: false }} />
                   <Stack.Screen name="needs-me/index" options={pushOptions} />
                   <Stack.Screen name="needs-me/[id]" options={pushOptions} />
                   <Stack.Screen name="pair-computer" options={pushOptions} />
