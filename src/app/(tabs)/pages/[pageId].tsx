@@ -1,7 +1,7 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useMemo } from 'react';
 
-import type { PageTarget } from '@/api/hub/pages';
+import { pageTargetOf } from '@/screens/pages/links';
 import { PageScreen } from '@/screens/pages/page-screen';
 
 /**
@@ -11,6 +11,6 @@ import { PageScreen } from '@/screens/pages/page-screen';
  */
 export default function PageRoute() {
   const { pageId, kind, focus } = useLocalSearchParams<{ pageId: string; kind?: string; focus?: string }>();
-  const target = useMemo((): PageTarget => ({ kind: kind === 'task' || kind === 'project' ? kind : 'page', id: pageId }), [kind, pageId]);
+  const target = useMemo(() => pageTargetOf(pageId, kind), [kind, pageId]);
   return <PageScreen key={`${target.kind}:${target.id}`} target={target} focusTitle={focus === 'title'} />;
 }

@@ -152,7 +152,7 @@ export function useTaskPage(taskId: string, enabled = true) {
  * in a page), so the content is usually there when the screen slides in. A task's page loads
  * the task (title and properties) with it. Fresh data (30 s, the app's stale time) is not asked for again.
  */
-export function prefetchPage(client: QueryClient, target: PageTarget) {
+export function prefetchPage(client: QueryClient, target: PageOrTaskTarget) {
   if (target.kind === 'page') {
     void client.prefetchQuery(pageQuery(target.id));
     return;
@@ -164,7 +164,7 @@ export function prefetchPage(client: QueryClient, target: PageTarget) {
 /** `prefetchPage` with this app's query client: `onPressIn={() => prefetch(target)}`. */
 export function usePrefetchPage() {
   const client = useQueryClient();
-  return useCallback((target: PageTarget) => prefetchPage(client, target), [client]);
+  return useCallback((target: PageOrTaskTarget) => prefetchPage(client, target), [client]);
 }
 
 /**
@@ -191,6 +191,8 @@ export type PageVersion = {
    * Markdown, so show these pages read-only.
    */
   fromNotes: boolean;
+  /** Its stored content is not a page the phone can read (shown read-only, as notes, with a line saying so). */
+  unreadable?: boolean;
 };
 
 export function pageVersionOf(page: Page | TaskPage): PageVersion {
@@ -210,7 +212,12 @@ export async function savePage(target: PageOrTaskTarget, body: { revision: numbe
   return apiFetch(pagePath(target), { method: 'PUT', body, schema: SavedPageSchema });
 }
 
-export const isSaveConflict = (error: unknown) => error instanceof ApiError && error.status === 409;
+/**
+ * A page's or a task's page's save refused because someone saved first. The pages routes answer that 409 with
+ * `REVISION_CONFLICT`, or (`PUT /api/pages/:id`, `/api/tasks/:id/page` today) with no code at all; another 409 is a
+ * failure, not a conflict. (A project's page has its own: `isProjectSaveConflict`.)
+ */
+export const isSaveConflict = (error: unknown) => error instanceof ApiError && error.status === 409 && (error.code === undefined || error.code === 'REVISION_CONFLICT');
 
 /**
  * Where a mention opens on the web app (`mentionHref` in shared-types), for the kinds the phone
@@ -250,7 +257,7 @@ const CreatedPageSchema = z.object({ page: z.object({ id: z.string(), title: z.s
 export function useCreatePage() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: async (parent?: PageTarget) => {
+    mutationFn: async (parent?: PageOrTaskTarget) => {
       if (config.useMocks) return { id: `pg-new-${Date.now().toString(36)}`, title: 'Untitled' };
       const body = parent ? (parent.kind === 'page' ? { parentId: parent.id } : { parentTaskId: parent.id }) : {};
       const { page } = await apiFetch('/api/pages', { method: 'POST', body, schema: CreatedPageSchema });
@@ -264,7 +271,7 @@ export function useCreatePage() {
  * Renames a page: `PATCH /api/pages/:id { title }`, or for a task's page the task's title
  * (`PATCH /api/tasks/:id { title }`).
  */
-export function useRenamePage(target: PageTarget) {
+export function useRenamePage(target: PageOrTaskTarget) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: async (title: string) => {

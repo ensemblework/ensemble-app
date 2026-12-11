@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 
+import type { PageDocument } from '@/dom/page-editor/page-doc';
 import { mockProjectFor, mockProjects } from '@/mocks/projects';
 
 import { apiFetch } from '../client';
@@ -53,6 +54,16 @@ export const DeliverableSchema = z
   .loose();
 export type Deliverable = z.infer<typeof DeliverableSchema>;
 
+/**
+ * A project's stored page, read on its own so a page the phone cannot read (bad, or an older shape) never breaks the
+ * project screen: it comes back as `{ content: null, contentUnreadable: true }`, and the page opens read-only.
+ */
+export function projectContentOf(raw: unknown): { content?: PageDocument | null; contentUnreadable?: boolean } {
+  if (raw === undefined) return {};
+  const page = PageDocumentSchema.nullable().safeParse(raw);
+  return page.success ? { content: page.data } : { content: null, contentUnreadable: true };
+}
+
 /** `GET /api/projects/:id`: the project page (Prisma rows, so people and repos are nested). */
 export const ProjectSchema = z
   .object({
@@ -62,7 +73,7 @@ export const ProjectSchema = z
     /** Its Markdown, kept by the server from `content` (search, the assistant); older projects have only this. */
     notes: z.string(),
     /** The project's page, in the page editor's schema (the web edits it as a page); null before its first edit. */
-    content: PageDocumentSchema.nullable().optional(),
+    content: z.unknown().optional(),
     updatedAt: z.string().nullable().optional(),
     status: ProjectStatusSchema,
     people: z.array(z.object({ person: z.object({ id: z.string(), name: z.string() }).loose(), role: z.string().nullable().optional() }).loose()),
@@ -70,7 +81,8 @@ export const ProjectSchema = z
     tasks: z.array(ProjectTaskSchema),
     deliverables: z.array(DeliverableSchema),
   })
-  .loose();
+  .loose()
+  .transform(({ content, ...project }) => ({ ...project, ...projectContentOf(content) }));
 export type Project = z.infer<typeof ProjectSchema>;
 
 const ProjectListSchema = z.object({ projects: z.array(ProjectSummarySchema) });

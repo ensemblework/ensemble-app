@@ -9,7 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useItemLabels } from '@/api/hub/labels';
 import { projectVersionOf } from '@/api/hub/project-notes';
 import { useProject, useUpdateProject } from '@/api/hub/projects';
-import { fetchPageImage, mentionWebUrl, pageVersionOf, pageWebUrl, useCreatePage, useListedPage, usePage, usePrefetchPage, useRenamePage, useTaskPage, type PageTarget } from '@/api/hub/pages';
+import { fetchPageImage, mentionWebUrl, pageVersionOf, pageWebUrl, useCreatePage, useListedPage, usePage, usePrefetchPage, useRenamePage, useTaskPage, type PageOrTaskTarget, type PageTarget } from '@/api/hub/pages';
 import { usePageDraft } from '@/api/hub/pages-draft';
 import { useMentionEntities } from '@/api/hub/pages-mentions';
 import { useTask, useTaskRuns } from '@/api/hub/pages-task';
@@ -94,7 +94,7 @@ export function PageScreen({ target, focusTitle = false }: { target: PageTarget;
         <Stack.Screen options={{ headerRight: () => null }} />
         <View style={{ flex: 1, justifyContent: 'center', backgroundColor: colors.bg }}>
           {missing ? (
-            <PageGone message={(record.error as ApiError).message} />
+            <PageGone message={isProject ? "This project's page is gone. It was deleted, or it is in another space." : (record.error as ApiError).message} />
           ) : (
             <ErrorState title="Couldn't load this page" onRetry={() => void record.refetch()} />
           )}
@@ -120,7 +120,8 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
   const runs = useTaskRuns(target.id, isTask);
   const labels = useItemLabels({ kind: isTask ? 'task' : 'page', id: target.id }, !isProject);
   const listed = useListedPage(target);
-  const rename = useRenamePage(target);
+  // A project is renamed with the project (`useUpdateProject`), so this one only ever renames a page or a task.
+  const rename = useRenamePage({ kind: isTask ? 'task' : 'page', id: target.id });
   const updateProject = useUpdateProject();
   const createPage = useCreatePage();
   const prefetch = usePrefetchPage();
@@ -145,7 +146,10 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
   const title = typedTitle ?? (savedTitle === NEW_PAGE_TITLE ? '' : savedTitle);
   const titleDirty = typedTitle !== null && typedTitle.trim() !== '' && typedTitle.trim() !== savedTitle;
   const icon = isProject ? null : data ? pageIcon(data) : listed ? pageIcon(listed) : null;
-  const editable = !version?.fromNotes;
+  // Only notes (older pages), or a page the phone cannot read: shown read-only. Never while there are edits to
+  // keep (a newer version like that came in while typing): the editor stays until they are saved or dropped.
+  const notesOnly = Boolean(version?.fromNotes) && !state.draft && !state.saving;
+  const editable = !notesOnly;
 
   // Pen ink on the page (the drawings module on): the page's sync natively, the ink in the editor's web view.
   const shell = useShell();
@@ -295,7 +299,7 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
   );
 
   const openRecord = useCallback(
-    (next: PageTarget) => {
+    (next: PageOrTaskTarget) => {
       haptics.tap();
       prefetch(next);
       router.push(pageHref(next));
@@ -314,8 +318,9 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
 
   /** `/` Page and + Page: a page inside this one, linked where the caret is, then opened. */
   function newSubPage(from: 'suggestion' | 'insert') {
-    if (createPage.isPending) return;
-    createPage.mutate(target, {
+    // A project's page has no pages inside it (`/` offers no Page there).
+    if (createPage.isPending || target.kind === 'project') return;
+    createPage.mutate({ kind: target.kind, id: target.id }, {
       onSuccess: (child) => {
         const link = { pageId: child.id, label: child.title || 'Untitled' };
         if (from === 'suggestion') command('applySuggestion', { type: 'pageLink', ...link });
@@ -543,6 +548,11 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
         contentContainerStyle={readableContent}>
         <View style={{ paddingHorizontal: SIDE, paddingTop: space.sm }}>
           {icon ? <Icon name={icon} size={40} color={colors.tx2} /> : null}
+          {isProject ? (
+            <AppText variant="caption" style={{ marginBottom: space.xs }}>
+              Project
+            </AppText>
+          ) : null}
           {titleKnown ? (
             <TextInput
               ref={titleInput}
@@ -558,7 +568,7 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
               maxLength={TITLE_MAX}
               placeholder={NEW_PAGE_TITLE}
               placeholderTextColor={colors.mu2}
-              accessibilityLabel="Title"
+              accessibilityLabel={isProject ? 'Project name' : 'Title'}
               style={[type.pageTitle, { marginTop: icon ? space.md : 0, marginBottom: 14, marginRight: titleInset, padding: 0 }]}
             />
           ) : (
@@ -572,10 +582,15 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
             <PropertiesSkeleton rows={isTask ? 4 : 1} />
           )}
           <View style={{ height: 1, backgroundColor: colors.line, marginTop: space.md, marginBottom: space.lg }} />
-          {version?.fromNotes ? (
-            <AppText variant="caption" style={{ marginBottom: space.md }}>
-              {isProject ? 'This project has notes but no page yet.' : 'This task has notes but no page yet.'} Edit it on the web, which turns the notes into a page.
-            </AppText>
+          {notesOnly ? (
+            <View style={{ marginBottom: space.md, gap: space.sm, alignItems: 'flex-start' }}>
+              <AppText variant="caption">
+                {version?.unreadable
+                  ? "The phone can't read this project's page, so its notes show here. Edit it on the web."
+                  : `${isProject ? 'This project has notes but no page yet.' : 'This task has notes but no page yet.'} Edit it on the web, which turns the notes into a page.`}
+              </AppText>
+              <BannerButton label="Open on the web" onPress={() => void WebBrowser.openBrowserAsync(pageWebUrl(target))} />
+            </View>
           ) : null}
         </View>
         <View
@@ -583,7 +598,7 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
             metrics.current.editorTop = event.nativeEvent.layout.y;
             setEditorTop(event.nativeEvent.layout.y);
           }}>
-          {version?.fromNotes ? (
+          {notesOnly ? (
             <View style={{ paddingHorizontal: SIDE }}>
               <MarkdownView source={(isProject ? project.data?.notes : taskPage.data?.notes) ?? ''} />
             </View>

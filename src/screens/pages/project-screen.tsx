@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 
 import { ApiError } from '@/api/client';
-import { useCreateProjectTask, useProject, useToggleDeliverable, type Deliverable, type ProjectTask } from '@/api/hub/projects';
+import { useCreateProjectTask, useProject, useToggleDeliverable, type Deliverable, type Project, type ProjectTask } from '@/api/hub/projects';
 import { AppText } from '@/components/app-text';
 import { EmptyState } from '@/components/empty-state';
 import { ErrorState } from '@/components/error-state';
@@ -149,6 +149,25 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
               ) : null}
             </View>
 
+            <View style={{ marginTop: space.lg }}>
+              {/* The project's page (its notes), under the properties as on the web: edited in the page editor, pen ink and all. */}
+              <TreeRow
+                icon="document"
+                title="Project page"
+                subtitle={projectPageHint(data)}
+                depth={0}
+                twisty="none"
+                chevron
+                hint={projectPageHint(data)}
+                onPress={() => router.push(pageHref({ kind: 'project', id: projectId }))}
+              />
+              {data.notes.trim() ? (
+                <View style={{ marginTop: space.sm }}>
+                  <MarkdownView source={data.notes} />
+                </View>
+              ) : null}
+            </View>
+
             <SectionLabel title="Tasks" count={data.tasks.length} />
             {open.map((task) => (
               <TaskRow key={task.id} task={task} />
@@ -175,22 +194,6 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
               />
             ))}
 
-            {/* The project's page (its notes), edited in the page editor as on the web, pen ink and all. */}
-            <SectionLabel title="Notes" />
-            <TreeRow
-              icon="document"
-              title="Project page"
-              subtitle={data.content || !data.notes.trim() ? 'The plan, goals and links, typed or written by hand' : 'Older notes: they become a page when edited on the web'}
-              depth={0}
-              twisty="none"
-              chevron
-              onPress={() => router.push(pageHref({ kind: 'project', id: projectId }))}
-            />
-            {data.notes.trim() ? (
-              <View style={{ marginTop: space.sm }}>
-                <MarkdownView source={data.notes} />
-              </View>
-            ) : null}
           </>
         )}
       </ScrollView>
@@ -198,6 +201,12 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
       {actions.element}
     </>
   );
+}
+
+/** What the project's page row says under its title, and to VoiceOver. */
+function projectPageHint(project: Project) {
+  if (project.contentUnreadable) return "The phone can't read it: open it to see its notes";
+  return project.content || !project.notes.trim() ? 'The plan, goals and links, typed or written by hand' : 'Older notes: they become a page when edited on the web';
 }
 
 function Property({ label, children }: { label: string; children: React.ReactNode }) {

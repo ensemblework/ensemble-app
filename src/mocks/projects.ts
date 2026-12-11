@@ -49,7 +49,8 @@ export const mockProjectDetails: Project[] = [
     id: 'pr-launch',
     name: 'Website launch',
     summary: '',
-    notes: '',
+    // An older project: Markdown notes and no page yet (shown read-only on the phone).
+    notes: 'Launch the website with the beta.\n\n- Landing page\n- Sign-up form',
     status: 'done',
     people: [],
     repoLinks: [],

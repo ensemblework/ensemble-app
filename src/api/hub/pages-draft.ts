@@ -4,7 +4,7 @@ import { useCallback, useEffect, useReducer } from 'react';
 import type { PageDocument } from '@/dom/page-editor/page-doc';
 
 import { fetchPageVersion, isSaveConflict, pageKeys, savePage, type PageTarget, type PageVersion } from './pages';
-import { fetchProjectNotesVersion, saveProjectNotes } from './project-notes';
+import { fetchProjectNotesVersion, isProjectSaveConflict, projectConflictVersion, sameSaveValue, saveProjectNotes } from './project-notes';
 import { projectKeys, type Project } from './projects';
 
 /**
@@ -39,6 +39,8 @@ export type PageDraftState = {
    * while there are no edits). Use it in the editor's `contentKey`; the person's own saves leave it.
    */
   loads: number;
+  /** The newer version a conflict reported (a project's 409 carries it): Reload shows it, Keep mine saves over it. */
+  newer: PageVersion | null;
 };
 
 export type PageDraftAction =
@@ -48,7 +50,8 @@ export type PageDraftAction =
   | { type: 'saveStarted'; content: PageDocument }
   /** `content`: the page as stored (the server may name its blocks): the next save's base. */
   | { type: 'saved'; revision: number; content?: PageDocument | null }
-  | { type: 'conflict' }
+  /** `newer`: the version the server found, when its answer says (a project's); otherwise it is fetched. */
+  | { type: 'conflict'; newer?: PageVersion | null }
   | { type: 'failed'; error: string }
   | { type: 'reloaded'; page: PageVersion }
   /** The newest version, which the draft is saved over (its revision, and for a project its content as the base). */
@@ -60,7 +63,7 @@ export type PageDraftAction =
 const NOT_LOADED: PageVersion = { revision: 0, content: null, fromNotes: false };
 
 export function initialDraft(page: PageVersion | null): PageDraftState {
-  return { base: page ?? NOT_LOADED, loaded: page?.content ?? null, draft: null, saving: null, status: 'saved', error: null, ready: Boolean(page), loads: page ? 1 : 0 };
+  return { base: page ?? NOT_LOADED, loaded: page?.content ?? null, draft: null, saving: null, status: 'saved', error: null, ready: Boolean(page), loads: page ? 1 : 0, newer: null };
 }
 
 export function pageDraftReducer(state: PageDraftState, action: PageDraftAction): PageDraftState {
@@ -72,7 +75,7 @@ export function pageDraftReducer(state: PageDraftState, action: PageDraftAction)
       // An older or the same version (a late refetch, the echo of our own save) changes nothing.
       if (action.page.revision <= state.base.revision) return state;
       // A newer version with the same text (a project renamed elsewhere): the editor keeps what it shows.
-      if (JSON.stringify(action.page.content) === JSON.stringify(state.base.content)) return { ...state, base: action.page };
+      if (sameSaveValue(action.page.content, state.base.content)) return { ...state, base: action.page };
       return { ...state, base: action.page, loaded: action.page.content, status: 'saved', error: null, loads: state.loads + 1 };
     case 'edited':
       return { ...state, draft: action.content, status: state.status === 'saving' || state.status === 'conflict' ? state.status : 'unsaved', error: state.status === 'conflict' ? state.error : null };
@@ -86,15 +89,15 @@ export function pageDraftReducer(state: PageDraftState, action: PageDraftAction)
     }
     case 'conflict':
       // Keep the newest edit: what was being saved, unless the person typed more since.
-      return { ...state, draft: state.draft ?? state.saving, saving: null, status: 'conflict', error: 'This page changed in another place.' };
+      return { ...state, draft: state.draft ?? state.saving, saving: null, status: 'conflict', error: 'This page changed in another place.', newer: action.newer ?? null };
     case 'failed':
       return { ...state, draft: state.draft ?? state.saving, saving: null, status: 'failed', error: action.error };
     case 'reloaded':
-      return { base: action.page, loaded: action.page.content, draft: null, saving: null, status: 'saved', error: null, ready: true, loads: state.loads + 1 };
+      return { base: action.page, loaded: action.page.content, draft: null, saving: null, status: 'saved', error: null, ready: true, loads: state.loads + 1, newer: null };
     case 'overwrite':
       // Save the draft over the newer version: the next save is made from it (its revision, its content).
-      if (!state.draft) return { ...state, base: action.page, status: 'saved', error: null };
-      return { ...state, base: action.page, status: 'unsaved', error: null };
+      if (!state.draft) return { ...state, base: action.page, status: 'saved', error: null, newer: null };
+      return { ...state, base: action.page, status: 'unsaved', error: null, newer: null };
     case 'retry':
       return state.status === 'failed' && state.draft ? { ...state, status: 'unsaved', error: null } : state;
     case 'remounted':
@@ -117,9 +120,11 @@ export function usePageDraft(target: PageTarget, page: PageVersion | null, { hol
   const [state, dispatch] = useReducer(pageDraftReducer, page, initialDraft);
   const ready = state.ready;
 
+  // Also when a save settles: a newer version that came in while the person had edits is loaded once they have none.
+  const status = state.status;
   useEffect(() => {
     if (page && (!hold || !ready)) dispatch({ type: 'loaded', page });
-  }, [page, hold, ready]);
+  }, [page, hold, ready, status]);
 
   const save = useCallback(
     async (current: PageDraftState) => {
@@ -128,9 +133,18 @@ export function usePageDraft(target: PageTarget, page: PageVersion | null, { hol
       dispatch({ type: 'saveStarted', content: body.content });
       try {
         if (target.kind === 'project') {
+          // The same as its base (a typo typed and taken back, an offline edit undone): the server would skip it and
+          // answer with whatever is stored now, which the editor never got, and the next edit would save over it. So
+          // nothing is sent; a newer version waiting is loaded now that there are no edits.
+          if (sameSaveValue(body.content, current.base.content)) {
+            dispatch({ type: 'saved', revision: current.base.revision, content: current.base.content });
+            return;
+          }
           const saved = await saveProjectNotes(target.id, { ...body, base: current.base.content });
           dispatch({ type: 'saved', revision: saved.revision, content: saved.content });
-          client.setQueryData<Project>(projectKeys.detail(target.id), (old) => (old ? { ...old, content: saved.content, updatedAt: saved.updatedAt } : old));
+          client.setQueryData<Project>(projectKeys.detail(target.id), (old) =>
+            old ? { ...old, content: saved.content, contentUnreadable: undefined, updatedAt: saved.updatedAt, ...(saved.notes === undefined ? {} : { notes: saved.notes }) } : old,
+          );
           return;
         }
         const saved = await savePage({ kind: target.kind, id: target.id }, body);
@@ -141,7 +155,7 @@ export function usePageDraft(target: PageTarget, page: PageVersion | null, { hol
         );
         void client.invalidateQueries({ queryKey: pageKeys.directories() });
       } catch (error) {
-        if (isSaveConflict(error)) dispatch({ type: 'conflict' });
+        if (target.kind === 'project' ? isProjectSaveConflict(error) : isSaveConflict(error)) dispatch({ type: 'conflict', newer: projectConflictVersion(error) });
         else dispatch({ type: 'failed', error: error instanceof Error ? error.message : 'Saving failed.' });
       }
     },
@@ -155,17 +169,31 @@ export function usePageDraft(target: PageTarget, page: PageVersion | null, { hol
 
   const edit = useCallback((content: PageDocument) => dispatch({ type: 'edited', content }), []);
 
+  /** The newer version a conflict met: the one its answer carried, or fetched. Null (and the draft kept, as a failed save) when it cannot be fetched. */
+  const newer = state.newer;
+  const newest = useCallback(async () => {
+    if (newer) return newer;
+    try {
+      return await fetchVersion(target);
+    } catch (error) {
+      dispatch({ type: 'failed', error: error instanceof Error ? `Couldn't get the newer version. ${error.message}` : "Couldn't get the newer version." });
+      return null;
+    }
+  }, [newer, target]);
+
   /** Drop the draft and load the newer version. */
   const reload = useCallback(async () => {
-    const latest = await fetchVersion(target);
+    const latest = await newest();
+    if (!latest) return;
     dispatch({ type: 'reloaded', page: latest });
     void client.invalidateQueries({ queryKey: target.kind === 'project' ? projectKeys.detail(target.id) : pageKeys.page(target) });
-  }, [client, target]);
+  }, [client, newest, target]);
 
   /** Save the draft over the newer version. */
   const overwrite = useCallback(async () => {
-    dispatch({ type: 'overwrite', page: await fetchVersion(target) });
-  }, [target]);
+    const latest = await newest();
+    if (latest) dispatch({ type: 'overwrite', page: latest });
+  }, [newest]);
 
   /** Try a failed save again. */
   const retry = useCallback(() => dispatch({ type: 'retry' }), []);
