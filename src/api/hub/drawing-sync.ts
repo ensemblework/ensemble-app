@@ -64,8 +64,12 @@ export type SyncSnapshot = {
 };
 
 export type SyncOptions = {
-  /** Whose drawing: a whiteboard, or a page, a task's page, a project page or meeting notes. */
+  /** Whose drawing: a whiteboard, or a page, a task's page, a project page, meeting notes or a file. */
   target: DrawingTarget;
+  /** Which page of a file (its source page); 0 for every other target. */
+  pageIndex?: number;
+  /** A file's page sizes, read when its drawing document is made on the first stroke. */
+  pageSizes?: () => Array<{ width: number; height: number }> | undefined;
   /** Account and server: outbox entries never cross scopes. */
   scope: string;
   api: DrawApi;
@@ -156,7 +160,7 @@ export class DrawingSync {
       now: options.now ?? Date.now,
     };
     this.clientId = options.clientId ?? newDrawingClientId();
-    this.key = canvasKey(options.target);
+    this.key = canvasKey(options.target, options.pageIndex);
     this.snapshot = this.build();
   }
 
@@ -196,7 +200,13 @@ export class DrawingSync {
 
   private know(document: DrawingDocument | null, target?: DrawingTargetInfo): void {
     this.document = document;
-    if (target) this.storedKeys = storedCanvasKeys(target);
+    if (target) this.storedKeys = storedCanvasKeys(target, this.options.pageIndex);
+  }
+
+  /** This sync's page of the document: a file's by its source page, any other target's by its place. */
+  private pageOf(document: DrawingDocument) {
+    const index = this.options.pageIndex ?? 0;
+    return this.options.target.kind === 'file' ? document.pages.find((page) => page.sourcePageIndex === index) : document.pages[index];
   }
 
   /** Runs a host callback; a host that throws must not break saving or catching up. */
@@ -236,7 +246,7 @@ export class DrawingSync {
     try {
       const { document, target: stored } = await api.document(target);
       this.know(document, stored);
-      const page = document?.pages[0];
+      const page = document ? this.pageOf(document) : undefined;
       if (page) {
         const read = await api.page(target, page.id);
         this.document = read.document;
@@ -417,10 +427,10 @@ export class DrawingSync {
   /** The board's page; an older board without a drawing document gets one on the first stroke. */
   private async ensurePage(): Promise<string> {
     if (this.page) return this.page.id;
-    const { document, target } = await this.options.api.open(this.options.target);
+    const { document, target } = await this.options.api.open(this.options.target, this.options.pageSizes?.());
     this.know(document, target);
-    const page = document.pages[0];
-    if (!page) throw new ApiError(404, 'This drawing has no page.');
+    const page = this.pageOf(document);
+    if (!page) throw new ApiError(404, this.options.target.kind === 'file' ? 'This page of the file has no drawing page.' : 'This drawing has no page.');
     const read = await this.options.api.page(this.options.target, page.id);
     this.document = read.document;
     this.page = read.page;

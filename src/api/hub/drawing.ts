@@ -16,14 +16,14 @@ export { BATCH_BYTES, BATCH_MAX_ELEMENTS, compareIndex, dedupeById, orderElement
  */
 
 /**
- * What a drawing belongs to: a whiteboard, or a page, a task's page, a project page or meeting notes (their
- * routes' kinds). A task reaches its page's ink by the task's id.
+ * What a drawing belongs to: a whiteboard, or a page, a task's page, a project page, meeting notes, a diagram or
+ * a file (their routes' kinds). A task reaches its page's ink by the task's id; a file has a drawing page per page.
  */
-export type DrawingTarget = { kind: 'whiteboard' | 'page' | 'task' | 'project' | 'meeting' | 'diagram'; id: string };
+export type DrawingTarget = { kind: 'whiteboard' | 'page' | 'task' | 'project' | 'meeting' | 'diagram' | 'file'; id: string };
 
 /** The canvas key of a target's drawing (the web's `canvasKey`, so outbox keys read alike): known before its drawing exists. */
-export function canvasKey(target: DrawingTarget): string {
-  return `${target.kind}:${target.id}:0`;
+export function canvasKey(target: DrawingTarget, pageIndex = 0): string {
+  return `${target.kind}:${target.id}:${pageIndex}`;
 }
 
 export const ElementSchema = z
@@ -32,10 +32,11 @@ export const ElementSchema = z
 
 const RefusalSchema = z.object({ id: z.string(), code: z.string(), reason: z.string() }).loose();
 
-export const DrawingPageSummarySchema = z.object({ id: z.string(), seq: z.number(), elementCount: z.number().optional() }).loose();
+/** `sourcePageIndex`: a file's drawing page says which page of the file it is. */
+export const DrawingPageSummarySchema = z.object({ id: z.string(), seq: z.number(), elementCount: z.number().optional(), sourcePageIndex: z.number().nullable().optional() }).loose();
 export type DrawingPageSummary = z.infer<typeof DrawingPageSummarySchema>;
 
-export const DrawingDocumentSchema = z.object({ id: z.string(), pages: z.array(DrawingPageSummarySchema) }).loose();
+export const DrawingDocumentSchema = z.object({ id: z.string(), kind: z.string().optional(), pages: z.array(DrawingPageSummarySchema) }).loose();
 export type DrawingDocument = z.infer<typeof DrawingDocumentSchema>;
 
 export const DrawingPageViewSchema = DrawingPageSummarySchema.extend({
@@ -53,9 +54,9 @@ export const DrawingTargetInfoSchema = z.object({ kind: z.string(), id: z.string
 export type DrawingTargetInfo = z.infer<typeof DrawingTargetInfoSchema>;
 
 /** The outbox keys of a stored target: its own first (where new entries go), then its task's for a task's page. */
-export function storedCanvasKeys(target: DrawingTargetInfo): string[] {
-  const keys = target.id ? [`${target.kind}:${target.id}:0`] : [];
-  if (target.taskId) keys.push(`task:${target.taskId}:0`);
+export function storedCanvasKeys(target: DrawingTargetInfo, pageIndex = 0): string[] {
+  const keys = target.id ? [`${target.kind}:${target.id}:${pageIndex}`] : [];
+  if (target.taskId) keys.push(`task:${target.taskId}:${pageIndex}`);
   return keys;
 }
 
@@ -108,7 +109,8 @@ export type DrawApi = {
    */
   document(target: DrawingTarget): Promise<{ document: DrawingDocument | null; target?: DrawingTargetInfo }>;
   /** Makes the drawing document if it is missing (a page's first stroke, an older board). */
-  open(target: DrawingTarget): Promise<{ document: DrawingDocument; target?: DrawingTargetInfo }>;
+  /** Finds or makes the target's drawing document. A file sends each page's size, in page units (PDF points, image pixels). */
+  open(target: DrawingTarget, pages?: Array<{ width: number; height: number }>): Promise<{ document: DrawingDocument; target?: DrawingTargetInfo }>;
   page(target: DrawingTarget, pageId: string): Promise<DrawingPageRead>;
   /** Rows written after `since`, tombstones included. A 410 means read the whole page again. */
   changes(target: DrawingTarget, pageId: string, since: number): Promise<DrawingChanges>;
@@ -121,7 +123,7 @@ const pageBase = (target: DrawingTarget, pageId: string) => `${base(target)}/pag
 /** The hub API with the signed-in key (`GET|POST /api/drawings/:kind/:id…`). */
 export const liveDrawApi: DrawApi = {
   document: (target) => apiFetch(base(target), { schema: DocumentReadSchema }),
-  open: (target) => apiFetch(base(target), { method: 'POST', body: {}, schema: DocumentOpenSchema }),
+  open: (target, pages) => apiFetch(base(target), { method: 'POST', body: pages ? { pages } : {}, schema: DocumentOpenSchema }),
   page: (target, pageId) => apiFetch(pageBase(target, pageId), { schema: PageReadSchema }),
   changes: (target, pageId, since) => apiFetch(`${pageBase(target, pageId)}/elements?since=${since}`, { schema: ChangesSchema }),
   write: (target, pageId, body) => apiFetch(`${pageBase(target, pageId)}/elements`, { method: 'POST', body, schema: WriteSchema }),

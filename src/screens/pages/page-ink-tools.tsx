@@ -47,9 +47,33 @@ export function inkRowWidth(mode: InkModeName): number {
 /** The phone's margin each side of the row. */
 export const INK_ROW_MARGIN = space.xs;
 
-/** A swatch as the dark page shows it: a pen's black draws white there, a highlighter keeps its colour. */
-export function shownInk(color: string, tool: InkDrawingTool): string {
-  return tool === 'highlighter' ? color : darkInk(color);
+/**
+ * A swatch as the page shows it: on the dark page a pen's black draws white, a highlighter keeps its colour; on
+ * light paper (a file's pages) every colour is itself.
+ */
+export function shownInk(color: string, tool: InkDrawingTool, paper: InkPaper = 'dark'): string {
+  return tool === 'highlighter' || paper === 'light' ? color : darkInk(color);
+}
+
+/** What the ink is drawn on: the app's dark page, or light paper (a file's pages). */
+export type InkPaper = 'dark' | 'light';
+
+/** Whether a colour is too dark to see on the row's dark glass (a light paper's black pen). */
+export function darkOnGlass(color: string): boolean {
+  const hex = /^#([0-9a-f]{6})$/i.exec(color)?.[1];
+  if (!hex) return false;
+  const [r, g, b] = [0, 2, 4].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255);
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b! < 0.25;
+}
+
+/** A swatch's ring when it is not the one chosen: on light paper a dark colour gets a light ring, so it shows on the glass. */
+function swatchRing(color: string, paper: InkPaper | undefined): string {
+  return paper === 'light' && darkOnGlass(color) ? colors.mu : 'transparent';
+}
+
+/** A width's bar: in the ink's colour, or the row's text colour where that colour would not show on the glass. */
+function widthBar(color: string, tool: InkDrawingTool, paper: InkPaper | undefined): string {
+  return paper === 'light' && darkOnGlass(color) ? colors.tx2 : shownInk(color, tool, paper);
 }
 
 /** The tool whose colour and widths the row offers: the one in hand, or the pen or highlighter last in hand. */
@@ -58,7 +82,7 @@ export function styledTool(state: Pick<PageInkState, 'tool' | 'drawingTool'>): I
 }
 
 /** The tool row: tools, the colour button (it opens `PageInkPalette`), Undo and Redo, and Done while Draw is on. */
-export function PageInkRow({ state, mode, paletteOpen, onPalette, onCommand, onDone }: { state: PageInkState; mode: InkModeName; paletteOpen: boolean; onPalette: (open: boolean) => void; onCommand: (command: PageInkCommand) => void; onDone: () => void }) {
+export function PageInkRow({ state, mode, paletteOpen, onPalette, onCommand, onDone, paper }: { state: PageInkState; mode: InkModeName; paletteOpen: boolean; onPalette: (open: boolean) => void; onCommand: (command: PageInkCommand) => void; onDone: () => void; paper?: InkPaper }) {
   const styled = styledTool(state);
   const style = state.styles[styled];
   const colours = styled === 'highlighter' ? HIGHLIGHTER_COLORS : PEN_COLORS;
@@ -94,7 +118,7 @@ export function PageInkRow({ state, mode, paletteOpen, onPalette, onCommand, onD
           onPalette(!paletteOpen);
         }}
         style={{ width: TARGET, height: TARGET, alignItems: 'center', justifyContent: 'center' }}>
-        <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: shownInk(style.color, styled), borderWidth: 2, borderColor: paletteOpen ? colors.blue : colors.line }} />
+        <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: shownInk(style.color, styled, paper), borderWidth: 2, borderColor: paletteOpen ? colors.blue : paper === 'light' && darkOnGlass(style.color) ? colors.mu : colors.line }} />
       </Pressable>
       <Divider />
       <ToolButton icon="undo" label="Undo ink" disabled={!state.canUndo} onPress={() => send({ type: 'undo' })} />
@@ -116,7 +140,7 @@ export function PageInkRow({ state, mode, paletteOpen, onPalette, onCommand, onD
 }
 
 /** The colours and widths of the pen or highlighter in hand; with strokes selected, they restyle those too (one palette, as on the web). */
-export function PageInkPalette({ state, onCommand }: { state: PageInkState; onCommand: (command: PageInkCommand) => void }) {
+export function PageInkPalette({ state, onCommand, paper }: { state: PageInkState; onCommand: (command: PageInkCommand) => void; paper?: InkPaper }) {
   const styled = styledTool(state);
   const style = state.styles[styled];
   const colours = styled === 'highlighter' ? HIGHLIGHTER_COLORS : PEN_COLORS;
@@ -137,7 +161,7 @@ export function PageInkPalette({ state, onCommand }: { state: PageInkState; onCo
             accessibilityState={{ selected: swatch.color === style.color }}
             onPress={() => send({ type: 'style', tool: styled, color: swatch.color, restyleSelection: restyle })}
             style={{ width: TARGET, height: TARGET, alignItems: 'center', justifyContent: 'center' }}>
-            <View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: shownInk(swatch.color, styled), borderWidth: 2, borderColor: swatch.color === style.color ? colors.blue : 'transparent' }} />
+            <View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: shownInk(swatch.color, styled, paper), borderWidth: 2, borderColor: swatch.color === style.color ? colors.blue : swatchRing(swatch.color, paper) }} />
           </Pressable>
         ))}
       </View>
@@ -151,7 +175,7 @@ export function PageInkPalette({ state, onCommand }: { state: PageInkState; onCo
             accessibilityState={{ selected: choice.width === style.width }}
             onPress={() => send({ type: 'style', tool: styled, width: choice.width, restyleSelection: restyle })}
             style={{ width: TARGET, height: TARGET, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm, backgroundColor: choice.width === style.width ? colors.s3 : 'transparent' }}>
-            <View style={{ width: 22, height: 4 + index * (styled === 'highlighter' ? 6 : 3), borderRadius: 4, backgroundColor: shownInk(style.color, styled) }} />
+            <View style={{ width: 22, height: 4 + index * (styled === 'highlighter' ? 6 : 3), borderRadius: 4, backgroundColor: widthBar(style.color, styled, paper) }} />
           </Pressable>
         ))}
       </View>
