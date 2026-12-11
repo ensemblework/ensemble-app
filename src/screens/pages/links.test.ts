@@ -1,4 +1,19 @@
-import { openDetailGoes } from './links';
+import { openDetailGoes, pageHref, pageTargetOf } from './links';
+
+describe('pageHref and pageTargetOf', () => {
+  it('links a page, a task\'s page and a project\'s page, and the route reads each back', () => {
+    expect(pageHref({ kind: 'page', id: 'p-1' })).toEqual({ pathname: '/pages/[pageId]', params: { pageId: 'p-1' } });
+    expect(pageHref({ kind: 'task', id: 't-1' })).toEqual({ pathname: '/pages/[pageId]', params: { pageId: 't-1', kind: 'task' } });
+    expect(pageHref({ kind: 'project', id: 'pr-1' })).toEqual({ pathname: '/pages/[pageId]', params: { pageId: 'pr-1', kind: 'project' } });
+    expect(pageTargetOf('p-1')).toEqual({ kind: 'page', id: 'p-1' });
+    expect(pageTargetOf('t-1', 'task')).toEqual({ kind: 'task', id: 't-1' });
+    expect(pageTargetOf('pr-1', 'project')).toEqual({ kind: 'project', id: 'pr-1' });
+  });
+
+  it('opens anything else as a page', () => {
+    expect(pageTargetOf('x-1', 'board')).toEqual({ kind: 'page', id: 'x-1' });
+  });
+});
 
 const parents: Record<string, string | null> = { child: 'parent', parent: 'top', top: null, loop: 'loop' };
 const parentOf = (id: string) => parents[id];

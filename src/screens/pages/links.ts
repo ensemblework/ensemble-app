@@ -2,11 +2,16 @@ import type { Href } from 'expo-router';
 
 import type { PageTarget } from '@/api/hub/pages';
 
-/** A page's route: `/pages/:id`, with `kind=task` for a task's page. */
+/** A page's route: `/pages/:id`, with `kind=task` for a task's page and `kind=project` for a project's. */
 export function pageHref(target: PageTarget): Href {
-  return target.kind === 'task'
-    ? { pathname: '/pages/[pageId]', params: { pageId: target.id, kind: 'task' } }
-    : { pathname: '/pages/[pageId]', params: { pageId: target.id } };
+  return target.kind === 'page'
+    ? { pathname: '/pages/[pageId]', params: { pageId: target.id } }
+    : { pathname: '/pages/[pageId]', params: { pageId: target.id, kind: target.kind } };
+}
+
+/** What `/pages/:id` opens (`pageHref` read back): `?kind=task` a task's page, `?kind=project` a project's; anything else a page. */
+export function pageTargetOf(id: string, kind?: string): PageTarget {
+  return { kind: kind === 'task' || kind === 'project' ? kind : 'page', id };
 }
 
 /** A board's route; `ensemble` is the Ensemble board. */

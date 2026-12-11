@@ -11,7 +11,15 @@ export const mockProjectDetails: Project[] = [
     id: 'pr-phone',
     name: 'Ensemble phone app',
     summary: 'Today, Agents, Node and Pages on the iPhone.',
-    notes: '',
+    notes: 'Ship the phone app to friends.\n\nGoals: pages, boards and Node on the phone.',
+    content: {
+      type: 'doc',
+      content: [
+        { type: 'paragraph', attrs: { blockId: 'prp-1' }, content: [{ type: 'text', text: 'Ship the phone app to friends.' }] },
+        { type: 'heading', attrs: { level: 2, blockId: 'prp-2' }, content: [{ type: 'text', text: 'Goals' }] },
+        { type: 'paragraph', attrs: { blockId: 'prp-3' }, content: [{ type: 'text', text: 'Pages, boards and Node on the phone.' }] },
+      ],
+    },
     status: 'active',
     people: [{ person: { id: 'p-maya', name: 'Maya Chen' }, role: 'Design' }],
     repoLinks: [{ repo: { id: 'r-app', fullName: 'ensemblework/ensemble-app' } }],
@@ -41,7 +49,8 @@ export const mockProjectDetails: Project[] = [
     id: 'pr-launch',
     name: 'Website launch',
     summary: '',
-    notes: '',
+    // An older project: Markdown notes and no page yet (shown read-only on the phone).
+    notes: 'Launch the website with the beta.\n\n- Landing page\n- Sign-up form',
     status: 'done',
     people: [],
     repoLinks: [],
