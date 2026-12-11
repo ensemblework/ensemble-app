@@ -176,6 +176,11 @@
       "to": "src/vendor/page-ink/ink-undo.ts",
       "from": "apps/hub-web/components/editor/page-ink/ink-undo.ts",
       "sha256": "3253a2ba980416301e679eb1386271c7c79fa79e020b958c16c2a8fa50d63229"
+    },
+    {
+      "to": "src/vendor/handwriting/teach.ts",
+      "from": "apps/hub-web/components/handwriting/teach.ts",
+      "sha256": "5fe4d69305aeb6222b1fba30cfb1254e4e438a2ad52abfb85ea563974a43a9f9"
     }
   ]
 }

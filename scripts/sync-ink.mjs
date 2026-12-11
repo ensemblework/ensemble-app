@@ -42,6 +42,8 @@ const SOURCES = [
   },
   { from: 'apps/hub-web/lib', to: `${VENDOR}/ink`, files: ['undo-ui.ts'] },
   { from: 'apps/hub-web/components/editor/page-ink', to: `${VENDOR}/page-ink`, files: ['anchors.ts', 'layout-pass.ts', 'ink-undo.ts'] },
+  // Teach my handwriting's boxes, guide lines and glyphs (Settings › Handwriting, src/dom/handwriting).
+  { from: 'apps/hub-web/components/handwriting', to: `${VENDOR}/handwriting`, files: ['teach.ts'] },
 ];
 
 const SPECIFIERS = new Map([
@@ -50,6 +52,7 @@ const SPECIFIERS = new Map([
   ['@/lib/undo-ui', '@/vendor/ink/undo-ui'],
   ['@ensemble/shared-types/page-blocks', '@/dom/page-editor/block-ids'],
   ['lucide-react', '@/dom/page-editor/ink-icons'],
+  ['../ink/element', '@/vendor/ink/element'],
 ]);
 
 const sha256 = (text) => createHash('sha256').update(text).digest('hex');

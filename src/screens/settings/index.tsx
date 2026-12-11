@@ -4,7 +4,7 @@ import { ScrollView, View } from 'react-native';
 
 import { useDevices } from '@/api/hub/devices';
 import { assistantModelLabel, connectionsLabel, quietHoursLabel, THEME_LABEL, useAccountSettings } from '@/api/hub/settings';
-import { useShell } from '@/api/hub/shell';
+import { useModuleOn, useShell } from '@/api/hub/shell';
 import { AppText } from '@/components/app-text';
 import type { IconName } from '@/components/icon';
 import { readableContent } from '@/components/readable-column';
@@ -28,6 +28,7 @@ type Row = { key: string; icon: IconName; label: string; value?: string; onPress
  */
 export function SettingsScreen() {
   const shell = useShell();
+  const drawingsOn = useModuleOn('drawings');
   const account = useAccountSettings();
   const devices = useDevices();
   const terminal = usePhoneSettings((s) => s.showTerminalInThreads);
@@ -45,6 +46,8 @@ export function SettingsScreen() {
           { key: 'account', icon: 'person', label: 'Account', value: shell.data?.user.name, onPress: () => openWeb(WEB.account), hint: 'Opens on the web', external: true },
           { key: 'appearance', icon: 'appearance', label: 'Appearance', value: settings ? THEME_LABEL[settings.appearance.theme] : undefined, onPress: () => router.push('/settings/appearance') },
           { key: 'notifications', icon: 'bell', label: 'Notifications', value: settings ? quietHoursLabel(settings.quietHours) : undefined, onPress: () => router.push('/settings/notifications') },
+          // Where a hand is taught with the Pencil (with drawing on in this space).
+          ...(drawingsOn ? [{ key: 'handwriting', icon: 'inkPen' as const, label: 'Handwriting', onPress: () => router.push('/settings/handwriting') }] : []),
         ],
       },
       {
@@ -76,7 +79,7 @@ export function SettingsScreen() {
         ],
       },
     ],
-    [shell.data, settings, account.data, firstComputer, terminal, setTerminal],
+    [shell.data, settings, account.data, firstComputer, terminal, setTerminal, drawingsOn],
   );
 
   const q = query.trim().toLowerCase();
