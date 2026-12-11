@@ -1,12 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 
+import type { PageDocument } from '@/dom/page-editor/page-doc';
 import { mockProjectFor, mockProjects } from '@/mocks/projects';
 
 import { apiFetch } from '../client';
 import { config } from '../config';
 import { boardKeys } from './boards';
-import { pageKeys } from './pages';
+import { PageDocumentSchema, pageKeys } from './pages';
 import { taskKeys } from './pages-task';
 
 /**
@@ -53,20 +54,37 @@ export const DeliverableSchema = z
   .loose();
 export type Deliverable = z.infer<typeof DeliverableSchema>;
 
+/**
+ * A project's stored page, read on its own so a page the phone cannot read (bad, or an older shape) never breaks the
+ * project screen: it comes back as `{ content: null, contentUnreadable: true }`, and the page opens read-only.
+ */
+export function projectContentOf(raw: unknown): { content?: PageDocument | null; contentUnreadable?: boolean } {
+  if (raw === undefined) return {};
+  const page = PageDocumentSchema.nullable().safeParse(raw);
+  return page.success ? { content: page.data } : { content: null, contentUnreadable: true };
+}
+
 /** `GET /api/projects/:id`: the project page (Prisma rows, so people and repos are nested). */
 export const ProjectSchema = z
   .object({
     id: z.string(),
     name: z.string(),
     summary: z.string(),
+    /** Its Markdown, kept by the server from `content` (search, the assistant); older projects have only this. */
     notes: z.string(),
+    /** The project's page, in the page editor's schema (the web edits it as a page); null before its first edit. */
+    content: z.unknown().optional(),
+    updatedAt: z.string().nullable().optional(),
     status: ProjectStatusSchema,
     people: z.array(z.object({ person: z.object({ id: z.string(), name: z.string() }).loose(), role: z.string().nullable().optional() }).loose()),
     repoLinks: z.array(z.object({ repo: z.object({ id: z.string(), fullName: z.string() }).loose() }).loose()),
     tasks: z.array(ProjectTaskSchema),
     deliverables: z.array(DeliverableSchema),
+    /** Its meetings' notes, newest first (the hub sends up to 30). */
+    meetingSessions: z.array(z.object({ id: z.string(), title: z.string(), startedAt: z.string(), status: z.string() }).loose()).optional(),
   })
-  .loose();
+  .loose()
+  .transform(({ content, ...project }) => ({ ...project, ...projectContentOf(content) }));
 export type Project = z.infer<typeof ProjectSchema>;
 
 const ProjectListSchema = z.object({ projects: z.array(ProjectSummarySchema) });
@@ -97,8 +115,9 @@ export function useProjects() {
   });
 }
 
-export function useProject(id: string) {
+export function useProject(id: string, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: projectKeys.detail(id),
     queryFn: ({ signal }) => (config.useMocks ? Promise.resolve(mockProjectFor(id)) : fetchProject(id, signal)),
   });

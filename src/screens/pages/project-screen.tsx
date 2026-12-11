@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 
 import { ApiError } from '@/api/client';
-import { useCreateProjectTask, useProject, useToggleDeliverable, type Deliverable, type ProjectTask } from '@/api/hub/projects';
+import { useCreateProjectTask, useProject, useToggleDeliverable, type Deliverable, type Project, type ProjectTask } from '@/api/hub/projects';
 import { AppText } from '@/components/app-text';
 import { EmptyState } from '@/components/empty-state';
 import { ErrorState } from '@/components/error-state';
@@ -19,6 +19,7 @@ import { goBackOr } from '@/utils/go-back';
 
 import { shortDueLabel, statusLabel } from './format';
 import { pageHref } from './links';
+import { meetingStatusLabel, meetingWhenLabel } from './meeting-properties';
 import { PagesSnackbar, showPagesSnackbar } from './pages-snackbar';
 import { useStructureActions } from './structure-actions';
 import { AddRow, Muted, SectionLabel, TreeRow } from './structure-rows';
@@ -26,8 +27,9 @@ import { AddRow, Muted, SectionLabel, TreeRow } from './structure-rows';
 /**
  * A project, as the web's project page lists it: name, summary and status, the people and
  * repositories on it, its tasks (each opens its page; + adds a named task to the project, on the
- * Ensemble board) and its deliverables (tick one off). The notes show read-only; meeting notes and
- * diagrams stay on the web. ••• renames, marks it done or reopens it, or deletes it (Undo).
+ * Ensemble board) and its deliverables (tick one off). Its notes show here, and Project page opens them in the
+ * page editor (a page of kind `project`: text, and pen ink with drawings on); its meeting notes open the same way
+ * (kind `meeting`), and diagrams stay on the web. ••• renames, marks it done or reopens it, or deletes it (Undo).
  */
 export function ProjectScreen({ projectId }: { projectId: string }) {
   const project = useProject(projectId);
@@ -148,6 +150,25 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
               ) : null}
             </View>
 
+            <View style={{ marginTop: space.lg }}>
+              {/* The project's page (its notes), under the properties as on the web: edited in the page editor, pen ink and all. */}
+              <TreeRow
+                icon="document"
+                title="Project page"
+                subtitle={projectPageHint(data)}
+                depth={0}
+                twisty="none"
+                chevron
+                hint={projectPageHint(data)}
+                onPress={() => router.push(pageHref({ kind: 'project', id: projectId }))}
+              />
+              {data.notes.trim() ? (
+                <View style={{ marginTop: space.sm }}>
+                  <MarkdownView source={data.notes} />
+                </View>
+              ) : null}
+            </View>
+
             <SectionLabel title="Tasks" count={data.tasks.length} />
             {open.map((task) => (
               <TaskRow key={task.id} task={task} />
@@ -174,10 +195,22 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
               />
             ))}
 
-            {data.notes.trim() ? (
+            {/* Its meetings' notes, each edited as a page, pen ink and all. */}
+            {data.meetingSessions?.length ? (
               <>
-                <SectionLabel title="Notes" />
-                <MarkdownView source={data.notes} />
+                <SectionLabel title="Meeting notes" />
+                {data.meetingSessions.map((meeting) => (
+                  <TreeRow
+                    key={meeting.id}
+                    icon="calendar"
+                    title={meeting.title || 'Meeting notes'}
+                    subtitle={`${meetingWhenLabel(meeting.startedAt)} · ${meetingStatusLabel(meeting.status)}`}
+                    depth={0}
+                    twisty="none"
+                    chevron
+                    onPress={() => router.push(pageHref({ kind: 'meeting', id: meeting.id }))}
+                  />
+                ))}
               </>
             ) : null}
           </>
@@ -187,6 +220,12 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
       {actions.element}
     </>
   );
+}
+
+/** What the project's page row says under its title, and to VoiceOver. */
+function projectPageHint(project: Project) {
+  if (project.contentUnreadable) return "The phone can't read it: open it to see its notes";
+  return project.content || !project.notes.trim() ? 'The plan, goals and links, typed or written by hand' : 'Older notes: they become a page when edited on the web';
 }
 
 function Property({ label, children }: { label: string; children: React.ReactNode }) {

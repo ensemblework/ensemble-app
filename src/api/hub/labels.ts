@@ -56,8 +56,9 @@ export function useBoardLabels(boardId: string = ENSEMBLE_BOARD_ID) {
  * The labels of the board an item is on (`GET /api/labels?page=` or `?task=`): their colours,
  * and the list the item's label picker offers. `board.id` is where a new label goes.
  */
-export function useItemLabels(item: { kind: 'page' | 'task'; id: string }) {
+export function useItemLabels(item: { kind: 'page' | 'task'; id: string }, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: labelKeys.item(item.kind, item.id),
     queryFn: ({ signal }): Promise<BoardLabelList> =>
       config.useMocks

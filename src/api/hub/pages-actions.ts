@@ -5,7 +5,7 @@ import { apiFetch } from '../client';
 import { config } from '../config';
 import { boardKeys } from './boards';
 import { labelKeys } from './labels';
-import { pageKeys, type PageTarget } from './pages';
+import { pageKeys, type PageOrTaskTarget } from './pages';
 import { taskKeys } from './pages-task';
 
 /**
@@ -43,7 +43,7 @@ export type BoardPlace = { boardId: string; columnId: string } | { boardId: null
  * `PUT /api/pages/:kind/:id/board { boardId, columnId }`. Moving a task to a custom board
  * organises its page there; its status and agent runs stay as they are.
  */
-export function useMoveToBoard(target: PageTarget) {
+export function useMoveToBoard(target: PageOrTaskTarget) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: async (place: BoardPlace) => {

@@ -39,6 +39,13 @@
       "expo-secure-store",
       "expo-sharing",
       "expo-sqlite",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Ensemble adds the photos you choose to your messages and whiteboards.",
+          "cameraPermission": "Ensemble adds the photos you take to your whiteboards."
+        }
+      ],
       "./plugins/android-build-memory.js"
     ],
     "experiments": {

@@ -20,6 +20,8 @@ type TreeRowProps = {
   icon: IconName;
   title: string;
   subtitle?: string;
+  /** What VoiceOver says after the title (a row whose subtitle says what it opens); a held row says it has more actions. */
+  hint?: string;
   /** Pages inside (a folder) or cards on a board. */
   count?: number;
   countLabel?: string;
@@ -43,7 +45,7 @@ type TreeRowProps = {
  * pages), then the icon and title, which open it. Holding the row opens its menu. Long titles
  * stay on one line, cut at the end.
  */
-export function TreeRow({ icon, title, subtitle, count, countLabel = 'pages inside', depth, twisty, onToggle, onPress, onLongPress, starred, chevron, dimmed, selected = false }: TreeRowProps) {
+export function TreeRow({ icon, title, subtitle, hint, count, countLabel = 'pages inside', depth, twisty, onToggle, onPress, onLongPress, starred, chevron, dimmed, selected = false }: TreeRowProps) {
   // In the list beside a detail (iPad) a row opens beside it rather than pushing, so it has no chevron.
   const inSidebar = useInSidebar();
   return (
@@ -68,7 +70,7 @@ export function TreeRow({ icon, title, subtitle, count, countLabel = 'pages insi
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={count ? `${title}, ${count} ${countLabel}` : title}
-        accessibilityHint={onLongPress ? 'Hold for more actions' : undefined}
+        accessibilityHint={hint ?? (onLongPress ? 'Hold for more actions' : undefined)}
         accessibilityState={selected ? { selected } : undefined}
         accessibilityActions={onLongPress ? [{ name: 'longpress', label: 'More actions' }] : undefined}
         onAccessibilityAction={onLongPress ? () => onLongPress() : undefined}
