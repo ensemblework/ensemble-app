@@ -72,11 +72,11 @@ export const TaskPageSchema = z
 export type TaskPage = z.infer<typeof TaskPageSchema>;
 
 /**
- * A page to read or save: a page of its own, a task's page (by the task's id), or a project's page (its notes, by
- * the project's id: `project-notes.ts`).
+ * A page to read or save: a page of its own, a task's page (by the task's id), a project's page (its notes, by
+ * the project's id: `project-notes.ts`), or a meeting's notes (by the meeting's id: `meetings.ts`).
  */
-export type PageTarget = { kind: 'page' | 'task' | 'project'; id: string };
-/** A page the pages routes read and save (a project's goes through the project's own route). */
+export type PageTarget = { kind: 'page' | 'task' | 'project' | 'meeting'; id: string };
+/** A page the pages routes read and save (a project's and a meeting's go through their own routes). */
 export type PageOrTaskTarget = { kind: 'page' | 'task'; id: string };
 
 const pagePath = (target: PageOrTaskTarget) =>
@@ -245,6 +245,7 @@ export function mentionWebUrl(mention: { kind: string; id: string; label: string
 
 /** The page on the web app, for Share and "Open on the web". */
 export function pageWebUrl(target: PageTarget) {
+  if (target.kind === 'meeting') return `${config.webUrl}/meetings?session=${encodeURIComponent(target.id)}`;
   return `${config.webUrl}/${target.kind === 'page' ? 'pages' : target.kind === 'task' ? 'tasks' : 'projects'}/${encodeURIComponent(target.id)}`;
 }
 

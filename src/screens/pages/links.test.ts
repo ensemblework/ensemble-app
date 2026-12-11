@@ -8,6 +8,9 @@ describe('pageHref and pageTargetOf', () => {
     expect(pageTargetOf('p-1')).toEqual({ kind: 'page', id: 'p-1' });
     expect(pageTargetOf('t-1', 'task')).toEqual({ kind: 'task', id: 't-1' });
     expect(pageTargetOf('pr-1', 'project')).toEqual({ kind: 'project', id: 'pr-1' });
+    // A meeting's notes, the same way.
+    expect(pageHref({ kind: 'meeting', id: 'm-1' })).toEqual({ pathname: '/pages/[pageId]', params: { pageId: 'm-1', kind: 'meeting' } });
+    expect(pageTargetOf('m-1', 'meeting')).toEqual({ kind: 'meeting', id: 'm-1' });
   });
 
   it('opens anything else as a page', () => {

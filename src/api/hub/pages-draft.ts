@@ -3,6 +3,7 @@ import { useCallback, useEffect, useReducer } from 'react';
 
 import type { PageDocument } from '@/dom/page-editor/page-doc';
 
+import { fetchMeetingNotesVersion, isMeetingSaveConflict, meetingConflictVersion, meetingKeys, saveMeetingNotes, type Meeting } from './meetings';
 import { fetchPageVersion, isSaveConflict, pageKeys, savePage, type PageTarget, type PageVersion } from './pages';
 import { fetchProjectNotesVersion, isProjectSaveConflict, projectConflictVersion, sameSaveValue, saveProjectNotes } from './project-notes';
 import { projectKeys, type Project } from './projects';
@@ -132,14 +133,20 @@ export function usePageDraft(target: PageTarget, page: PageVersion | null, { hol
       const body = { revision: current.base.revision, content: current.draft };
       dispatch({ type: 'saveStarted', content: body.content });
       try {
+        // The same as its base (a typo typed and taken back, an offline edit undone): the server would skip a project's
+        // or a meeting's save and answer with whatever is stored now, which the editor never got, and the next edit would
+        // save over it. So nothing is sent; a newer version waiting is loaded now that there are no edits.
+        if ((target.kind === 'project' || target.kind === 'meeting') && sameSaveValue(body.content, current.base.content)) {
+          dispatch({ type: 'saved', revision: current.base.revision, content: current.base.content });
+          return;
+        }
+        if (target.kind === 'meeting') {
+          const saved = await saveMeetingNotes(target.id, { ...body, base: current.base.content });
+          dispatch({ type: 'saved', revision: saved.revision, content: saved.content });
+          client.setQueryData<Meeting>(meetingKeys.detail(target.id), (old) => (old ? { ...old, session: { ...old.session, content: saved.content, updatedAt: saved.updatedAt } } : old));
+          return;
+        }
         if (target.kind === 'project') {
-          // The same as its base (a typo typed and taken back, an offline edit undone): the server would skip it and
-          // answer with whatever is stored now, which the editor never got, and the next edit would save over it. So
-          // nothing is sent; a newer version waiting is loaded now that there are no edits.
-          if (sameSaveValue(body.content, current.base.content)) {
-            dispatch({ type: 'saved', revision: current.base.revision, content: current.base.content });
-            return;
-          }
           const saved = await saveProjectNotes(target.id, { ...body, base: current.base.content });
           dispatch({ type: 'saved', revision: saved.revision, content: saved.content });
           client.setQueryData<Project>(projectKeys.detail(target.id), (old) =>
@@ -155,7 +162,10 @@ export function usePageDraft(target: PageTarget, page: PageVersion | null, { hol
         );
         void client.invalidateQueries({ queryKey: pageKeys.directories() });
       } catch (error) {
-        if (target.kind === 'project' ? isProjectSaveConflict(error) : isSaveConflict(error)) dispatch({ type: 'conflict', newer: projectConflictVersion(error) });
+        if (target.kind === 'meeting') {
+          if (isMeetingSaveConflict(error)) dispatch({ type: 'conflict', newer: meetingConflictVersion(error) });
+          else dispatch({ type: 'failed', error: error instanceof Error ? error.message : 'Saving failed.' });
+        } else if (target.kind === 'project' ? isProjectSaveConflict(error) : isSaveConflict(error)) dispatch({ type: 'conflict', newer: projectConflictVersion(error) });
         else dispatch({ type: 'failed', error: error instanceof Error ? error.message : 'Saving failed.' });
       }
     },
@@ -186,7 +196,7 @@ export function usePageDraft(target: PageTarget, page: PageVersion | null, { hol
     const latest = await newest();
     if (!latest) return;
     dispatch({ type: 'reloaded', page: latest });
-    void client.invalidateQueries({ queryKey: target.kind === 'project' ? projectKeys.detail(target.id) : pageKeys.page(target) });
+    void client.invalidateQueries({ queryKey: target.kind === 'project' ? projectKeys.detail(target.id) : target.kind === 'meeting' ? meetingKeys.detail(target.id) : pageKeys.page(target) });
   }, [client, newest, target]);
 
   /** Save the draft over the newer version. */
@@ -204,7 +214,9 @@ export function usePageDraft(target: PageTarget, page: PageVersion | null, { hol
   return { state, edit, reload, overwrite, retry, remounted };
 }
 
-/** The newest version of the page: a page's or a task's from the pages routes, a project's from its own. */
+/** The newest version of the page: a page's or a task's from the pages routes, a project's or a meeting's from its own. */
 function fetchVersion(target: PageTarget): Promise<PageVersion> {
-  return target.kind === 'project' ? fetchProjectNotesVersion(target.id) : fetchPageVersion({ kind: target.kind, id: target.id });
+  if (target.kind === 'project') return fetchProjectNotesVersion(target.id);
+  if (target.kind === 'meeting') return fetchMeetingNotesVersion(target.id);
+  return fetchPageVersion({ kind: target.kind, id: target.id });
 }
