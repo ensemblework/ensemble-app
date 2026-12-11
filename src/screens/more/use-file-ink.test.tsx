@@ -8,7 +8,7 @@ import { mockFileDrawApi } from '@/mocks/file-annotate';
 
 import { darkOnGlass } from '../pages/page-ink-tools';
 
-import { inkProblem } from './file-annotate-screen';
+import { FILE_CHANGED, inkProblem } from './file-annotate-screen';
 import { canAnnotateOn } from './open-file';
 import { liveInk, summarise, useFileInk } from './use-file-ink';
 
@@ -67,7 +67,7 @@ test("a page's ink reaches the web view once it is read, strokes save to their p
   expect(document.pages.map((page) => page.sourcePageIndex)).toEqual([0, 1]);
   const read = await mockFileDrawApi.page({ kind: 'file', id: 'ink-file' }, document.pages[1]!.id);
   expect(read.elements.map((element) => element.id)).toEqual(['mark']);
-  expect(result.current.summary).toEqual({ status: 'saved', reason: null, loadFailed: false });
+  expect(result.current.summary).toEqual({ status: 'saved', reason: null, loadFailed: false, changed: false });
 
   // The web view restarted: the page's ink goes to it again when it asks.
   await act(async () => {
@@ -95,19 +95,31 @@ test('pages asked for before the account is known start once it is', async () =>
 });
 
 describe('what the screen says about the ink', () => {
+  const ok = { status: 'saved' as const, reason: null, loadFailed: false, changed: false };
+
   it('shows the page that needs the person most, and pages whose ink could not be read', () => {
-    expect(summarise([])).toEqual({ status: 'saved', reason: null, loadFailed: false });
+    expect(summarise([])).toEqual(ok);
     expect(summarise([{ loaded: true, status: 'saved', reason: null }, { loaded: true, status: 'device', reason: null }, { loaded: true, status: 'saving', reason: null }])).toMatchObject({ status: 'device' });
-    expect(summarise([{ loaded: true, status: 'device', reason: null }, { loaded: true, status: 'failed', reason: 'Too big.' }])).toEqual({ status: 'failed', reason: 'Too big.', loadFailed: false });
-    expect(summarise([{ loaded: false, status: 'saved', reason: 'Offline.' }])).toEqual({ status: 'saved', reason: null, loadFailed: true });
+    expect(summarise([{ loaded: true, status: 'device', reason: null }, { loaded: true, status: 'failed', reason: 'Too big.' }])).toEqual({ ...ok, status: 'failed', reason: 'Too big.' });
+    expect(summarise([{ loaded: false, status: 'saved', reason: 'Offline.' }])).toEqual({ ...ok, loadFailed: true });
+  });
+
+  it('says the file changed after its marks were made, only when it has marks', () => {
+    const changed = { sourceChanged: true };
+    expect(summarise([{ loaded: true, status: 'saved', reason: null, document: changed, elements: [] }]).changed).toBe(false);
+    expect(summarise([{ loaded: true, status: 'saved', reason: null, document: changed, elements: [{ ...stroke('gone'), isDeleted: true }] as never }]).changed).toBe(false);
+    expect(summarise([{ loaded: true, status: 'saved', reason: null, document: changed, elements: [] }, { loaded: true, status: 'saved', reason: null, document: changed, elements: [stroke('mark')] as never }]).changed).toBe(true);
+    expect(summarise([{ loaded: true, status: 'saved', reason: null, document: { sourceChanged: false }, elements: [stroke('mark')] as never }]).changed).toBe(false);
   });
 
   it('says why ink is not saved, and nothing when it is', () => {
-    expect(inkProblem({ status: 'saved', reason: null, loadFailed: false })).toBeNull();
-    expect(inkProblem({ status: 'saving', reason: null, loadFailed: false })).toBeNull();
-    expect(inkProblem({ status: 'device', reason: null, loadFailed: false })).toMatch(/on this device/);
-    expect(inkProblem({ status: 'failed', reason: 'Too big.', loadFailed: false })).toBe("Ink couldn't be saved. Too big.");
-    expect(inkProblem({ status: 'saved', reason: null, loadFailed: true })).toBe("The file's ink couldn't be loaded.");
+    expect(inkProblem(ok)).toBeNull();
+    expect(inkProblem({ ...ok, status: 'saving' })).toBeNull();
+    expect(inkProblem({ ...ok, status: 'device' })).toMatch(/on this device/);
+    expect(inkProblem({ ...ok, status: 'failed', reason: 'Too big.' })).toBe("Ink couldn't be saved. Too big.");
+    expect(inkProblem({ ...ok, loadFailed: true })).toBe("The file's ink couldn't be loaded.");
+    expect(inkProblem({ ...ok, changed: true })).toBe(FILE_CHANGED);
+    expect(inkProblem({ ...ok, status: 'device', changed: true })).toBe(`Ink saved on this device. It goes up when you are back online. ${FILE_CHANGED}`);
   });
 
   it('sends the web view live strokes only', () => {

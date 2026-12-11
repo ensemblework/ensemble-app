@@ -44,6 +44,8 @@ const SOURCES = [
   { from: 'apps/hub-web/components/editor/page-ink', to: `${VENDOR}/page-ink`, files: ['anchors.ts', 'layout-pass.ts', 'ink-undo.ts'] },
   // Teach my handwriting's boxes, guide lines and glyphs (Settings › Handwriting, src/dom/handwriting).
   { from: 'apps/hub-web/components/handwriting', to: `${VENDOR}/handwriting`, files: ['teach.ts'] },
+  // The PowerPoint reader the web's slide preview uses, for annotating slides on a tablet (src/dom/file-annotate).
+  { from: 'apps/hub-web/lib/files', to: `${VENDOR}/files`, files: ['pptx.ts'] },
 ];
 
 const SPECIFIERS = new Map([

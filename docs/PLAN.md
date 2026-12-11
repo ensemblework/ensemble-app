@@ -67,7 +67,7 @@ Build every shared component the screens need, once, before the screens. The com
 
 - Chats list (All / Unread / Groups, unread counts, Needs you, crew clusters) and Search.
 - Node chat and crew chat: streaming replies, tool rows, link and file chips, reply with quote, long-press menu (React, Reply, Copy, Pin, Trace, Delete own), Stop, empty chat with suggestions.
-- Files in chats open the native share menu, never an in-app viewer (on a tablet, a PDF or a picture can also open for annotation).
+- Files in chats open the native share menu, never an in-app viewer (on a tablet, a PDF, a deck or a picture can also open for annotation).
 - Create: Node (templates → name and look → instructions) and Crew (name, suggestions, new and existing nodes). **Server change S4** first, so the new face options save.
 - Node profile, crew profile, edit crew, members (make lead, remove, add), export, delete.
 - Approval cards answered in the chat where the server takes the answer from the phone; the ones that need the web (a secret, a sign-in, a computer request) open there.
@@ -87,7 +87,7 @@ Build every shared component the screens need, once, before the screens. The com
 ## M7 · More, Files and Settings ✅
 
 - Runs and a run's detail; Routines and Run now; Metrics (limits, usage, resets, one or two small charts); Weekly recap.
-- Files: Documents vs "From agents · view only"; native share menu for documents; view-only sheet for Markdown and code; on a tablet, Annotate for PDFs and pictures.
+- Files: Documents vs "From agents · view only"; native share menu for documents; view-only sheet for Markdown and code; on a tablet, Annotate for PDFs, slides and pictures.
 - Settings (including "Show terminal in threads", off by default), account sheet, Pair a computer.
 
 **Done when:** every More and Settings screen in SCREENS.md works against the real API.

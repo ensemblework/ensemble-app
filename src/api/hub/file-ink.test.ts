@@ -126,7 +126,12 @@ describe('annotationKind', () => {
     for (const name of ['a.png', 'a.JPG', 'a.jpeg', 'a.gif', 'a.webp', 'a.avif', 'a.bmp']) expect(annotationKind(file(name))).toBe('image');
   });
 
-  it('leaves slides, documents, vector pictures and text to the web or Quick Look', () => {
-    for (const name of ['deck.pptx', 'notes.docx', 'logo.svg', 'photo.heic', 'scan.tiff', 'data.csv', 'README.md']) expect(annotationKind(file(name))).toBeNull();
+  it("annotates a PowerPoint deck's slides, as the web does", () => {
+    expect(annotationKind(file('deck.pptx'))).toBe('slides');
+    expect(annotationKind(file('deck', 'application/vnd.openxmlformats-officedocument.presentationml.presentation'))).toBe('slides');
+  });
+
+  it('leaves older slides, documents, vector pictures and text to Quick Look', () => {
+    for (const name of ['deck.ppt', 'deck.key', 'notes.docx', 'logo.svg', 'photo.heic', 'scan.tiff', 'data.csv', 'README.md']) expect(annotationKind(file(name))).toBeNull();
   });
 });

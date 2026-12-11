@@ -49,8 +49,8 @@ export function FileAnnotateScreen() {
       <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: headerHeight, justifyContent: 'center' }}>
         {header}
         <ErrorState
-          title={file.isError ? "Couldn't open this file" : "This file can't be annotated here"}
-          body={file.isError ? 'Check the connection and try again.' : 'PDFs and pictures can be annotated in the app. Annotate slides on the web.'}
+          title={file.isError ? "Couldn't open this file" : "This file can't be annotated"}
+          body={file.isError ? 'Check the connection and try again.' : 'PDFs, slides and pictures can be annotated.'}
           onRetry={file.isError ? () => void file.refetch() : undefined}
         />
       </View>
@@ -64,10 +64,11 @@ export function FileAnnotateScreen() {
       </View>
     );
   }
-  return <Annotation file={file.data} kind={kind} />;
+  // Another file in this screen starts afresh: a new web view, its own bytes, sizes and ink.
+  return <Annotation key={file.data.id} file={file.data} kind={kind} />;
 }
 
-function Annotation({ file, kind }: { file: FileRecord; kind: 'pdf' | 'image' }) {
+function Annotation({ file, kind }: { file: FileRecord; kind: 'pdf' | 'image' | 'slides' }) {
   const headerHeight = useHeaderOverlap();
   const shell = useShell();
   const accountId = shell.data?.user.id;
@@ -181,7 +182,7 @@ function Annotation({ file, kind }: { file: FileRecord; kind: 'pdf' | 'image' })
         <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: space.xl, alignItems: 'center' }}>
           <View style={{ paddingHorizontal: space.md, paddingVertical: space.xs, borderRadius: radius.capsule, backgroundColor: colors.s1, borderWidth: 1, borderColor: colors.line }}>
             <AppText variant="caption" style={{ color: colors.tx2 }}>
-              Page {Math.min(shownPage + 1, pageCount)} of {pageCount}
+              {kind === 'slides' ? 'Slide' : 'Page'} {Math.min(shownPage + 1, pageCount)} of {pageCount}
             </AppText>
           </View>
         </View>
@@ -201,8 +202,20 @@ function Annotation({ file, kind }: { file: FileRecord; kind: 'pdf' | 'image' })
   );
 }
 
-/** What the screen says when the file's ink isn't saved (a file whose ink is saved shows nothing). */
+/** The web's note when the file changed after its marks were made. */
+export const FILE_CHANGED = 'This file changed after these marks were made, so they may not line up.';
+
+/**
+ * What the screen says about the file's ink: why it isn't saved (a file whose ink is saved shows nothing), or that
+ * the file changed after its marks were made.
+ */
 export function inkProblem(summary: FileInkSummary): string | null {
+  const unsaved = unsavedInk(summary);
+  if (unsaved && summary.changed) return `${unsaved} ${FILE_CHANGED}`;
+  return unsaved ?? (summary.changed ? FILE_CHANGED : null);
+}
+
+function unsavedInk(summary: FileInkSummary): string | null {
   if (summary.loadFailed) return "The file's ink couldn't be loaded.";
   if (summary.status === 'device') return 'Ink saved on this device. It goes up when you are back online.';
   if (summary.status === 'failed') return `Ink couldn't be saved.${summary.reason ? ` ${summary.reason}` : ''}`;

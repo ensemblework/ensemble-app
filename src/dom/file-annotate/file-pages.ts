@@ -51,3 +51,34 @@ export function base64Parts(base64: string, size: number): string[] {
   for (let at = 0; at < base64.length; at += step) parts.push(base64.slice(at, at + step));
   return parts.length ? parts : [''];
 }
+
+/** The zoom a pinch reaches: from the page fitted to the screen up to three times that. */
+export const ZOOM_MIN = 1;
+export const ZOOM_MAX = 3;
+/** How long after a pinch's last change the pages are drawn again at the new zoom. */
+export const ZOOM_SETTLE_MS = 250;
+
+export function clampZoom(zoom: number): number {
+  if (!Number.isFinite(zoom)) return ZOOM_MIN;
+  return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(zoom * 1000) / 1000));
+}
+
+/**
+ * Where to scroll during a pinch so the point between the fingers stays under them: the content point under the
+ * pinch's start (its scroll and midpoint at the zoom then) is scaled to the zoom now and put under the midpoint now
+ * (so moving both fingers pans). In the scroller's own pixels; the padding round the pages is not scaled, so it is
+ * close, not exact.
+ */
+export function pinchScroll(start: { left: number; top: number; x: number; y: number; zoom: number }, now: { x: number; y: number; zoom: number }): { left: number; top: number } {
+  const ratio = now.zoom / start.zoom;
+  return { left: Math.max(0, (start.left + start.x) * ratio - now.x), top: Math.max(0, (start.top + start.y) * ratio - now.y) };
+}
+
+/**
+ * Where to scroll so a point of a page (`fx`, `fy`: its fraction across and down the page) lies under the fingers'
+ * midpoint (`x`, `y`, in the scroller's box), given the page's box in the scroller's content as laid out now. Exact
+ * whatever the centring and the unscaled gaps round the pages.
+ */
+export function anchorScroll(page: { left: number; top: number; width: number; height: number }, point: { fx: number; fy: number; x: number; y: number }): { left: number; top: number } {
+  return { left: Math.max(0, page.left + point.fx * page.width - point.x), top: Math.max(0, page.top + point.fy * page.height - point.y) };
+}
