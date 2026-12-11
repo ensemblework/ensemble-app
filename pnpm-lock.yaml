@@ -226,6 +226,9 @@ importers:
       expo-constants:
         specifier: ~58.0.16
         version: 58.0.16(expo@58.1.1)(react-native@0.88.1(@babel/core@7.29.17(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.17(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(supports-color@8.1.1)(typescript@6.0.3)
+      expo-crypto:
+        specifier: ~58.0.9
+        version: 58.0.9(expo@58.1.1)
       expo-dev-client:
         specifier: ~58.0.22
         version: 58.0.22(expo@58.1.1)(react-native@0.88.1(@babel/core@7.29.17(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.17(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))
@@ -250,6 +253,9 @@ importers:
       expo-image:
         specifier: ~58.0.19
         version: 58.0.19(expo@58.1.1)(react-native-web@0.21.4(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.17(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.17(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
+      expo-image-manipulator:
+        specifier: ~58.0.16
+        version: 58.0.16(expo@58.1.1)(react-native@0.88.1(@babel/core@7.29.17(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.17(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
       expo-image-picker:
         specifier: ~58.0.10
         version: 58.0.10(expo@58.1.1)
@@ -3741,6 +3747,11 @@ packages:
       expo: '*'
       react-native: '*'
 
+  expo-crypto@58.0.9:
+    resolution: {integrity: sha512-+3IFQfHZKpGBxdtKQuCGB24HfnL7ZPq1HAVTjlO5LXwu+cqt4dvgRIDrCs07HPMj+a+ZRQnVrKDbXoo1Yq+PxQ==}
+    peerDependencies:
+      expo: '*'
+
   expo-dev-client@58.0.22:
     resolution: {integrity: sha512-/3UVlKO9AvrG6ZiLie4UVAG6EvUlC3BwFwPPJbRSVdGjO1RMrPd7htKlA8jGW0D//94SnNGMDw3zwn1oAdgOUg==}
     peerDependencies:
@@ -3802,6 +3813,13 @@ packages:
     resolution: {integrity: sha512-zlHudxC8OObyqCHmvdxJqURI7886KJ0cUJyn7R/a8FOD9fP837xKDN+u4SIt7XsSSVPNXzMd4Y7mN0pmup8NGA==}
     peerDependencies:
       expo: '*'
+
+  expo-image-manipulator@58.0.16:
+    resolution: {integrity: sha512-KY4Y4GjyaPuvRrZWQ2qDDPC0+q4xOpz9rydrK8/jexU+zwCMHsQGalOPjFwZrC0QhvGxfvvG9H/Qwv6Yh9vlOg==}
+    peerDependencies:
+      expo: '*'
+      react: '*'
+      react-native: '*'
 
   expo-image-picker@58.0.10:
     resolution: {integrity: sha512-yqQC9UYMWSUxk6U0jaS1vE1w+b9Ru0FJmQ3KjUf9Q9oVg5xBxmg8+Ts+usazMAuPoskNIXJ++VZ+uK6br9yUGQ==}
@@ -10715,6 +10733,10 @@ snapshots:
       - supports-color
       - typescript
 
+  expo-crypto@58.0.9(expo@58.1.1):
+    dependencies:
+      expo: 58.1.1(834779fad2ae23286880ff74a87d9b6a)
+
   expo-dev-client@58.0.22(expo@58.1.1)(react-native@0.88.1(@babel/core@7.29.17(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.17(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1)):
     dependencies:
       expo: 58.1.1(834779fad2ae23286880ff74a87d9b6a)
@@ -10777,6 +10799,13 @@ snapshots:
   expo-image-loader@58.0.3(expo@58.1.1):
     dependencies:
       expo: 58.1.1(834779fad2ae23286880ff74a87d9b6a)
+
+  expo-image-manipulator@58.0.16(expo@58.1.1)(react-native@0.88.1(@babel/core@7.29.17(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.17(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0):
+    dependencies:
+      expo: 58.1.1(834779fad2ae23286880ff74a87d9b6a)
+      expo-image-loader: 58.0.3(expo@58.1.1)
+      react: 19.3.0
+      react-native: 0.88.1(@babel/core@7.29.17(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.17(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1)
 
   expo-image-picker@58.0.10(expo@58.1.1):
     dependencies:

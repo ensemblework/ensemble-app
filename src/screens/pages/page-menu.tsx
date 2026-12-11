@@ -6,7 +6,7 @@ import { useRef, useState } from 'react';
 import { Alert } from 'react-native';
 
 import { useBoards } from '@/api/hub/boards';
-import { pageKeys, pageWebUrl, usePageDirectory, type PageTarget } from '@/api/hub/pages';
+import { pageKeys, pageWebUrl, usePageDirectory, type PageOrTaskTarget } from '@/api/hub/pages';
 import { useDuplicatePage, useMoveToBoard, type BoardPlace } from '@/api/hub/pages-actions';
 import { undoDelete, useDeletePageOrTask } from '@/api/hub/pages-delete';
 import { taskKeys, type Task } from '@/api/hub/pages-task';
@@ -20,7 +20,7 @@ import { MenuSheet, type MenuItem } from './menu-sheet';
 import { showPagesSnackbar } from './pages-snackbar';
 
 type Props = {
-  target: PageTarget;
+  target: PageOrTaskTarget;
   task?: Task;
   visible: boolean;
   onClose: () => void;
@@ -177,7 +177,7 @@ export function PageMenu({ target, task, visible, onClose, waitForSaved, onDelet
  * Move to board: every custom board's columns ("Reading · Up next"), and off the custom boards
  * (an independent page; a task stays on the Ensemble board). The current place has a tick.
  */
-function MoveToBoardSheet({ target, visible, onClose, onPick }: { target: PageTarget; visible: boolean; onClose: () => void; onPick: (place: BoardPlace, boardTitle: string | null) => void }) {
+function MoveToBoardSheet({ target, visible, onClose, onPick }: { target: PageOrTaskTarget; visible: boolean; onClose: () => void; onPick: (place: BoardPlace, boardTitle: string | null) => void }) {
   const boards = useBoards();
   const directory = usePageDirectory();
   const isTask = target.kind === 'task';

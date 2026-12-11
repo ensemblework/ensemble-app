@@ -5,12 +5,13 @@ import { useAuth } from '@/auth/auth-store';
 
 import { config } from './config';
 
-/** An error response from the API: `{ error, code? }` with the HTTP status. */
+/** An error response from the API: `{ error, code? }` with the HTTP status, and the whole body (a save conflict's `current`). */
 export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
     readonly code?: string,
+    readonly data?: unknown,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -53,7 +54,7 @@ export async function apiFetch<T>(path: string, options: RequestOptions<T> = {})
 
   if (!response.ok) {
     const err = (json ?? {}) as { error?: string; code?: string };
-    throw new ApiError(response.status, err.error ?? `Request failed (${response.status})`, err.code);
+    throw new ApiError(response.status, err.error ?? `Request failed (${response.status})`, err.code, json);
   }
   return options.schema ? options.schema.parse(json) : (json as T);
 }

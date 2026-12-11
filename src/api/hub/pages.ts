@@ -71,10 +71,15 @@ export const TaskPageSchema = z
   .loose();
 export type TaskPage = z.infer<typeof TaskPageSchema>;
 
-/** A page to read or save: a page of its own, or a task's page (by the task's id). */
-export type PageTarget = { kind: 'page' | 'task'; id: string };
+/**
+ * A page to read or save: a page of its own, a task's page (by the task's id), a project's page (its notes, by
+ * the project's id: `project-notes.ts`), or a meeting's notes (by the meeting's id: `meetings.ts`).
+ */
+export type PageTarget = { kind: 'page' | 'task' | 'project' | 'meeting'; id: string };
+/** A page the pages routes read and save (a project's and a meeting's go through their own routes). */
+export type PageOrTaskTarget = { kind: 'page' | 'task'; id: string };
 
-const pagePath = (target: PageTarget) =>
+const pagePath = (target: PageOrTaskTarget) =>
   target.kind === 'page' ? `/api/pages/${encodeURIComponent(target.id)}` : `/api/tasks/${encodeURIComponent(target.id)}/page`;
 
 export const pageKeys = {
@@ -99,7 +104,7 @@ export function fetchTaskPage(taskId: string, signal?: AbortSignal) {
 }
 
 /** The revision and content to edit, from either kind of page. */
-export async function fetchPageVersion(target: PageTarget, signal?: AbortSignal): Promise<PageVersion> {
+export async function fetchPageVersion(target: PageOrTaskTarget, signal?: AbortSignal): Promise<PageVersion> {
   if (config.useMocks) return pageVersionOf(target.kind === 'page' ? mockPageFor(target.id) : mockTaskPageFor(target.id));
   const page = target.kind === 'page' ? await fetchPage(target.id, signal) : await fetchTaskPage(target.id, signal);
   return pageVersionOf(page);
@@ -147,7 +152,7 @@ export function useTaskPage(taskId: string, enabled = true) {
  * in a page), so the content is usually there when the screen slides in. A task's page loads
  * the task (title and properties) with it. Fresh data (30 s, the app's stale time) is not asked for again.
  */
-export function prefetchPage(client: QueryClient, target: PageTarget) {
+export function prefetchPage(client: QueryClient, target: PageOrTaskTarget) {
   if (target.kind === 'page') {
     void client.prefetchQuery(pageQuery(target.id));
     return;
@@ -159,7 +164,7 @@ export function prefetchPage(client: QueryClient, target: PageTarget) {
 /** `prefetchPage` with this app's query client: `onPressIn={() => prefetch(target)}`. */
 export function usePrefetchPage() {
   const client = useQueryClient();
-  return useCallback((target: PageTarget) => prefetchPage(client, target), [client]);
+  return useCallback((target: PageOrTaskTarget) => prefetchPage(client, target), [client]);
 }
 
 /**
@@ -186,6 +191,8 @@ export type PageVersion = {
    * Markdown, so show these pages read-only.
    */
   fromNotes: boolean;
+  /** Its stored content is not a page the phone can read (shown read-only, as notes, with a line saying so). */
+  unreadable?: boolean;
 };
 
 export function pageVersionOf(page: Page | TaskPage): PageVersion {
@@ -200,12 +207,17 @@ export type SavedPage = z.infer<typeof SavedPageSchema>;
  * `PUT /api/pages/:id` or `PUT /api/tasks/:id/page` with the revision the edit started from.
  * Someone else saved in between: 409 (`isSaveConflict`), and nothing is written.
  */
-export async function savePage(target: PageTarget, body: { revision: number; content: PageDocument }): Promise<SavedPage> {
+export async function savePage(target: PageOrTaskTarget, body: { revision: number; content: PageDocument }): Promise<SavedPage> {
   if (config.useMocks) return { revision: body.revision + 1, content: body.content, updatedAt: new Date().toISOString() };
   return apiFetch(pagePath(target), { method: 'PUT', body, schema: SavedPageSchema });
 }
 
-export const isSaveConflict = (error: unknown) => error instanceof ApiError && error.status === 409;
+/**
+ * A page's or a task's page's save refused because someone saved first. The pages routes answer that 409 with
+ * `REVISION_CONFLICT`, or (`PUT /api/pages/:id`, `/api/tasks/:id/page` today) with no code at all; another 409 is a
+ * failure, not a conflict. (A project's page has its own: `isProjectSaveConflict`.)
+ */
+export const isSaveConflict = (error: unknown) => error instanceof ApiError && error.status === 409 && (error.code === undefined || error.code === 'REVISION_CONFLICT');
 
 /**
  * Where a mention opens on the web app (`mentionHref` in shared-types), for the kinds the phone
@@ -233,7 +245,8 @@ export function mentionWebUrl(mention: { kind: string; id: string; label: string
 
 /** The page on the web app, for Share and "Open on the web". */
 export function pageWebUrl(target: PageTarget) {
-  return `${config.webUrl}/${target.kind === 'page' ? 'pages' : 'tasks'}/${encodeURIComponent(target.id)}`;
+  if (target.kind === 'meeting') return `${config.webUrl}/meetings?session=${encodeURIComponent(target.id)}`;
+  return `${config.webUrl}/${target.kind === 'page' ? 'pages' : target.kind === 'task' ? 'tasks' : 'projects'}/${encodeURIComponent(target.id)}`;
 }
 
 const CreatedPageSchema = z.object({ page: z.object({ id: z.string(), title: z.string() }).loose() });
@@ -245,7 +258,7 @@ const CreatedPageSchema = z.object({ page: z.object({ id: z.string(), title: z.s
 export function useCreatePage() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: async (parent?: PageTarget) => {
+    mutationFn: async (parent?: PageOrTaskTarget) => {
       if (config.useMocks) return { id: `pg-new-${Date.now().toString(36)}`, title: 'Untitled' };
       const body = parent ? (parent.kind === 'page' ? { parentId: parent.id } : { parentTaskId: parent.id }) : {};
       const { page } = await apiFetch('/api/pages', { method: 'POST', body, schema: CreatedPageSchema });
@@ -259,7 +272,7 @@ export function useCreatePage() {
  * Renames a page: `PATCH /api/pages/:id { title }`, or for a task's page the task's title
  * (`PATCH /api/tasks/:id { title }`).
  */
-export function useRenamePage(target: PageTarget) {
+export function useRenamePage(target: PageOrTaskTarget) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: async (title: string) => {

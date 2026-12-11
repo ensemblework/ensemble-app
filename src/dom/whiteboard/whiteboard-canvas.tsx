@@ -5,7 +5,7 @@ import './excalidraw-globals';
 import '@excalidraw/excalidraw/dist/prod/index.css';
 import './whiteboard.css';
 
-import { CaptureUpdateAction, Excalidraw, exportToBlob, MainMenu, newElementWith, restoreElements } from '@excalidraw/excalidraw';
+import { CaptureUpdateAction, convertToExcalidrawElements, Excalidraw, exportToBlob, MainMenu, newElementWith, restoreElements } from '@excalidraw/excalidraw';
 import type { ExcalidrawElement, ExcalidrawTextElement, FileId, OrderedExcalidrawElement } from '@excalidraw/excalidraw/element/types';
 import type { AppState, BinaryFileData, ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types';
 import { IS_DOM, useDOMImperativeHandle, type DOMImperativeFactory, type DOMProps } from 'expo/dom';
@@ -16,6 +16,7 @@ import type { DrawnPart, LivePointer } from '@/api/hub/whiteboard-live';
 import { colors } from '@/theme/tokens';
 
 import { changedHere, isBusy, mergeRemote, missingPictures, settleHeld, SETTLE_MS } from './canvas-merge';
+import { pictureFrame } from './picture-frame';
 import {
   applyLiveUpdate,
   cursorTransform,
@@ -56,9 +57,16 @@ export type WhiteboardCanvasHandle = {
   thumbnail(seq: number): void;
   undo(): void;
   redo(): void;
+  /**
+   * A picture native has stored on the board (`PUT /api/whiteboards/:id/files/:fileId`): placed in the middle of the
+   * view, at most 60% of it and never larger than itself, selected, and saved as any change is (Undo takes it back).
+   */
+  placePicture(picture: PlacedPicture): void;
   /** Other people's strokes in progress and cursors, drawn over the board (never part of the scene): what changed since the last update. */
   live(update: LiveUpdate): void;
 };
+
+export type PlacedPicture = { fileId: string; dataURL: string; mimeType: string; width: number; height: number };
 
 export type WhiteboardCanvasProps = {
   /** Change it to show another scene: `elements` is read only when the key changes (each update re-sends every prop). */
@@ -427,6 +435,23 @@ export default function WhiteboardCanvas(props: WhiteboardCanvasProps) {
     ref as Ref<DOMImperativeFactory>,
     () =>
       ({
+        placePicture(picture: PlacedPicture) {
+          if (!api || readOnly) return;
+          // Stored already: the settle never takes it off, and nothing fetches it again.
+          pictures.current.add(picture.fileId);
+          asked.current.add(picture.fileId);
+          api.addFiles([{ id: picture.fileId as FileId, mimeType: picture.mimeType as BinaryFileData['mimeType'], dataURL: picture.dataURL as BinaryFileData['dataURL'], created: Date.now() }]);
+          const state = api.getAppState();
+          const scene = api.getSceneElements();
+          const frame = pictureFrame({ scrollX: state.scrollX, scrollY: state.scrollY, zoom: state.zoom.value, width: state.width, height: state.height }, picture, scene);
+          const [element] = convertToExcalidrawElements([{ type: 'image', ...frame, fileId: picture.fileId as FileId, status: 'saved' }]);
+          if (!element) return;
+          api.updateScene({
+            elements: [...api.getSceneElementsIncludingDeleted(), element],
+            appState: { selectedElementIds: { [element.id]: true } },
+            captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+          });
+        },
         applyRemote(copies: StoredElement[]) {
           if (!api || !copies.length) return;
           const busy = inHand(api.getAppState());
@@ -486,7 +511,7 @@ export default function WhiteboardCanvas(props: WhiteboardCanvasProps) {
           setLive((shown) => applyLiveUpdate(shown, update));
         },
       }) satisfies WhiteboardCanvasHandle as unknown as DOMImperativeFactory,
-    [api],
+    [api, readOnly],
   );
 
   // Ready once Excalidraw is up with this scene (and its handle with it): native sends what arrived meanwhile.
