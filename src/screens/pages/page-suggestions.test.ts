@@ -76,12 +76,16 @@ describe('the / list', () => {
     expect(insertRows().length).toBe(13);
   });
 
-  it('offers Writing space only while the page has ink, and Remove writing space first while the caret is in one', () => {
+  it('offers Writing space only with drawings on, and Remove writing space first while the caret is in one (drawings off too)', () => {
     expect(slashRows('space')).toEqual([]);
     expect(slashRows('pencil', { spaces: true }).map((row) => [row.title, row.choice])).toEqual([['Writing space', { type: 'block', block: 'space' }]]);
     expect(insertRows({ spaces: true }).at(-1)!.title).toBe('Writing space');
     expect(insertRows({ spaces: true }).length).toBe(14);
     const inSpace = insertRows({ spaces: true, inSpace: true });
-    expect([inSpace[0]!.title, inSpace[0]!.choice]).toEqual(['Remove writing space', { type: 'removeSpace' }]);
+    expect([inSpace[0]!.title, inSpace[0]!.icon, inSpace[0]!.detail, inSpace[0]!.choice]).toEqual(['Remove writing space', 'collapseSpace', 'Undo brings it back, with its ink', { type: 'removeSpace' }]);
+    expect(insertRows({ spaces: true, inSpace: true, spaceHasText: true })[0]!.detail).toBe('Its text stays as a line');
+    // With drawings off a space already on the page can still be removed: nobody is trapped with one.
+    const off = insertRows({ spaces: false, inSpace: true });
+    expect([off[0]!.title, off.some((row) => row.title === 'Writing space')]).toEqual(['Remove writing space', false]);
   });
 });

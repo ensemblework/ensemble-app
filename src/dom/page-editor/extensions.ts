@@ -34,7 +34,7 @@ export type EditorHandlers = {
   loadImage?: (fileId: string) => Promise<string>;
   /** `@` or `/` being typed (or null once the caret leaves it). */
   suggest?: (suggestion: PageSuggestion | null) => void;
-  /** Whether Insert space is offered (the page has ink); spaces already on a page always show. */
+  /** Whether Insert space is offered (drawings on); spaces already on a page always show, and keep their guard. */
   spacesAllowed?: () => boolean;
 };
 type Handlers = () => EditorHandlers;

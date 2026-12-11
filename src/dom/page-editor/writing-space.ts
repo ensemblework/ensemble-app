@@ -1,6 +1,7 @@
 import { Extension, type Editor } from '@tiptap/core';
+import { keydownHandler } from '@tiptap/pm/keymap';
 import type { Node as PMNode } from '@tiptap/pm/model';
-import { NodeSelection, Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state';
+import { Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 
 import { SPACE_ATTR, SPACE_DEFAULT, spaceHeight } from './block-ids';
@@ -8,16 +9,22 @@ import { SPACE_ATTR, SPACE_DEFAULT, spaceHeight } from './block-ids';
 /**
  * Writing spaces in the app's page editor: a port of the web's (ensemblework/ensemble,
  * apps/hub-web/components/editor/writing-space.ts, docs/stylus-drawing-build.md D2 "Room to write"), rule for
- * rule, with one difference: the web selects a space with its block selection, which this editor does not have, so
- * here a space is selected as ProseMirror's node selection (outlined like any selected node). A paragraph with a
- * `space` attribute is blank room for the pen, as tall as `space` column widths (editor.css). Typing into one keeps
- * its height as a minimum, with the text at its top. Insert space (`/` or + → Writing space) adds one; removing one
- * is always a choice: Remove writing space in the + panel, or a deletion next to it (any key that deletes, or the
- * keyboard's own), which first selects it whole so a second press removes it. A blank line beside a space goes
- * before the space does. Typing or Enter on a selected space writes in it.
+ * rule. A paragraph with a `space` attribute is blank room for the pen, as tall as `space` column widths
+ * (editor.css). Typing into one keeps its height as a minimum, with the text at its top. Insert space (`/` or + →
+ * Writing space, with drawings on) adds one; removing one is always a choice: Remove writing space in the + panel,
+ * or a deletion next to it (any key that deletes, or the keyboard's own), which first selects it so a second press
+ * removes it. A blank line beside a space goes before the space does.
+ *
+ * One difference from the web: the web selects a space with its block selection, which also swallows typing and
+ * the keyboard's insertions while a block is selected. This editor has no block selection, and a selection over
+ * the whole paragraph would be a DOM range that dictation, a QuickType pick, an IME's composition or a paste would
+ * replace, space and all. So here a space is never selected as a range: it is armed (plugin state, drawn with an
+ * outline) with the caret in it, and the next press of a deleting key removes it; anything else (typing, Enter,
+ * dictation, paste, moving the caret) lands in the space or moves on, and disarms it. A held deleting key never
+ * removes a space: the person lets go and presses again.
  */
 export type WritingSpaceOptions = {
-  /** Whether Insert space is offered: the page has ink (the `drawings` module). Spaces already on a page always show. */
+  /** Whether Insert space is offered: drawings is on. Spaces already on a page always show, and keep their guard. */
   allowed: () => boolean;
 };
 
@@ -26,13 +33,14 @@ declare module '@tiptap/core' {
     writingSpace: {
       /** At the caret: an empty top-level line becomes a writing space; otherwise one goes after the caret's block. */
       insertWritingSpace: () => ReturnType;
-      /** The writing space the caret is in, or the one selected: an empty one goes, one with text becomes a line. */
+      /** The writing space the caret is in, or the one armed: an empty one goes, one with text becomes a line. */
       removeWritingSpace: () => ReturnType;
     };
   }
 }
 
-export const WRITING_SPACE_KEY = new PluginKey<DecorationSet>('writingSpace');
+type SpaceState = { armed: number | null };
+export const WRITING_SPACE_KEY = new PluginKey<SpaceState>('writingSpace');
 
 export function isSpace(node: PMNode | null | undefined): boolean {
   return Boolean(node) && node!.type.name === 'paragraph' && spaceHeight(node!.attrs[SPACE_ATTR]) !== null;
@@ -45,10 +53,17 @@ export function spacesAllowed(editor: Editor): boolean {
   return Boolean(options?.allowed()) && editor.isEditable && SPACE_ATTR in (editor.schema.nodes.paragraph?.spec.attrs ?? {});
 }
 
-/** The top-level writing space the caret is in, or the one selected alone: its position, or null. */
+/** The top-level writing space armed for removal (a deletion beside it pressed once), or null. */
+export function armedSpace(state: EditorState): number | null {
+  const armed = WRITING_SPACE_KEY.getState(state)?.armed ?? null;
+  if (armed === null || armed > state.doc.content.size) return null;
+  return isSpace(state.doc.nodeAt(armed)) && state.doc.resolve(armed).depth === 0 ? armed : null;
+}
+
+/** The top-level writing space the caret is in, or the one armed: its position, or null. */
 export function spaceAtCaret(state: EditorState): number | null {
-  const selected = selectedSpace(state);
-  if (selected !== null) return selected;
+  const armed = armedSpace(state);
+  if (armed !== null) return armed;
   const { $from } = state.selection;
   return $from.depth >= 1 && isSpace($from.node(1)) ? $from.before(1) : null;
 }
@@ -83,13 +98,22 @@ export function removeSpace(state: EditorState, pos: number): Transaction | null
   return tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min(pos, tr.doc.content.size)), -1)).scrollIntoView();
 }
 
+/** Removes the space at `pos`, and says so to VoiceOver. */
+function dispatchRemoval(state: EditorState, pos: number, dispatch: ((tr: Transaction) => void) | undefined): boolean {
+  const tr = removeSpace(state, pos);
+  if (!tr) return false;
+  dispatch?.(tr);
+  if (dispatch) announce('Writing space removed.');
+  return true;
+}
+
 /** A blank ordinary line: what a deletion takes before it takes a space. */
 function blankLine(node: PMNode | null | undefined): boolean {
   return Boolean(node) && node!.type.name === 'paragraph' && !node!.content.size && !isSpace(node);
 }
 
 /**
- * Says what a selected space is to screen readers (VoiceOver in the web view): one polite live region, there from
+ * Says what happened to a space to screen readers (VoiceOver in the web view): one polite live region, there from
  * the first editor's mount (a region added as it speaks is often not read), with the words set on the next frame.
  */
 let liveRegion: HTMLElement | null = null;
@@ -119,19 +143,19 @@ function announce(message: string): void {
   else say();
 }
 
-/** The top-level writing space at `pos`, selected whole, for a second press to remove. */
-function selectSpace(state: EditorState, pos: number, dispatch: ((tr: Transaction) => void) | undefined): boolean {
-  if (!isSpace(state.doc.nodeAt(pos))) return false;
-  dispatch?.(state.tr.setSelection(NodeSelection.create(state.doc, pos)).scrollIntoView());
-  announce('Writing space selected. Press Backspace or Delete again to remove it.');
+/**
+ * Arms the top-level writing space at `pos` for a second press to remove. The caret stays where it is when it is
+ * in the space already, else goes to the end of the space's text: what is typed next lands in the space.
+ */
+function armSpace(state: EditorState, pos: number, dispatch: ((tr: Transaction) => void) | undefined): boolean {
+  const node = state.doc.nodeAt(pos);
+  if (!node || !isSpace(node)) return false;
+  const tr = state.tr.setMeta(WRITING_SPACE_KEY, { arm: pos });
+  const inside = state.selection.empty && state.selection.from > pos && state.selection.from < pos + node.nodeSize;
+  if (!inside) tr.setSelection(TextSelection.create(state.doc, pos + 1 + node.content.size));
+  dispatch?.(tr.scrollIntoView());
+  if (dispatch) announce('Writing space selected. Press Backspace or Delete again to remove it.');
   return true;
-}
-
-/** The writing space a node selection holds, if that is what it holds. */
-function selectedSpace(state: EditorState): number | null {
-  const selection = state.selection;
-  if (!(selection instanceof NodeSelection)) return null;
-  return isSpace(selection.node) && selection.$from.depth === 0 ? selection.from : null;
 }
 
 /**
@@ -176,14 +200,14 @@ function dropBlank(state: EditorState, pos: number, dispatch: ((tr: Transaction)
 }
 
 /**
- * A deletion that would take a space's room selects the space (or takes a blank line beside it) instead. A blank
+ * A deletion that would take a space's room arms the space (or takes a blank line beside it) instead. A blank
  * line taken leaves the caret in the space, at its start when the line was above it, whatever caret the editor
  * last saw (the keyboard's own deletion may come before the editor sees the caret move).
  */
 function guard(state: EditorState, stake: { space: number; blank: number | null } | null, dispatch: ((tr: Transaction) => void) | undefined): boolean {
   if (!stake) return false;
   if (stake.blank !== null) return dropBlank(state, stake.blank, dispatch, stake.blank < stake.space ? stake.blank + 1 : stake.space + 1);
-  return selectSpace(state, stake.space, dispatch);
+  return armSpace(state, stake.space, dispatch);
 }
 
 /**
@@ -204,12 +228,8 @@ function rangeIntoSpace(state: EditorState, dispatch: ((tr: Transaction) => void
 
 /** Backspace and its kin at the caret. */
 function deleteBackward(state: EditorState, dispatch: ((tr: Transaction) => void) | undefined): boolean {
-  const space = selectedSpace(state);
-  if (space !== null) {
-    const tr = removeSpace(state, space);
-    if (tr) dispatch?.(tr);
-    return Boolean(tr);
-  }
+  const armed = armedSpace(state);
+  if (armed !== null) return dispatchRemoval(state, armed, dispatch);
   if (rangeIntoSpace(state, dispatch)) return true;
   const { $from, empty } = state.selection;
   if (!empty || $from.depth < 1 || $from.parentOffset > 0) return false;
@@ -227,17 +247,13 @@ function deleteBackward(state: EditorState, dispatch: ((tr: Transaction) => void
     dispatch?.(tr.setSelection(TextSelection.create(tr.doc, top - 1)).scrollIntoView());
     return true;
   }
-  return selectSpace(state, top - before!.nodeSize, dispatch);
+  return armSpace(state, top - before!.nodeSize, dispatch);
 }
 
 /** Delete and its kin at the caret. */
 function deleteForward(state: EditorState, dispatch: ((tr: Transaction) => void) | undefined): boolean {
-  const space = selectedSpace(state);
-  if (space !== null) {
-    const tr = removeSpace(state, space);
-    if (tr) dispatch?.(tr);
-    return Boolean(tr);
-  }
+  const armed = armedSpace(state);
+  if (armed !== null) return dispatchRemoval(state, armed, dispatch);
   if (rangeIntoSpace(state, dispatch)) return true;
   const { $from, empty } = state.selection;
   if (!empty || $from.depth < 1 || $from.parentOffset < $from.parent.content.size) return false;
@@ -253,25 +269,17 @@ function deleteForward(state: EditorState, dispatch: ((tr: Transaction) => void)
   const after = $from.after(1);
   if (!isSpace(state.doc.nodeAt(after))) return false;
   if ($from.depth === 1 && blankLine($from.parent)) return false;
-  return selectSpace(state, after, dispatch);
-}
-
-/** A selected space written into (a letter, or Enter): the caret goes to the end of its text instead of replacing it. */
-function writeInSelectedSpace(state: EditorState, dispatch: ((tr: Transaction) => void) | undefined, text?: string): boolean {
-  const space = selectedSpace(state);
-  if (space === null) return false;
-  const node = state.doc.nodeAt(space)!;
-  const end = space + 1 + node.content.size;
-  const tr = state.tr.setSelection(TextSelection.create(state.doc, end));
-  if (text) tr.insertText(text, end);
-  dispatch?.(tr.scrollIntoView());
-  return true;
+  return armSpace(state, after, dispatch);
 }
 
 /** Every binding ProseMirror and TipTap give a deletion (TipTap's own keymap), each guarded the same way. */
 const MAC = typeof navigator !== 'undefined' && /Mac|iP(hone|[oa]d)/.test(navigator.platform);
 const BACKWARD_KEYS = ['Backspace', 'Mod-Backspace', 'Shift-Backspace', ...(MAC ? ['Ctrl-h', 'Alt-Backspace'] : [])];
 const FORWARD_KEYS = ['Delete', 'Mod-Delete', ...(MAC ? ['Ctrl-d', 'Ctrl-Alt-Backspace', 'Alt-Delete', 'Alt-d'] : [])];
+const deletingKeys = keydownHandler(
+  Object.fromEntries([...BACKWARD_KEYS.map((key) => [key, deleteBackward] as const), ...FORWARD_KEYS.map((key) => [key, deleteForward] as const)]),
+);
+const isDeletingKey = (event: KeyboardEvent) => event.key === 'Backspace' || event.key === 'Delete' || (MAC && event.ctrlKey && (event.key === 'h' || event.key === 'd'));
 
 /** A deletion the keyboard is about to make itself (`beforeinput`), as document positions. */
 function targetRange(view: EditorView, event: InputEvent): { from: number; to: number } | null {
@@ -288,8 +296,7 @@ function targetRange(view: EditorView, event: InputEvent): { from: number; to: n
 
 export const WritingSpace = Extension.create<WritingSpaceOptions>({
   name: 'writingSpace',
-  // Before the editor's own keymaps: a space selected alone is removed the way Remove space does it, and a
-  // deletion beside a space is guarded. Every other key falls through.
+  // Before the editor's own keymaps: a deletion beside a space is guarded, and an armed space removed.
   priority: 1001,
   addOptions() {
     return { allowed: () => false };
@@ -307,51 +314,49 @@ export const WritingSpace = Extension.create<WritingSpaceOptions>({
           // An empty top-level line becomes the space; anywhere else one goes after the caret's block.
           if (empty && $from.depth === 1 && $from.parent.type === paragraph && !$from.parent.content.size) {
             dispatch?.(state.tr.setNodeAttribute($from.before(1), SPACE_ATTR, SPACE_DEFAULT).scrollIntoView());
+            if (dispatch) announce('Writing space added.');
             return true;
           }
           const tr = insertSpaceAfter(state, $from.pos);
           if (!tr) return false;
           dispatch?.(tr);
+          if (dispatch) announce('Writing space added.');
           return true;
         },
       removeWritingSpace:
         () =>
         ({ state, dispatch }) => {
           const pos = spaceAtCaret(state);
-          const tr = pos === null ? null : removeSpace(state, pos);
-          if (!tr) return false;
-          dispatch?.(tr);
-          return true;
+          return pos !== null && dispatchRemoval(state, pos, dispatch);
         },
     };
-  },
-  addKeyboardShortcuts() {
-    const shortcuts: Record<string, () => boolean> = {
-      Enter: () => writeInSelectedSpace(this.editor.state, this.editor.view.dispatch),
-    };
-    for (const key of BACKWARD_KEYS) shortcuts[key] = () => deleteBackward(this.editor.state, this.editor.view.dispatch);
-    for (const key of FORWARD_KEYS) shortcuts[key] = () => deleteForward(this.editor.state, this.editor.view.dispatch);
-    return shortcuts;
   },
   addProseMirrorPlugins() {
     const editor = this.editor;
     return [
-      new Plugin({
+      new Plugin<SpaceState>({
         key: WRITING_SPACE_KEY,
+        // Armed until the text or the caret changes (anything typed, said or pasted lands in the space and disarms it).
+        state: {
+          init: () => ({ armed: null }),
+          apply(tr, value, before, after) {
+            const meta = tr.getMeta(WRITING_SPACE_KEY) as { arm?: number | null } | undefined;
+            if (meta && 'arm' in meta) return { armed: meta.arm ?? null };
+            if (value.armed === null) return value;
+            if (tr.docChanged || !after.selection.eq(before.selection)) return { armed: null };
+            return value;
+          },
+        },
         view: (view) => ({ destroy: mountRegion(view.dom.ownerDocument) }),
         props: {
-          // Any Backspace or Delete while a space is selected alone, whatever the modifiers: as Remove space.
+          // The deleting keys, with their event: a held key (`repeat`) never removes an armed space, and any
+          // Backspace or Delete while a space is armed removes it, whatever the modifiers.
           handleKeyDown(view, event) {
-            if (event.key !== 'Backspace' && event.key !== 'Delete') return false;
-            const space = selectedSpace(view.state);
-            const tr = space === null ? null : removeSpace(view.state, space);
-            if (!tr) return false;
-            view.dispatch(tr);
-            return true;
-          },
-          // A letter typed on a selected space writes in it rather than replacing it.
-          handleTextInput(view, _from, _to, text) {
-            return writeInSelectedSpace(view.state, view.dispatch, text);
+            if (!isDeletingKey(event)) return false;
+            if (event.repeat && armedSpace(view.state) !== null) return true;
+            const armed = armedSpace(view.state);
+            if (armed !== null && (event.key === 'Backspace' || event.key === 'Delete')) return dispatchRemoval(view.state, armed, view.dispatch);
+            return deletingKeys(view, event);
           },
           handleDOMEvents: {
             // Cut over a selection that runs from above into a space's text: what ProseMirror puts on the
@@ -367,10 +372,17 @@ export const WritingSpace = Extension.create<WritingSpaceOptions>({
               return rangeIntoSpace(view.state, (tr) => view.dispatch(tr.setMeta('uiEvent', 'cut')));
             },
             // The keyboard's own deletions (the iPad's on-screen keyboard sends them this way, and a key pressed
-            // before the editor saw the caret move): a caret's deletion that would take a space's room.
+            // before the editor saw the caret move): one beside a space arms it, one on an armed space removes it.
+            // An IME's composition is the keyboard's own business, never guarded.
             beforeinput(view, event) {
               const input = event as InputEvent;
               if (!input.inputType.startsWith('delete') || !view.editable) return false;
+              if (view.composing || input.isComposing) return false;
+              const armed = armedSpace(view.state);
+              if (armed !== null) {
+                input.preventDefault();
+                return dispatchRemoval(view.state, armed, view.dispatch);
+              }
               const selection = view.dom.ownerDocument.getSelection();
               if (selection && !selection.isCollapsed) return false;
               const range = targetRange(view, input);
@@ -380,9 +392,15 @@ export const WritingSpace = Extension.create<WritingSpaceOptions>({
               return guard(view.state, stake, view.dispatch);
             },
           },
-          // The space the caret is in shows its outline, so it reads as room rather than a gap.
+          // The space the caret is in shows its outline, so it reads as room rather than a gap; an armed one shows
+          // the selected outline.
           decorations(state) {
             if (!editor.isEditable) return null;
+            const armed = armedSpace(state);
+            if (armed !== null) {
+              const node = state.doc.nodeAt(armed)!;
+              return DecorationSet.create(state.doc, [Decoration.node(armed, armed + node.nodeSize, { class: 'is-current-space is-armed-space' })]);
+            }
             const { $from } = state.selection;
             if ($from.depth < 1) return null;
             const top = $from.node(1);
@@ -395,3 +413,25 @@ export const WritingSpace = Extension.create<WritingSpaceOptions>({
     ];
   },
 });
+
+/** The page already ends on an empty line (a writing space is room for the pen, not a line to type on). */
+export function endsOnEmptyLine(doc: PMNode): boolean {
+  const last = doc.lastChild;
+  return Boolean(last && last.type.name === 'paragraph' && last.childCount === 0 && spaceHeight(last.attrs[SPACE_ATTR]) === null);
+}
+
+/**
+ * Puts the caret on the page's last empty line, adding that line first when the page ends on something else (a
+ * writing space, an image, a list, a line of text): a tap below the text, as the web's `writeAtEnd`
+ * (`components/editor/trailing-block.ts`).
+ */
+export function writeAtEnd(editor: Editor): boolean {
+  const { view } = editor;
+  const tr = view.state.tr;
+  const paragraph = view.state.schema.nodes.paragraph;
+  if (paragraph && !endsOnEmptyLine(tr.doc)) tr.insert(tr.doc.content.size, paragraph.create());
+  tr.setSelection(TextSelection.create(tr.doc, tr.doc.content.size - 1)).scrollIntoView();
+  view.dispatch(tr);
+  view.focus();
+  return true;
+}

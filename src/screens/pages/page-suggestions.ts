@@ -369,7 +369,7 @@ function commandRow(command: BlockCommand): SuggestionRow {
 
 /**
  * The `/` list (`matchCommands` on the web). `pages: false` leaves out Page (a page nested too
- * deep). Writing space only with `spaces` (the page has ink, as the web offers it with drawings on).
+ * deep). Writing space only with `spaces` (drawings on, as the web offers it).
  * A table typed inside a table goes after it (`insertBlock` in the editor).
  */
 export function slashRows(query: string, options: { pages?: boolean; spaces?: boolean } = {}): SuggestionRow[] {
@@ -383,16 +383,21 @@ export function slashRows(query: string, options: { pages?: boolean; spaces?: bo
 }
 
 /** Remove writing space, first in the + panel while the caret is in a space (the web's block menu has it). */
-const REMOVE_SPACE_ROW: SuggestionRow = {
-  key: 'block:remove-space',
-  title: 'Remove writing space',
-  detail: 'Undo brings it back, with its ink',
-  icon: 'trash',
-  choice: { type: 'removeSpace' },
-};
+function removeSpaceRow(hasText: boolean): SuggestionRow {
+  return {
+    key: 'block:remove-space',
+    title: 'Remove writing space',
+    detail: hasText ? 'Its text stays as a line' : 'Undo brings it back, with its ink',
+    icon: 'collapseSpace',
+    choice: { type: 'removeSpace' },
+  };
+}
 
-/** The + panel: every block the phone puts in, as a new block after the caret's (and Remove writing space in one). */
-export function insertRows(options: { pages?: boolean; spaces?: boolean; inSpace?: boolean } = {}): SuggestionRow[] {
+/**
+ * The + panel: every block the phone puts in, as a new block after the caret's, and Remove writing space first while
+ * the caret is in one (with drawings off too: a space already on a page can always be removed).
+ */
+export function insertRows(options: { pages?: boolean; spaces?: boolean; inSpace?: boolean; spaceHasText?: boolean } = {}): SuggestionRow[] {
   const rows = slashRows('', options);
-  return options.inSpace ? [REMOVE_SPACE_ROW, ...rows] : rows;
+  return options.inSpace ? [removeSpaceRow(Boolean(options.spaceHasText)), ...rows] : rows;
 }

@@ -4,7 +4,7 @@ import type { Transaction } from '@tiptap/pm/state';
 import { BLOCK_ID_ATTR, SPACE_DEFAULT } from './block-ids';
 import type { BlockKind, MarkKind, PageEditorState, SuggestionChoice } from './commands';
 import type { PageNode } from './page-doc';
-import { spaceAtCaret } from './writing-space';
+import { spaceAtCaret, spacesAllowed } from './writing-space';
 
 /**
  * The toolbar's commands and state, run inside the editor's web view (`page-editor.tsx`).
@@ -110,6 +110,7 @@ export function insertBlock(editor: Editor, kind: BlockKind, touched: boolean): 
   // A writing space as the web makes one: an empty line becomes it, else it goes after the caret's block (at the
   // end of a page never touched).
   if (kind === 'space') {
+    if (!spacesAllowed(editor)) return false;
     const chain = touched ? editor.chain().focus() : editor.chain().focus('end');
     return chain.insertWritingSpace().run();
   }
@@ -194,7 +195,7 @@ export function applySuggestion(editor: Editor, range: { from: number; to: numbe
       if (TEXT_STYLES.has(choice.block)) return setBlock(editor, choice.block);
       return insertBlock(editor, choice.block, true);
     case 'removeSpace':
-      return chain.deleteRange(range).run() && editor.commands.removeWritingSpace();
+      return chain.deleteRange(range).removeWritingSpace().run();
   }
 }
 
@@ -229,7 +230,7 @@ const MARKS: MarkKind[] = ['bold', 'italic', 'underline', 'strike', 'code'];
  * `root`: the editor's outer element. The caret is measured from its top, which is the web view's
  * top on the phone and wherever the editor sits in the page in the web preview.
  */
-export function editorState(editor: Editor, focused: boolean, pending: boolean, root?: Element | null): PageEditorState {
+export function editorState(editor: Editor, focused: boolean, pending: boolean, root?: Element | null, touched = true): PageEditorState {
   const { selection } = editor.state;
   let caret: PageEditorState['caret'] = null;
   if (focused) {
@@ -243,6 +244,7 @@ export function editorState(editor: Editor, focused: boolean, pending: boolean, 
   }
   const item = listItemAt(selection.$from);
   const can = editor.can();
+  const space = spaceAtCaret(editor.state);
   return {
     focused,
     block: blockKind(selection.$from),
@@ -252,7 +254,9 @@ export function editorState(editor: Editor, focused: boolean, pending: boolean, 
     canIndent: item ? can.sinkListItem(item) : false,
     canOutdent: item ? can.liftListItem(item) : false,
     pending,
-    inSpace: spaceAtCaret(editor.state) !== null,
+    // Before the page is touched the selection sits at its start: no space there was chosen.
+    inSpace: touched && space !== null,
+    spaceHasText: touched && space !== null && Boolean(editor.state.doc.nodeAt(space)?.content.size),
     caret,
   };
 }

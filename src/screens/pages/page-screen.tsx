@@ -187,7 +187,7 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
   }
 
   const typed = editing && suggestion && suggestion.from !== closedAt ? suggestion : null;
-  // Writing spaces are offered while the page has ink (as the web offers them with drawings on).
+  // Writing spaces are offered with drawings on (as the web offers them).
   const spaces = pageInk.active && editable;
   const entities = useMentionEntities(suggestion?.kind === 'mention');
   const list = useMemo((): { title: string; rows: SuggestionRow[]; status: string | null } | null => {
@@ -617,7 +617,7 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
         <KeyboardStickyView offset={{ closed: 0, opened: 0 }} style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
           <View ref={overlayRef} onLayout={onOverlayLayout}>
             <SaveBanner status={state.status} error={state.error} onRetry={retry} onReload={() => void reload()} onKeep={() => void overwrite()} />
-            {panel === 'insert' ? <SuggestionList title="Add a block" rows={insertRows({ spaces, inSpace: ui?.inSpace })} onPick={pickInsert} onClose={() => setPanel(null)} /> : null}
+            {panel === 'insert' ? <SuggestionList title="Add a block" rows={insertRows({ spaces, inSpace: ui?.inSpace, spaceHasText: ui?.spaceHasText })} onPick={pickInsert} onClose={() => setPanel(null)} /> : null}
             {panel === 'style' ? <StylePanel ui={ui} onMark={(mark) => command('toggleMark', mark)} onBlock={(block) => command('setBlock', block)} /> : null}
             {showList && list ? <SuggestionList title={list.title} rows={list.rows} status={list.status} onPick={pickSuggestion} onClose={() => setClosedAt(typed?.from ?? null)} /> : null}
             <KeyboardToolbar
@@ -666,8 +666,8 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
         </View>
       )}
 
-      <PageSheet visible={!editing && panel === 'insert'} title="Insert a block" subtitle="It goes after the line you were on. Tap it to write." onClose={() => setPanel(null)} closeButton>
-        <SuggestionList title="Blocks" rows={insertRows({ spaces, inSpace: ui?.inSpace })} onPick={pickInsert} onClose={() => setPanel(null)} bare />
+      <PageSheet visible={!editing && panel === 'insert'} title="Insert a block" subtitle={ui?.inSpace ? 'Add a block after the line you were on, or remove this writing space.' : 'It goes after the line you were on. Tap it to write.'} onClose={() => setPanel(null)} closeButton>
+        <SuggestionList title="Blocks" rows={insertRows({ spaces, inSpace: ui?.inSpace, spaceHasText: ui?.spaceHasText })} onPick={pickInsert} onClose={() => setPanel(null)} bare />
       </PageSheet>
 
       {/* iPad: the ink's tool row floats under the header, at its trailing end under Draw (the header's middle has no room

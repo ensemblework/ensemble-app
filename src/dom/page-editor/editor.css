@@ -505,8 +505,8 @@
  * A writing space (block-ids.ts, writing-space.ts): blank room for the pen, `--space` column widths
  * tall (a `cqw` is a hundredth of the page column). The page is a size container only while it holds
  * a space, so every other page lays out as before. The space the caret is in shows a dashed outline,
- * as on the web, so it reads as room rather than a gap; a space selected whole (a deletion beside it
- * selects it first) shows the selected-block outline.
+ * as on the web (strong enough to read on the dark page), so it reads as room rather than a gap; an
+ * armed space (a deletion beside it arms it, and a second press removes it) shows the selected outline.
  */
 .ens-page-editor .pe-content:has(> p[data-space]) {
   container-type: inline-size;
@@ -518,11 +518,11 @@
 }
 
 .ens-page-editor .pe-content[contenteditable='true'] > p[data-space].is-current-space {
-  outline: 1px dashed var(--pe-line);
+  outline: 1px dashed color-mix(in srgb, var(--pe-tx) 20%, transparent);
   outline-offset: 6px;
 }
 
-.ens-page-editor .pe-content > p[data-space].ProseMirror-selectednode {
+.ens-page-editor .pe-content[contenteditable='true'] > p[data-space].is-armed-space {
+  outline: 2px solid color-mix(in srgb, var(--pe-blue) 60%, transparent);
   outline-offset: 6px;
-  caret-color: transparent;
 }
