@@ -1,4 +1,4 @@
-// Vendored from ensemblework/ensemble@1c089c67ff291db55c51b6cf2c7b1057a935cbe8 packages/drawing/src/types.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
+// Vendored from ensemblework/ensemble@03b4ad0ed23e34cc3c48925403b065d233a027d6 packages/drawing/src/types.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
 // Structural types for the Excalidraw 0.18.1 element subset Ensemble stores. They mirror
 // `@excalidraw/excalidraw`'s `element/types.d.ts` without importing the package, so hub-api, tests
 // and the ink layer never load Excalidraw.
@@ -89,6 +89,11 @@ export interface EnsembleData {
   by?: "agent";
   /** The agent change that made the element: Undo of the change deletes the elements carrying its id. */
   change?: string;
+  /**
+   * What an agent wrote in the person's hand, on the first stroke of each piece of writing (`AGENT_TEXT_MAX`
+   * characters at most), so a reading shows it without reading the strokes as the person's handwriting.
+   */
+  text?: string;
   /** Whiteboard text-ink attachment: the stroke shares an innermost group with exactly one text element. */
   attached?: true;
 }

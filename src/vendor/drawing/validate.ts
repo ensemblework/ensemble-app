@@ -1,4 +1,4 @@
-// Vendored from ensemblework/ensemble@1c089c67ff291db55c51b6cf2c7b1057a935cbe8 packages/drawing/src/validate.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
+// Vendored from ensemblework/ensemble@03b4ad0ed23e34cc3c48925403b065d233a027d6 packages/drawing/src/validate.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
 import {
   ANGLE_LIMIT,
   BATCH_MAX_BYTES,
@@ -147,7 +147,9 @@ export const ELEMENT_KEYS: Readonly<Record<ElementType, ReadonlySet<string>>> = 
   image: new Set([...BASE_KEYS, ...IMAGE_KEYS]),
 };
 
-const ENSEMBLE_KEYS = new Set(["anchor", "at", "w", "role", "by", "change", "attached"]);
+const ENSEMBLE_KEYS = new Set(["anchor", "at", "w", "role", "by", "change", "text", "attached"]);
+/** The most of an agent's writing one stroke keeps as text (`EnsembleData.text`). */
+export const AGENT_TEXT_MAX = 500;
 const TEXT_ANCHOR_KEYS = new Set(["kind", "block", "quote", "prefix", "suffix", "start", "end", "lines", "w", "h"]);
 
 /** Bytes of a value as UTF-8 JSON, which is what the body limit and the database count. */
@@ -350,6 +352,10 @@ function customData(value: unknown): void {
     });
     optional(ensemble, "by", (by) => {
       if (by !== "agent") fail("custom_data", "by must be agent.");
+    });
+    optional(ensemble, "text", (text) => {
+      if (ensemble.by !== "agent") fail("custom_data", "text is kept only on an agent's writing.");
+      storableString(text, "text", AGENT_TEXT_MAX, "custom_data");
     });
     optional(ensemble, "attached", (attached) => {
       if (attached !== true) fail("custom_data", "attached must be true.");

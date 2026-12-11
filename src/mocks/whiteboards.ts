@@ -162,8 +162,8 @@ function view(id: string): DrawingPageView {
 /** The drawing API in mock mode (whiteboards and pages): every write is accepted. */
 export const mockDrawApi: DrawApi = {
   // A page's drawing starts empty here as a board's does (ids of pages and boards never meet in the mocks).
-  document: async ({ id }) => documentOf(id),
-  open: async ({ id }) => documentOf(id),
+  document: async ({ id }) => ({ document: documentOf(id) }),
+  open: async ({ id }) => ({ document: documentOf(id) }),
   page: async ({ id }) => ({ document: documentOf(id), page: view(id), seq: pageOf(id).seq, elements: [...pageOf(id).elements.values()] }),
   changes: async ({ id }) => ({ seq: pageOf(id).seq, elements: [] }),
   write: async ({ id }, _pageId, body) => {

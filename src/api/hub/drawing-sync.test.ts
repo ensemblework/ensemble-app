@@ -1,5 +1,5 @@
 import { ApiError } from '../client';
-import type { DrawApi, DrawingChangedNotice, DrawingDocument, DrawingPageRead, DrawingWrite } from './drawing';
+import type { DrawApi, DrawingChangedNotice, DrawingDocument, DrawingPageRead, DrawingTarget, DrawingWrite } from './drawing';
 import { orderElements, wins, type StoredElement } from './drawing-merge';
 import { memoryOutbox, OUTBOX_MAX_AGE_MS, type Outbox } from './drawing-outbox';
 import { boardKey, DrawingSync, noticeIsFor, SAVE_LABELS } from './drawing-sync';
@@ -39,11 +39,11 @@ class FakeServer {
     return {
       document: async () => {
         guard();
-        return this.doc();
+        return { document: this.doc() };
       },
       open: async () => {
         guard();
-        return this.doc();
+        return { document: this.doc() };
       },
       page: async () => {
         guard();
@@ -419,33 +419,58 @@ describe('DrawingSync on the phone', () => {
 });
 
 describe('a page’s ink (a page, a task’s page, a project page, meeting notes)', () => {
-  /** A page with no ink: no drawing until the first stroke opens one, as the hub does. */
+  /**
+   * A page with no ink: no drawing until the first stroke opens one, as the hub does. Task `task-1`'s page is
+   * page `tp-1`: either target answers with the stored one, a page that names its task.
+   */
   function pageServer() {
     const calls: string[] = [];
     let made = false;
     let seq = 0;
+    let swept = 0;
+    const state = { fail: null as ApiError | null };
     const rows = new Map<string, StoredElement>();
     const document = (): DrawingDocument => ({ id: 'doc-page', pages: [{ id: 'dp-1', seq }] });
+    const stored = (target: DrawingTarget) => (target.kind === 'task' || target.id === 'tp-1' ? { kind: 'page', id: 'tp-1', taskId: 'task-1' } : { kind: target.kind, id: target.id, taskId: null });
+    const guard = () => {
+      if (state.fail) throw state.fail;
+    };
     const api: DrawApi = {
       document: async (target) => {
+        guard();
         calls.push(`document ${target.kind}:${target.id}`);
-        return made ? document() : null;
+        return { document: made ? document() : null, target: stored(target) };
       },
       open: async (target) => {
+        guard();
         calls.push(`open ${target.kind}:${target.id}`);
         made = true;
-        return document();
+        return { document: document(), target: stored(target) };
       },
-      page: async () => ({ document: document(), page: { id: 'dp-1', seq }, seq, elements: [...rows.values()] }) as DrawingPageRead,
-      changes: async () => ({ seq, elements: [...rows.values()] }),
+      page: async () => {
+        guard();
+        return { document: document(), page: { id: 'dp-1', seq }, seq, elements: [...rows.values()] } as DrawingPageRead;
+      },
+      changes: async (_target, _pageId, since) => {
+        guard();
+        if (since < swept) throw new ApiError(410, 'Reload it.', 'reload');
+        return { seq, elements: [...rows.values()] };
+      },
       write: async (target, pageId, body) => {
+        guard();
         calls.push(`write ${target.kind}:${target.id} ${pageId}`);
         seq += 1;
         for (const element of body.elements) rows.set(element.id, element);
         return { seq, wrote: true, accepted: body.elements.map((element) => element.id), superseded: [], refused: [], kept: [] };
       },
     };
-    return { api, calls, put: (element: StoredElement) => (rows.set(element.id, element), (seq += 1), (made = true)) };
+    return {
+      api,
+      calls,
+      state,
+      sweep: () => (swept = seq + 1),
+      put: (element: StoredElement) => (rows.set(element.id, element), (seq += 1), (made = true)),
+    };
   }
 
   it('reads nothing more for a page with no ink, and opens its drawing with the first stroke', async () => {
@@ -458,8 +483,9 @@ describe('a page’s ink (a page, a task’s page, a project page, meeting notes
     expect(server.calls).toEqual(['document task:task-1']);
     sync.update([stroke('first')]);
     await settle();
-    // On this device first, under the page's own key (the web's canvasKey), before it is sent.
-    expect(await outbox.list('phone', 'task:task-1:0')).toHaveLength(1);
+    // On this device first, under the stored page's key (the web's storedCanvasKeys), before it is sent.
+    expect(await outbox.list('phone', 'page:tp-1:0')).toHaveLength(1);
+    expect(await outbox.list('phone', 'task:task-1:0')).toHaveLength(0);
     await clock.runAll();
     expect(server.calls).toEqual(['document task:task-1', 'open task:task-1', 'write task:task-1 dp-1']);
     expect(sync.getSnapshot().status).toBe('saved');
@@ -485,5 +511,67 @@ describe('a page’s ink (a page, a task’s page, a project page, meeting notes
     sync.notice({ documentId: 'doc-page', pageId: 'dp-1', seq: 1, clientId: 'web', kind: 'page', id: 'p-1' });
     await settle();
     expect(sync.getSnapshot().elements.map((element) => element.id)).toEqual(['from-web']);
+  });
+
+  it('hears the first stroke on a task’s page by its task before the drawing is known', async () => {
+    const server = pageServer();
+    const sync = new DrawingSync({ target: { kind: 'task', id: 'task-1' }, scope: 'phone', api: server.api, outbox: memoryOutbox(), timers: manualTimers().timers });
+    await sync.load();
+    server.put(stroke('from-web'));
+    // Another page's first stroke is not this one's.
+    sync.notice({ documentId: 'doc-other', pageId: 'x', seq: 1, clientId: 'web', kind: 'page', id: 'p-2', taskId: null });
+    await settle();
+    expect(sync.getSnapshot().elements).toEqual([]);
+    sync.notice({ documentId: 'doc-page', pageId: 'dp-1', seq: 1, clientId: 'web', kind: 'page', id: 'tp-1', taskId: 'task-1' });
+    await settle();
+    expect(sync.getSnapshot().elements.map((element) => element.id)).toEqual(['from-web']);
+  });
+
+  it('a task’s page reached as its task or as a page replays unsent ink kept under either key', async () => {
+    const outbox = memoryOutbox();
+    const now = Date.now();
+    // Kept while the task's page was opened by its task with the server away, and while opened as a page.
+    await outbox.put('phone', 'task:task-1:0', [stroke('by-task')], now);
+    await outbox.put('phone', 'page:tp-1:0', [stroke('by-page', 1, 5, 'a1')], now);
+    const server = pageServer();
+    const clock = manualTimers();
+    const sync = new DrawingSync({ target: { kind: 'page', id: 'tp-1' }, scope: 'phone', api: server.api, outbox, timers: clock.timers });
+    await sync.load();
+    expect(sync.getSnapshot().elements.map((element) => element.id).sort()).toEqual(['by-page', 'by-task']);
+    await clock.runAll();
+    expect(sync.getSnapshot().status).toBe('saved');
+    expect(await outbox.list('phone', 'task:task-1:0')).toHaveLength(0);
+    expect(await outbox.list('phone', 'page:tp-1:0')).toHaveLength(0);
+  });
+
+  it('a page’s first stroke made with the server away waits on this device and goes when it is back', async () => {
+    const server = pageServer();
+    const outbox = memoryOutbox();
+    const clock = manualTimers();
+    const sync = new DrawingSync({ target: { kind: 'page', id: 'p-1' }, scope: 'phone', api: server.api, outbox, timers: clock.timers });
+    await sync.load();
+    server.state.fail = new ApiError(503, 'Ensemble is restarting.');
+    sync.update([stroke('first')]);
+    await clock.runAll();
+    expect(sync.getSnapshot().status).toBe('device');
+    expect(await outbox.list('phone', 'page:p-1:0')).toHaveLength(1);
+    server.state.fail = null;
+    sync.resume();
+    await clock.runAll();
+    expect(sync.getSnapshot().status).toBe('saved');
+    expect(server.calls.filter((call) => !call.startsWith('document'))).toEqual(['open page:p-1', 'write page:p-1 dp-1']);
+    expect(await outbox.list('phone', 'page:p-1:0')).toHaveLength(0);
+  });
+
+  it('reads a page whole again when its catch-up gets 410, and tells the editor', async () => {
+    const server = pageServer();
+    server.put(stroke('old'));
+    const resets: StoredElement[][] = [];
+    const sync = new DrawingSync({ target: { kind: 'page', id: 'p-1' }, scope: 'phone', api: server.api, outbox: memoryOutbox(), timers: manualTimers().timers, onReset: (elements) => resets.push(elements) });
+    await sync.load();
+    server.put(stroke('theirs', 1, 5, 'a1'));
+    server.sweep();
+    await sync.catchUp();
+    expect(resets.at(-1)?.map((element) => element.id)).toEqual(['old', 'theirs']);
   });
 });

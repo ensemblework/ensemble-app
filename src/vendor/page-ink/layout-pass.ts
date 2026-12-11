@@ -1,4 +1,4 @@
-// Vendored from ensemblework/ensemble@1c089c67ff291db55c51b6cf2c7b1057a935cbe8 apps/hub-web/components/editor/page-ink/layout-pass.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
+// Vendored from ensemblework/ensemble@03b4ad0ed23e34cc3c48925403b065d233a027d6 apps/hub-web/components/editor/page-ink/layout-pass.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
 import { StepMap } from "@tiptap/pm/transform";
 import type { Transaction } from "@tiptap/pm/state";
 
@@ -51,6 +51,11 @@ export class LayoutPasses<P> {
 
   note(transaction: Transaction): void {
     noteTransaction(this.dirty, transaction);
+  }
+
+  /** Ranges of the document laid out anew without an edit (others' carets, which can move where a line wraps). */
+  touch(ranges: ReadonlyArray<[number, number]>): void {
+    this.dirty.ranges.push(...ranges);
   }
 
   /** The page's size changed: every mark is looked for again. */

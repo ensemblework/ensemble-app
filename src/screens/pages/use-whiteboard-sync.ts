@@ -48,6 +48,13 @@ export function useWhiteboardSync(boardId: string, scope: string | null, handler
  * known; `target` null keeps no sync at all (a page with drawings off).
  */
 export function useDrawingSync(target: DrawingTarget | null, scope: string | null, handlers: SyncHandlers) {
+  const sync = useDrawingSyncInstance(target, scope, handlers);
+  const snapshot = useSyncExternalStore(sync?.subscribe ?? none, sync?.getSnapshot ?? (() => EMPTY), sync?.getSnapshot ?? (() => EMPTY));
+  return { sync, snapshot };
+}
+
+/** The sync alone, for a screen that subscribes to only part of its snapshot (a page re-renders on its save status, not on every stroke). */
+export function useDrawingSyncInstance(target: DrawingTarget | null, scope: string | null, handlers: SyncHandlers): DrawingSync | null {
   const latest = useRef(handlers);
   useLayoutEffect(() => {
     latest.current = handlers;
@@ -85,8 +92,7 @@ export function useDrawingSync(target: DrawingTarget | null, scope: string | nul
     };
   }, [kind, id, scope]);
 
-  const snapshot = useSyncExternalStore(sync?.subscribe ?? none, sync?.getSnapshot ?? (() => EMPTY), sync?.getSnapshot ?? (() => EMPTY));
-  return { sync, snapshot };
+  return sync;
 }
 
 /** Resolves true once the sync has nothing unsent and nothing in flight; false if saving stops or `ms` pass first. */

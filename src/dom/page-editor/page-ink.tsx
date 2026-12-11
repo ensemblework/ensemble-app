@@ -5,7 +5,6 @@ import { createPortal } from 'react-dom';
 
 import { anchorElement, blockAnchorFor, classifyStroke, touch, type AnchorFrame, type TextAnchor } from '@/vendor/drawing';
 import { InkLayer, defaultInkTap, useInk, useInkBusy, useInkSurface, useLostInk, type FreedrawElement, type InkAnchor, type InkElement, type InkMode, type InkStrokeShape } from '@/vendor/ink';
-import { rememberPen } from '@/vendor/ink/input';
 import type { InkAnchorFrame } from '@/vendor/ink/store';
 import { blockText, boxOf, keyOf, pageBlocks, textAnchorFor, textPlace, wordsNear, type Box, type PageBlock } from '@/vendor/page-ink/anchors';
 import { lowerInkUndoBase, releaseInkUndo, setInkUndo } from '@/vendor/page-ink/ink-undo';
@@ -38,8 +37,6 @@ export type PageInkHostProps = {
   /** The page's canvas key (`page:<id>:0`, `task:<id>:0`): known before its drawing exists, so undo keeps its strokes. */
   frameId: string;
   mode: InkMode;
-  /** A pen was used on this device before: the first stroke needs no Draw (the layer's session memory dies with a web view). */
-  penFirst: boolean;
   editor: Editor | null;
   /** The editor's root, the ink surface: the side margins and the room below the text take a pen too. */
   wrapper: HTMLElement | null;
@@ -67,7 +64,7 @@ export function PageInkHost(props: PageInkHostProps) {
   );
 }
 
-function PageInkBody({ frameId, penFirst, editor, wrapper, body, controllerRef, inbox, onInk, onInkState, onInkBusy }: PageInkHostProps) {
+function PageInkBody({ frameId, editor, wrapper, body, controllerRef, inbox, onInk, onInkState, onInkBusy }: PageInkHostProps) {
   const ink = useInk();
   const { replace, reset, drop, releaseLost, deleteElements, relayout, undo, redo, undoDepth, setTool, setStyle, restyleSelection, deleteSelection } = ink;
   const busy = useInkBusy();
@@ -80,6 +77,8 @@ function PageInkBody({ frameId, penFirst, editor, wrapper, body, controllerRef, 
   // The page's ink as native gave it, with this person's changes on top: the frame merges it by version.
   const [elements, setElements] = useState<readonly InkElement[]>(() => inbox.current() ?? []);
   const [loaded, setLoaded] = useState(() => inbox.current() !== null);
+  // Taken: from now on what native sends comes here (`controllerRef`), and the web view keeps the page once.
+  useEffect(() => inbox.clear(), [inbox]);
   const merge = useCallback((changed: readonly InkElement[], gone: ReadonlySet<string> = new Set()) => {
     setElements((now) => {
       const byId = new Map(now.map((element) => [element.id, element]));
@@ -127,11 +126,6 @@ function PageInkBody({ frameId, penFirst, editor, wrapper, body, controllerRef, 
       controllerRef.current = null;
     };
   });
-  // A pen used on this device before draws at once (the layer remembers a pen only for its web view's session).
-  useLayoutEffect(() => {
-    if (penFirst) rememberPen();
-  }, [penFirst]);
-
   // The ink's colours and controls follow the app's dark page, as the web's do in its dark theme.
   useEffect(() => {
     const root = document.documentElement;
@@ -157,10 +151,11 @@ function PageInkBody({ frameId, penFirst, editor, wrapper, body, controllerRef, 
     sent.current = key;
     latest.current.onInkState?.(state);
   }, [state]);
-  // A stroke, erase, lasso or move in progress: native holds its own scrolling still meanwhile.
+  // A stroke, erase, lasso or move in progress: native holds its own scrolling still meanwhile (and never after the ink goes).
   useEffect(() => {
     latest.current.onInkBusy?.(busy);
   }, [busy]);
+  useEffect(() => () => latest.current.onInkBusy?.(false), []);
 
   // The editor's root is the surface: the editor inside it never remounts when ink arrives or goes.
   useInkSurface(wrapper, { className: 'page-ink-surface', onTap: defaultInkTap });
@@ -301,6 +296,34 @@ function PageInkFrame({
   );
   const measure = useCallback(() => passes.read(), [passes]);
 
+  // The blocks laid out anew since the frame's last pass: edited, or moved or resized on screen. Ink on the others
+  // keeps its place without a question (`reflow`'s `only`); a new column, a new visible area or a change that
+  // touched every block (an attribute step, a resize) re-places it all. (The web's, ensemblework/ensemble#567; the
+  // phone's editor has no co-editors' carets, so nothing else lays a block out anew.)
+  const lastLayout = useRef<{ column: number; area: Box | null; boxes: Map<string, Box> } | null>(null);
+  const mayHaveMoved = useCallback((now: Pass): ((anchor: InkAnchor) => boolean) | undefined => {
+    const last = lastLayout.current;
+    const boxes = new Map<string, Box>();
+    const changed = new Set<string>();
+    for (const block of now.blocks) {
+      if (block.index < 0 || !block.id) continue;
+      const box = boxOf(block.dom, now.origin);
+      if (!box) continue;
+      boxes.set(block.id, box);
+      const before = last?.boxes.get(block.id);
+      if (!before || before.x !== box.x || before.y !== box.y || before.w !== box.w || before.h !== box.h || touched(now.dirty, block)) changed.add(block.id);
+    }
+    const area = now.area;
+    const sameArea = last && (last.area === area || (last.area && area && last.area.x === area.x && last.area.y === area.y && last.area.w === area.w && last.area.h === area.h));
+    const all = !last || now.dirty.full || last.column !== now.column || !sameArea;
+    lastLayout.current = { column: now.column, area, boxes };
+    if (all) return undefined;
+    return (anchor) => {
+      const id = anchor.kind === 'block' ? anchor.id : anchor.kind === 'text' ? anchor.block : null;
+      return id === null || changed.has(id) || !boxes.has(id);
+    };
+  }, []);
+
   // What changed since the last layout pass (`layout-pass.ts`): marks in blocks no change touched move with their block's box.
   const frame = useRef(0);
   useEffect(() => {
@@ -308,8 +331,9 @@ function PageInkFrame({
       if (frame.current) return;
       frame.current = requestAnimationFrame(() => {
         frame.current = 0;
-        passes.take();
-        reflow(frameId);
+        // Only ink on blocks the pass touched or moved is re-placed, at once, and drawn again only when a stroke moved.
+        const now = passes.take();
+        reflow(frameId, now ? mayHaveMoved(now) : undefined);
       });
     };
     const onTransaction = ({ transaction }: { transaction: Transaction }) => {
@@ -335,7 +359,7 @@ function PageInkFrame({
       cancelAnimationFrame(frame.current);
       frame.current = 0;
     };
-  }, [editor, body, reflow, frameId, passes]);
+  }, [editor, body, reflow, frameId, passes, mayHaveMoved]);
 
   const boxIn = (now: Pass, element: Element) => {
     if (!now.boxes.has(element)) now.boxes.set(element, boxOf(element, now.origin));

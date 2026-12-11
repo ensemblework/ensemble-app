@@ -1,129 +1,190 @@
 import { act, renderHook } from '@testing-library/react-native';
 import type { RefObject } from 'react';
+import { AppState } from 'react-native';
 
-import type { PageEditorHandle, PageInkState } from '@/dom/page-editor/commands';
+import type { PageEditorHandle, PageInkLoad, PageInkState } from '@/dom/page-editor/commands';
 
-import { inkFrameId, inkModeFor, inkTargetFor, usePageInk, wholeInkDue } from './use-page-ink';
+import { INK_RESEND_MS, inkFrameId, inkModeFor, inkParts, inkTargetFor, usePageInk, wholeInkOnReady } from './use-page-ink';
 
 let mockDrawings = true;
 jest.mock('@/api/hub/shell', () => ({ useModuleOn: () => mockDrawings }));
 
-type Handlers = { onRemote?: (elements: unknown[]) => void; onRefused?: (refusals: { id: string; reason: string }[]) => void; lastInput?: () => string | undefined };
+type Handlers = { onRemote?: (elements: unknown[]) => void; onReset?: (elements: unknown[]) => void; onRefused?: (refusals: { id: string; reason: string }[]) => void; lastInput?: () => string | undefined };
 const mockFake = {
   target: null as unknown,
   handlers: null as Handlers | null,
   updates: [] as unknown[][],
-  snapshot: { loaded: false, status: 'saved', reason: null, elements: [] as unknown[] },
+  snapshot: { loaded: false, status: 'saved', reason: null as string | null, elements: [] as unknown[] },
+  listeners: new Set<() => void>(),
 };
-const mockSync = { update: (elements: unknown[]) => mockFake.updates.push(elements) };
+const mockSync = {
+  update: (elements: unknown[]) => mockFake.updates.push(elements),
+  getSnapshot: () => mockFake.snapshot,
+  subscribe: (listener: () => void) => {
+    mockFake.listeners.add(listener);
+    return () => mockFake.listeners.delete(listener);
+  },
+};
 jest.mock('./use-whiteboard-sync', () => ({
-  useDrawingSync: (target: unknown, _scope: unknown, handlers: Handlers) => {
+  useDrawingSyncInstance: (target: unknown, _scope: unknown, handlers: Handlers) => {
     mockFake.target = target;
     mockFake.handlers = handlers;
-    return { sync: target ? mockSync : null, snapshot: mockFake.snapshot };
+    return target ? mockSync : null;
   },
 }));
 const mockSnackbar: string[] = [];
 jest.mock('./pages-snackbar', () => ({ showPagesSnackbar: (text: string) => mockSnackbar.push(text) }));
 jest.mock('@/utils/haptics', () => ({ haptics: { error: () => undefined } }));
-jest.mock('./whiteboard-pen', () => {
-  const state = { used: false, setUsed: () => (state.used = true) };
-  return { useWhiteboardPen: (pick: (value: typeof state) => unknown) => pick(state) };
-});
 
-const stroke = (id: string) => ({ id, type: 'freedraw', version: 1, versionNonce: 1 });
+const stroke = (id: string, isDeleted = false) => ({ id, type: 'freedraw', version: 1, versionNonce: 1, isDeleted });
 
-/** The editor's handle: before its web view registers it, it has no ink methods (as Expo's ref Proxy). */
+/**
+ * The editor's handle as `EditorHost` gives it: every method name exists, and a call before the web view has
+ * registered its handle goes nowhere (Expo's ref answers undefined until then).
+ */
 function handle() {
   const calls: [string, unknown][] = [];
-  const ready: PageEditorHandle = {
-    inkReset: (elements) => void calls.push(['reset', elements]),
-    inkApply: (elements) => void calls.push(['apply', elements]),
-    inkDrop: (ids) => void calls.push(['drop', ids]),
-    inkCommand: (command) => void calls.push(['command', command]),
-  } as PageEditorHandle;
-  const ref: RefObject<PageEditorHandle | null> = { current: {} as PageEditorHandle };
-  return { ref, calls, register: () => (ref.current = ready) };
+  let registered = false;
+  const ref: RefObject<PageEditorHandle | null> = {
+    current: new Proxy({} as PageEditorHandle, {
+      get: (_target, name) => (arg: unknown) => {
+        if (registered) calls.push([String(name), arg]);
+      },
+    }),
+  };
+  return { ref, calls, register: () => (registered = true), loads: () => calls.filter(([name]) => name === 'inkLoad').map(([, load]) => load as PageInkLoad) };
+}
+
+function setLoaded(elements: unknown[]) {
+  mockFake.snapshot = { ...mockFake.snapshot, loaded: true, elements };
+  for (const listener of mockFake.listeners) listener();
 }
 
 beforeEach(() => {
+  jest.useFakeTimers();
   mockDrawings = true;
   mockFake.updates = [];
   mockFake.snapshot = { loaded: false, status: 'saved', reason: null, elements: [] };
+  mockFake.listeners.clear();
   mockSnackbar.length = 0;
 });
+afterEach(() => jest.useRealTimers());
 
-test('the mode, target and canvas key, as the web has them', () => {
+const props = (editor: ReturnType<typeof handle>, extra: Partial<Parameters<typeof usePageInk>[0]> = {}) => ({ target: { kind: 'page' as const, id: 'p-1' }, editable: true, hasEditor: true, scope: 'acct', editor: editor.ref, ...extra });
+
+test('the mode, target and canvas key as the web has them; the ink goes in parts, without tombstones', () => {
   expect(inkModeFor(true, false)).toBe('pen');
   expect(inkModeFor(true, true)).toBe('draw');
   expect(inkModeFor(false, true)).toBe('off');
   expect(inkTargetFor({ kind: 'task', id: 't-1' })).toEqual({ kind: 'task', id: 't-1' });
   expect(inkFrameId({ kind: 'page', id: 'p-1' })).toBe('page:p-1:0');
-  expect(wholeInkDue({ loaded: true, readyCount: 0, sentFor: 0 })).toBe(false);
-  expect(wholeInkDue({ loaded: true, readyCount: 1, sentFor: 0 })).toBe(true);
-  expect(wholeInkDue({ loaded: true, readyCount: 1, sentFor: 1 })).toBe(false);
-  expect(wholeInkDue({ loaded: false, readyCount: 2, sentFor: 1 })).toBe(false);
+  const big = (id: string) => ({ ...stroke(id), points: Array.from({ length: 50 }, (_, i) => [i, i]) });
+  const parts = inkParts([big('a'), stroke('gone', true), big('b'), big('c')] as never, JSON.stringify(big('a')).length * 2 + 10);
+  expect(parts.map((part) => part.map((element) => element.id))).toEqual([['a', 'b'], ['c']]);
+  expect(inkParts([])).toEqual([[]]);
+  // A new content key in a live web view keeps the ink; the first start and the same key again (a reload) need it whole.
+  expect(wholeInkOnReady(new Set(), 'k1')).toBe(true);
+  expect(wholeInkOnReady(new Set(['k1']), 'k2')).toBe(false);
+  expect(wholeInkOnReady(new Set(['k1', 'k2']), 'k2')).toBe(true);
 });
 
-test('with mockDrawings off there is no sync and no ink in the editor at all', async () => {
+test('with drawings off, or no editor on the screen, there is no sync and no ink at all', async () => {
   mockDrawings = false;
   const editor = handle();
-  const { result } = await renderHook(() => usePageInk({ target: { kind: 'page', id: 'p-1' }, editable: true, scope: 'acct', editor: editor.ref }));
+  const { result, rerender } = await renderHook((next: ReturnType<typeof props>) => usePageInk(next), { initialProps: props(editor) });
   expect(mockFake.target).toBeNull();
   expect(result.current.ink).toBeNull();
-  expect(result.current.active).toBe(false);
+  mockDrawings = true;
+  await rerender(props(editor, { hasEditor: false }));
+  expect(mockFake.target).toBeNull();
 });
 
-test('the page’s ink goes in whole once the editor says it is ready, and again after a reload, never before', async () => {
+test('ready before the web view registered its handle: the ink is sent again until the editor says it landed', async () => {
   const editor = handle();
-  mockFake.snapshot = { ...mockFake.snapshot, loaded: true, elements: [stroke('a')] };
-  const { result, rerender } = await renderHook(() => usePageInk({ target: { kind: 'page', id: 'p-1' }, editable: true, scope: 'acct', editor: editor.ref }));
-  expect(mockFake.target).toEqual({ kind: 'page', id: 'p-1' });
-  expect(result.current.ink).toEqual({ frameId: 'page:p-1:0', mode: 'pen', penFirst: false });
-  // Loaded, but the editor's web view has not said it is ready: its handle has no ink methods yet.
-  expect(editor.calls).toEqual([]);
+  setLoaded([stroke('a'), stroke('gone', true)]);
+  const { result } = await renderHook(() => usePageInk(props(editor)));
+  expect(result.current.ink).toEqual({ frameId: 'page:p-1:0', mode: 'pen' });
+  // onReady arrives first: the send goes nowhere (no handle yet).
+  await act(async () => result.current.onEditorReady('k1'));
+  expect(editor.loads()).toEqual([]);
   editor.register();
-  await act(async () => result.current.onEditorReady());
-  expect(editor.calls).toEqual([['reset', [stroke('a')]]]);
-  // This person's own strokes change the snapshot: nothing is sent whole again.
-  mockFake.snapshot = { ...mockFake.snapshot, elements: [stroke('a'), stroke('b')] };
-  await rerender({});
-  expect(editor.calls).toHaveLength(1);
-  // The web view was reloaded (iOS ended it): it says it is ready again and gets the whole page.
-  await act(async () => result.current.onEditorReady());
-  expect(editor.calls.at(-1)).toEqual(['reset', [stroke('a'), stroke('b')]]);
+  await act(async () => jest.advanceTimersByTime(INK_RESEND_MS[0]!));
+  const [load] = editor.loads();
+  expect(load).toMatchObject({ part: 0, parts: 1, elements: [stroke('a')] });
+  // The editor says it landed: nothing more is sent.
+  await act(async () => result.current.onInkLoaded(load!.generation));
+  await act(async () => jest.advanceTimersByTime(10_000));
+  expect(editor.loads()).toHaveLength(1);
 });
 
-test('ink goes both ways: strokes to the sync, copies from elsewhere and refusals to the editor', async () => {
+test('a new content key in a live web view sends nothing; a reload sends the ink once', async () => {
   const editor = handle();
   editor.register();
-  const { result } = await renderHook(() => usePageInk({ target: { kind: 'task', id: 't-1' }, editable: true, scope: 'acct', editor: editor.ref }));
+  setLoaded([stroke('a')]);
+  const { result } = await renderHook(() => usePageInk(props(editor)));
+  await act(async () => result.current.onEditorReady('k1'));
+  await act(async () => result.current.onInkLoaded(editor.loads().at(-1)!.generation));
+  // Another device saved the page: the editor is made again with a new key, and keeps its ink and its undo.
+  await act(async () => result.current.onEditorReady('k2'));
+  await act(async () => jest.advanceTimersByTime(10_000));
+  expect(editor.loads()).toHaveLength(1);
+  // The web view was reloaded (the same key again): the ink goes once, then the new key that follows sends nothing.
+  await act(async () => result.current.onEditorReady('k2'));
+  await act(async () => result.current.onInkLoaded(editor.loads().at(-1)!.generation));
+  await act(async () => result.current.onEditorReady('k3'));
+  await act(async () => jest.advanceTimersByTime(10_000));
+  expect(editor.loads()).toHaveLength(2);
+});
+
+test('ink goes both ways; the page read whole again (a 410) sends it whole; refusals leave the page', async () => {
+  const editor = handle();
+  editor.register();
+  setLoaded([stroke('a')]);
+  const { result } = await renderHook(() => usePageInk(props(editor, { target: { kind: 'task', id: 't-1' } })));
+  await act(async () => result.current.onEditorReady('k1'));
+  await act(async () => result.current.onInkLoaded(editor.loads().at(-1)!.generation));
   await act(async () => result.current.onInk([stroke('mine')], 'pen'));
   expect(mockFake.updates).toEqual([[stroke('mine')]]);
   expect(mockFake.handlers?.lastInput?.()).toBe('pen');
   mockFake.handlers?.onRemote?.([stroke('theirs')]);
   mockFake.handlers?.onRefused?.([{ id: 'mine', reason: 'This page holds as much ink as it can.' }]);
-  expect(editor.calls).toEqual([
-    ['apply', [stroke('theirs')]],
-    ['drop', ['mine']],
+  expect(editor.calls.filter(([name]) => name !== 'inkLoad')).toEqual([
+    ['inkApply', [stroke('theirs')]],
+    ['inkDrop', ['mine']],
   ]);
   expect(mockSnackbar).toEqual(["Couldn't keep that ink. This page holds as much ink as it can."]);
+  await act(async () => mockFake.handlers?.onReset?.([]));
+  expect(editor.loads()).toHaveLength(2);
 });
 
-test('Draw lets a finger draw, a read-only page draws nothing, and the tool row shows once a pen is seen', async () => {
+test('a stroke in progress is let go when the editor starts again or the app leaves the front', async () => {
+  // jest-expo's AppState is a mock: the hook's listener is its last call.
+  const listen = AppState.addEventListener as unknown as jest.Mock;
   const editor = handle();
-  const props = { target: { kind: 'page' as const, id: 'p-1' }, editable: true, scope: 'acct', editor: editor.ref };
-  const { result, rerender } = await renderHook((next: typeof props) => usePageInk(next), { initialProps: props });
+  const { result } = await renderHook(() => usePageInk(props(editor)));
+  await act(async () => result.current.onInkBusy(true));
+  expect(result.current.busy).toBe(true);
+  await act(async () => result.current.onEditorReady('k1'));
+  expect(result.current.busy).toBe(false);
+  await act(async () => result.current.onInkBusy(true));
+  const onChange = listen.mock.calls.at(-1)?.[1] as ((state: string) => void) | undefined;
+  expect(onChange).toBeDefined();
+  await act(async () => onChange?.('background'));
+  expect(result.current.busy).toBe(false);
+});
+
+test('Draw lets a finger draw, a read-only page draws nothing, and the tool row shows once a pen touches this page', async () => {
+  const editor = handle();
+  const { result, rerender } = await renderHook((next: ReturnType<typeof props>) => usePageInk(next), { initialProps: props(editor) });
   const state: PageInkState = { mode: 'pen', tool: 'pen', drawingTool: 'pen', styles: { pen: { color: '#1e1e1e', width: 0.5 }, highlighter: { color: '#ffd43b', width: 2.5 } }, penSeen: false, canUndo: false, canRedo: false, selection: 0, lost: 0 };
   await act(async () => result.current.onInkState(state));
   expect(result.current.toolsShown).toBe(false);
   await act(async () => result.current.setDraw(true));
   expect([result.current.mode, result.current.ink?.mode, result.current.toolsShown]).toEqual(['draw', 'draw', true]);
-  // Escape in the ink ends Draw.
   await act(async () => result.current.onInkMode('pen'));
   expect(result.current.mode).toBe('pen');
   await act(async () => result.current.onInkState({ ...state, penSeen: true }));
   expect(result.current.toolsShown).toBe(true);
-  await rerender({ ...props, editable: false });
+  await rerender(props(editor, { editable: false }));
   expect([result.current.mode, result.current.toolsShown]).toEqual(['off', false]);
 });

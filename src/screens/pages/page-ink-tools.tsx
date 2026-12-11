@@ -12,11 +12,12 @@ import { HIGHLIGHTER_COLORS, HIGHLIGHTER_WIDTHS, PEN_COLORS, PEN_WIDTHS } from '
 /**
  * The page's ink tools, native (the page's web view does not scroll, so a tool row inside it would scroll away):
  * pen, highlighter, eraser and lasso, the colour and width of the pen or highlighter in hand, Undo and Redo, and
- * Done while the page's Draw is on. It shows once a pen has touched the page or Draw is on and takes no room (the
- * first stroke moves nothing): on an iPad in the header's middle, at the top as the iOS guidelines place a
- * drawing palette; on a phone at the bottom, where the floating buttons are. Every target is 44 pt. The colours and widths
- * are the web's own (src/vendor/ink/theme.ts), shown as the dark page draws them. Under it, when marks lost
- * their place: Show and Delete.
+ * Done while the page's Draw is on. It shows once a pen has touched this page or Draw is on and takes no room (the
+ * first stroke moves nothing): on an iPad floating under the header at its trailing end, under Draw (the header's
+ * middle has no room with the list beside it); on a phone at the bottom, where the floating buttons are. Every
+ * target is 44 pt, and the row fits a 375 pt phone in Draw (`inkRowWidth`). The colours and widths are the web's
+ * own (src/vendor/ink/theme.ts), shown as the dark page draws them. `LostInkBar` is the line above the text when
+ * marks lost their place: Show and Delete.
  */
 
 const TOOLS: readonly { tool: InkToolName; icon: IconName; label: string }[] = [
@@ -27,6 +28,24 @@ const TOOLS: readonly { tool: InkToolName; icon: IconName; label: string }[] = [
 ];
 
 const TARGET = 44;
+const DIVIDER = 1;
+/** A tool's highlight is a circle (`radius.xl` is half a target), so it fits the pill this close to its ends. */
+const ROW_PADDING = 2;
+/** `GlassSurface`'s hairline edge, where there is no liquid glass (iOS before 26, Android). */
+const EDGE = 1;
+
+/**
+ * The row's width in points: four tools, the colour, Undo and Redo, and in Draw the Done check, with two
+ * dividers, the row's padding and the glass's edge: 360 pt in Draw, so a 375 pt phone fits it with its side
+ * margins (`INK_ROW_MARGIN`, `page-ink-tools.test.tsx`).
+ */
+export function inkRowWidth(mode: InkModeName): number {
+  const targets = TOOLS.length + 1 + 2 + (mode === 'draw' ? 1 : 0);
+  return targets * TARGET + 2 * DIVIDER + 2 * ROW_PADDING + 2 * EDGE;
+}
+
+/** The phone's margin each side of the row. */
+export const INK_ROW_MARGIN = space.xs;
 
 /** A swatch as the dark page shows it: a pen's black draws white there, a highlighter keeps its colour. */
 export function shownInk(color: string, tool: InkDrawingTool): string {
@@ -49,7 +68,7 @@ export function PageInkRow({ state, mode, paletteOpen, onPalette, onCommand, onD
     onCommand(command);
   };
   return (
-    <GlassSurface style={{ borderRadius: radius.xl, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4 }}>
+    <GlassSurface style={{ borderRadius: radius.xl, flexDirection: 'row', alignItems: 'center', paddingHorizontal: ROW_PADDING }}>
       <View accessibilityRole="radiogroup" accessibilityLabel="Ink tool" style={{ flexDirection: 'row' }}>
         {TOOLS.map((item) => (
           <ToolButton
@@ -81,19 +100,16 @@ export function PageInkRow({ state, mode, paletteOpen, onPalette, onCommand, onD
       <ToolButton icon="undo" label="Undo ink" disabled={!state.canUndo} onPress={() => send({ type: 'undo' })} />
       <ToolButton icon="redo" label="Redo ink" disabled={!state.canRedo} onPress={() => send({ type: 'redo' })} />
       {mode === 'draw' ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Done drawing"
+        <ToolButton
+          icon="check"
+          label="Done drawing"
+          tint={colors.blue}
           onPress={() => {
             haptics.tap();
             onPalette(false);
             onDone();
           }}
-          style={{ height: TARGET, paddingHorizontal: space.md, alignItems: 'center', justifyContent: 'center' }}>
-          <AppText variant="chipTitle" style={{ color: colors.blue }}>
-            Done
-          </AppText>
-        </Pressable>
+        />
       ) : null}
     </GlassSurface>
   );
@@ -111,7 +127,7 @@ export function PageInkPalette({ state, onCommand }: { state: PageInkState; onCo
     onCommand(command);
   };
   return (
-    <GlassSurface style={{ borderRadius: radius.xl, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4 }}>
+    <GlassSurface style={{ borderRadius: radius.xl, flexDirection: 'row', alignItems: 'center', paddingHorizontal: ROW_PADDING }}>
       <View accessibilityRole="radiogroup" accessibilityLabel={`${styled === 'highlighter' ? 'Highlighter' : 'Pen'} colour`} style={{ flexDirection: 'row' }}>
         {colours.map((swatch) => (
           <Pressable
@@ -146,17 +162,17 @@ export function PageInkPalette({ state, onCommand }: { state: PageInkState; onCo
 /** "2 marks lost their place", with Show (back on the page near where they were) and Delete. */
 export function LostInkBar({ count, onShow, onDelete }: { count: number; onShow: () => void; onDelete: () => void }) {
   return (
-    <GlassSurface style={{ borderRadius: radius.xl, flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingLeft: space.md, paddingRight: 4 }}>
-      <AppText variant="caption" style={{ color: colors.tx2 }} accessibilityRole="text">
+    <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.xs }}>
+      <AppText variant="caption" style={{ color: colors.tx2 }}>
         {count === 1 ? '1 mark lost its place' : `${count} marks lost their place`}
       </AppText>
-      <TextButton label="Show" onPress={onShow} />
-      <TextButton label="Delete" onPress={onDelete} />
-    </GlassSurface>
+      <TextButton label="Show" accessibilityLabel={count === 1 ? 'Show the lost mark' : 'Show lost marks'} onPress={onShow} />
+      <TextButton label="Delete" accessibilityLabel={count === 1 ? 'Delete the lost mark' : 'Delete lost marks'} onPress={onDelete} />
+    </View>
   );
 }
 
-function ToolButton({ icon, label, selected, disabled, role = 'button', onPress }: { icon: IconName; label: string; selected?: boolean; disabled?: boolean; role?: 'button' | 'radio'; onPress: () => void }) {
+function ToolButton({ icon, label, selected, disabled, tint, role = 'button', onPress }: { icon: IconName; label: string; selected?: boolean; disabled?: boolean; tint?: string; role?: 'button' | 'radio'; onPress: () => void }) {
   return (
     <Pressable
       accessibilityRole={role}
@@ -169,19 +185,20 @@ function ToolButton({ icon, label, selected, disabled, role = 'button', onPress 
         height: TARGET,
         alignItems: 'center',
         justifyContent: 'center',
-        borderRadius: radius.md,
+        borderRadius: radius.xl,
         backgroundColor: selected ? colors.s3 : pressed ? colors.s2 : 'transparent',
         opacity: disabled ? 0.35 : 1,
       })}>
-      <Icon name={icon} size={20} color={selected ? colors.blue : colors.tx} />
+      <Icon name={icon} size={20} color={tint ?? (selected ? colors.blue : colors.tx)} />
     </Pressable>
   );
 }
 
-function TextButton({ label, onPress }: { label: string; onPress: () => void }) {
+function TextButton({ label, accessibilityLabel, onPress }: { label: string; accessibilityLabel?: string; onPress: () => void }) {
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? label}
       onPress={() => {
         haptics.tap();
         onPress();
@@ -195,5 +212,5 @@ function TextButton({ label, onPress }: { label: string; onPress: () => void }) 
 }
 
 function Divider() {
-  return <View style={{ width: 1, height: 24, marginHorizontal: 2, backgroundColor: colors.line }} />;
+  return <View style={{ width: DIVIDER, height: 24, backgroundColor: colors.line }} />;
 }

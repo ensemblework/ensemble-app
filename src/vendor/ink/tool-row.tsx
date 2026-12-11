@@ -1,5 +1,5 @@
-// Vendored from ensemblework/ensemble@1c089c67ff291db55c51b6cf2c7b1057a935cbe8 apps/hub-web/components/ink/tool-row.tsx by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
-import { Check, Eraser, Lasso, Pointer, Redo2, Undo2 } from "lucide-react";
+// Vendored from ensemblework/ensemble@03b4ad0ed23e34cc3c48925403b065d233a027d6 apps/hub-web/components/ink/tool-row.tsx by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
+import { Check, Eraser, Lasso, Pointer, Redo2, Undo2 } from "@/dom/page-editor/ink-icons";
 import { strokeSvgPath } from "@/vendor/drawing";
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useHubScheme, useInk, useInkContext, useSelectedStrokes } from "./context";

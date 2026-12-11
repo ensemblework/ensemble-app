@@ -73,7 +73,8 @@ ensemble-app/
 ├── .cursor/environment.json  # Cursor / Grok cloud agents: install command
 ├── scripts/cloud-setup.sh    # Shared cloud-agent setup (pnpm + dependencies)
 ├── scripts/excalidraw-assets.mjs # Copies Excalidraw's fonts into public/ (`--check` runs in pnpm check)
-├── scripts/sync-ink.mjs      # Copies the web's ink layer into src/vendor from one ensemble commit (`--check` runs in pnpm check)
+├── scripts/sync-ink.mjs      # Copies the web's ink layer into src/vendor from one commit of ensemble's main (`--check` runs in pnpm check; `--verify`, `pnpm ink:verify`, checks it against that commit on GitHub)
+├── scripts/jest-*.cjs        # Jest helpers: the DOM project's setup, a stub for stylesheets, the ink's icons in tests
 └── .github/                  # Copilot instructions, Copilot cloud agent setup
 ```
 

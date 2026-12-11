@@ -1,4 +1,4 @@
-// Vendored from ensemblework/ensemble@1c089c67ff291db55c51b6cf2c7b1057a935cbe8 apps/hub-web/components/ink/history.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
+// Vendored from ensemblework/ensemble@03b4ad0ed23e34cc3c48925403b065d233a027d6 apps/hub-web/components/ink/history.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
 import { isTombstone } from "@/vendor/drawing";
 import type { DrawingElement, InkElement } from "./element";
 

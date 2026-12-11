@@ -1,4 +1,4 @@
-// Vendored from ensemblework/ensemble@1c089c67ff291db55c51b6cf2c7b1057a935cbe8 apps/hub-web/components/ink/root.tsx by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
+// Vendored from ensemblework/ensemble@03b4ad0ed23e34cc3c48925403b065d233a027d6 apps/hub-web/components/ink/root.tsx by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type InkActions, InkContext, type InkHostHistory } from "./context";
 import type { InkMode } from "./input";
@@ -92,7 +92,7 @@ export function InkRoot({ children, mode, defaultMode = "pen", onModeChange, sho
       restyleSelection: (patch, kind) => store.restyleSelection(patch, kind),
       clearSelection: () => store.clearSelection(),
       relayout: (frameId) => store.relayout(frameId),
-      reflow: (frameId) => store.reflow(frameId),
+      reflow: (frameId, only) => store.reflow(frameId, only),
       lostElements: (frameId) => store.lostElements(frameId),
       releaseLost: (frameId, ids, place) => store.releaseLost(frameId, ids, place),
       deleteElements: (frameId, ids) => store.deleteElements(frameId, ids),

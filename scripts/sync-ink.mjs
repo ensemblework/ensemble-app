@@ -7,15 +7,18 @@
  *   node scripts/sync-ink.mjs --from <ensemble checkout> [--commit <sha>]   copy (default: that checkout's origin/main)
  *   node scripts/sync-ink.mjs --check                                      the copies are as synced (pnpm check)
  *   node scripts/sync-ink.mjs --check --from <ensemble checkout>           ...and match the commit in SOURCE.json
+ *   node scripts/sync-ink.mjs --verify                                     ...fetching that commit from GitHub (PR checklist)
  *
  * Files are read from the commit (`git show`), not the checkout's working tree. Only import specifiers change:
  * the drawing package and the web's undo helper point at their copies here, the web's block-id rules at the
- * app's own (src/dom/page-editor/block-ids.ts, kept in step with the web's page-blocks), relative imports lose
- * their `.js`, and `"use client"` goes (Metro has no server components here).
+ * app's own (src/dom/page-editor/block-ids.ts, kept in step with the web's page-blocks), `lucide-react` at the
+ * app's list of single-icon imports (Metro would load the whole icon set), relative imports lose their `.js`, and
+ * `"use client"` goes (Metro has no server components here). A commit must be on the checkout's origin/main.
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -44,6 +47,7 @@ const SPECIFIERS = new Map([
   ['../../lib/undo-ui', './undo-ui'],
   ['@/lib/undo-ui', '@/vendor/ink/undo-ui'],
   ['@ensemble/shared-types/page-blocks', '@/dom/page-editor/block-ids'],
+  ['lucide-react', '@/dom/page-editor/ink-icons'],
 ]);
 
 const sha256 = (text) => createHash('sha256').update(text).digest('hex');
@@ -106,6 +110,14 @@ function check(from) {
   }
   const source = JSON.parse(readFileSync(join(ROOT, SOURCE_FILE), 'utf8'));
   const known = new Set(source.files.map((file) => file.to));
+  // The files this script copies, and the ones SOURCE.json lists, are the same (a file added here was synced).
+  const wanted = SOURCES.flatMap((item) => item.files.map((file) => ({ to: `${item.to}/${file}`, from: `${item.from}/${file}` })));
+  for (const file of wanted) {
+    const entry = source.files.find((row) => row.to === file.to);
+    if (!entry) problems.push(`${file.to} is in scripts/sync-ink.mjs but was never synced (run the sync)`);
+    else if (entry.from !== file.from) problems.push(`${file.to} came from ${entry.from}, not ${file.from}`);
+  }
+  for (const file of source.files) if (!wanted.some((row) => row.to === file.to)) problems.push(`${file.to} is in SOURCE.json but not in scripts/sync-ink.mjs`);
   for (const file of source.files) {
     const path = join(ROOT, file.to);
     if (!existsSync(path)) problems.push(`${file.to} is missing`);
@@ -127,8 +139,22 @@ function check(from) {
   console.log(`sync-ink: ${source.files.length} vendored files match ${REPO}@${source.commit.slice(0, 10)}${from ? ' (checked against the commit)' : ''}.`);
 }
 
+/** A commit vendored must be on ensemble's main: a branch's ink (a pull request not merged yet) never ships here. */
+function onMain(checkout, commit) {
+  try {
+    execFileSync('git', ['-C', checkout, 'merge-base', '--is-ancestor', commit, 'origin/main'], { stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function sync(from, commitArg) {
   const commit = git(from, ['rev-parse', commitArg ?? 'origin/main']).trim();
+  if (!onMain(from, commit)) {
+    console.error(`sync-ink: ${commit.slice(0, 10)} is not on ${REPO}'s main (fetch the checkout, or wait for the pull request to merge).`);
+    process.exit(1);
+  }
   const files = derive(from, commit);
   for (const dir of new Set(SOURCES.map((item) => item.to))) rmSync(join(ROOT, dir), { recursive: true, force: true });
   for (const file of files) {
@@ -141,12 +167,27 @@ function sync(from, commitArg) {
   console.log(`sync-ink: ${files.length} files from ${REPO}@${commit.slice(0, 10)}.`);
 }
 
+/** `--check --from` against the pinned commit fetched from GitHub alone (ensemblework/ensemble is public). */
+function verify() {
+  const source = JSON.parse(readFileSync(join(ROOT, SOURCE_FILE), 'utf8'));
+  const dir = mkdtempSync(join(tmpdir(), 'sync-ink-'));
+  try {
+    git(dir, ['init', '-q']);
+    git(dir, ['fetch', '-q', '--depth', '1', `https://github.com/${REPO}.git`, source.commit]);
+    git(dir, ['update-ref', 'refs/remotes/origin/main', source.commit]);
+    check(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const from = argument('--from');
-  if (process.argv.includes('--check')) check(from);
+  if (process.argv.includes('--verify')) verify();
+  else if (process.argv.includes('--check')) check(from);
   else if (from) sync(from, argument('--commit'));
   else {
-    console.error('usage: node scripts/sync-ink.mjs --from <ensemble checkout> [--commit <sha>] | --check [--from <ensemble checkout>]');
+    console.error('usage: node scripts/sync-ink.mjs --from <ensemble checkout> [--commit <sha>] | --check [--from <ensemble checkout>] | --verify');
     process.exit(64);
   }
 }

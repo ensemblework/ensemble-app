@@ -1,0 +1,13 @@
+/**
+ * The icons the vendored ink layer uses (its tool row and the lasso's selection bar), each from its own module:
+ * `lucide-react`'s index would bring every icon into the page editor's web view (Metro keeps the whole barrel).
+ * scripts/sync-ink.mjs points the layer's `lucide-react` imports here. An icon the layer starts to use is added
+ * here (the sync's typecheck says which).
+ */
+export { default as Check } from 'lucide-react/icons/check';
+export { default as Eraser } from 'lucide-react/icons/eraser';
+export { default as Lasso } from 'lucide-react/icons/lasso';
+export { default as Pointer } from 'lucide-react/icons/pointer';
+export { default as Redo2 } from 'lucide-react/icons/redo-2';
+export { default as Trash2 } from 'lucide-react/icons/trash-2';
+export { default as Undo2 } from 'lucide-react/icons/undo-2';

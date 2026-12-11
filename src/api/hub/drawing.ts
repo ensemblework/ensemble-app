@@ -45,7 +45,22 @@ export type DrawingPageView = z.infer<typeof DrawingPageViewSchema>;
 
 const asStored = (elements: z.infer<typeof ElementSchema>[]) => elements as StoredElement[];
 
-export const DocumentReadSchema = z.object({ document: DrawingDocumentSchema.nullable() }).loose();
+/**
+ * The target as the hub stores it: a task's page is `page` with its `taskId` (`id` null while the task has notes
+ * only). The sync keeps unsent ink under the stored key and also replays the task's key (`storedCanvasKeys`).
+ */
+export const DrawingTargetInfoSchema = z.object({ kind: z.string(), id: z.string().nullable(), taskId: z.string().nullable().optional() }).loose();
+export type DrawingTargetInfo = z.infer<typeof DrawingTargetInfoSchema>;
+
+/** The outbox keys of a stored target: its own first (where new entries go), then its task's for a task's page. */
+export function storedCanvasKeys(target: DrawingTargetInfo): string[] {
+  const keys = target.id ? [`${target.kind}:${target.id}:0`] : [];
+  if (target.taskId) keys.push(`task:${target.taskId}:0`);
+  return keys;
+}
+
+export const DocumentReadSchema = z.object({ document: DrawingDocumentSchema.nullable(), target: DrawingTargetInfoSchema.optional() }).loose();
+const DocumentOpenSchema = z.object({ document: DrawingDocumentSchema, target: DrawingTargetInfoSchema.optional() }).loose();
 export const PageReadSchema = z
   .object({ document: DrawingDocumentSchema, page: DrawingPageViewSchema, seq: z.number(), elements: z.array(ElementSchema).transform(asStored) })
   .loose();
@@ -87,10 +102,13 @@ export type DrawingChangedNotice = z.infer<typeof DrawingChangedSchema>;
 
 /** What the sync needs from the server, for one target's drawing. Mock mode passes a fake. */
 export type DrawApi = {
-  /** The target's drawing document; null until its first stroke (a whiteboard's always exists, its id the board's). */
-  document(target: DrawingTarget): Promise<DrawingDocument | null>;
+  /**
+   * The target's drawing document, null until its first stroke (a whiteboard's always exists, its id the
+   * board's), and the target as stored.
+   */
+  document(target: DrawingTarget): Promise<{ document: DrawingDocument | null; target?: DrawingTargetInfo }>;
   /** Makes the drawing document if it is missing (a page's first stroke, an older board). */
-  open(target: DrawingTarget): Promise<DrawingDocument>;
+  open(target: DrawingTarget): Promise<{ document: DrawingDocument; target?: DrawingTargetInfo }>;
   page(target: DrawingTarget, pageId: string): Promise<DrawingPageRead>;
   /** Rows written after `since`, tombstones included. A 410 means read the whole page again. */
   changes(target: DrawingTarget, pageId: string, since: number): Promise<DrawingChanges>;
@@ -102,8 +120,8 @@ const pageBase = (target: DrawingTarget, pageId: string) => `${base(target)}/pag
 
 /** The hub API with the signed-in key (`GET|POST /api/drawings/:kind/:id…`). */
 export const liveDrawApi: DrawApi = {
-  document: async (target) => (await apiFetch(base(target), { schema: DocumentReadSchema })).document,
-  open: async (target) => (await apiFetch(base(target), { method: 'POST', body: {}, schema: z.object({ document: DrawingDocumentSchema }).loose() })).document,
+  document: (target) => apiFetch(base(target), { schema: DocumentReadSchema }),
+  open: (target) => apiFetch(base(target), { method: 'POST', body: {}, schema: DocumentOpenSchema }),
   page: (target, pageId) => apiFetch(pageBase(target, pageId), { schema: PageReadSchema }),
   changes: (target, pageId, since) => apiFetch(`${pageBase(target, pageId)}/elements?since=${since}`, { schema: ChangesSchema }),
   write: (target, pageId, body) => apiFetch(`${pageBase(target, pageId)}/elements`, { method: 'POST', body, schema: WriteSchema }),

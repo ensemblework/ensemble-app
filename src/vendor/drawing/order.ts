@@ -1,4 +1,4 @@
-// Vendored from ensemblework/ensemble@1c089c67ff291db55c51b6cf2c7b1057a935cbe8 packages/drawing/src/order.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
+// Vendored from ensemblework/ensemble@03b4ad0ed23e34cc3c48925403b065d233a027d6 packages/drawing/src/order.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
 import { generateKeyBetween, generateNKeysBetween } from "fractional-indexing";
 
 import type { StoredElement } from "./types";

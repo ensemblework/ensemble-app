@@ -6,12 +6,14 @@ import {
   dedupeById,
   orderElements,
   sameVersion,
+  storedCanvasKeys,
   wins,
   type DrawApi,
   type DrawingChangedNotice,
   type DrawingDocument,
   type DrawingPageView,
   type DrawingTarget,
+  type DrawingTargetInfo,
   type Refusal,
   type StoredElement,
   type Versioned,
@@ -116,7 +118,9 @@ export function noticeIsFor(notice: DrawingChangedNotice, target: DrawingTarget,
 
 export class DrawingSync {
   readonly clientId: string;
+  /** The outbox key as the screen names the canvas; `storedKeys` once the target is known. Entries under any are replayed. */
   readonly key: string;
+  private storedKeys: string[] = [];
   private readonly elements = new Map<string, StoredElement>();
   private readonly unsent = new Map<string, StoredElement>();
   /** Versions the server refused, so a scene passed again does not resend them. */
@@ -180,6 +184,21 @@ export class DrawingSync {
     };
   }
 
+  /** Where new outbox entries go: the stored target's key once known (one task's page reached as `task` or `page` keeps one key). */
+  private get outboxKey(): string {
+    return this.storedKeys[0] ?? this.key;
+  }
+
+  /** Every key whose entries belong to this canvas (the web's `storedCanvasKeys` and the screen's own). */
+  private get outboxKeys(): string[] {
+    return [...new Set([...this.storedKeys, this.key])];
+  }
+
+  private know(document: DrawingDocument | null, target?: DrawingTargetInfo): void {
+    this.document = document;
+    if (target) this.storedKeys = storedCanvasKeys(target);
+  }
+
   /** Runs a host callback; a host that throws must not break saving or catching up. */
   private tell<T>(callback: ((value: T) => void) | undefined, value: T): void {
     try {
@@ -215,8 +234,8 @@ export class DrawingSync {
   private async read(): Promise<void> {
     const { api, target, outbox, scope } = this.options;
     try {
-      const document = await api.document(target);
-      this.document = document;
+      const { document, target: stored } = await api.document(target);
+      this.know(document, stored);
       const page = document?.pages[0];
       if (page) {
         const read = await api.page(target, page.id);
@@ -253,7 +272,7 @@ export class DrawingSync {
           this.elements.set(entry.id, entry.element);
           this.unsent.set(entry.id, entry.element);
         }
-        if (lost.length) await outbox.settle(scope, this.key, lost);
+        if (lost.length) for (const key of this.outboxKeys) await outbox.settle(scope, key, lost);
       } catch {
         this.outboxFailed = true;
       }
@@ -268,14 +287,14 @@ export class DrawingSync {
     }
   }
 
-  /** The outbox's entries for this board, or a failure when the store does not answer within OUTBOX_READ_MS. */
+  /** The outbox's entries for this canvas (under every key it is known by), or a failure when the store does not answer within OUTBOX_READ_MS. */
   private listOutbox(outbox: Outbox, scope: string) {
     return new Promise<Awaited<ReturnType<Outbox['list']>>>((resolve, reject) => {
       const timer = this.options.timers.set(() => reject(new Error('The outbox did not answer.')), OUTBOX_READ_MS);
-      outbox.list(scope, this.key).then(
-        (entries) => {
+      Promise.all(this.outboxKeys.map((key) => outbox.list(scope, key))).then(
+        (lists) => {
           this.options.timers.clear(timer);
-          resolve(entries);
+          resolve(lists.flat());
         },
         (error: unknown) => {
           this.options.timers.clear(timer);
@@ -318,7 +337,7 @@ export class DrawingSync {
     const { outbox, scope } = this.options;
     if (!outbox) return;
     try {
-      await outbox.put(scope, this.key, elements, this.options.now());
+      await outbox.put(scope, this.outboxKey, elements, this.options.now());
     } catch {
       if (!this.outboxFailed) {
         this.outboxFailed = true;
@@ -398,8 +417,8 @@ export class DrawingSync {
   /** The board's page; an older board without a drawing document gets one on the first stroke. */
   private async ensurePage(): Promise<string> {
     if (this.page) return this.page.id;
-    const document = await this.options.api.open(this.options.target);
-    this.document = document;
+    const { document, target } = await this.options.api.open(this.options.target);
+    this.know(document, target);
     const page = document.pages[0];
     if (!page) throw new ApiError(404, 'This drawing has no page.');
     const read = await this.options.api.page(this.options.target, page.id);
@@ -445,7 +464,7 @@ export class DrawingSync {
         }
         this.refuse(result.refused, result.kept ?? [], sent);
       }
-      if (outbox && settled.length) await outbox.settle(scope, this.key, settled).catch(() => undefined);
+      if (outbox && settled.length) for (const key of this.outboxKeys) await outbox.settle(scope, key, settled).catch(() => undefined);
       this.error = null;
       this.retry = 0;
       // Only a batch that wrote owns its seq: a write that wrote nothing answers the page's current seq,

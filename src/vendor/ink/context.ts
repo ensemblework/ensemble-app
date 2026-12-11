@@ -1,6 +1,6 @@
-// Vendored from ensemblework/ensemble@1c089c67ff291db55c51b6cf2c7b1057a935cbe8 apps/hub-web/components/ink/context.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
+// Vendored from ensemblework/ensemble@03b4ad0ed23e34cc3c48925403b065d233a027d6 apps/hub-web/components/ink/context.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
 import { createContext, use, useCallback, useMemo, useSyncExternalStore } from "react";
-import type { FreedrawElement, InkElement } from "./element";
+import type { FreedrawElement, InkAnchor, InkElement } from "./element";
 import type { InkMode } from "./input";
 import type { InkStore, InkUiState } from "./store";
 import type { DrawingTool, InkScheme, InkTool, ToolStyle } from "./theme";
@@ -29,7 +29,7 @@ export type InkActions = {
   /** Re-reads anchor positions after the host's layout changed. Without an id, every frame. */
   relayout(frameId?: string): void;
   /** Re-reads them now and re-renders the frame only if a stroke moved, for a host that lays out on every keystroke. */
-  reflow(frameId: string): void;
+  reflow(frameId: string, only?: (anchor: InkAnchor, element: FreedrawElement) => boolean): void;
   /** Anchored ink whose block, node, or words are gone, and so is hidden ("N marks lost their place"). */
   lostElements(frameId: string): readonly InkElement[];
   /** Show: turns lost ink into free ink where it last was. Without ids, all of the frame's lost ink. */

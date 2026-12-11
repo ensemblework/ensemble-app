@@ -69,8 +69,11 @@ export interface PageEditorHandle {
   blur(): void;
   /** Send `onChange` now instead of after the pause (before saving or leaving the page). */
   flush(): void;
-  /** Pen ink (while the page has ink on): the page's elements whole, as the sync has them. */
-  inkReset(elements: InkElementJson[]): void;
+  /**
+   * Pen ink (while the page has ink on): the page's live elements whole, in parts. Once every part of a
+   * generation has landed the editor says so (`onInkLoaded`); native sends again until it does.
+   */
+  inkLoad(load: PageInkLoad): void;
   /** Copies from elsewhere, set as given (another device's changes, the server's copy that won). */
   inkApply(elements: InkElementJson[]): void;
   /** Elements that were never stored and never can be: off the page and out of undo. */
@@ -131,3 +134,6 @@ export type PageInkCommand =
   | { type: 'deleteSelection' }
   | { type: 'showLost' }
   | { type: 'deleteLost' };
+
+/** One part of the page's ink sent whole (its live strokes; a big page goes in several). */
+export type PageInkLoad = { generation: number; part: number; parts: number; elements: InkElementJson[] };
