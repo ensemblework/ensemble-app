@@ -53,8 +53,10 @@ export type PageEditorProps = {
    * web view was reloaded (iOS or Android ended its process) and shows the first props: replace
    * the content with the newest text. `instance` is this editor's own id, new only when it starts
    * afresh (its first start, a reloaded web view, Try again): the page's ink goes in whole then.
-   * TipTap making the editor again inside the same instance (a new version, or twice at its
-   * first start) keeps the ink, its undo and a stroke in progress.
+   * TipTap making the editor again inside the same instance (a new version of the text) keeps the
+   * ink, its undo and a stroke in progress. Only an editor React kept says it is ready: TipTap
+   * builds one during a render (`immediatelyRender`), and a render React throws away (Expo starts
+   * the web view's root in a transition) leaves an editor that never shows.
    */
   onReady?: (contentKey: string, instance: string) => void | Promise<void>;
   /** The content's height, when it changes (for a page that scrolls natively). */
@@ -137,6 +139,19 @@ export default function PageEditor(props: PageEditorProps) {
   // native side thinks this editor already has: keep the first props' text until it sends more.
   const [shown, setShown] = useState({ key: contentKey, content: content ?? null });
   const [instance] = useState(newEditorInstance);
+  // Whether React kept this editor (its commit ran), and a ready that came before that: TipTap says it made the
+  // editor from a timer started in render, which can fire before the commit or for a render that never commits.
+  const committed = useRef(false);
+  const readyBeforeCommit = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    committed.current = true;
+    const key = readyBeforeCommit.current;
+    readyBeforeCommit.current = null;
+    if (key !== null) void latest.current.onReady?.(key, instance);
+    return () => {
+      committed.current = false;
+    };
+  }, [instance]);
   if (contentKey !== shown.key && content !== undefined) setShown({ key: contentKey, content });
 
   // The page as the editor loads it, built once per version.
@@ -207,7 +222,8 @@ export default function PageEditor(props: PageEditorProps) {
         originals.current = rememberOriginals(loaded.page, editor.getJSON() as PageDocument);
         lastState.current = '';
         emitState();
-        void latest.current.onReady?.(shown.key, instance);
+        if (committed.current) void latest.current.onReady?.(shown.key, instance);
+        else readyBeforeCommit.current = shown.key;
       },
       onUpdate: () => {
         clearTimeout(timer.current);
