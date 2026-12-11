@@ -1,4 +1,4 @@
-// Vendored from ensemblework/ensemble@03b4ad0ed23e34cc3c48925403b065d233a027d6 packages/drawing/src/limits.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
+// Vendored from ensemblework/ensemble@273e0890197cfc0b0fda4aa0307abfe418a0c67a packages/drawing/src/limits.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
 // Every bound the store enforces, in one place. The client splits work to stay under the batch caps;
 // the server refuses what is over them.
 

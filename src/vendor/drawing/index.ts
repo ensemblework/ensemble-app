@@ -1,4 +1,4 @@
-// Vendored from ensemblework/ensemble@03b4ad0ed23e34cc3c48925403b065d233a027d6 packages/drawing/src/index.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
+// Vendored from ensemblework/ensemble@273e0890197cfc0b0fda4aa0307abfe418a0c67a packages/drawing/src/index.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
 export * from "./types";
 export * from "./limits";
 export { compareIndex, isIndexKey, keyBetween, keysBetween, orderElements } from "./order";
@@ -103,11 +103,13 @@ export {
   glyphBody,
   glyphMap,
   measurePressure,
+  DIAGRAM_HABITS,
   measureSlant,
   slantOf,
   normaliseGlyph,
   ownGlyph,
   validateStyleProfile,
+  type DiagramHabit,
   type DiagramHabits,
   type Glyph,
   type GlyphGuide,

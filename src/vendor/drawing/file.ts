@@ -1,4 +1,4 @@
-// Vendored from ensemblework/ensemble@03b4ad0ed23e34cc3c48925403b065d233a027d6 packages/drawing/src/file.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
+// Vendored from ensemblework/ensemble@273e0890197cfc0b0fda4aa0307abfe418a0c67a packages/drawing/src/file.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
 import { placeElement, type Placement } from "./anchor";
 import { liveElements } from "./merge";
 import { orderElements } from "./order";

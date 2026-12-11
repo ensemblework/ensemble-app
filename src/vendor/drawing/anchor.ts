@@ -1,4 +1,4 @@
-// Vendored from ensemblework/ensemble@03b4ad0ed23e34cc3c48925403b065d233a027d6 packages/drawing/src/anchor.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
+// Vendored from ensemblework/ensemble@273e0890197cfc0b0fda4aa0307abfe418a0c67a packages/drawing/src/anchor.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
 import type { Anchor, BlockAnchor, DrawingElement, EnsembleData, NodeAnchor, Point, StoredElement, TextAnchor } from "./types";
 
 // Anchored ink stores geometry relative to what it is anchored to, so adding a paragraph above or dragging
