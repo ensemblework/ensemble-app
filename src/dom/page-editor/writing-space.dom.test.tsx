@@ -441,6 +441,62 @@ test("an IME's composition is never guarded, and a held deleting key never remov
   expect(texts(editor)).toEqual(['Above', 'Below']);
 });
 
+test('on a Mac keyboard, Option+D, Ctrl-d and Ctrl-h are guarded as Delete and Backspace are', () => {
+  // The editor, its keymaps and the guard loaded afresh on a Mac, where TipTap binds Alt-d, Ctrl-d and Ctrl-h.
+  const platform = jest.spyOn(window.navigator, 'platform', 'get').mockReturnValue('MacIntel');
+  try {
+    jest.isolateModules(() => {
+      const { Editor: MacEditor } = jest.requireActual<typeof import('@tiptap/core')>('@tiptap/core');
+      const { pageExtensions: macExtensions } = jest.requireActual<typeof import('./extensions')>('./extensions');
+      const { armedSpace: macArmed, WRITING_SPACE_KEY: macKey } = jest.requireActual<typeof import('./writing-space')>('./writing-space');
+      const element = document.createElement('div');
+      document.body.appendChild(element);
+      const editor = new MacEditor({ element, extensions: macExtensions({ handlers: () => ({ spacesAllowed: () => true }) }), content: { type: 'doc', content: [p('Above', { blockId: 'a' }), space(), p('Below', { blockId: 'c' })] } as JSONContent });
+      editors.push(editor as unknown as Editor);
+      const mac = editor as unknown as Editor;
+      const at = mac.state.doc.child(0).nodeSize;
+      // Option+D: "∂" with Alt, the D key's code; the keymap reads it as Alt-d (delete forward).
+      const optionD = (repeat = false) => {
+        const event = new KeyboardEvent('keydown', { key: '∂', altKey: true, keyCode: 68, repeat, cancelable: true });
+        if (event.keyCode !== 68) Object.defineProperty(event, 'keyCode', { value: 68 });
+        return mac.view.someProp('handleKeyDown', (handle) => handle(mac.view, event));
+      };
+
+      // At the end of the line above, Option+D would join the space into it: it arms the space instead.
+      mac.commands.setTextSelection(at - 1);
+      expect(optionD()).toBe(true);
+      expect(macArmed(mac.state)).toBe(at);
+      expect([spaces(mac), texts(mac)]).toEqual([[null, 0.5, null], ['Above', '', 'Below']]);
+      // Held, it does nothing more; pressed again, the armed space goes as Delete takes it.
+      expect(optionD(true)).toBe(true);
+      expect(spaces(mac)).toEqual([null, 0.5, null]);
+      expect(optionD()).toBe(true);
+      expect(texts(mac)).toEqual(['Above', 'Below']);
+
+      // A selected (armed) space with writing in it: Option+D removes the space and keeps the text, as Remove space does.
+      reset(mac, [p('Above', { blockId: 'a' }), space('Notes'), p('Below', { blockId: 'c' })]);
+      mac.view.dispatch(mac.state.tr.setMeta(macKey, { arm: at }));
+      expect(macArmed(mac.state)).toBe(at);
+      expect(optionD()).toBe(true);
+      expect([spaces(mac), texts(mac)]).toEqual([[null, null, null], ['Above', 'Notes', 'Below']]);
+
+      // Ctrl-d from the line above and Ctrl-h from the line below arm it; Ctrl-h held never removes it.
+      reset(mac, [p('Above', { blockId: 'a' }), space(), p('Below', { blockId: 'c' })]);
+      mac.commands.setTextSelection(at - 1);
+      expect(keyDown(mac, 'd', { ctrlKey: true, keyCode: 68 })).toBe(true);
+      expect(macArmed(mac.state)).toBe(at);
+      reset(mac, [p('Above', { blockId: 'a' }), space(), p('Below', { blockId: 'c' })]);
+      mac.commands.setTextSelection(at + mac.state.doc.child(1).nodeSize + 1);
+      expect(keyDown(mac, 'h', { ctrlKey: true, keyCode: 72 })).toBe(true);
+      expect(macArmed(mac.state)).toBe(at);
+      for (let i = 0; i < 3; i += 1) expect(keyDown(mac, 'h', { ctrlKey: true, keyCode: 72, repeat: true })).toBe(true);
+      expect([spaces(mac), texts(mac)]).toEqual([[null, 0.5, null], ['Above', '', 'Below']]);
+    });
+  } finally {
+    platform.mockRestore();
+  }
+});
+
 test('Insert space says it was added; Undo and Redo keep its id; Undo of /space gives the line back', async () => {
   const editor = make([p('Intro', { blockId: 'a' }), p('', { blockId: 'b' })]);
   editor.commands.setTextSelection(3);

@@ -65,8 +65,8 @@ const ICONS = {
 
   // agents
   pullRequest: { sf: 'arrow.triangle.pull', md: 'call-merge' }, // thread Changes card, View PR pill; also the page GitHub property (pages)
-  chevronUpDown: { sf: 'chevron.up.chevron.down', md: 'unfold-more' },
-  collapseSpace: { sf: 'rectangle.compress.vertical', md: 'unfold-less' }, // Page: + → Remove writing space (the room folds away) // New thread repository and agent pickers; "N unmodified lines" in Changes
+  chevronUpDown: { sf: 'chevron.up.chevron.down', md: 'unfold-more' }, // New thread repository and agent pickers; "N unmodified lines" in Changes
+  collapseSpace: { sf: 'rectangle.compress.vertical', md: 'unfold-less' }, // Page: + → Remove writing space (the room folds away)
   expand: { sf: 'arrow.up.left.and.arrow.down.right', md: 'open-in-full' }, // Markdown table and image: open full screen
   table: { sf: 'tablecells', md: 'table-chart' }, // Markdown table header
   tools: { sf: 'wrench.and.screwdriver', md: 'build' }, // thread: "Used 6 tools" row
