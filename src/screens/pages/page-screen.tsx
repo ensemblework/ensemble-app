@@ -335,6 +335,7 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
   const openMention = useCallback((mention: PageMentionTarget) => {
     if (mention.kind === 'page' || mention.kind === 'task' || mention.kind === 'meeting') return openRecord({ kind: mention.kind, id: mention.id });
     if (mention.kind === 'file') return router.push({ pathname: '/file/[id]', params: { id: mention.id } });
+    if (mention.kind === 'diagram') return router.push({ pathname: '/pages/diagram/[diagramId]', params: { diagramId: mention.id } });
     // A person, project…: the phone has no screen for it, the web does.
     const url = mentionWebUrl(mention);
     if (url) void WebBrowser.openBrowserAsync(url);

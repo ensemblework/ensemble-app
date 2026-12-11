@@ -25,6 +25,8 @@ export default function PagesStack() {
     <SplitView tab="pages" root="/pages" sidebar={<PagesListScreen />}>
       <Stack screenOptions={screenOptions}>
         <Stack.Screen name="whiteboard/[whiteboardId]" options={split ? { fullScreenGestureEnabled: false } : { fullScreenGestureEnabled: false, gestureEnabled: false }} />
+        {/* A finger drawing on a diagram (Draw) is not a swipe back. */}
+        <Stack.Screen name="diagram/[diagramId]" options={{ fullScreenGestureEnabled: false }} />
       </Stack>
     </SplitView>
   );
