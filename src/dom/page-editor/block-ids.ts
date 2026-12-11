@@ -20,6 +20,8 @@ export const SPACE_ATTR = 'space';
 /** A writing space's height, in column widths (the web's page-blocks limits). */
 export const SPACE_MIN = 0.05;
 export const SPACE_MAX = 10;
+/** A new writing space's height (Insert space), as the web's `SPACE_DEFAULT`. */
+export const SPACE_DEFAULT = 0.4;
 const BLOCK_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 
@@ -55,11 +57,15 @@ const isEmptyLine = (node: ProseMirrorNode) => node.childCount === 0 && (node.ty
 
 type Summary = { ids: readonly string[]; clean: boolean };
 /** ProseMirror nodes never change, so a block's summary is kept for as long as the block is. */
-const summaries = new WeakMap<ProseMirrorNode, Summary>();
+const summaries = { top: new WeakMap<ProseMirrorNode, Summary>(), nested: new WeakMap<ProseMirrorNode, Summary>() };
 
-/** The ids in a block at any depth, and whether it holds no malformed id or space. */
-function summarize(node: ProseMirrorNode): Summary {
-  const cached = summaries.get(node);
+/**
+ * The ids in a block at any depth, and whether it holds no malformed id or space. A space is a top-level
+ * paragraph's only: one below the top (a space turned into a list, or pasted into a quote) is not clean.
+ */
+function summarize(node: ProseMirrorNode, top: boolean): Summary {
+  const cache = top ? summaries.top : summaries.nested;
+  const cached = cache.get(node);
   if (cached) return cached;
   const ids: string[] = [];
   let clean = true;
@@ -67,17 +73,17 @@ function summarize(node: ProseMirrorNode): Summary {
   if (isBlockId(id)) ids.push(id);
   else if (id !== undefined && id !== null) clean = false;
   const space = node.attrs[SPACE_ATTR];
-  if (space !== undefined && space !== null && spaceHeight(space) !== space) clean = false;
+  if (space !== undefined && space !== null && (!top || spaceHeight(space) !== space)) clean = false;
   if (!node.isLeaf) {
     node.forEach((child) => {
       if (child.isText) return;
-      const inner = summarize(child);
+      const inner = summarize(child, false);
       ids.push(...inner.ids);
       if (!inner.clean) clean = false;
     });
   }
   const summary = { ids, clean };
-  summaries.set(node, summary);
+  cache.set(node, summary);
   return summary;
 }
 
@@ -88,7 +94,7 @@ function followsRules(doc: ProseMirrorNode): boolean {
   doc.forEach((top) => {
     if (!ok) return;
     if (Object.prototype.hasOwnProperty.call(top.attrs, BLOCK_ID_ATTR) && !isBlockId(top.attrs[BLOCK_ID_ATTR])) ok = false;
-    const summary = summarize(top);
+    const summary = summarize(top, true);
     if (!summary.clean) ok = false;
     for (const id of summary.ids) {
       if (seen.has(id)) ok = false;
@@ -142,8 +148,12 @@ export function blockAttrChanges(doc: ProseMirrorNode, newId: () => string = new
         }
       } else if (!top && id !== null && id !== undefined) changes.push({ pos, attr: BLOCK_ID_ATTR, value: null });
     }
+    // A space is a top-level paragraph's only (as the web's `blockAttrChanges`): below the top it goes.
     const space = node.attrs[SPACE_ATTR];
-    if (space !== null && space !== undefined && spaceHeight(space) !== space) changes.push({ pos, attr: SPACE_ATTR, value: spaceHeight(space) });
+    if (space !== null && space !== undefined) {
+      const height = top ? spaceHeight(space) : null;
+      if (height !== space) changes.push({ pos, attr: SPACE_ATTR, value: height });
+    }
     if (!node.isLeaf) node.forEach((child, offset) => visit(child, pos + 1 + offset, -1));
   };
   doc.forEach((node, offset, index) => visit(node, offset, index));

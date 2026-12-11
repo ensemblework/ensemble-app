@@ -10,7 +10,7 @@ import { useItemLabels } from '@/api/hub/labels';
 import { meetingVersionOf, useMeeting, useRenameMeeting } from '@/api/hub/meetings';
 import { projectVersionOf } from '@/api/hub/project-notes';
 import { useProject, useUpdateProject } from '@/api/hub/projects';
-import { fetchPageImage, mentionWebUrl, pageVersionOf, pageWebUrl, useCreatePage, useListedPage, usePage, usePrefetchPage, useRenamePage, useTaskPage, type PageOrTaskTarget, type PageTarget } from '@/api/hub/pages';
+import { fetchPageImage, mentionWebUrl, pageVersionOf, pageWebUrl, useCreatePage, useListedPage, usePage, usePrefetchPage, useRenamePage, useTaskPage, type PageTarget } from '@/api/hub/pages';
 import { usePageDraft } from '@/api/hub/pages-draft';
 import { useMentionEntities } from '@/api/hub/pages-mentions';
 import { useTask, useTaskRuns } from '@/api/hub/pages-task';
@@ -222,11 +222,13 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
   }
 
   const typed = editing && suggestion && suggestion.from !== closedAt ? suggestion : null;
+  // Writing spaces are offered with drawings on (as the web offers them).
+  const spaces = pageInk.active && editable;
   const entities = useMentionEntities(suggestion?.kind === 'mention');
   const list = useMemo((): { title: string; rows: SuggestionRow[]; status: string | null } | null => {
     if (!typed) return null;
     if (typed.kind === 'slash') {
-      const rows = slashRows(typed.query, { pages: !isNotes });
+      const rows = slashRows(typed.query, { pages: !isNotes, spaces });
       // `/` followed by something that is no command (a path, a date): no list.
       return rows.length ? { title: 'Blocks', rows, status: null } : null;
     }
@@ -236,7 +238,7 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
     if (rows.length) return { title: 'Mention', rows, status: null };
     // Typing on after `@name` with no match: the list steps aside.
     return /\s/.test(typed.query) ? null : { title: 'Mention', rows, status: 'No matches. Keep typing, or close this list.' };
-  }, [typed, entities.isPending, entities.isError, entities.data, isNotes]);
+  }, [typed, entities.isPending, entities.isError, entities.data, isNotes, spaces]);
   const showList = Boolean(list) && panel === null;
 
   // Keep the caret above the keyboard and whatever sits on it: the editor does not scroll itself.
@@ -333,6 +335,7 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
   const openMention = useCallback((mention: PageMentionTarget) => {
     if (mention.kind === 'page' || mention.kind === 'task' || mention.kind === 'meeting') return openRecord({ kind: mention.kind, id: mention.id });
     if (mention.kind === 'file') return router.push({ pathname: '/file/[id]', params: { id: mention.id } });
+    if (mention.kind === 'diagram') return router.push({ pathname: '/pages/diagram/[diagramId]', params: { diagramId: mention.id } });
     // A person, project…: the phone has no screen for it, the web does.
     const url = mentionWebUrl(mention);
     if (url) void WebBrowser.openBrowserAsync(url);
@@ -371,6 +374,7 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
     if (!row.choice) return;
     if (row.choice.type === 'newPage') return newSubPage('insert');
     if (row.choice.type === 'block') command('insertBlock', row.choice.block);
+    if (row.choice.type === 'removeSpace') command('removeSpace');
   }
 
   // Moved to Trash: nothing more is saved (the title field blurs as the screen goes).
@@ -664,7 +668,7 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
         <KeyboardStickyView offset={{ closed: 0, opened: 0 }} style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
           <View ref={overlayRef} onLayout={onOverlayLayout}>
             <SaveBanner status={state.status} error={state.error} onRetry={retry} onReload={() => void reload()} onKeep={() => void overwrite()} />
-            {panel === 'insert' ? <SuggestionList title="Add a block" rows={insertRows({ pages: !isNotes })} onPick={pickInsert} onClose={() => setPanel(null)} /> : null}
+            {panel === 'insert' ? <SuggestionList title="Add a block" rows={insertRows({ pages: !isNotes, spaces, inSpace: ui?.inSpace, spaceHasText: ui?.spaceHasText })} onPick={pickInsert} onClose={() => setPanel(null)} /> : null}
             {panel === 'style' ? <StylePanel ui={ui} onMark={(mark) => command('toggleMark', mark)} onBlock={(block) => command('setBlock', block)} /> : null}
             {showList && list ? <SuggestionList title={list.title} rows={list.rows} status={list.status} onPick={pickSuggestion} onClose={() => setClosedAt(typed?.from ?? null)} /> : null}
             <KeyboardToolbar
@@ -713,8 +717,8 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
         </View>
       )}
 
-      <PageSheet visible={!editing && panel === 'insert'} title="Insert a block" subtitle="It goes after the line you were on. Tap it to write." onClose={() => setPanel(null)} closeButton>
-        <SuggestionList title="Blocks" rows={insertRows({ pages: !isNotes })} onPick={pickInsert} onClose={() => setPanel(null)} bare />
+      <PageSheet visible={!editing && panel === 'insert'} title="Insert a block" subtitle={ui?.inSpace ? 'Add a block after the line you were on, or remove this writing space.' : 'It goes after the line you were on. Tap it to write.'} onClose={() => setPanel(null)} closeButton>
+        <SuggestionList title="Blocks" rows={insertRows({ pages: !isNotes, spaces, inSpace: ui?.inSpace, spaceHasText: ui?.spaceHasText })} onPick={pickInsert} onClose={() => setPanel(null)} bare />
       </PageSheet>
 
       {/* iPad: the ink's tool row floats under the header, at its trailing end under Draw (the header's middle has no room

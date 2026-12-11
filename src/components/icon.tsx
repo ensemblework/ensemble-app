@@ -66,6 +66,7 @@ const ICONS = {
   // agents
   pullRequest: { sf: 'arrow.triangle.pull', md: 'call-merge' }, // thread Changes card, View PR pill; also the page GitHub property (pages)
   chevronUpDown: { sf: 'chevron.up.chevron.down', md: 'unfold-more' }, // New thread repository and agent pickers; "N unmodified lines" in Changes
+  collapseSpace: { sf: 'rectangle.compress.vertical', md: 'unfold-less' }, // Page: + → Remove writing space (the room folds away)
   expand: { sf: 'arrow.up.left.and.arrow.down.right', md: 'open-in-full' }, // Markdown table and image: open full screen
   table: { sf: 'tablecells', md: 'table-chart' }, // Markdown table header
   tools: { sf: 'wrench.and.screwdriver', md: 'build' }, // thread: "Used 6 tools" row
@@ -84,7 +85,8 @@ const ICONS = {
   quickLook: { sf: 'eye', md: 'visibility' }, // native document sheet: Quick Look; also Files (more-settings)
   download: { sf: 'square.and.arrow.down', md: 'file-download' }, // native document sheet: Save to Files; also Export as Markdown (node-create) and Files (more-settings)
   react: { sf: 'face.smiling', md: 'add-reaction' }, // message menu: React (the eight reactions)
-  photo: { sf: 'photo', md: 'image' }, // attach a photo from the library
+  photo: { sf: 'photo', md: 'image' }, // attach a photo from the library; also a whiteboard's Add picture
+  camera: { sf: 'camera', md: 'photo-camera' }, // whiteboard: Add picture → Take photo
 
   // node-create
   group: { sf: 'person.2', md: 'people-outline' }, // Create: Crew; crew profile Members row; also Settings "Spaces & sharing" (more-settings)

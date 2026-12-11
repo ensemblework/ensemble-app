@@ -14,8 +14,9 @@ import { watchDrawings } from '@/api/hub/drawing-notices';
 import { BoardLive, liveApi, type DrawnPart, type LivePointer } from '@/api/hub/whiteboard-live';
 import { BoardWatch, fullBoardLine, othersDrawingLine, postWatch } from '@/api/hub/whiteboard-watch';
 import { PRESENCE_CLIENT } from '@/api/presence';
-import { fetchWhiteboardPicture, refreshWhiteboards, saveWhiteboardThumbnail, useUpdateWhiteboard, useWhiteboard, whiteboardTitle, type Whiteboard } from '@/api/hub/whiteboards';
+import { fetchWhiteboardPicture, refreshWhiteboards, saveWhiteboardPicture, saveWhiteboardThumbnail, useUpdateWhiteboard, useWhiteboard, whiteboardTitle, type Whiteboard } from '@/api/hub/whiteboards';
 import { AppText } from '@/components/app-text';
+import { ChoiceRow, ChoiceSheet } from '@/components/choice-sheet';
 import { ErrorState } from '@/components/error-state';
 import { GlassButton } from '@/components/glass-button';
 import { useHeaderOverlap } from '@/components/header-overlap';
@@ -39,6 +40,7 @@ import { useStructureActions } from './structure-actions';
 import { useLivePush } from './live-push';
 import { drawingScope, useWhiteboardSync, whenSaved } from './use-whiteboard-sync';
 import { useWhiteboardPen } from './whiteboard-pen';
+import { pickPicture, preparePicture, type PictureSource } from './whiteboard-picture';
 
 /** Narrower than this, the board is a phone's: look and draw with a finger, Excalidraw's own tools hidden. */
 export const PHONE_BOARD_WIDTH = 600;
@@ -276,8 +278,47 @@ export function WhiteboardScreen({ whiteboardId }: { whiteboardId: string }) {
   const onPen = useCallback(() => setPenUsed(), [setPenUsed]);
   const onPictureRefused = useCallback(() => {
     haptics.warning();
-    showPagesSnackbar('Pictures are added on the web for now. Everything else saves here.');
+    showPagesSnackbar("A pasted picture isn't added here. Use Add picture at the top.");
   }, []);
+
+  // Add picture: Photos or the camera; the picture is stored on the board first, then placed in the middle of the view.
+  const [pictureSheet, setPictureSheet] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const addPicture = useCallback(
+    async (source: PictureSource) => {
+      setPictureSheet(false);
+      let picked;
+      try {
+        picked = await pickPicture(source);
+      } catch (error) {
+        showPagesSnackbar(error instanceof Error ? error.message : "Couldn't open the camera.");
+        return;
+      }
+      if (!picked) return;
+      setAdding(true);
+      try {
+        const picture = await preparePicture(picked);
+        await saveWhiteboardPicture(whiteboardId, picture.fileId, picture.base64);
+        canvas.current?.placePicture({ fileId: picture.fileId, dataURL: `data:${picture.mimeType};base64,${picture.base64}`, mimeType: picture.mimeType, width: picture.width, height: picture.height });
+        haptics.success();
+        AccessibilityInfo.announceForAccessibility('Picture added.');
+      } catch (error) {
+        haptics.error();
+        // A request that never reached the server (offline) fails as a TypeError: say what to do, not the browser's words.
+        const reason = error instanceof ApiError ? error.message : error instanceof TypeError ? 'Check the connection and try again.' : error instanceof Error ? error.message : '';
+        showPagesSnackbar(`That picture couldn't be added. ${reason}`.trim());
+      } finally {
+        setAdding(false);
+      }
+    },
+    [whiteboardId],
+  );
+  // The web preview has no camera: Add picture opens the library straight away.
+  const openPictures = useCallback(() => {
+    haptics.tap();
+    if (Platform.OS === 'web') void addPicture('library');
+    else setPictureSheet(true);
+  }, [addPicture]);
   const loadPicture = useCallback((fileId: string) => fetchWhiteboardPicture(whiteboardId, fileId), [whiteboardId]);
 
   // The list picture: made once the board is saved, at most every 30 seconds; the board's first at once.
@@ -436,12 +477,20 @@ export function WhiteboardScreen({ whiteboardId }: { whiteboardId: string }) {
   }, []);
 
   const title = board ? whiteboardTitle(board) : '';
+  const canAddPicture = Boolean(board) && !readOnly && ready;
   const header = (
     <Stack.Screen
       options={{
         title,
         headerTitle: () => <HeaderTitle title={title} status={snapshot.loaded ? snapshot.status : null} drawing={othersDrawingLine(watch.people, accountId ?? null)} onPress={board ? openMenu : undefined} />,
-        headerRight: board ? () => <GlassButton icon="more" label="Whiteboard menu" onPress={openMenu} /> : undefined,
+        headerRight: board
+          ? () => (
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                {canAddPicture ? <GlassButton icon="photo" label={adding ? 'Adding the picture' : 'Add picture'} disabled={adding} onPress={openPictures} /> : null}
+                <GlassButton icon="more" label="Whiteboard menu" onPress={openMenu} />
+              </View>
+            )
+          : undefined,
       }}
     />
   );
@@ -543,6 +592,10 @@ export function WhiteboardScreen({ whiteboardId }: { whiteboardId: string }) {
       ) : null}
       <PagesSnackbar />
       {actions.element}
+      <ChoiceSheet visible={pictureSheet} title="Add picture" subtitle="It goes in the middle of what you see." onClose={() => setPictureSheet(false)}>
+        <ChoiceRow first title="Photos" leading={<Icon name="photo" size={20} color={colors.tx2} />} onPress={() => void addPicture('library')} />
+        <ChoiceRow title="Take photo" leading={<Icon name="camera" size={20} color={colors.tx2} />} onPress={() => void addPicture('camera')} />
+      </ChoiceSheet>
     </View>
   );
 }

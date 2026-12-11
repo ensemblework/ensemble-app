@@ -19,7 +19,7 @@ export { BATCH_BYTES, BATCH_MAX_ELEMENTS, compareIndex, dedupeById, orderElement
  * What a drawing belongs to: a whiteboard, or a page, a task's page, a project page or meeting notes (their
  * routes' kinds). A task reaches its page's ink by the task's id.
  */
-export type DrawingTarget = { kind: 'whiteboard' | 'page' | 'task' | 'project' | 'meeting'; id: string };
+export type DrawingTarget = { kind: 'whiteboard' | 'page' | 'task' | 'project' | 'meeting' | 'diagram'; id: string };
 
 /** The canvas key of a target's drawing (the web's `canvasKey`, so outbox keys read alike): known before its drawing exists. */
 export function canvasKey(target: DrawingTarget): string {

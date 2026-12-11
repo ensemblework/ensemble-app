@@ -19,6 +19,7 @@ import { themeVars } from './theme-vars';
 import { rememberOriginals, toEditorDoc, toPageDoc, type Originals, type PageDocument, type PageNode } from './page-doc';
 import { PageInkHost, type PageInkController } from './page-ink';
 import { PageInkInbox, PageInkParts } from './page-ink-inbox';
+import { writeAtEnd } from './writing-space';
 import { activeSuggestion } from './suggestions';
 
 /** How long typing pauses before `onChange` sends the page. */
@@ -111,8 +112,11 @@ export default function PageEditor(props: PageEditorProps) {
   const { content, contentKey, editable = true, placeholder, emptyPlaceholder, inset = {}, ink, ref, dom: _dom, ...callbacks } = props;
   // The latest callbacks, for the handlers the editor registered when it was made.
   const latest = useRef(callbacks);
+  // Writing spaces are offered with drawings on (the page has an ink layer) and while it can be written.
+  const inkOn = useRef(Boolean(ink && ink.mode !== 'off'));
   useLayoutEffect(() => {
     latest.current = callbacks;
+    inkOn.current = Boolean(ink && ink.mode !== 'off');
   });
 
   const lastSuggestion = useRef('null');
@@ -127,6 +131,7 @@ export default function PageEditor(props: PageEditorProps) {
         lastSuggestion.current = key;
         void latest.current.onSuggest?.(suggestion);
       },
+      spacesAllowed: () => inkOn.current,
     };
     return pageExtensions({ placeholder, emptyPlaceholder, handlers: () => handlers });
     // The placeholder is fixed per page; a new one would rebuild the editor.
@@ -199,7 +204,7 @@ export default function PageEditor(props: PageEditorProps) {
   const emitState = () => {
     const editor = current.current;
     if (!editor || editor.isDestroyed || !latest.current.onStateChange) return;
-    const state = editorState(editor, focused.current, timer.current !== undefined, root.current);
+    const state = editorState(editor, focused.current, timer.current !== undefined, root.current, touched.current);
     const key = JSON.stringify(state);
     if (key === lastState.current) return;
     lastState.current = key;
@@ -280,9 +285,12 @@ export default function PageEditor(props: PageEditorProps) {
             else if (choice.type === 'pageLink') insertPageLink(editor, choice, touched.current);
           })(),
         insertPageLink: (link) => run((editor) => insertPageLink(editor, link, touched.current))(),
+        // Only a space the person is in: before the page is touched the caret sits at its start, unchosen.
+        removeSpace: run((editor) => touched.current && editor.chain().focus().removeWritingSpace().run()),
         undo: run((editor) => editor.chain().focus().undo().run()),
         redo: run((editor) => editor.chain().focus().redo().run()),
-        focus: run((editor) => editor.commands.focus(touched.current ? undefined : 'end')),
+        // An untouched page is written at its end, on a line of its own (never inside a writing space at the end).
+        focus: run((editor) => (touched.current ? editor.commands.focus() : writeAtEnd(editor))),
         blur: run((editor) => editor.commands.blur()),
         flush: () => flush(),
         inkLoad: (load) => {
@@ -356,11 +364,12 @@ export default function PageEditor(props: PageEditorProps) {
   // A tap below the text (the bottom inset, and on a short page the rest of the screen) writes at
   // the end. It has to be a tap inside the web view: iOS raises the keyboard only for focus that
   // comes from a tap there, never from native.
-  const writeAtEnd = (event: MouseEvent<HTMLDivElement>) => {
+  const tapBelow = (event: MouseEvent<HTMLDivElement>) => {
     const editor = current.current;
     if (!editor || editor.isDestroyed || !editor.isEditable) return;
     if ((event.target as HTMLElement).closest('.ProseMirror')) return;
-    editor.commands.focus('end');
+    // On the page's last empty line, made when the page ends on something else (a writing space among them), as the web does.
+    writeAtEnd(editor);
   };
 
   return (
@@ -368,7 +377,7 @@ export default function PageEditor(props: PageEditorProps) {
       ref={attachRoot}
       className="ens-page-editor"
       style={style}
-      onClick={writeAtEnd}>
+      onClick={tapBelow}>
       <div
         ref={attachBody}
         // The ink's frame is placed in the text's box.
