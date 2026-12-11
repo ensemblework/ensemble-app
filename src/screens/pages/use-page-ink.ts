@@ -63,7 +63,7 @@ export function inkParts(elements: readonly StoredElement[], bytes = INK_PART_BY
  * Whether the editor needs the page's ink whole when it says it is ready: when it is an editor this page has not
  * seen (`instance`, new on its first start, after iOS reloaded its web view, and after Try again: each starts with
  * no ink). The same editor ready again (a new version of the text from another device or Reload after a conflict,
- * or TipTap making the editor twice as it first starts) keeps the ink it has, its undo and a stroke in progress.
+ * made again by TipTap) keeps the ink it has, its undo and a stroke in progress.
  */
 export function wholeInkOnReady(started: ReadonlySet<string>, instance: string): boolean {
   return !started.has(instance);
@@ -161,7 +161,9 @@ export function usePageInk(options: { target: PageTarget; editable: boolean; has
 
   // The editors (by instance) that said they are ready on this page.
   const started = useRef(new Set<string>());
-  const [draw, setDraw] = useState(false);
+  // Draw is on for one sync: the ink going (drawings turned off, the editor gone) ends it, and a new sync starts with
+  // it off, so it never comes back by itself and holds the page still.
+  const [drawFor, setDrawFor] = useState<DrawingSync | null>(null);
   const [state, setState] = useState<PageInkState | null>(null);
   const [busy, setBusy] = useState(false);
   const onEditorReady = useCallback(
@@ -180,8 +182,9 @@ export function usePageInk(options: { target: PageTarget; editable: boolean; has
   }, [sync, askWhole]);
 
   const active = Boolean(sync);
-  // Draw ends with the ink (drawings turned off, the page read-only): the page scrolls again.
-  const drawing = active && editable && draw;
+  // Draw holds nothing on a read-only page, and ends with the ink: the page scrolls again.
+  const drawing = Boolean(sync && drawFor === sync && editable);
+  const setDraw = useCallback((on: boolean) => setDrawFor(on ? sync : null), [sync]);
   const mode = inkModeFor(editable, drawing);
   // Leaving the app ends any stroke: nothing is held still after it.
   useEffect(() => {
@@ -198,7 +201,7 @@ export function usePageInk(options: { target: PageTarget; editable: boolean; has
   );
   const onInkState = useCallback((next: PageInkState) => setState(next), []);
   const onInkBusy = useCallback((next: boolean) => setBusy(next), []);
-  const onInkMode = useCallback((next: InkModeName) => setDraw(next === 'draw'), []);
+  const onInkMode = useCallback((next: InkModeName) => setDraw(next === 'draw'), [setDraw]);
   const command = useCallback((next: PageInkCommand) => editor.current?.inkCommand(next), [editor]);
 
   const ink = useMemo(() => (active ? { frameId: inkFrameId(target), mode } : null), [active, target, mode]);

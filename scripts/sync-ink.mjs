@@ -8,7 +8,8 @@
  *   node scripts/sync-ink.mjs --check                                      the copies are as synced (pnpm check)
  *   node scripts/sync-ink.mjs --check --from <ensemble checkout>           ...and match the commit in SOURCE.json
  *   node scripts/sync-ink.mjs --verify                                     ...fetching that commit from GitHub, and
- *                                                                          checking it is on main there (PR checklist)
+ *                                                                          checking it is on main there (PR checklist;
+ *                                                                          GITHUB_TOKEN, if set, lifts GitHub's rate limit)
  *
  * Files are read from the commit (`git show`), not the checkout's working tree. Only import specifiers change:
  * the drawing package and the web's undo helper point at their copies here, the web's block-id rules at the
@@ -70,8 +71,8 @@ export function transform(text, { path, commit }) {
   return header + body;
 }
 
-function git(checkout, args) {
-  return execFileSync('git', ['-C', checkout, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+function git(checkout, args, { quiet = false } = {}) {
+  return execFileSync('git', ['-C', checkout, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, ...(quiet ? { stdio: ['ignore', 'pipe', 'pipe'] } : {}) });
 }
 
 /** Every vendored file, made from `commit` of the checkout. */
@@ -168,10 +169,30 @@ function sync(from, commitArg) {
   console.log(`sync-ink: ${files.length} files from ${REPO}@${commit.slice(0, 10)}.`);
 }
 
+/** Stops with one line (no stack trace): `--verify` needs GitHub, and its failures are the network's. */
+function fail(message) {
+  console.error(`sync-ink: ${message}`);
+  process.exit(1);
+}
+
+/** The first line of what a failed call said (a git error's stderr, or the error's message). */
+function firstLine(error) {
+  const text = String(error?.stderr || error?.cause?.message || error?.message || error);
+  return text.trim().split('\n')[0];
+}
+
 /** Whether `commit` is on ensemblework/ensemble's main, by GitHub's compare (main is ahead of it, or it is main). */
 async function onMainOnGitHub(commit) {
-  const response = await fetch(`https://api.github.com/repos/${REPO}/compare/${commit}...main`, { headers: { accept: 'application/vnd.github+json', 'user-agent': 'ensemble-app-sync-ink' } });
-  if (!response.ok) throw new Error(`GitHub's compare answered ${response.status}.`);
+  const headers = { accept: 'application/vnd.github+json', 'user-agent': 'ensemble-app-sync-ink' };
+  if (process.env.GITHUB_TOKEN) headers.authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+  let response;
+  try {
+    response = await fetch(`https://api.github.com/repos/${REPO}/compare/${commit}...main`, { headers });
+  } catch (error) {
+    fail(`GitHub could not be reached (${firstLine(error)}); --verify needs the network.`);
+  }
+  if (response.status === 403 || response.status === 429) fail(`GitHub refused the compare (${response.status}, most likely its rate limit): try again later, or set GITHUB_TOKEN.`);
+  if (!response.ok) fail(`GitHub's compare of ${commit.slice(0, 10)} with main answered ${response.status}.`);
   const { status } = await response.json();
   return status === 'ahead' || status === 'identical';
 }
@@ -187,13 +208,15 @@ async function verify() {
     process.exit(1);
   }
   const dir = mkdtempSync(join(tmpdir(), 'sync-ink-'));
+  // Gone however this ends: `check` and `fail` stop the process.
+  process.once('exit', () => rmSync(dir, { recursive: true, force: true }));
+  git(dir, ['init', '-q']);
   try {
-    git(dir, ['init', '-q']);
-    git(dir, ['fetch', '-q', '--depth', '1', `https://github.com/${REPO}.git`, source.commit]);
-    check(dir);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
+    git(dir, ['fetch', '-q', '--depth', '1', `https://github.com/${REPO}.git`, source.commit], { quiet: true });
+  } catch (error) {
+    fail(`${source.commit.slice(0, 10)} could not be fetched from GitHub (${firstLine(error)}).`);
   }
+  check(dir);
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

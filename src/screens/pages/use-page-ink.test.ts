@@ -25,11 +25,15 @@ const mockSync = {
     return () => mockFake.listeners.delete(listener);
   },
 };
+// As the real hook does: a new sync each time the target comes back (drawings turned on again, the editor back).
+let mockInstance: typeof mockSync | null = null;
 jest.mock('./use-whiteboard-sync', () => ({
   useDrawingSyncInstance: (target: unknown, _scope: unknown, handlers: Handlers) => {
     mockFake.target = target;
     mockFake.handlers = handlers;
-    return target ? mockSync : null;
+    if (!target) mockInstance = null;
+    else mockInstance ??= { ...mockSync };
+    return mockInstance;
   },
 }));
 const mockSnackbar: string[] = [];
@@ -67,6 +71,7 @@ function setLoaded(elements: unknown[]) {
 
 beforeEach(() => {
   jest.useFakeTimers();
+  mockInstance = null;
   mockDrawings = true;
   mockFake.updates = [];
   mockFake.snapshot = { loaded: false, status: 'saved', reason: null, elements: [] };
@@ -122,14 +127,14 @@ test('ready before the web view registered its handle: the ink is sent again unt
   expect(editor.loads()).toHaveLength(1);
 });
 
-test('the same editor ready again sends nothing (a new version, or TipTap making it twice); a new editor gets the ink once', async () => {
+test('the same editor ready again sends nothing (a new version of the text); a new editor gets the ink once', async () => {
   const editor = handle();
   editor.register();
   setLoaded([stroke('a')]);
   const { result } = await renderHook(() => usePageInk(props(editor)));
   await act(async () => result.current.onEditorReady('e1'));
   await act(async () => result.current.onInkLoaded(editor.loads().at(-1)!.generation));
-  // The editor made again in the same web view (another device saved the page, or its first start): it keeps its
+  // The editor made again in the same web view (another device saved the page): it keeps its
   // ink, its undo and a stroke in progress.
   await act(async () => result.current.onInkBusy(true));
   await act(async () => result.current.onEditorReady('e1'));
@@ -267,4 +272,13 @@ test('Draw ends with the ink: drawings turned off while Draw is on gives the pag
   mockDrawings = false;
   await rerender(props(editor));
   expect([result.current.active, result.current.draw, result.current.ink]).toEqual([false, false, null]);
+  // Turned on again: a new sync, with Draw off (it never comes back by itself and holds the page still).
+  mockDrawings = true;
+  await rerender(props(editor));
+  expect([result.current.active, result.current.draw, result.current.mode]).toEqual([true, false, 'pen']);
+  // The same while the editor goes and comes back (no editor, no ink).
+  await act(async () => result.current.setDraw(true));
+  await rerender(props(editor, { hasEditor: false }));
+  await rerender(props(editor));
+  expect([result.current.active, result.current.draw]).toEqual([true, false]);
 });
