@@ -80,7 +80,7 @@ export function TeachHandwritingScreen() {
   const header = (
     <Stack.Screen
       options={{
-        title: 'Teach my handwriting',
+        headerTitle: 'Teach my handwriting',
         headerRight: view
           ? () => (
               <View style={{ flexDirection: 'row', gap: space.sm }}>
@@ -126,17 +126,20 @@ export function TeachHandwritingScreen() {
           ) : null}
         </View>
         {view ? (
-          <Boxes
-            profile={view.profile}
-            learned={view.learning?.learned ?? []}
-            mode={mode}
-            command={command}
-            savedEdits={savedEdits}
-            onState={setState}
-            onProfile={onProfile}
-            onModeChange={setMode}
-            dom={DOM}
-          />
+          // Its own box: in the web preview the boxes fill their parent, which must not hold the line above.
+          <View style={{ flex: 1 }}>
+            <Boxes
+              profile={view.profile}
+              learned={view.learning?.learned ?? []}
+              mode={mode}
+              command={command}
+              savedEdits={savedEdits}
+              onState={setState}
+              onProfile={onProfile}
+              onModeChange={setMode}
+              dom={DOM}
+            />
+          </View>
         ) : (
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
             <ActivityIndicator color={colors.mu} accessibilityLabel="Opening your handwriting" />
