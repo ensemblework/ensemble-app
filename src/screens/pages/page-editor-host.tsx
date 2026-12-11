@@ -88,11 +88,11 @@ export const EditorHost = memo(function EditorHost({ handleRef, minHeight = 0, c
   useLayoutEffect(() => {
     latestReady.current = onReady;
   });
-  const handleReady = useCallback((key: string) => {
+  const handleReady = useCallback((key: string, instance: string) => {
     setReady(true);
     setSlow(false);
     setLoadedKey(key);
-    void latestReady.current?.(key);
+    void latestReady.current?.(key, instance);
   }, []);
 
   useEffect(() => {

@@ -82,10 +82,10 @@ test('the mode, target and canvas key as the web has them; the ink goes in parts
   const parts = inkParts([big('a'), stroke('gone', true), big('b'), big('c')] as never, JSON.stringify(big('a')).length * 2 + 10);
   expect(parts.map((part) => part.map((element) => element.id))).toEqual([['a', 'b'], ['c']]);
   expect(inkParts([])).toEqual([[]]);
-  // A new content key in a live web view keeps the ink; the first start and the same key again (a reload) need it whole.
-  expect(wholeInkOnReady(new Set(), 'k1')).toBe(true);
-  expect(wholeInkOnReady(new Set(['k1']), 'k2')).toBe(false);
-  expect(wholeInkOnReady(new Set(['k1', 'k2']), 'k2')).toBe(true);
+  // An editor this page has not seen needs the ink whole (its first start, a reload, Try again); the same one again keeps it.
+  expect(wholeInkOnReady(new Set(), 'e1')).toBe(true);
+  expect(wholeInkOnReady(new Set(['e1']), 'e1')).toBe(false);
+  expect(wholeInkOnReady(new Set(['e1']), 'e2')).toBe(true);
 });
 
 test('with drawings off, or no editor on the screen, there is no sync and no ink at all', async () => {
@@ -105,7 +105,7 @@ test('ready before the web view registered its handle: the ink is sent again unt
   const { result } = await renderHook(() => usePageInk(props(editor)));
   expect(result.current.ink).toEqual({ frameId: 'page:p-1:0', mode: 'pen' });
   // onReady arrives first: the send goes nowhere (no handle yet).
-  await act(async () => result.current.onEditorReady('k1'));
+  await act(async () => result.current.onEditorReady('e1'));
   expect(editor.loads()).toEqual([]);
   editor.register();
   await act(async () => jest.advanceTimersByTime(INK_RESEND_MS[0]!));
@@ -117,21 +117,25 @@ test('ready before the web view registered its handle: the ink is sent again unt
   expect(editor.loads()).toHaveLength(1);
 });
 
-test('a new content key in a live web view sends nothing; a reload sends the ink once', async () => {
+test('the same editor ready again sends nothing (a new version, or TipTap making it twice); a new editor gets the ink once', async () => {
   const editor = handle();
   editor.register();
   setLoaded([stroke('a')]);
   const { result } = await renderHook(() => usePageInk(props(editor)));
-  await act(async () => result.current.onEditorReady('k1'));
+  await act(async () => result.current.onEditorReady('e1'));
   await act(async () => result.current.onInkLoaded(editor.loads().at(-1)!.generation));
-  // Another device saved the page: the editor is made again with a new key, and keeps its ink and its undo.
-  await act(async () => result.current.onEditorReady('k2'));
+  // The editor made again in the same web view (another device saved the page, or its first start): it keeps its
+  // ink, its undo and a stroke in progress.
+  await act(async () => result.current.onInkBusy(true));
+  await act(async () => result.current.onEditorReady('e1'));
   await act(async () => jest.advanceTimersByTime(10_000));
   expect(editor.loads()).toHaveLength(1);
-  // The web view was reloaded (the same key again): the ink goes once, then the new key that follows sends nothing.
-  await act(async () => result.current.onEditorReady('k2'));
+  expect(result.current.busy).toBe(true);
+  // A new editor (iOS reloaded the web view, or Try again): the ink goes once, and no stroke is in progress.
+  await act(async () => result.current.onEditorReady('e2'));
+  expect(result.current.busy).toBe(false);
   await act(async () => result.current.onInkLoaded(editor.loads().at(-1)!.generation));
-  await act(async () => result.current.onEditorReady('k3'));
+  await act(async () => result.current.onEditorReady('e2'));
   await act(async () => jest.advanceTimersByTime(10_000));
   expect(editor.loads()).toHaveLength(2);
 });
@@ -141,7 +145,7 @@ test('ink goes both ways; the page read whole again (a 410) sends it whole; refu
   editor.register();
   setLoaded([stroke('a')]);
   const { result } = await renderHook(() => usePageInk(props(editor, { target: { kind: 'task', id: 't-1' } })));
-  await act(async () => result.current.onEditorReady('k1'));
+  await act(async () => result.current.onEditorReady('e1'));
   await act(async () => result.current.onInkLoaded(editor.loads().at(-1)!.generation));
   await act(async () => result.current.onInk([stroke('mine')], 'pen'));
   expect(mockFake.updates).toEqual([[stroke('mine')]]);
@@ -164,7 +168,7 @@ test('a stroke in progress is let go when the editor starts again or the app lea
   const { result } = await renderHook(() => usePageInk(props(editor)));
   await act(async () => result.current.onInkBusy(true));
   expect(result.current.busy).toBe(true);
-  await act(async () => result.current.onEditorReady('k1'));
+  await act(async () => result.current.onEditorReady('e1'));
   expect(result.current.busy).toBe(false);
   await act(async () => result.current.onInkBusy(true));
   const onChange = listen.mock.calls.at(-1)?.[1] as ((state: string) => void) | undefined;

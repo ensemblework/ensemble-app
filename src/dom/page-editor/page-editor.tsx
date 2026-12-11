@@ -51,9 +51,12 @@ export type PageEditorProps = {
   /**
    * The editor has loaded `content` for this `contentKey`. Called again with the same key, the
    * web view was reloaded (iOS or Android ended its process) and shows the first props: replace
-   * the content with the newest text.
+   * the content with the newest text. `instance` is this editor's own id, new only when it starts
+   * afresh (its first start, a reloaded web view, Try again): the page's ink goes in whole then.
+   * TipTap making the editor again inside the same instance (a new version, or twice at its
+   * first start) keeps the ink, its undo and a stroke in progress.
    */
-  onReady?: (contentKey: string) => void | Promise<void>;
+  onReady?: (contentKey: string, instance: string) => void | Promise<void>;
   /** The content's height, when it changes (for a page that scrolls natively). */
   onHeight?: (height: number) => void | Promise<void>;
   /** `@` or `/` is being typed: list the matches, and send the pick with `applySuggestion`. Null once it ends. */
@@ -97,6 +100,11 @@ function isValidBlock(schema: Schema, block: PageNode) {
  * Android, plain DOM on web). It loads and emits Ensemble page JSON (`page-doc.ts`); the native
  * screen around it draws the title, properties and toolbar.
  */
+/** This editor's own id (`onReady`): a new one per start of the editor, not per version of the text. */
+function newEditorInstance(): string {
+  return Math.random().toString(36).slice(2, 12);
+}
+
 export default function PageEditor(props: PageEditorProps) {
   const { content, contentKey, editable = true, placeholder, emptyPlaceholder, inset = {}, ink, ref, dom: _dom, ...callbacks } = props;
   // The latest callbacks, for the handlers the editor registered when it was made.
@@ -128,6 +136,7 @@ export default function PageEditor(props: PageEditorProps) {
   // was reloaded, Expo sends the native side's current props, which leave out content the
   // native side thinks this editor already has: keep the first props' text until it sends more.
   const [shown, setShown] = useState({ key: contentKey, content: content ?? null });
+  const [instance] = useState(newEditorInstance);
   if (contentKey !== shown.key && content !== undefined) setShown({ key: contentKey, content });
 
   // The page as the editor loads it, built once per version.
@@ -198,7 +207,7 @@ export default function PageEditor(props: PageEditorProps) {
         originals.current = rememberOriginals(loaded.page, editor.getJSON() as PageDocument);
         lastState.current = '';
         emitState();
-        void latest.current.onReady?.(shown.key);
+        void latest.current.onReady?.(shown.key, instance);
       },
       onUpdate: () => {
         clearTimeout(timer.current);

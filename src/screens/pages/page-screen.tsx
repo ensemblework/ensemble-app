@@ -275,11 +275,11 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
   const started = useRef(new Set<string>());
   const { onEditorReady } = pageInk;
   const onReady = useCallback(
-    (key: string) => {
+    (key: string, instance: string) => {
       if (started.current.has(key)) remounted();
       else started.current.add(key);
-      // Its handle exists now: the page's ink goes in whole (again after a reload).
-      onEditorReady(key);
+      // Its handle exists now: the page's ink goes in whole to an editor that started afresh.
+      onEditorReady(instance);
     },
     [remounted, onEditorReady],
   );

@@ -57,12 +57,13 @@ export function inkParts(elements: readonly StoredElement[], bytes = INK_PART_BY
 }
 
 /**
- * Whether the editor needs the page's ink whole when it says it is ready with `key`: on its first start, and when
- * the same key comes again (iOS reloaded its web view, which keeps nothing). A new key in a live web view (another
- * device saved the page, Reload after a conflict) keeps the ink the editor has, and its undo.
+ * Whether the editor needs the page's ink whole when it says it is ready: when it is an editor this page has not
+ * seen (`instance`, new on its first start, after iOS reloaded its web view, and after Try again: each starts with
+ * no ink). The same editor ready again (a new version of the text from another device or Reload after a conflict,
+ * or TipTap making the editor twice as it first starts) keeps the ink it has, its undo and a stroke in progress.
  */
-export function wholeInkOnReady(started: ReadonlySet<string>, key: string): boolean {
-  return started.size === 0 || started.has(key);
+export function wholeInkOnReady(started: ReadonlySet<string>, instance: string): boolean {
+  return !started.has(instance);
 }
 
 const NO_STATUS = 'none';
@@ -143,18 +144,18 @@ export function usePageInk(options: { target: PageTarget; editable: boolean; has
     setAckCount((count) => count + 1);
   }, []);
 
-  // The editor said it is ready with this content key (each start counts).
+  // The editors (by instance) that said they are ready on this page.
   const started = useRef(new Set<string>());
   const [draw, setDraw] = useState(false);
   const [state, setState] = useState<PageInkState | null>(null);
   const [busy, setBusy] = useState(false);
   const onEditorReady = useCallback(
-    (key: string) => {
-      const whole = wholeInkOnReady(started.current, key);
-      started.current.add(key);
-      // A web view that started again holds no stroke in progress.
+    (instance: string) => {
+      if (!wholeInkOnReady(started.current, instance)) return;
+      started.current.add(instance);
+      // An editor that started afresh holds no stroke in progress (the same one ready again may: it keeps it).
       setBusy(false);
-      if (whole) askWhole();
+      askWhole();
     },
     [askWhole],
   );
