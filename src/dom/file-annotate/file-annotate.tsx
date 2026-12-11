@@ -249,9 +249,9 @@ function FileAnnotateBody({ fileId, kind, mediaType, inkPagesMax, onReady, onOpe
   const [width, setWidth] = useState(0);
   useEffect(() => {
     if (!scroller) return;
+    // The observer reports the first size as it starts.
     const observer = new ResizeObserver(() => setWidth(scroller.clientWidth));
     observer.observe(scroller);
-    setWidth(scroller.clientWidth);
     return () => observer.disconnect();
   }, [scroller]);
 
@@ -358,7 +358,6 @@ const FilePage = memo(function FilePage({ page, size, scale, opened, root, frame
     if (!isNear) {
       target.width = 0;
       target.height = 0;
-      setDrawn(false);
       return;
     }
     let live = true;
@@ -367,6 +366,7 @@ const FilePage = memo(function FilePage({ page, size, scale, opened, root, frame
       .getPage(page + 1)
       .then((pdfPage) => {
         if (!live) return;
+        setDrawn(false);
         const viewport = pdfPage.getViewport({ scale: scale * renderDensity(size, scale, window.devicePixelRatio || 1) });
         target.width = Math.floor(viewport.width);
         target.height = Math.floor(viewport.height);

@@ -108,9 +108,11 @@ export type DrawApi = {
    * board's), and the target as stored.
    */
   document(target: DrawingTarget): Promise<{ document: DrawingDocument | null; target?: DrawingTargetInfo }>;
-  /** Makes the drawing document if it is missing (a page's first stroke, an older board). */
-  /** Finds or makes the target's drawing document. A file sends each page's size, in page units (PDF points, image pixels). */
-  open(target: DrawingTarget, pages?: Array<{ width: number; height: number }>): Promise<{ document: DrawingDocument; target?: DrawingTargetInfo }>;
+  /**
+   * Makes the drawing document if it is missing (a page's first stroke, an older board). A file sends every page's
+   * size, in its own units (PDF points, picture pixels).
+   */
+  open(target: DrawingTarget, pages?: { width: number; height: number }[]): Promise<{ document: DrawingDocument; target?: DrawingTargetInfo }>;
   page(target: DrawingTarget, pageId: string): Promise<DrawingPageRead>;
   /** Rows written after `since`, tombstones included. A 410 means read the whole page again. */
   changes(target: DrawingTarget, pageId: string, since: number): Promise<DrawingChanges>;

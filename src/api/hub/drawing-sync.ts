@@ -69,7 +69,7 @@ export type SyncOptions = {
   /** Which page of a file (its source page); 0 for every other target. */
   pageIndex?: number;
   /** A file's page sizes, read when its drawing document is made on the first stroke. */
-  pageSizes?: () => Array<{ width: number; height: number }> | undefined;
+  pageSizes?: () => { width: number; height: number }[] | undefined;
   /** Account and server: outbox entries never cross scopes. */
   scope: string;
   api: DrawApi;
