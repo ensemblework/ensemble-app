@@ -502,9 +502,11 @@
 }
 
 /*
- * A writing space (block-ids.ts): blank room for the pen on the web, `--space` column widths tall
- * (a `cqw` is a hundredth of the page column). The page is a size container only while it holds a
- * space, so every other page lays out as before. The phone shows no ink yet, only the room.
+ * A writing space (block-ids.ts, writing-space.ts): blank room for the pen, `--space` column widths
+ * tall (a `cqw` is a hundredth of the page column). The page is a size container only while it holds
+ * a space, so every other page lays out as before. The space the caret is in shows a dashed outline,
+ * as on the web, so it reads as room rather than a gap; a space selected whole (a deletion beside it
+ * selects it first) shows the selected-block outline.
  */
 .ens-page-editor .pe-content:has(> p[data-space]) {
   container-type: inline-size;
@@ -512,4 +514,15 @@
 
 .ens-page-editor .pe-content > p[data-space] {
   min-height: calc(var(--space) * 100cqw);
+  border-radius: 4px;
+}
+
+.ens-page-editor .pe-content[contenteditable='true'] > p[data-space].is-current-space {
+  outline: 1px dashed var(--pe-line);
+  outline-offset: 6px;
+}
+
+.ens-page-editor .pe-content > p[data-space].ProseMirror-selectednode {
+  outline-offset: 6px;
+  caret-color: transparent;
 }

@@ -353,6 +353,7 @@ export const BLOCK_COMMANDS: readonly BlockCommand[] = [
   { id: 'quote', label: 'Quote', detail: 'Call out a passage', aliases: 'blockquote citation', block: 'blockquote', icon: 'quote' },
   { id: 'divider', label: 'Divider', detail: 'Separate sections', aliases: 'hr rule line separator', block: 'divider', icon: 'divider' },
   { id: 'page', label: 'Page', detail: 'A new page inside this one', aliases: 'subpage sub-page nested child new doc document note', icon: 'document' },
+  { id: 'space', label: 'Writing space', detail: 'Room to write or draw by hand', aliases: 'space room pen pencil stylus handwriting draw ink blank gap', block: 'space', icon: 'inkPen' },
 ];
 
 function commandRow(command: BlockCommand): SuggestionRow {
@@ -368,18 +369,30 @@ function commandRow(command: BlockCommand): SuggestionRow {
 
 /**
  * The `/` list (`matchCommands` on the web). `pages: false` leaves out Page (a page nested too
- * deep). A table typed inside a table goes after it (`insertBlock` in the editor).
+ * deep). Writing space only with `spaces` (the page has ink, as the web offers it with drawings on).
+ * A table typed inside a table goes after it (`insertBlock` in the editor).
  */
-export function slashRows(query: string, options: { pages?: boolean } = {}): SuggestionRow[] {
+export function slashRows(query: string, options: { pages?: boolean; spaces?: boolean } = {}): SuggestionRow[] {
   const needle = query.toLowerCase().replace(/[\s_-]/g, '');
   return BLOCK_COMMANDS.filter((command) => `${command.id} ${command.label} ${command.aliases}`.toLowerCase().replace(/[\s_-]/g, '').includes(needle))
     .filter((command) => command.id !== 'page' || options.pages !== false)
+    .filter((command) => command.id !== 'space' || options.spaces === true)
     .slice()
     .sort((a, b) => Number(b.id.replace(/-/g, '') === needle) - Number(a.id.replace(/-/g, '') === needle))
     .map(commandRow);
 }
 
-/** The + panel: every block the phone puts in, as a new block after the caret's. */
-export function insertRows(options: { pages?: boolean } = {}): SuggestionRow[] {
-  return slashRows('', options);
+/** Remove writing space, first in the + panel while the caret is in a space (the web's block menu has it). */
+const REMOVE_SPACE_ROW: SuggestionRow = {
+  key: 'block:remove-space',
+  title: 'Remove writing space',
+  detail: 'Undo brings it back, with its ink',
+  icon: 'trash',
+  choice: { type: 'removeSpace' },
+};
+
+/** The + panel: every block the phone puts in, as a new block after the caret's (and Remove writing space in one). */
+export function insertRows(options: { pages?: boolean; spaces?: boolean; inSpace?: boolean } = {}): SuggestionRow[] {
+  const rows = slashRows('', options);
+  return options.inSpace ? [REMOVE_SPACE_ROW, ...rows] : rows;
 }

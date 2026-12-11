@@ -17,7 +17,9 @@ export type BlockKind =
   | 'blockquote'
   | 'divider'
   | 'table'
-  | 'toggle';
+  | 'toggle'
+  /** A writing space (room for the pen), offered while the page has ink. */
+  | 'space';
 
 export type MarkKind = 'bold' | 'italic' | 'underline' | 'strike' | 'code';
 
@@ -42,7 +44,9 @@ export type SuggestionChoice =
   /** A slash command: the line becomes this block. */
   | { type: 'block'; block: BlockKind }
   /** A page made inside this one, as a link block. */
-  | { type: 'pageLink'; pageId: string; label: string };
+  | { type: 'pageLink'; pageId: string; label: string }
+  /** The writing space the caret is in goes (one with text becomes an ordinary line). */
+  | { type: 'removeSpace' };
 
 /**
  * Commands from native to the editor (`ref.current?.insertBlock('taskList')`). They cross the
@@ -61,6 +65,8 @@ export interface PageEditorHandle {
   startMention(): void;
   /** Put the pick from the `@` or `/` list in place of what was typed after the trigger. */
   applySuggestion(choice: SuggestionChoice): void;
+  /** The writing space the caret is in, or the one selected, goes (+ panel → Remove writing space). */
+  removeSpace(): void;
   /** A page link block after the caret's block (+ panel → Page). */
   insertPageLink(link: { pageId: string; label: string }): void;
   undo(): void;
@@ -97,6 +103,8 @@ export type PageEditorState = {
   canOutdent: boolean;
   /** An edit is waiting for the typing pause before `onChange` sends it. */
   pending: boolean;
+  /** The caret is in a writing space, or one is selected (+ offers Remove writing space). */
+  inSpace: boolean;
   /** The caret's top and bottom in the editor's content, for keeping it above the keyboard. */
   caret: { top: number; bottom: number } | null;
 };

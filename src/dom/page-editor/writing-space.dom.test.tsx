@@ -1,0 +1,342 @@
+import { Editor, type JSONContent } from '@tiptap/core';
+import { NodeSelection } from '@tiptap/pm/state';
+
+import { SPACE_DEFAULT } from './block-ids';
+import { applySuggestion, editorState, insertBlock } from './editor-commands';
+import { pageExtensions } from './extensions';
+import { insertSpaceAfter, isSpace, removeSpace, spacesAllowed } from './writing-space';
+
+/**
+ * Writing spaces in the app's page editor (jest's `dom` project): the web's own tests
+ * (ensemblework/ensemble, apps/hub-web/components/editor/writing-space.test.ts), case for case, on the app's
+ * editor; a space selected whole is a node selection here instead of the web's block selection. Then the app's
+ * own: writing on a selected space, Remove writing space from the + panel, and Insert space on an untouched page.
+ */
+
+type Json = Record<string, unknown>;
+const p = (text = '', attrs: Json = {}): Json => ({ type: 'paragraph', attrs, ...(text ? { content: [{ type: 'text', text }] } : {}) });
+const space = (text = '', id = 'sp'): Json => p(text, { blockId: id, space: 0.5 });
+
+const editors: Editor[] = [];
+function make(content: Json[], allowed = true) {
+  const element = document.createElement('div');
+  document.body.appendChild(element);
+  const editor = new Editor({ element, extensions: pageExtensions({ handlers: () => ({ spacesAllowed: () => allowed }) }), content: { type: 'doc', content } as JSONContent });
+  editors.push(editor);
+  return editor;
+}
+afterEach(() => {
+  for (const editor of editors.splice(0)) editor.destroy();
+  document.body.innerHTML = '';
+});
+
+const keyDown = (editor: Editor, key: string, init: KeyboardEventInit = {}) =>
+  editor.view.someProp('handleKeyDown', (handle) => handle(editor.view, new KeyboardEvent('keydown', { key, cancelable: true, ...init })));
+const press = (editor: Editor, key: string) => keyDown(editor, key);
+const spaces = (editor: Editor) => editor.getJSON().content!.map((node) => node.attrs?.space ?? null);
+const texts = (editor: Editor) => editor.getJSON().content!.map((node) => (node.content ?? []).map((child) => child.text ?? '').join(''));
+const selectedSpacePos = (editor: Editor) => {
+  const selection = editor.state.selection;
+  return selection instanceof NodeSelection && isSpace(selection.node) ? selection.from : null;
+};
+const reset = (editor: Editor, content: Json[]) => editor.commands.setContent({ type: 'doc', content } as JSONContent);
+
+test('/space makes an empty line a writing space, or adds one after a line with text or a list', () => {
+  const editor = make([p('Intro', { blockId: 'a' }), p('', { blockId: 'b' }), { type: 'bulletList', attrs: { blockId: 'l' }, content: [{ type: 'listItem', content: [p('item')] }] }]);
+  editor.commands.setTextSelection(8);
+  editor.commands.insertContent('/space');
+  applySuggestion(editor, { from: 8, to: 14 }, { type: 'block', block: 'space' });
+  expect(spaces(editor)).toEqual([null, SPACE_DEFAULT, null]);
+  // The empty line itself became the space, and keeps its id.
+  expect(editor.getJSON().content![1]!.attrs!.blockId).toBe('b');
+  editor.commands.setTextSelection(3);
+  editor.commands.insertWritingSpace();
+  expect(spaces(editor)).toEqual([null, SPACE_DEFAULT, SPACE_DEFAULT, null]);
+  expect(texts(editor)).toEqual(['Intro', '', '', '']);
+  expect(editor.state.selection.$from.parent).toBe(editor.state.doc.child(1));
+  // A list item's space goes after the whole list.
+  editor.view.dispatch(insertSpaceAfter(editor.state, editor.state.doc.content.size - 3)!);
+  expect(editor.state.doc.lastChild!.attrs.space).toBe(SPACE_DEFAULT);
+  expect(editor.state.doc.child(editor.state.doc.childCount - 2).type.name).toBe('bulletList');
+});
+
+test('typing into a space keeps it a space; Enter at its end starts an ordinary line', () => {
+  const editor = make([p('Above', { blockId: 'a' }), space()]);
+  editor.commands.setTextSelection(editor.state.doc.content.size - 1);
+  editor.commands.insertContent('Handwritten title');
+  expect(spaces(editor)).toEqual([null, 0.5]);
+  editor.commands.enter();
+  expect(spaces(editor)).toEqual([null, 0.5, null]);
+  expect(texts(editor)).toEqual(['Above', 'Handwritten title', '']);
+});
+
+test('Backspace or Delete next to a space selects it first; a second press removes it', () => {
+  const editor = make([p('Above', { blockId: 'a' }), space(), p('Below', { blockId: 'c' })]);
+  const at = editor.state.doc.child(0).nodeSize;
+  editor.commands.setTextSelection(at + 1);
+  press(editor, 'Backspace');
+  expect(selectedSpacePos(editor)).toBe(at);
+  expect(spaces(editor)).toEqual([null, 0.5, null]);
+  press(editor, 'Backspace');
+  expect(texts(editor)).toEqual(['Above', 'Below']);
+  // From the end of the line above: the space's text is not pulled up.
+  reset(editor, [p('Above', { blockId: 'a' }), space('Notes')]);
+  editor.commands.setTextSelection(6);
+  press(editor, 'Delete');
+  expect(selectedSpacePos(editor)).toBe(editor.state.doc.child(0).nodeSize);
+  expect(texts(editor)).toEqual(['Above', 'Notes']);
+});
+
+test('a second press on a selected space keeps its text, as Remove space does', () => {
+  const editor = make([p('Above', { blockId: 'a' }), space('Hand notes'), p('Below', { blockId: 'c' })]);
+  const at = editor.state.doc.child(0).nodeSize;
+  editor.commands.setTextSelection(at + 1);
+  press(editor, 'Backspace');
+  expect(selectedSpacePos(editor)).toBe(at);
+  press(editor, 'Backspace');
+  expect(texts(editor)).toEqual(['Above', 'Hand notes', 'Below']);
+  expect(spaces(editor)).toEqual([null, null, null]);
+  expect(editor.getJSON().content![1]!.attrs!.blockId).toBe('sp');
+});
+
+test('every key that deletes, and each way a deletion reaches a space, selects the space first', () => {
+  const editor = make([p('Above', { blockId: 'a' }), space(), p('Below', { blockId: 'c' })]);
+  const at = editor.state.doc.child(0).nodeSize;
+  for (const init of [{}, { ctrlKey: true }, { shiftKey: true }] as KeyboardEventInit[]) {
+    reset(editor, [p('Above', { blockId: 'a' }), space(), p('Below', { blockId: 'c' })]);
+    editor.commands.setTextSelection(at + 1);
+    keyDown(editor, 'Backspace', init);
+    expect([JSON.stringify(init), selectedSpacePos(editor)]).toEqual([JSON.stringify(init), at]);
+    if (init.shiftKey) continue;
+    reset(editor, [p('Above', { blockId: 'a' }), space(), p('Below', { blockId: 'c' })]);
+    editor.commands.setTextSelection(at - 1);
+    keyDown(editor, 'Delete', init);
+    expect([JSON.stringify(init), selectedSpacePos(editor)]).toEqual([JSON.stringify(init), at]);
+  }
+  // Delete inside an empty space would take it whole.
+  reset(editor, [p('Above', { blockId: 'a' }), space(), p('Below', { blockId: 'c' })]);
+  editor.commands.setTextSelection(at + 1);
+  press(editor, 'Delete');
+  expect(selectedSpacePos(editor)).toBe(at);
+  expect(spaces(editor)).toEqual([null, 0.5, null]);
+  // Delete at the end of a list or a quote above a space would pull the space into it.
+  for (const wrapper of [
+    { type: 'bulletList', attrs: { blockId: 'l' }, content: [{ type: 'listItem', content: [p('one')] }, { type: 'listItem', content: [p('two')] }] },
+    { type: 'blockquote', attrs: { blockId: 'q' }, content: [p('quoted')] },
+  ]) {
+    reset(editor, [wrapper, space('Room', 'sp')]);
+    const end = editor.state.doc.child(0).nodeSize;
+    editor.commands.setTextSelection(end - (wrapper.type === 'bulletList' ? 3 : 2));
+    press(editor, 'Delete');
+    expect([wrapper.type, selectedSpacePos(editor)]).toEqual([wrapper.type, end]);
+    expect(spaces(editor)).toEqual([null, 0.5]);
+  }
+});
+
+test('Backspace at the very start of the block after an empty space selects the space; a blank caret line goes instead', async () => {
+  const editor = make([space(), p('After', { blockId: 'a' })]);
+  const region = () => document.querySelector('[role="status"][aria-live="polite"]');
+  expect(region()).not.toBeNull();
+  const at = editor.state.doc.child(0).nodeSize;
+  editor.commands.setTextSelection(at + 1);
+  press(editor, 'Backspace');
+  expect(selectedSpacePos(editor)).toBe(0);
+  expect(spaces(editor)).toEqual([0.5, null]);
+  // VoiceOver hears what is selected and what a second press does.
+  await new Promise((resolve) => requestAnimationFrame(resolve));
+  expect(region()?.textContent).toMatch(/Writing space selected/);
+  // A blank caret line after an empty space goes; the caret lands in the space.
+  reset(editor, [space(), p('', { blockId: 'blank' }), p('End', { blockId: 'e' })]);
+  editor.commands.setTextSelection(editor.state.doc.child(0).nodeSize + 1);
+  press(editor, 'Backspace');
+  expect(texts(editor)).toEqual(['', 'End']);
+  expect(spaces(editor)).toEqual([0.5, null]);
+  expect(editor.state.selection.from).toBe(1);
+  // The first line of a list right after an empty space.
+  reset(editor, [space(), { type: 'bulletList', attrs: { blockId: 'l' }, content: [{ type: 'listItem', content: [p('one')] }] }]);
+  editor.commands.setTextSelection(editor.state.doc.child(0).nodeSize + 3);
+  press(editor, 'Backspace');
+  expect(selectedSpacePos(editor)).toBe(0);
+});
+
+test("a selection from the line above into a space's text, taken out with a key, leaves the space and its room", () => {
+  for (const key of ['Backspace', 'Delete']) {
+    const editor = make([p('Above the room', { blockId: 'a' }), space('Room text'), p('Below', { blockId: 'c' })]);
+    const at = editor.state.doc.child(0).nodeSize;
+    editor.commands.setTextSelection({ from: 1 + 'Above '.length, to: at + 1 + 'Room '.length });
+    press(editor, key);
+    expect([key, texts(editor)]).toEqual([key, ['Above ', 'text', 'Below']]);
+    expect(spaces(editor)).toEqual([null, 0.5, null]);
+    expect(editor.state.selection.from).toBe(1 + 'Above '.length);
+  }
+});
+
+test('any Backspace or Delete while a space is selected alone removes it as Remove space does', () => {
+  const editor = make([p('Above', { blockId: 'a' }), space('Kept'), p('Below', { blockId: 'c' })]);
+  const at = editor.state.doc.child(0).nodeSize;
+  editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, at)));
+  keyDown(editor, 'Backspace', { altKey: true, shiftKey: true, ctrlKey: true });
+  expect(texts(editor)).toEqual(['Above', 'Kept', 'Below']);
+  expect(spaces(editor)).toEqual([null, null, null]);
+});
+
+test('a blank line beside a space goes before the space does', () => {
+  const editor = make([p('Above', { blockId: 'a' }), p('', { blockId: 'blank' }), space('Notes'), p('', { blockId: 'after' })]);
+  const at = editor.state.doc.child(0).nodeSize + editor.state.doc.child(1).nodeSize;
+  editor.commands.setTextSelection(at + 1);
+  press(editor, 'Backspace');
+  expect(texts(editor)).toEqual(['Above', 'Notes', '']);
+  expect(spaces(editor)).toEqual([null, 0.5, null]);
+  expect(editor.state.selection.from).toBe(editor.state.doc.child(0).nodeSize + 1);
+  // Delete on a blank line before a space takes the blank line.
+  reset(editor, [p('Above', { blockId: 'a' }), p('', { blockId: 'blank' }), space()]);
+  editor.commands.setTextSelection(editor.state.doc.child(0).nodeSize + 1);
+  press(editor, 'Delete');
+  expect(spaces(editor)).toEqual([null, 0.5]);
+  expect(editor.state.doc.childCount).toBe(2);
+});
+
+test("the keyboard's own deletion into a space (the iPad's on-screen keyboard, or a key before the caret moved) selects it instead", () => {
+  const editor = make([p('Above', { blockId: 'a' }), space('Notes'), p('Below', { blockId: 'c' })]);
+  const at = editor.state.doc.child(0).nodeSize;
+  const from = editor.view.domAtPos(at - 1);
+  const to = editor.view.domAtPos(at + 1);
+  let prevented = false;
+  const event = { inputType: 'deleteContentBackward', getTargetRanges: () => [{ startContainer: from.node, startOffset: from.offset, endContainer: to.node, endOffset: to.offset }], preventDefault: () => (prevented = true) };
+  const handled = editor.view.someProp('handleDOMEvents', (handlers) => handlers.beforeinput?.(editor.view, event as unknown as InputEvent));
+  expect([Boolean(handled), prevented]).toEqual([true, true]);
+  expect(selectedSpacePos(editor)).toBe(at);
+  expect(texts(editor)).toEqual(['Above', 'Notes', 'Below']);
+  // A deletion inside the space's text is left to the keyboard.
+  const inside = editor.view.domAtPos(at + 3);
+  const plain = { ...event, getTargetRanges: () => [{ startContainer: inside.node, startOffset: inside.offset - 1, endContainer: inside.node, endOffset: inside.offset }] };
+  expect(editor.view.someProp('handleDOMEvents', (handlers) => handlers.beforeinput?.(editor.view, plain as unknown as InputEvent))).toBeFalsy();
+});
+
+test('/space on a space keeps its height; a space turned into a list is a space no more, and Undo brings it back', () => {
+  const editor = make([p('Intro', { blockId: 'a' }), p('', { blockId: 'room', space: 1.5 })]);
+  editor.commands.setTextSelection(editor.state.doc.child(0).nodeSize + 1);
+  expect(editor.commands.insertWritingSpace()).toBe(true);
+  expect(spaces(editor)).toEqual([null, 1.5]);
+  expect(editor.commands.toggleBulletList()).toBe(true);
+  const list = editor.getJSON().content![1]!;
+  expect(list.type).toBe('bulletList');
+  expect(JSON.stringify(list).includes('"space":1.5')).toBe(false);
+  expect(editor.commands.undo()).toBe(true);
+  expect(spaces(editor)).toEqual([null, 1.5]);
+});
+
+test('Remove space: an empty space goes, one with text becomes an ordinary line, the only line stays', () => {
+  const editor = make([p('Above', { blockId: 'a' }), space(), space('Kept text', 'sq')]);
+  const at = editor.state.doc.child(0).nodeSize;
+  editor.view.dispatch(removeSpace(editor.state, at)!);
+  expect(texts(editor)).toEqual(['Above', 'Kept text']);
+  editor.view.dispatch(removeSpace(editor.state, at)!);
+  expect(spaces(editor)).toEqual([null, null]);
+  expect(editor.getJSON().content![1]!.attrs!.blockId).toBe('sq');
+  expect(removeSpace(editor.state, 0)).toBeNull();
+  reset(editor, [space()]);
+  editor.view.dispatch(removeSpace(editor.state, 0)!);
+  expect(spaces(editor)).toEqual([null]);
+  expect(editor.state.doc.childCount).toBe(1);
+});
+
+test('Insert space is offered only while the page has ink; a space shows its room either way', () => {
+  const off = make([space('x')], false);
+  const on = make([p('x')], true);
+  expect(spacesAllowed(off)).toBe(false);
+  expect(spacesAllowed(on)).toBe(true);
+  expect(isSpace(off.state.doc.firstChild)).toBe(true);
+  const room = off.view.dom.querySelector<HTMLElement>('p[data-space]')!;
+  expect(room.getAttribute('data-space')).toBe('0.5');
+  expect(room.getAttribute('style') ?? '').toMatch(/--space: ?0.5/);
+  on.setEditable(false);
+  expect(spacesAllowed(on)).toBe(false);
+});
+
+test('the space the caret is in is marked, so it shows its outline', () => {
+  const editor = make([p('Above', { blockId: 'a' }), space()]);
+  editor.commands.setTextSelection(2);
+  expect(editor.view.dom.querySelector('.is-current-space')).toBeNull();
+  editor.commands.setTextSelection(editor.state.doc.content.size - 1);
+  expect(editor.view.dom.querySelector('p[data-space].is-current-space')).not.toBeNull();
+});
+
+test('Undo after removing a space with Backspace brings back the space and nothing else changes', () => {
+  const editor = make([p('Intro', { blockId: 'a' }), space(), p('Totals', { blockId: 't', space: 0.25 }), p('Next line', { blockId: 'n' })]);
+  editor.commands.setTextSelection(editor.state.doc.child(0).nodeSize + 1);
+  press(editor, 'Backspace');
+  press(editor, 'Backspace');
+  expect(texts(editor)).toEqual(['Intro', 'Totals', 'Next line']);
+  expect(editor.commands.undo()).toBe(true);
+  expect(texts(editor)).toEqual(['Intro', '', 'Totals', 'Next line']);
+  expect(spaces(editor)).toEqual([null, 0.5, 0.25, null]);
+});
+
+test("cut over a selection from above into a space's text puts it on the clipboard and leaves the space and its room", () => {
+  const editor = make([p('Above the room', { blockId: 'a' }), space('Room text'), p('Below', { blockId: 'c' })]);
+  const at = editor.state.doc.child(0).nodeSize;
+  editor.commands.setTextSelection({ from: 1 + 'Above '.length, to: at + 1 + 'Room '.length });
+  const data: Record<string, string> = {};
+  let prevented = false;
+  const event = { type: 'cut', clipboardData: { clearData: () => undefined, setData: (type: string, value: string) => (data[type] = value) }, preventDefault: () => (prevented = true) };
+  const handled = editor.view.someProp('handleDOMEvents', (handlers) => handlers.cut?.(editor.view, event as unknown as ClipboardEvent));
+  expect([Boolean(handled), prevented]).toEqual([true, true]);
+  expect(data['text/plain'] ?? '').toMatch(/the room[\s\S]*Room/);
+  expect(texts(editor)).toEqual(['Above ', 'text', 'Below']);
+  expect(spaces(editor)).toEqual([null, 0.5, null]);
+});
+
+test("the keyboard's deletion of a blank line below an empty space leaves the caret in the space, whatever caret the editor last saw", () => {
+  const editor = make([p('Above', { blockId: 'a' }), space(), p('', { blockId: 'blank' }), p('Below', { blockId: 'c' })]);
+  const at = editor.state.doc.child(0).nodeSize;
+  editor.commands.setTextSelection(2);
+  const from = editor.view.domAtPos(at + 1);
+  const to = editor.view.domAtPos(at + editor.state.doc.child(1).nodeSize + 1);
+  const event = { inputType: 'deleteContentBackward', getTargetRanges: () => [{ startContainer: from.node, startOffset: from.offset, endContainer: to.node, endOffset: to.offset }], preventDefault: () => undefined };
+  expect(editor.view.someProp('handleDOMEvents', (handlers) => handlers.beforeinput?.(editor.view, event as unknown as InputEvent))).toBeTruthy();
+  expect(texts(editor)).toEqual(['Above', '', 'Below']);
+  expect(spaces(editor)).toEqual([null, 0.5, null]);
+  expect(editor.state.selection.from).toBe(at + 1);
+});
+
+// The app's own.
+
+test('a letter or Enter on a selected space writes in it, rather than replacing the space', () => {
+  const editor = make([p('Above', { blockId: 'a' }), space('Notes'), p('Below', { blockId: 'c' })]);
+  const at = editor.state.doc.child(0).nodeSize;
+  editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, at)));
+  const typed = editor.view.someProp('handleTextInput', (handle) => handle(editor.view, at, at + editor.state.doc.child(1).nodeSize, '!', () => editor.state.tr));
+  expect(typed).toBe(true);
+  expect(texts(editor)).toEqual(['Above', 'Notes!', 'Below']);
+  expect(spaces(editor)).toEqual([null, 0.5, null]);
+  editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, at)));
+  press(editor, 'Enter');
+  expect(selectedSpacePos(editor)).toBeNull();
+  expect(editor.state.selection.from).toBe(at + 1 + 'Notes!'.length);
+  expect(spaces(editor)).toEqual([null, 0.5, null]);
+});
+
+test('Remove writing space from the + panel, and the state that offers it', () => {
+  const editor = make([p('Above', { blockId: 'a' }), space('Room'), p('Below', { blockId: 'c' })]);
+  editor.commands.setTextSelection(3);
+  expect(editorState(editor, true, false).inSpace).toBe(false);
+  expect(editor.commands.removeWritingSpace()).toBe(false);
+  const at = editor.state.doc.child(0).nodeSize;
+  editor.commands.setTextSelection(at + 2);
+  expect(editorState(editor, true, false).inSpace).toBe(true);
+  // From the panel, as a suggestion row picked: the space with text becomes a line, its id kept.
+  expect(applySuggestion(editor, { from: at + 2, to: at + 2 }, { type: 'removeSpace' })).toBe(true);
+  expect(spaces(editor)).toEqual([null, null, null]);
+  expect(editor.getJSON().content![1]!.attrs!.blockId).toBe('sp');
+});
+
+test('+ Writing space before the page was touched goes at the end; once touched, after the caret', () => {
+  const editor = make([p('One', { blockId: 'a' }), p('Two', { blockId: 'b' })]);
+  editor.commands.setTextSelection(2);
+  expect(insertBlock(editor, 'space', false)).toBe(true);
+  expect(spaces(editor)).toEqual([null, null, SPACE_DEFAULT]);
+  editor.commands.setTextSelection(2);
+  expect(insertBlock(editor, 'space', true)).toBe(true);
+  expect(spaces(editor)).toEqual([null, SPACE_DEFAULT, null, SPACE_DEFAULT]);
+});

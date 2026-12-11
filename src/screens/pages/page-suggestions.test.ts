@@ -75,4 +75,13 @@ describe('the / list', () => {
   it('offers every block in the + panel', () => {
     expect(insertRows().length).toBe(13);
   });
+
+  it('offers Writing space only while the page has ink, and Remove writing space first while the caret is in one', () => {
+    expect(slashRows('space')).toEqual([]);
+    expect(slashRows('pencil', { spaces: true }).map((row) => [row.title, row.choice])).toEqual([['Writing space', { type: 'block', block: 'space' }]]);
+    expect(insertRows({ spaces: true }).at(-1)!.title).toBe('Writing space');
+    expect(insertRows({ spaces: true }).length).toBe(14);
+    const inSpace = insertRows({ spaces: true, inSpace: true });
+    expect([inSpace[0]!.title, inSpace[0]!.choice]).toEqual(['Remove writing space', { type: 'removeSpace' }]);
+  });
 });

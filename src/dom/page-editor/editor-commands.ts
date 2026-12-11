@@ -1,10 +1,10 @@
 import type { Editor } from '@tiptap/core';
 import type { ResolvedPos } from '@tiptap/pm/model';
 import type { Transaction } from '@tiptap/pm/state';
-import { BLOCK_ID_ATTR } from './block-ids';
-
+import { BLOCK_ID_ATTR, SPACE_DEFAULT } from './block-ids';
 import type { BlockKind, MarkKind, PageEditorState, SuggestionChoice } from './commands';
 import type { PageNode } from './page-doc';
+import { spaceAtCaret } from './writing-space';
 
 /**
  * The toolbar's commands and state, run inside the editor's web view (`page-editor.tsx`).
@@ -40,6 +40,8 @@ const NEW_BLOCK: Record<BlockKind, { content: PageNode[]; caret: number }> = {
     caret: 4,
   },
   toggle: { content: [{ type: 'toggleBlock', content: [{ type: 'paragraph' }] }], caret: 2 },
+  // Inserted by `insertWritingSpace` (writing-space.ts), which keeps the web's rules; this is its shape.
+  space: { content: [{ type: 'paragraph', attrs: { space: SPACE_DEFAULT } }], caret: 1 },
 };
 
 const LIST_ITEM: Partial<Record<BlockKind, string>> = { bulletList: 'listItem', orderedList: 'listItem', taskList: 'taskItem' };
@@ -89,6 +91,7 @@ export function setBlock(editor: Editor, kind: BlockKind): boolean {
       return chain.setHorizontalRule().run();
     case 'table':
     case 'toggle':
+    case 'space':
       return insertBlock(editor, kind, true);
   }
 }
@@ -104,6 +107,12 @@ function onEmptyLine(editor: Editor): boolean {
  * the line itself becomes the block. Before the page was ever touched, the block goes at the end.
  */
 export function insertBlock(editor: Editor, kind: BlockKind, touched: boolean): boolean {
+  // A writing space as the web makes one: an empty line becomes it, else it goes after the caret's block (at the
+  // end of a page never touched).
+  if (kind === 'space') {
+    const chain = touched ? editor.chain().focus() : editor.chain().focus('end');
+    return chain.insertWritingSpace().run();
+  }
   const { $from } = editor.state.selection;
   const block = NEW_BLOCK[kind];
   if (touched && onEmptyLine(editor)) {
@@ -184,6 +193,8 @@ export function applySuggestion(editor: Editor, range: { from: number; to: numbe
       if (!chain.deleteRange(range).run()) return false;
       if (TEXT_STYLES.has(choice.block)) return setBlock(editor, choice.block);
       return insertBlock(editor, choice.block, true);
+    case 'removeSpace':
+      return chain.deleteRange(range).run() && editor.commands.removeWritingSpace();
   }
 }
 
@@ -241,6 +252,7 @@ export function editorState(editor: Editor, focused: boolean, pending: boolean, 
     canIndent: item ? can.sinkListItem(item) : false,
     canOutdent: item ? can.liftListItem(item) : false,
     pending,
+    inSpace: spaceAtCaret(editor.state) !== null,
     caret,
   };
 }

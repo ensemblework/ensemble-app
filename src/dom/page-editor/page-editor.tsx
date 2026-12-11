@@ -111,8 +111,11 @@ export default function PageEditor(props: PageEditorProps) {
   const { content, contentKey, editable = true, placeholder, emptyPlaceholder, inset = {}, ink, ref, dom: _dom, ...callbacks } = props;
   // The latest callbacks, for the handlers the editor registered when it was made.
   const latest = useRef(callbacks);
+  // Writing spaces are offered while the page has ink (the drawings module) and can be written.
+  const inkOn = useRef(Boolean(ink && ink.mode !== 'off'));
   useLayoutEffect(() => {
     latest.current = callbacks;
+    inkOn.current = Boolean(ink && ink.mode !== 'off');
   });
 
   const lastSuggestion = useRef('null');
@@ -127,6 +130,7 @@ export default function PageEditor(props: PageEditorProps) {
         lastSuggestion.current = key;
         void latest.current.onSuggest?.(suggestion);
       },
+      spacesAllowed: () => inkOn.current,
     };
     return pageExtensions({ placeholder, emptyPlaceholder, handlers: () => handlers });
     // The placeholder is fixed per page; a new one would rebuild the editor.
@@ -280,6 +284,7 @@ export default function PageEditor(props: PageEditorProps) {
             else if (choice.type === 'pageLink') insertPageLink(editor, choice, touched.current);
           })(),
         insertPageLink: (link) => run((editor) => insertPageLink(editor, link, touched.current))(),
+        removeSpace: run((editor) => editor.commands.removeWritingSpace()),
         undo: run((editor) => editor.chain().focus().undo().run()),
         redo: run((editor) => editor.chain().focus().redo().run()),
         focus: run((editor) => editor.commands.focus(touched.current ? undefined : 'end')),
