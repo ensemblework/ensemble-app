@@ -14,9 +14,9 @@ import { colors, radius, space } from '@/theme';
 
 /**
  * An Ensemble record a reply links to (a page, a task, a file), shown as a
- * card with its icon, title and kind, never as its raw address. Pages and
- * tasks open in Pages, files in the file viewer; kinds the phone has no
- * screen for open on the web app.
+ * card with its icon, title and kind, never as its raw address. Pages,
+ * tasks and diagrams open in Pages, files in the file viewer; kinds the phone
+ * has no screen for open on the web app.
  */
 
 const KIND_ICON: Record<RecordKind, IconName> = {
@@ -44,6 +44,10 @@ export function openRecord(record: RecordLink) {
   if (record.kind === 'page' || record.kind === 'task') {
     const href = { pathname: '/pages/[pageId]', params: record.kind === 'task' ? { pageId: record.id, kind: 'task' } : { pageId: record.id } } as const;
     // On an iPad the page opens beside the Pages list, in place of the open one (openInTab).
+    openInTab(href, () => router.push(href));
+  } else if (record.kind === 'diagram') {
+    // A diagram opens in Pages, with its ink (src/screens/diagrams).
+    const href = { pathname: '/pages/diagram/[diagramId]', params: { diagramId: record.id } } as const;
     openInTab(href, () => router.push(href));
   } else if (record.kind === 'file') router.push({ pathname: '/file/[id]', params: { id: record.id } });
   else void WebBrowser.openBrowserAsync(`${config.webUrl}${record.path}`);

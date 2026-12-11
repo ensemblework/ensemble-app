@@ -22,6 +22,7 @@ import { pageHref } from './links';
 import { PagesSnackbar, showPagesSnackbar } from './pages-snackbar';
 import { useStructureActions } from './structure-actions';
 import { AddRow, Muted, SectionLabel, TreeRow } from './structure-rows';
+import { ProjectDiagrams } from '../diagrams/project-diagrams';
 
 /**
  * A project, as the web's project page lists it: name, summary and status, the people and
@@ -173,6 +174,8 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
                 }}
               />
             ))}
+
+            <ProjectDiagrams projectId={projectId} />
 
             {data.notes.trim() ? (
               <>
