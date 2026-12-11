@@ -7,6 +7,7 @@ import { KeyboardStickyView, useKeyboardState } from 'react-native-keyboard-cont
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useItemLabels } from '@/api/hub/labels';
+import { meetingVersionOf, useMeeting, useRenameMeeting } from '@/api/hub/meetings';
 import { projectVersionOf } from '@/api/hub/project-notes';
 import { useProject, useUpdateProject } from '@/api/hub/projects';
 import { fetchPageImage, mentionWebUrl, pageVersionOf, pageWebUrl, useCreatePage, useListedPage, usePage, usePrefetchPage, useRenamePage, useTaskPage, type PageOrTaskTarget, type PageTarget } from '@/api/hub/pages';
@@ -40,6 +41,7 @@ import { INK_ROW_MARGIN, inkRowWidth, PageInkPalette, PageInkRow, PageInkStatus 
 import { PageMenu } from './page-menu';
 import { PageSheet } from './page-sheet';
 import { EditorHost, EditorSkeleton } from './page-editor-host';
+import { MeetingProperties } from './meeting-properties';
 import { PageProperties } from './page-properties';
 import { PagesSnackbar } from './pages-snackbar';
 import { insertRows, mentionRows, slashRows, type SuggestionRow } from './page-suggestions';
@@ -76,12 +78,14 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 export function PageScreen({ target, focusTitle = false }: { target: PageTarget; focusTitle?: boolean }) {
   const isTask = target.kind === 'task';
   const isProject = target.kind === 'project';
+  const isMeeting = target.kind === 'meeting';
   // Moved to Trash from its menu: nothing more to load or save while the screen goes.
   const [deleted, setDeleted] = useState(false);
   const page = usePage(target.id, target.kind === 'page' && !deleted);
   const taskPage = useTaskPage(target.id, isTask && !deleted);
   const project = useProject(target.id, isProject && !deleted);
-  const record = isProject ? project : isTask ? taskPage : page;
+  const meeting = useMeeting(target.id, isMeeting && !deleted);
+  const record = isMeeting ? meeting : isProject ? project : isTask ? taskPage : page;
 
   // An error counts once nothing is loading: a page back from Trash refetches over its old 404.
   const settled = !record.isFetching;
@@ -94,7 +98,15 @@ export function PageScreen({ target, focusTitle = false }: { target: PageTarget;
         <Stack.Screen options={{ headerRight: () => null }} />
         <View style={{ flex: 1, justifyContent: 'center', backgroundColor: colors.bg }}>
           {missing ? (
-            <PageGone message={isProject ? "This project's page is gone. It was deleted, or it is in another space." : (record.error as ApiError).message} />
+            <PageGone
+              message={
+                isProject
+                  ? "This project's page is gone. It was deleted, or it is in another space."
+                  : isMeeting
+                    ? 'These meeting notes are gone. They were deleted, or they are in another space.'
+                    : (record.error as ApiError).message
+              }
+            />
           ) : (
             <ErrorState title="Couldn't load this page" onRetry={() => void record.refetch()} />
           )}
@@ -107,8 +119,11 @@ export function PageScreen({ target, focusTitle = false }: { target: PageTarget;
 
 function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focusTitle: boolean; onDeleted: () => void }) {
   const isTask = target.kind === 'task';
-  // A project's page (its notes, as the web edits them): no properties, no menu, no pages inside it.
+  // A project's page or a meeting's notes, as the web edits them: no labels, no menu, no pages inside them. A
+  // meeting shows when it was and who was there where a page has its properties.
   const isProject = target.kind === 'project';
+  const isMeeting = target.kind === 'meeting';
+  const isNotes = isProject || isMeeting;
   const insets = useSafeAreaInsets();
   // iPad: the page keeps a readable width, and its buttons sit in the bar at the top, away from
   // the bottom right corner where a hand rests to write (Apple Pencil ink comes to this screen).
@@ -116,13 +131,15 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
   const page = usePage(target.id, target.kind === 'page');
   const taskPage = useTaskPage(target.id, isTask);
   const project = useProject(target.id, isProject);
+  const meeting = useMeeting(target.id, isMeeting);
   const task = useTask(target.id, isTask);
   const runs = useTaskRuns(target.id, isTask);
-  const labels = useItemLabels({ kind: isTask ? 'task' : 'page', id: target.id }, !isProject);
+  const labels = useItemLabels({ kind: isTask ? 'task' : 'page', id: target.id }, !isNotes);
   const listed = useListedPage(target);
   // A project is renamed with the project (`useUpdateProject`), so this one only ever renames a page or a task.
   const rename = useRenamePage({ kind: isTask ? 'task' : 'page', id: target.id });
   const updateProject = useUpdateProject();
+  const renameMeeting = useRenameMeeting();
   const createPage = useCreatePage();
   const prefetch = usePrefetchPage();
   const [menu, setMenu] = useState(false);
@@ -133,11 +150,16 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
 
   const data = isTask ? taskPage.data : page.data;
   const projectData = project.data;
-  const version = useMemo(() => (isProject ? (projectData ? projectVersionOf(projectData) : null) : data ? pageVersionOf(data) : null), [isProject, projectData, data]);
+  const meetingSession = meeting.data?.session;
+  const version = useMemo(() => {
+    if (isMeeting) return meetingSession ? meetingVersionOf(meetingSession) : null;
+    if (isProject) return projectData ? projectVersionOf(projectData) : null;
+    return data ? pageVersionOf(data) : null;
+  }, [isMeeting, meetingSession, isProject, projectData, data]);
   const { state, edit, reload, overwrite, retry, remounted } = usePageDraft(target, version, { hold: typing });
 
   // The title from the page list shows until the page (or the task) itself arrives.
-  const loadedTitle = isProject ? project.data?.name : isTask ? task.data?.title : page.data?.title;
+  const loadedTitle = isMeeting ? meetingSession?.title : isProject ? project.data?.name : isTask ? task.data?.title : page.data?.title;
   const savedTitle = loadedTitle ?? listed?.title ?? '';
   const titleKnown = loadedTitle !== undefined || listed !== undefined;
   // The title being typed; the saved one shows otherwise. A new page's "Untitled" shows as the
@@ -145,7 +167,7 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
   const [typedTitle, setTypedTitle] = useState<string | null>(null);
   const title = typedTitle ?? (savedTitle === NEW_PAGE_TITLE ? '' : savedTitle);
   const titleDirty = typedTitle !== null && typedTitle.trim() !== '' && typedTitle.trim() !== savedTitle;
-  const icon = isProject ? null : data ? pageIcon(data) : listed ? pageIcon(listed) : null;
+  const icon = isNotes ? null : data ? pageIcon(data) : listed ? pageIcon(listed) : null;
   // Only notes (older pages), or a page the phone cannot read: shown read-only. Never while there are edits to
   // keep (a newer version like that came in while typing): the editor stays until they are saved or dropped.
   const notesOnly = Boolean(version?.fromNotes) && !state.draft && !state.saving;
@@ -204,7 +226,7 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
   const list = useMemo((): { title: string; rows: SuggestionRow[]; status: string | null } | null => {
     if (!typed) return null;
     if (typed.kind === 'slash') {
-      const rows = slashRows(typed.query, { pages: !isProject });
+      const rows = slashRows(typed.query, { pages: !isNotes });
       // `/` followed by something that is no command (a path, a date): no list.
       return rows.length ? { title: 'Blocks', rows, status: null } : null;
     }
@@ -214,7 +236,7 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
     if (rows.length) return { title: 'Mention', rows, status: null };
     // Typing on after `@name` with no match: the list steps aside.
     return /\s/.test(typed.query) ? null : { title: 'Mention', rows, status: 'No matches. Keep typing, or close this list.' };
-  }, [typed, entities.isPending, entities.isError, entities.data, isProject]);
+  }, [typed, entities.isPending, entities.isError, entities.data, isNotes]);
   const showList = Boolean(list) && panel === null;
 
   // Keep the caret above the keyboard and whatever sits on it: the editor does not scroll itself.
@@ -299,18 +321,19 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
   );
 
   const openRecord = useCallback(
-    (next: PageOrTaskTarget) => {
+    (next: PageTarget) => {
       haptics.tap();
-      prefetch(next);
+      // A meeting's notes load with their screen.
+      if (next.kind === 'page' || next.kind === 'task') prefetch({ kind: next.kind, id: next.id });
       router.push(pageHref(next));
     },
     [prefetch],
   );
   const openPage = useCallback((pageId: string) => openRecord({ kind: 'page', id: pageId }), [openRecord]);
   const openMention = useCallback((mention: PageMentionTarget) => {
-    if (mention.kind === 'page' || mention.kind === 'task') return openRecord({ kind: mention.kind, id: mention.id });
+    if (mention.kind === 'page' || mention.kind === 'task' || mention.kind === 'meeting') return openRecord({ kind: mention.kind, id: mention.id });
     if (mention.kind === 'file') return router.push({ pathname: '/file/[id]', params: { id: mention.id } });
-    // A person, project, meeting…: the phone has no screen for it, the web does.
+    // A person, project…: the phone has no screen for it, the web does.
     const url = mentionWebUrl(mention);
     if (url) void WebBrowser.openBrowserAsync(url);
   }, [openRecord]);
@@ -318,8 +341,8 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
 
   /** `/` Page and + Page: a page inside this one, linked where the caret is, then opened. */
   function newSubPage(from: 'suggestion' | 'insert') {
-    // A project's page has no pages inside it (`/` offers no Page there).
-    if (createPage.isPending || target.kind === 'project') return;
+    // A project's page and a meeting's notes have no pages inside them (`/` offers no Page there).
+    if (createPage.isPending || target.kind === 'project' || target.kind === 'meeting') return;
     createPage.mutate({ kind: target.kind, id: target.id }, {
       onSuccess: (child) => {
         const link = { pageId: child.id, label: child.title || 'Untitled' };
@@ -360,6 +383,7 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
     const done = { onSettled: () => setTypedTitle(null), onError: (error: Error) => Alert.alert("Couldn't rename it", error.message || 'Try again.') };
     // A project's page is titled with the project's name.
     if (isProject) updateProject.mutate({ id: target.id, change: { name: next } }, done);
+    else if (isMeeting) renameMeeting.mutate({ id: target.id, title: next }, done);
     else rename.mutate(next, done);
   }
 
@@ -522,7 +546,7 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
                 />
               ) : null}
               <GlassButton icon="share" label="Share" onPress={() => void Share.share({ message: `${savedTitle || 'Page'}: ${pageWebUrl(target)}`, url: pageWebUrl(target) })} />
-              {isProject ? null : <GlassButton icon="more" label="More" onPress={() => setMenu(true)} />}
+              {isNotes ? null : <GlassButton icon="more" label="More" onPress={() => setMenu(true)} />}
             </View>
           ),
         }}
@@ -548,9 +572,9 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
         contentContainerStyle={readableContent}>
         <View style={{ paddingHorizontal: SIDE, paddingTop: space.sm }}>
           {icon ? <Icon name={icon} size={40} color={colors.tx2} /> : null}
-          {isProject ? (
+          {isNotes ? (
             <AppText variant="caption" style={{ marginBottom: space.xs }}>
-              Project
+              {isMeeting ? 'Meeting notes' : 'Project'}
             </AppText>
           ) : null}
           {titleKnown ? (
@@ -560,7 +584,7 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
               onChangeText={setTypedTitle}
               onBlur={saveTitle}
               onSubmitEditing={() => Keyboard.dismiss()}
-              editable={!(isProject ? project.isPending : isTask ? task.isPending : page.isPending)}
+              editable={!(isMeeting ? meeting.isPending : isProject ? project.isPending : isTask ? task.isPending : page.isPending)}
               multiline
               scrollEnabled={false}
               submitBehavior="blurAndSubmit"
@@ -568,7 +592,7 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
               maxLength={TITLE_MAX}
               placeholder={NEW_PAGE_TITLE}
               placeholderTextColor={colors.mu2}
-              accessibilityLabel={isProject ? 'Project name' : 'Title'}
+              accessibilityLabel={isProject ? 'Project name' : isMeeting ? 'Meeting title' : 'Title'}
               style={[type.pageTitle, { marginTop: icon ? space.md : 0, marginBottom: 14, marginRight: titleInset, padding: 0 }]}
             />
           ) : (
@@ -576,7 +600,9 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
               <LoadingSkeleton height={26} width="70%" />
             </View>
           )}
-          {target.kind === 'project' ? null : (isTask ? task.data : page.data) ? (
+          {isMeeting ? (
+            meeting.data ? <MeetingProperties meeting={meeting.data} /> : <PropertiesSkeleton rows={3} />
+          ) : target.kind === 'project' ? null : (isTask ? task.data : page.data) ? (
             <PageProperties target={{ kind: target.kind, id: target.id }} task={task.data} runs={runs.data} pageLabels={page.data?.labels} labels={labels} />
           ) : (
             <PropertiesSkeleton rows={isTask ? 4 : 1} />
@@ -638,7 +664,7 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
         <KeyboardStickyView offset={{ closed: 0, opened: 0 }} style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
           <View ref={overlayRef} onLayout={onOverlayLayout}>
             <SaveBanner status={state.status} error={state.error} onRetry={retry} onReload={() => void reload()} onKeep={() => void overwrite()} />
-            {panel === 'insert' ? <SuggestionList title="Add a block" rows={insertRows({ pages: !isProject })} onPick={pickInsert} onClose={() => setPanel(null)} /> : null}
+            {panel === 'insert' ? <SuggestionList title="Add a block" rows={insertRows({ pages: !isNotes })} onPick={pickInsert} onClose={() => setPanel(null)} /> : null}
             {panel === 'style' ? <StylePanel ui={ui} onMark={(mark) => command('toggleMark', mark)} onBlock={(block) => command('setBlock', block)} /> : null}
             {showList && list ? <SuggestionList title={list.title} rows={list.rows} status={list.status} onPick={pickSuggestion} onClose={() => setClosedAt(typed?.from ?? null)} /> : null}
             <KeyboardToolbar
@@ -688,7 +714,7 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
       )}
 
       <PageSheet visible={!editing && panel === 'insert'} title="Insert a block" subtitle="It goes after the line you were on. Tap it to write." onClose={() => setPanel(null)} closeButton>
-        <SuggestionList title="Blocks" rows={insertRows({ pages: !isProject })} onPick={pickInsert} onClose={() => setPanel(null)} bare />
+        <SuggestionList title="Blocks" rows={insertRows({ pages: !isNotes })} onPick={pickInsert} onClose={() => setPanel(null)} bare />
       </PageSheet>
 
       {/* iPad: the ink's tool row floats under the header, at its trailing end under Draw (the header's middle has no room
@@ -701,7 +727,7 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
         </View>
       ) : null}
 
-      {target.kind === 'project' ? null : (
+      {target.kind === 'project' || target.kind === 'meeting' ? null : (
         <PageMenu target={{ kind: target.kind, id: target.id }} task={task.data} visible={menu} onClose={() => setMenu(false)} waitForSaved={waitForSaved} onDeleted={leaveDeleted} />
       )}
 

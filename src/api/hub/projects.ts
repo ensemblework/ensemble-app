@@ -80,6 +80,8 @@ export const ProjectSchema = z
     repoLinks: z.array(z.object({ repo: z.object({ id: z.string(), fullName: z.string() }).loose() }).loose()),
     tasks: z.array(ProjectTaskSchema),
     deliverables: z.array(DeliverableSchema),
+    /** Its meetings' notes, newest first (the hub sends up to 30). */
+    meetingSessions: z.array(z.object({ id: z.string(), title: z.string(), startedAt: z.string(), status: z.string() }).loose()).optional(),
   })
   .loose()
   .transform(({ content, ...project }) => ({ ...project, ...projectContentOf(content) }));

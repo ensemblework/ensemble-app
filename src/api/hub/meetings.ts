@@ -1,10 +1,10 @@
-import { queryOptions, useQuery } from '@tanstack/react-query';
+import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 
 import type { PageDocument } from '@/dom/page-editor/page-doc';
 import { mockMeetingFor } from '@/mocks/meetings';
 
-import { apiFetch } from '../client';
+import { ApiError, apiFetch } from '../client';
 import { config } from '../config';
 import { PageDocumentSchema, type PageVersion, type SavedPage } from './pages';
 
@@ -74,6 +74,20 @@ export async function fetchMeetingNotesVersion(id: string, signal?: AbortSignal)
 
 const SavedMeetingSchema = z.object({ session: MeetingSessionSchema }).loose();
 
+/** A meeting's notes refused because they changed since `_base` (`SaveConflictError`). Another 409 is a failure. */
+export const isMeetingSaveConflict = (error: unknown): error is ApiError => error instanceof ApiError && error.status === 409 && error.code === 'SAVE_CONFLICT';
+
+const ConflictSchema = z.object({ current: z.object({ content: z.unknown().optional(), updatedAt: z.string().nullable().optional() }).loose() }).loose();
+
+/** The notes as the 409 found them (its body's `current`): the base for Keep mine and what Reload shows. Null when the body says nothing usable. */
+export function meetingConflictVersion(error: unknown): PageVersion | null {
+  if (!isMeetingSaveConflict(error)) return null;
+  const body = ConflictSchema.safeParse(error.data);
+  if (!body.success) return null;
+  const content = PageDocumentSchema.nullable().safeParse(body.data.current.content ?? null);
+  return content.success ? meetingVersionOf({ content: content.data, updatedAt: body.data.current.updatedAt }) : null;
+}
+
 /**
  * `PATCH /api/meetings/sessions/:id {content, _base}`: saves the notes made from `base`. When they changed elsewhere
  * since, the hub refuses with 409 (`SAVE_CONFLICT`), which the draft shows as a conflict (Reload, or Keep mine).
@@ -92,4 +106,19 @@ export async function saveMeetingNotes(id: string, body: { revision: number; con
 export function renameMeeting(id: string, title: string): Promise<{ session: MeetingSession }> {
   if (config.useMocks) return Promise.resolve({ session: { ...mockMeetingFor(id).session, title } });
   return apiFetch(`/api/meetings/sessions/${encodeURIComponent(id)}`, { method: 'PATCH', body: { title }, schema: SavedMeetingSchema });
+}
+
+/** Renames a meeting: the title shows at once and goes back if the hub refuses it. */
+export function useRenameMeeting() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, title }: { id: string; title: string }) => renameMeeting(id, title),
+    onMutate: ({ id, title }) => {
+      const before = client.getQueryData<Meeting>(meetingKeys.detail(id));
+      client.setQueryData<Meeting>(meetingKeys.detail(id), (meeting) => (meeting ? { ...meeting, session: { ...meeting.session, title } } : meeting));
+      return { before };
+    },
+    onError: (_error, { id }, saved) => client.setQueryData(meetingKeys.detail(id), saved?.before),
+    onSettled: (_data, _error, { id }) => client.invalidateQueries({ queryKey: meetingKeys.detail(id) }),
+  });
 }

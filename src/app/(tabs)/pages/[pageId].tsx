@@ -5,8 +5,9 @@ import { pageTargetOf } from '@/screens/pages/links';
 import { PageScreen } from '@/screens/pages/page-screen';
 
 /**
- * `/pages/:id` opens a page of its own; `?kind=task` opens a task's page (its id is the task's), and
- * `?kind=project` a project's page, its notes (its id is the project's).
+ * `/pages/:id` opens a page of its own; `?kind=task` opens a task's page (its id is the task's),
+ * `?kind=project` a project's page, its notes (its id is the project's), and `?kind=meeting` a meeting's
+ * notes (its id is the meeting's).
  * `?focus=title`: a page just made (a board's +, New page): the title is ready to type.
  */
 export default function PageRoute() {

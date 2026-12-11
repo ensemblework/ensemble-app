@@ -33,6 +33,8 @@ export const mockProjectDetails: Project[] = [
       { id: 'd-beta', title: 'Beta on the owner’s iPhone', status: 'upcoming', due: at(12) },
       { id: 'd-android', title: 'Android build', status: 'completed', due: at(4) },
     ],
+    // The weekly sync's notes (src/mocks/meetings.ts).
+    meetingSessions: [{ id: 'meeting-weekly', title: 'Weekly sync', startedAt: at(1, 10), status: 'ended' }],
   },
   {
     id: 'pr-routines',

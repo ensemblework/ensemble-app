@@ -9,9 +9,9 @@ export function pageHref(target: PageTarget): Href {
     : { pathname: '/pages/[pageId]', params: { pageId: target.id, kind: target.kind } };
 }
 
-/** What `/pages/:id` opens (`pageHref` read back): `?kind=task` a task's page, `?kind=project` a project's; anything else a page. */
+/** What `/pages/:id` opens (`pageHref` read back): `?kind=task` a task's page, `?kind=project` a project's, `?kind=meeting` a meeting's notes; anything else a page. */
 export function pageTargetOf(id: string, kind?: string): PageTarget {
-  return { kind: kind === 'task' || kind === 'project' ? kind : 'page', id };
+  return { kind: kind === 'task' || kind === 'project' || kind === 'meeting' ? kind : 'page', id };
 }
 
 /** A board's route; `ensemble` is the Ensemble board. */

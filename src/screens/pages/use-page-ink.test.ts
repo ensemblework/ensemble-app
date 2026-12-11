@@ -91,6 +91,9 @@ test('the mode, target and canvas key as the web has them; the ink goes in parts
   // A project's page (its notes): the web's canvas key, and the drawings route for projects.
   expect(inkFrameId({ kind: 'project', id: 'pr-1' })).toBe('project:pr-1:0');
   expect(inkTargetFor({ kind: 'project', id: 'pr-1' })).toEqual({ kind: 'project', id: 'pr-1' });
+  // A meeting's notes: the same, for meetings.
+  expect(inkFrameId({ kind: 'meeting', id: 'm-1' })).toBe('meeting:m-1:0');
+  expect(inkTargetFor({ kind: 'meeting', id: 'm-1' })).toEqual({ kind: 'meeting', id: 'm-1' });
   const big = (id: string) => ({ ...stroke(id), points: Array.from({ length: 50 }, (_, i) => [i, i]) });
   const parts = inkParts([big('a'), stroke('gone', true), big('b'), big('c')] as never, JSON.stringify(big('a')).length * 2 + 10);
   expect(parts.map((part) => part.map((element) => element.id))).toEqual([['a', 'b'], ['c']]);

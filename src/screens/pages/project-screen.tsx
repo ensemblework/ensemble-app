@@ -19,6 +19,7 @@ import { goBackOr } from '@/utils/go-back';
 
 import { shortDueLabel, statusLabel } from './format';
 import { pageHref } from './links';
+import { meetingStatusLabel, meetingWhenLabel } from './meeting-properties';
 import { PagesSnackbar, showPagesSnackbar } from './pages-snackbar';
 import { useStructureActions } from './structure-actions';
 import { AddRow, Muted, SectionLabel, TreeRow } from './structure-rows';
@@ -27,8 +28,8 @@ import { AddRow, Muted, SectionLabel, TreeRow } from './structure-rows';
  * A project, as the web's project page lists it: name, summary and status, the people and
  * repositories on it, its tasks (each opens its page; + adds a named task to the project, on the
  * Ensemble board) and its deliverables (tick one off). Its notes show here, and Project page opens them in the
- * page editor (a page of kind `project`: text, and pen ink with drawings on); meeting notes and diagrams stay on
- * the web. ••• renames, marks it done or reopens it, or deletes it (Undo).
+ * page editor (a page of kind `project`: text, and pen ink with drawings on); its meeting notes open the same way
+ * (kind `meeting`), and diagrams stay on the web. ••• renames, marks it done or reopens it, or deletes it (Undo).
  */
 export function ProjectScreen({ projectId }: { projectId: string }) {
   const project = useProject(projectId);
@@ -194,6 +195,24 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
               />
             ))}
 
+            {/* Its meetings' notes, each edited as a page, pen ink and all. */}
+            {data.meetingSessions?.length ? (
+              <>
+                <SectionLabel title="Meeting notes" />
+                {data.meetingSessions.map((meeting) => (
+                  <TreeRow
+                    key={meeting.id}
+                    icon="calendar"
+                    title={meeting.title || 'Meeting notes'}
+                    subtitle={`${meetingWhenLabel(meeting.startedAt)} · ${meetingStatusLabel(meeting.status)}`}
+                    depth={0}
+                    twisty="none"
+                    chevron
+                    onPress={() => router.push(pageHref({ kind: 'meeting', id: meeting.id }))}
+                  />
+                ))}
+              </>
+            ) : null}
           </>
         )}
       </ScrollView>
