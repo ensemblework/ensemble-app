@@ -119,6 +119,18 @@ export function fetchWhiteboardPicture(id: string, fileId: string): Promise<stri
   return fetchDataUri(`${base(id)}/files/${encodeURIComponent(fileId)}`);
 }
 
+const StoredPictureSchema = z.object({ fileId: z.string(), mimeType: z.string() }).loose();
+
+/**
+ * `PUT /api/whiteboards/:id/files/:fileId {data}`: a picture to place on the board, base64, under the SHA-256 of its
+ * bytes (PNG, JPEG, GIF or WebP, up to 4 MB; the same picture again is a 200). Stored before its element is saved, as
+ * the web does, so the board never holds an image whose picture is missing.
+ */
+export async function saveWhiteboardPicture(id: string, fileId: string, base64: string): Promise<{ fileId: string; mimeType: string }> {
+  if (config.useMocks) return { fileId, mimeType: 'image/jpeg' };
+  return apiFetch(`${base(id)}/files/${encodeURIComponent(fileId)}`, { method: 'PUT', body: { data: base64 }, schema: StoredPictureSchema });
+}
+
 /** `PUT /api/whiteboards/:id/thumbnail {seq, data}`: a JPEG of the board (the server takes WebP or JPEG). */
 export async function saveWhiteboardThumbnail(id: string, seq: number, base64: string): Promise<void> {
   if (config.useMocks) return;
