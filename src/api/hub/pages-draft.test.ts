@@ -49,7 +49,7 @@ test('a conflict keeps the newest draft and stops saving until the person choose
 });
 
 test('overwrite saves the draft over the newer revision', () => {
-  const state = run(initialDraft(version(3)), { type: 'edited', content: mine }, { type: 'saveStarted', content: mine }, { type: 'conflict' }, { type: 'overwrite', revision: 5 });
+  const state = run(initialDraft(version(3)), { type: 'edited', content: mine }, { type: 'saveStarted', content: mine }, { type: 'conflict' }, { type: 'overwrite', page: version(5) });
   expect(state).toMatchObject({ status: 'unsaved', draft: doc('mine'), base: { revision: 5 } });
   expect(canSave(state)).toBe(true);
 });
@@ -96,4 +96,19 @@ test('a restarted editor gets the newest text, not the text it first opened with
   expect(restarted).toMatchObject({ loaded: doc('abc'), loads: editing.loads + 1, draft: doc('abc') });
   const clean = run(initialDraft(version(3)), { type: 'edited', content: a }, { type: 'saveStarted', content: a }, { type: 'saved', revision: 4 });
   expect(run(clean, { type: 'remounted' })).toMatchObject({ loaded: a });
+});
+
+test("a save keeps the page as stored as its base (a project's next save is made from it)", () => {
+  const stored: PageDocument = { type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: 'b1' }, content: [{ type: 'text', text: 'a' }] }] };
+  let state = run(initialDraft(version(3)), { type: 'edited', content: doc('a') }, { type: 'saveStarted', content: doc('a') });
+  state = run(state, { type: 'saved', revision: 4, content: stored });
+  expect(state.base).toEqual({ revision: 4, content: stored, fromNotes: false });
+});
+
+test('a newer version with the same text keeps what the editor shows; Keep mine saves from the newest version', () => {
+  const state = run(initialDraft(version(3, 'same')), { type: 'loaded', page: version(5, 'same') });
+  expect(state).toMatchObject({ loads: 1, base: { revision: 5 } });
+  const conflicted = run(initialDraft(version(3)), { type: 'edited', content: mine }, { type: 'saveStarted', content: mine }, { type: 'conflict' });
+  const kept = run(conflicted, { type: 'overwrite', page: version(7, 'theirs') });
+  expect(kept).toMatchObject({ status: 'unsaved', draft: mine, base: { revision: 7, content: doc('theirs') } });
 });

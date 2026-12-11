@@ -7,6 +7,8 @@ import { KeyboardStickyView, useKeyboardState } from 'react-native-keyboard-cont
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useItemLabels } from '@/api/hub/labels';
+import { projectVersionOf } from '@/api/hub/project-notes';
+import { useProject, useUpdateProject } from '@/api/hub/projects';
 import { fetchPageImage, mentionWebUrl, pageVersionOf, pageWebUrl, useCreatePage, useListedPage, usePage, usePrefetchPage, useRenamePage, useTaskPage, type PageTarget } from '@/api/hub/pages';
 import { usePageDraft } from '@/api/hub/pages-draft';
 import { useMentionEntities } from '@/api/hub/pages-mentions';
@@ -73,11 +75,13 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
  */
 export function PageScreen({ target, focusTitle = false }: { target: PageTarget; focusTitle?: boolean }) {
   const isTask = target.kind === 'task';
+  const isProject = target.kind === 'project';
   // Moved to Trash from its menu: nothing more to load or save while the screen goes.
   const [deleted, setDeleted] = useState(false);
-  const page = usePage(target.id, !isTask && !deleted);
+  const page = usePage(target.id, target.kind === 'page' && !deleted);
   const taskPage = useTaskPage(target.id, isTask && !deleted);
-  const record = isTask ? taskPage : page;
+  const project = useProject(target.id, isProject && !deleted);
+  const record = isProject ? project : isTask ? taskPage : page;
 
   // An error counts once nothing is loading: a page back from Trash refetches over its old 404.
   const settled = !record.isFetching;
@@ -103,17 +107,21 @@ export function PageScreen({ target, focusTitle = false }: { target: PageTarget;
 
 function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focusTitle: boolean; onDeleted: () => void }) {
   const isTask = target.kind === 'task';
+  // A project's page (its notes, as the web edits them): no properties, no menu, no pages inside it.
+  const isProject = target.kind === 'project';
   const insets = useSafeAreaInsets();
   // iPad: the page keeps a readable width, and its buttons sit in the bar at the top, away from
   // the bottom right corner where a hand rests to write (Apple Pencil ink comes to this screen).
   const { split } = useAdaptive();
-  const page = usePage(target.id, !isTask);
+  const page = usePage(target.id, target.kind === 'page');
   const taskPage = useTaskPage(target.id, isTask);
+  const project = useProject(target.id, isProject);
   const task = useTask(target.id, isTask);
   const runs = useTaskRuns(target.id, isTask);
-  const labels = useItemLabels(target);
+  const labels = useItemLabels({ kind: isTask ? 'task' : 'page', id: target.id }, !isProject);
   const listed = useListedPage(target);
   const rename = useRenamePage(target);
+  const updateProject = useUpdateProject();
   const createPage = useCreatePage();
   const prefetch = usePrefetchPage();
   const [menu, setMenu] = useState(false);
@@ -123,11 +131,12 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
   const typing = Boolean(ui?.focused || ui?.pending);
 
   const data = isTask ? taskPage.data : page.data;
-  const version = useMemo(() => (data ? pageVersionOf(data) : null), [data]);
+  const projectData = project.data;
+  const version = useMemo(() => (isProject ? (projectData ? projectVersionOf(projectData) : null) : data ? pageVersionOf(data) : null), [isProject, projectData, data]);
   const { state, edit, reload, overwrite, retry, remounted } = usePageDraft(target, version, { hold: typing });
 
   // The title from the page list shows until the page (or the task) itself arrives.
-  const loadedTitle = isTask ? task.data?.title : page.data?.title;
+  const loadedTitle = isProject ? project.data?.name : isTask ? task.data?.title : page.data?.title;
   const savedTitle = loadedTitle ?? listed?.title ?? '';
   const titleKnown = loadedTitle !== undefined || listed !== undefined;
   // The title being typed; the saved one shows otherwise. A new page's "Untitled" shows as the
@@ -135,7 +144,7 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
   const [typedTitle, setTypedTitle] = useState<string | null>(null);
   const title = typedTitle ?? (savedTitle === NEW_PAGE_TITLE ? '' : savedTitle);
   const titleDirty = typedTitle !== null && typedTitle.trim() !== '' && typedTitle.trim() !== savedTitle;
-  const icon = data ? pageIcon(data) : listed ? pageIcon(listed) : null;
+  const icon = isProject ? null : data ? pageIcon(data) : listed ? pageIcon(listed) : null;
   const editable = !version?.fromNotes;
 
   // Pen ink on the page (the drawings module on): the page's sync natively, the ink in the editor's web view.
@@ -191,7 +200,7 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
   const list = useMemo((): { title: string; rows: SuggestionRow[]; status: string | null } | null => {
     if (!typed) return null;
     if (typed.kind === 'slash') {
-      const rows = slashRows(typed.query);
+      const rows = slashRows(typed.query, { pages: !isProject });
       // `/` followed by something that is no command (a path, a date): no list.
       return rows.length ? { title: 'Blocks', rows, status: null } : null;
     }
@@ -201,7 +210,7 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
     if (rows.length) return { title: 'Mention', rows, status: null };
     // Typing on after `@name` with no match: the list steps aside.
     return /\s/.test(typed.query) ? null : { title: 'Mention', rows, status: 'No matches. Keep typing, or close this list.' };
-  }, [typed, entities.isPending, entities.isError, entities.data]);
+  }, [typed, entities.isPending, entities.isError, entities.data, isProject]);
   const showList = Boolean(list) && panel === null;
 
   // Keep the caret above the keyboard and whatever sits on it: the editor does not scroll itself.
@@ -343,10 +352,10 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
     if (gone.current) return;
     const next = title.trim();
     if (!next || next === savedTitle) return setTypedTitle(null);
-    rename.mutate(next, {
-      onSettled: () => setTypedTitle(null),
-      onError: (error) => Alert.alert("Couldn't rename it", error.message || 'Try again.'),
-    });
+    const done = { onSettled: () => setTypedTitle(null), onError: (error: Error) => Alert.alert("Couldn't rename it", error.message || 'Try again.') };
+    // A project's page is titled with the project's name.
+    if (isProject) updateProject.mutate({ id: target.id, change: { name: next } }, done);
+    else rename.mutate(next, done);
   }
 
   // Leaving waits for the last edit to save. Edits that could not be saved (offline, or someone
@@ -508,7 +517,7 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
                 />
               ) : null}
               <GlassButton icon="share" label="Share" onPress={() => void Share.share({ message: `${savedTitle || 'Page'}: ${pageWebUrl(target)}`, url: pageWebUrl(target) })} />
-              <GlassButton icon="more" label="More" onPress={() => setMenu(true)} />
+              {isProject ? null : <GlassButton icon="more" label="More" onPress={() => setMenu(true)} />}
             </View>
           ),
         }}
@@ -541,7 +550,7 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
               onChangeText={setTypedTitle}
               onBlur={saveTitle}
               onSubmitEditing={() => Keyboard.dismiss()}
-              editable={!(isTask ? task.isPending : page.isPending)}
+              editable={!(isProject ? project.isPending : isTask ? task.isPending : page.isPending)}
               multiline
               scrollEnabled={false}
               submitBehavior="blurAndSubmit"
@@ -557,15 +566,15 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
               <LoadingSkeleton height={26} width="70%" />
             </View>
           )}
-          {(isTask ? task.data : page.data) ? (
-            <PageProperties target={target} task={task.data} runs={runs.data} pageLabels={page.data?.labels} labels={labels} />
+          {target.kind === 'project' ? null : (isTask ? task.data : page.data) ? (
+            <PageProperties target={{ kind: target.kind, id: target.id }} task={task.data} runs={runs.data} pageLabels={page.data?.labels} labels={labels} />
           ) : (
             <PropertiesSkeleton rows={isTask ? 4 : 1} />
           )}
           <View style={{ height: 1, backgroundColor: colors.line, marginTop: space.md, marginBottom: space.lg }} />
           {version?.fromNotes ? (
             <AppText variant="caption" style={{ marginBottom: space.md }}>
-              This task has notes but no page yet. Edit it on the web, which turns the notes into a page.
+              {isProject ? 'This project has notes but no page yet.' : 'This task has notes but no page yet.'} Edit it on the web, which turns the notes into a page.
             </AppText>
           ) : null}
         </View>
@@ -576,7 +585,7 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
           }}>
           {version?.fromNotes ? (
             <View style={{ paddingHorizontal: SIDE }}>
-              <MarkdownView source={taskPage.data?.notes ?? ''} />
+              <MarkdownView source={(isProject ? project.data?.notes : taskPage.data?.notes) ?? ''} />
             </View>
           ) : state.ready ? (
             <EditorHost
@@ -614,7 +623,7 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
         <KeyboardStickyView offset={{ closed: 0, opened: 0 }} style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
           <View ref={overlayRef} onLayout={onOverlayLayout}>
             <SaveBanner status={state.status} error={state.error} onRetry={retry} onReload={() => void reload()} onKeep={() => void overwrite()} />
-            {panel === 'insert' ? <SuggestionList title="Add a block" rows={insertRows()} onPick={pickInsert} onClose={() => setPanel(null)} /> : null}
+            {panel === 'insert' ? <SuggestionList title="Add a block" rows={insertRows({ pages: !isProject })} onPick={pickInsert} onClose={() => setPanel(null)} /> : null}
             {panel === 'style' ? <StylePanel ui={ui} onMark={(mark) => command('toggleMark', mark)} onBlock={(block) => command('setBlock', block)} /> : null}
             {showList && list ? <SuggestionList title={list.title} rows={list.rows} status={list.status} onPick={pickSuggestion} onClose={() => setClosedAt(typed?.from ?? null)} /> : null}
             <KeyboardToolbar
@@ -664,7 +673,7 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
       )}
 
       <PageSheet visible={!editing && panel === 'insert'} title="Insert a block" subtitle="It goes after the line you were on. Tap it to write." onClose={() => setPanel(null)} closeButton>
-        <SuggestionList title="Blocks" rows={insertRows()} onPick={pickInsert} onClose={() => setPanel(null)} bare />
+        <SuggestionList title="Blocks" rows={insertRows({ pages: !isProject })} onPick={pickInsert} onClose={() => setPanel(null)} bare />
       </PageSheet>
 
       {/* iPad: the ink's tool row floats under the header, at its trailing end under Draw (the header's middle has no room
@@ -677,7 +686,9 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
         </View>
       ) : null}
 
-      <PageMenu target={target} task={task.data} visible={menu} onClose={() => setMenu(false)} waitForSaved={waitForSaved} onDeleted={leaveDeleted} />
+      {target.kind === 'project' ? null : (
+        <PageMenu target={{ kind: target.kind, id: target.id }} task={task.data} visible={menu} onClose={() => setMenu(false)} waitForSaved={waitForSaved} onDeleted={leaveDeleted} />
+      )}
 
       {/* "Link copied.", "Moved to Reading.": just above the buttons at the bottom right. */}
       <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, height: 120, bottom: insets.bottom + 10 + FLOAT_BAR + space.sm - space.xl }}>

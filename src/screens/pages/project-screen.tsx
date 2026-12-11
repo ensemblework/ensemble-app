@@ -26,8 +26,9 @@ import { AddRow, Muted, SectionLabel, TreeRow } from './structure-rows';
 /**
  * A project, as the web's project page lists it: name, summary and status, the people and
  * repositories on it, its tasks (each opens its page; + adds a named task to the project, on the
- * Ensemble board) and its deliverables (tick one off). The notes show read-only; meeting notes and
- * diagrams stay on the web. ••• renames, marks it done or reopens it, or deletes it (Undo).
+ * Ensemble board) and its deliverables (tick one off). Its notes show here, and Project page opens them in the
+ * page editor (a page of kind `project`: text, and pen ink with drawings on); meeting notes and diagrams stay on
+ * the web. ••• renames, marks it done or reopens it, or deletes it (Undo).
  */
 export function ProjectScreen({ projectId }: { projectId: string }) {
   const project = useProject(projectId);
@@ -174,11 +175,21 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
               />
             ))}
 
+            {/* The project's page (its notes), edited in the page editor as on the web, pen ink and all. */}
+            <SectionLabel title="Notes" />
+            <TreeRow
+              icon="document"
+              title="Project page"
+              subtitle={data.content || !data.notes.trim() ? 'The plan, goals and links, typed or written by hand' : 'Older notes: they become a page when edited on the web'}
+              depth={0}
+              twisty="none"
+              chevron
+              onPress={() => router.push(pageHref({ kind: 'project', id: projectId }))}
+            />
             {data.notes.trim() ? (
-              <>
-                <SectionLabel title="Notes" />
+              <View style={{ marginTop: space.sm }}>
                 <MarkdownView source={data.notes} />
-              </>
+              </View>
             ) : null}
           </>
         )}

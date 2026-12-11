@@ -71,10 +71,15 @@ export const TaskPageSchema = z
   .loose();
 export type TaskPage = z.infer<typeof TaskPageSchema>;
 
-/** A page to read or save: a page of its own, or a task's page (by the task's id). */
-export type PageTarget = { kind: 'page' | 'task'; id: string };
+/**
+ * A page to read or save: a page of its own, a task's page (by the task's id), or a project's page (its notes, by
+ * the project's id: `project-notes.ts`).
+ */
+export type PageTarget = { kind: 'page' | 'task' | 'project'; id: string };
+/** A page the pages routes read and save (a project's goes through the project's own route). */
+export type PageOrTaskTarget = { kind: 'page' | 'task'; id: string };
 
-const pagePath = (target: PageTarget) =>
+const pagePath = (target: PageOrTaskTarget) =>
   target.kind === 'page' ? `/api/pages/${encodeURIComponent(target.id)}` : `/api/tasks/${encodeURIComponent(target.id)}/page`;
 
 export const pageKeys = {
@@ -99,7 +104,7 @@ export function fetchTaskPage(taskId: string, signal?: AbortSignal) {
 }
 
 /** The revision and content to edit, from either kind of page. */
-export async function fetchPageVersion(target: PageTarget, signal?: AbortSignal): Promise<PageVersion> {
+export async function fetchPageVersion(target: PageOrTaskTarget, signal?: AbortSignal): Promise<PageVersion> {
   if (config.useMocks) return pageVersionOf(target.kind === 'page' ? mockPageFor(target.id) : mockTaskPageFor(target.id));
   const page = target.kind === 'page' ? await fetchPage(target.id, signal) : await fetchTaskPage(target.id, signal);
   return pageVersionOf(page);
@@ -200,7 +205,7 @@ export type SavedPage = z.infer<typeof SavedPageSchema>;
  * `PUT /api/pages/:id` or `PUT /api/tasks/:id/page` with the revision the edit started from.
  * Someone else saved in between: 409 (`isSaveConflict`), and nothing is written.
  */
-export async function savePage(target: PageTarget, body: { revision: number; content: PageDocument }): Promise<SavedPage> {
+export async function savePage(target: PageOrTaskTarget, body: { revision: number; content: PageDocument }): Promise<SavedPage> {
   if (config.useMocks) return { revision: body.revision + 1, content: body.content, updatedAt: new Date().toISOString() };
   return apiFetch(pagePath(target), { method: 'PUT', body, schema: SavedPageSchema });
 }
@@ -233,7 +238,7 @@ export function mentionWebUrl(mention: { kind: string; id: string; label: string
 
 /** The page on the web app, for Share and "Open on the web". */
 export function pageWebUrl(target: PageTarget) {
-  return `${config.webUrl}/${target.kind === 'page' ? 'pages' : 'tasks'}/${encodeURIComponent(target.id)}`;
+  return `${config.webUrl}/${target.kind === 'page' ? 'pages' : target.kind === 'task' ? 'tasks' : 'projects'}/${encodeURIComponent(target.id)}`;
 }
 
 const CreatedPageSchema = z.object({ page: z.object({ id: z.string(), title: z.string() }).loose() });

@@ -4,6 +4,8 @@ import { useCallback, useEffect, useReducer } from 'react';
 import type { PageDocument } from '@/dom/page-editor/page-doc';
 
 import { fetchPageVersion, isSaveConflict, pageKeys, savePage, type PageTarget, type PageVersion } from './pages';
+import { fetchProjectNotesVersion, saveProjectNotes } from './project-notes';
+import { projectKeys, type Project } from './projects';
 
 /**
  * Editing a page: the person's draft, saving it, and what happens when someone else saved first.
@@ -44,11 +46,13 @@ export type PageDraftAction =
   | { type: 'edited'; content: PageDocument }
   /** `content` is the draft the request carries, so a newer edit that lands first stays a draft. */
   | { type: 'saveStarted'; content: PageDocument }
-  | { type: 'saved'; revision: number }
+  /** `content`: the page as stored (the server may name its blocks): the next save's base. */
+  | { type: 'saved'; revision: number; content?: PageDocument | null }
   | { type: 'conflict' }
   | { type: 'failed'; error: string }
   | { type: 'reloaded'; page: PageVersion }
-  | { type: 'overwrite'; revision: number }
+  /** The newest version, which the draft is saved over (its revision, and for a project its content as the base). */
+  | { type: 'overwrite'; page: PageVersion }
   | { type: 'retry' }
   /** The editor started again (its web view was reloaded): give it the newest text. */
   | { type: 'remounted' };
@@ -67,6 +71,8 @@ export function pageDraftReducer(state: PageDraftState, action: PageDraftAction)
       if (state.draft || state.saving || state.status === 'conflict') return state;
       // An older or the same version (a late refetch, the echo of our own save) changes nothing.
       if (action.page.revision <= state.base.revision) return state;
+      // A newer version with the same text (a project renamed elsewhere): the editor keeps what it shows.
+      if (JSON.stringify(action.page.content) === JSON.stringify(state.base.content)) return { ...state, base: action.page };
       return { ...state, base: action.page, loaded: action.page.content, status: 'saved', error: null, loads: state.loads + 1 };
     case 'edited':
       return { ...state, draft: action.content, status: state.status === 'saving' || state.status === 'conflict' ? state.status : 'unsaved', error: state.status === 'conflict' ? state.error : null };
@@ -75,7 +81,7 @@ export function pageDraftReducer(state: PageDraftState, action: PageDraftAction)
       return { ...state, saving: action.content, draft: state.draft === action.content ? null : state.draft, status: 'saving', error: null };
     case 'saved': {
       if (!state.saving) return state;
-      const base = { revision: action.revision, content: state.saving, fromNotes: false };
+      const base = { revision: action.revision, content: action.content ?? state.saving, fromNotes: false };
       return { ...state, base, saving: null, status: state.draft ? 'unsaved' : 'saved', error: null };
     }
     case 'conflict':
@@ -86,9 +92,9 @@ export function pageDraftReducer(state: PageDraftState, action: PageDraftAction)
     case 'reloaded':
       return { base: action.page, loaded: action.page.content, draft: null, saving: null, status: 'saved', error: null, ready: true, loads: state.loads + 1 };
     case 'overwrite':
-      // Save the draft over the newer version: the next save names its revision.
-      if (!state.draft) return { ...state, base: { ...state.base, revision: action.revision }, status: 'saved', error: null };
-      return { ...state, base: { ...state.base, revision: action.revision }, status: 'unsaved', error: null };
+      // Save the draft over the newer version: the next save is made from it (its revision, its content).
+      if (!state.draft) return { ...state, base: action.page, status: 'saved', error: null };
+      return { ...state, base: action.page, status: 'unsaved', error: null };
     case 'retry':
       return state.status === 'failed' && state.draft ? { ...state, status: 'unsaved', error: null } : state;
     case 'remounted':
@@ -121,7 +127,13 @@ export function usePageDraft(target: PageTarget, page: PageVersion | null, { hol
       const body = { revision: current.base.revision, content: current.draft };
       dispatch({ type: 'saveStarted', content: body.content });
       try {
-        const saved = await savePage(target, body);
+        if (target.kind === 'project') {
+          const saved = await saveProjectNotes(target.id, { ...body, base: current.base.content });
+          dispatch({ type: 'saved', revision: saved.revision, content: saved.content });
+          client.setQueryData<Project>(projectKeys.detail(target.id), (old) => (old ? { ...old, content: saved.content, updatedAt: saved.updatedAt } : old));
+          return;
+        }
+        const saved = await savePage({ kind: target.kind, id: target.id }, body);
         dispatch({ type: 'saved', revision: saved.revision });
         // The cached page is now this version, so opening it again starts from it.
         client.setQueryData<{ revision: number; content: PageDocument | null }>(pageKeys.page(target), (old) =>
@@ -145,15 +157,14 @@ export function usePageDraft(target: PageTarget, page: PageVersion | null, { hol
 
   /** Drop the draft and load the newer version. */
   const reload = useCallback(async () => {
-    const latest = await fetchPageVersion(target);
+    const latest = await fetchVersion(target);
     dispatch({ type: 'reloaded', page: latest });
-    void client.invalidateQueries({ queryKey: pageKeys.page(target) });
+    void client.invalidateQueries({ queryKey: target.kind === 'project' ? projectKeys.detail(target.id) : pageKeys.page(target) });
   }, [client, target]);
 
   /** Save the draft over the newer version. */
   const overwrite = useCallback(async () => {
-    const latest = await fetchPageVersion(target);
-    dispatch({ type: 'overwrite', revision: latest.revision });
+    dispatch({ type: 'overwrite', page: await fetchVersion(target) });
   }, [target]);
 
   /** Try a failed save again. */
@@ -163,4 +174,9 @@ export function usePageDraft(target: PageTarget, page: PageVersion | null, { hol
   const remounted = useCallback(() => dispatch({ type: 'remounted' }), []);
 
   return { state, edit, reload, overwrite, retry, remounted };
+}
+
+/** The newest version of the page: a page's or a task's from the pages routes, a project's from its own. */
+function fetchVersion(target: PageTarget): Promise<PageVersion> {
+  return target.kind === 'project' ? fetchProjectNotesVersion(target.id) : fetchPageVersion({ kind: target.kind, id: target.id });
 }

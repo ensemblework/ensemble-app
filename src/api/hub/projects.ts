@@ -6,7 +6,7 @@ import { mockProjectFor, mockProjects } from '@/mocks/projects';
 import { apiFetch } from '../client';
 import { config } from '../config';
 import { boardKeys } from './boards';
-import { pageKeys } from './pages';
+import { PageDocumentSchema, pageKeys } from './pages';
 import { taskKeys } from './pages-task';
 
 /**
@@ -59,7 +59,11 @@ export const ProjectSchema = z
     id: z.string(),
     name: z.string(),
     summary: z.string(),
+    /** Its Markdown, kept by the server from `content` (search, the assistant); older projects have only this. */
     notes: z.string(),
+    /** The project's page, in the page editor's schema (the web edits it as a page); null before its first edit. */
+    content: PageDocumentSchema.nullable().optional(),
+    updatedAt: z.string().nullable().optional(),
     status: ProjectStatusSchema,
     people: z.array(z.object({ person: z.object({ id: z.string(), name: z.string() }).loose(), role: z.string().nullable().optional() }).loose()),
     repoLinks: z.array(z.object({ repo: z.object({ id: z.string(), fullName: z.string() }).loose() }).loose()),
@@ -97,8 +101,9 @@ export function useProjects() {
   });
 }
 
-export function useProject(id: string) {
+export function useProject(id: string, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: projectKeys.detail(id),
     queryFn: ({ signal }) => (config.useMocks ? Promise.resolve(mockProjectFor(id)) : fetchProject(id, signal)),
   });

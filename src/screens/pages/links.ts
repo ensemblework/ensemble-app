@@ -4,9 +4,9 @@ import type { PageTarget } from '@/api/hub/pages';
 
 /** A page's route: `/pages/:id`, with `kind=task` for a task's page. */
 export function pageHref(target: PageTarget): Href {
-  return target.kind === 'task'
-    ? { pathname: '/pages/[pageId]', params: { pageId: target.id, kind: 'task' } }
-    : { pathname: '/pages/[pageId]', params: { pageId: target.id } };
+  return target.kind === 'page'
+    ? { pathname: '/pages/[pageId]', params: { pageId: target.id } }
+    : { pathname: '/pages/[pageId]', params: { pageId: target.id, kind: target.kind } };
 }
 
 /** A board's route; `ensemble` is the Ensemble board. */
