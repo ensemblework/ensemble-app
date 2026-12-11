@@ -3,10 +3,11 @@ import type { Transaction } from '@tiptap/pm/state';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 
-import { anchorElement, blockAnchorFor, classifyStroke, touch, type AnchorFrame, type TextAnchor } from '@/vendor/drawing';
+import { anchorElement, blockAnchorFor, classifyStroke, framePoints, placeElement, strokeGroupGap, touch, type AnchorFrame, type AnchorLine, type Extent, type TextAnchor } from '@/vendor/drawing';
 import { InkLayer, defaultInkTap, useInk, useInkBusy, useInkSurface, useLostInk, type FreedrawElement, type InkAnchor, type InkElement, type InkMode, type InkStrokeShape } from '@/vendor/ink';
+import { isFreedraw } from '@/vendor/ink/element';
 import type { InkAnchorFrame } from '@/vendor/ink/store';
-import { blockText, boxOf, keyOf, pageBlocks, textAnchorFor, textPlace, wordsNear, type Box, type PageBlock } from '@/vendor/page-ink/anchors';
+import { blockText, boxOf, describeLine, findLine, keyOf, linesOf, nearestLine, pageBlocks, sharedLine, textAnchorFor, textPlace, wordsNear, type BlockLineAt, type Box, type PageBlock } from '@/vendor/page-ink/anchors';
 import { lowerInkUndoBase, releaseInkUndo, setInkUndo } from '@/vendor/page-ink/ink-undo';
 import { LayoutPasses, touched, type Dirty } from '@/vendor/page-ink/layout-pass';
 
@@ -210,6 +211,44 @@ function PageInkBody({ frameId, editor, wrapper, body, controllerRef, inbox, onI
 /** A stroke's points never change while it is the same object: their box is worked out once. */
 const pointBoxes = new WeakMap<object, { minX: number; minY: number; maxX: number; maxY: number }>();
 
+/**
+ * A kept line's key for the pass's cache of found lines: the same words and neighbours in the same block are found
+ * once. Made once per line object (strokes are immutable), as every stroke beside a long list asks on every
+ * keystroke in it.
+ */
+const lineKeys = new WeakMap<AnchorLine, string>();
+function lineKey(block: PageBlock, line: AnchorLine): string {
+  let key = lineKeys.get(line);
+  if (key === undefined) lineKeys.set(line, (key = [keyOf(block), line.quote, line.prefix ?? '\u0001', line.suffix ?? '\u0001', line.start].join('\u0000')));
+  return key;
+}
+
+/** How long after a stroke the next one is still the same burst of writing (one note's strokes share its line). */
+const BURST_MS = 1_500;
+
+/** A stroke's centre line's box where `place` draws it (its own box, scaled and moved; turned strokes go point by point). */
+function centreBox(element: FreedrawElement, place: Pick<AnchorFrame, 'x' | 'y'> & { scaleX: number; scaleY: number }): Extent {
+  if (element.angle) {
+    const points = framePoints(element, place);
+    return { minX: Math.min(...points.map(([x]) => x)), minY: Math.min(...points.map(([, y]) => y)), maxX: Math.max(...points.map(([x]) => x)), maxY: Math.max(...points.map(([, y]) => y)) };
+  }
+  const box = pointsBox(element);
+  return { minX: place.x + box.minX * place.scaleX, minY: place.y + box.minY * place.scaleY, maxX: place.x + box.maxX * place.scaleX, maxY: place.y + box.maxY * place.scaleY };
+}
+
+/** The top and bottom of some centre lines together (a mark's copies). */
+function spanOf(lines: readonly (readonly { y: number }[])[]): { minY: number; maxY: number } {
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const line of lines) {
+    for (const point of line) {
+      if (point.y < minY) minY = point.y;
+      if (point.y > maxY) maxY = point.y;
+    }
+  }
+  return { minY, maxY };
+}
+
 function pointsBox(element: Pick<FreedrawElement, 'points'>) {
   const known = pointBoxes.get(element.points);
   if (known) return known;
@@ -243,8 +282,46 @@ type Pass = {
   area: Box | null;
   boxes: Map<Element, Box | null>;
   texts: Map<Element, ReturnType<typeof blockText>>;
+  /** A block's lines (`linesOf`), and a kept line found among them (`findLine`), once per pass. */
+  lines: Map<Element, BlockLineAt[]>;
+  found: Map<string, number>;
   dirty: Dirty;
 };
+
+// A pass's reads, each made once per layout pass (a block's text, a box, a block's lines, where a kept line is among
+// them): with many notes beside a long list, every stroke on it asks the same questions.
+
+/** A block's text, read once per layout pass. */
+const readIn = (now: Pass) => (dom: Element) => {
+  let read = now.texts.get(dom);
+  if (!read) now.texts.set(dom, (read = blockText(dom)));
+  return read;
+};
+function boxIn(now: Pass, element: Element) {
+  if (!now.boxes.has(element)) now.boxes.set(element, boxOf(element, now.origin));
+  return now.boxes.get(element) ?? null;
+}
+function linesIn(now: Pass, block: PageBlock) {
+  let lines = now.lines.get(block.dom);
+  if (!lines) now.lines.set(block.dom, (lines = linesOf(block.dom, readIn(now))));
+  return lines;
+}
+function lineIndexIn(now: Pass, block: PageBlock, line: AnchorLine) {
+  const key = lineKey(block, line);
+  let index = now.found.get(key);
+  if (index === undefined) now.found.set(key, (index = findLine(linesIn(now, block), line)));
+  return index;
+}
+/** The top of the line a block anchor keeps, now: "hidden" when it has no layout (a closed toggle's body), undefined when no line is it. */
+function lineTopIn(now: Pass, block: PageBlock, line: AnchorLine): number | 'hidden' | undefined {
+  const index = lineIndexIn(now, block, line);
+  const found = linesIn(now, block)[index];
+  if (!found) return undefined;
+  return boxIn(now, found.dom)?.y ?? 'hidden';
+}
+
+/** A stroke beside a block, where the frame draws it now, and the index of the line it keeps (null for none). */
+type PlacedNote = { id: string; box: Extent; line: number | null };
 
 /**
  * The page's frame, in the text's box (through a portal): ink scrolls with the text. The web's `PageInkFrame`,
@@ -289,6 +366,8 @@ function PageInkFrame({
           area: right > left ? { x: left - origin.left, y: outer.top - origin.top, w: right - left, h: outer.height } : null,
           boxes: new Map(),
           texts: new Map(),
+          lines: new Map(),
+          found: new Map(),
           dirty,
         };
       }),
@@ -396,10 +475,20 @@ function PageInkFrame({
     };
   }, [editor, body, reflow, frameId, passes, mayHaveMoved]);
 
-  const boxIn = (now: Pass, element: Element) => {
-    if (!now.boxes.has(element)) now.boxes.set(element, boxOf(element, now.origin));
-    return now.boxes.get(element) ?? null;
-  };
+  // The page's strokes as the frame has them now, for a new stroke to join the note it is written into: the host's
+  // copy, and each change the moment the layer makes it (a quick second stroke comes before a render).
+  const elementsNow = useRef<{ from: readonly InkElement[] | null; byId: Map<string, InkElement>; version: number }>({ from: null, byId: new Map(), version: 0 });
+  useLayoutEffect(() => {
+    if (elementsNow.current.from === elements) return;
+    elementsNow.current = { from: elements, byId: new Map(elements.map((element) => [element.id, element])), version: elementsNow.current.version + 1 };
+  }, [elements]);
+  // The lines handed out in the last moment: one burst of writing (a note's strokes) and strokes moved together (a
+  // lasso's, anchored one by one before any is saved) share a line.
+  const handedOut = useRef<{ block: string; box: Extent; line: number; at: number }[]>([]);
+  // Each block's notes where they are drawn now (their frames as `frameFor` gives them, margin clamp included), once
+  // per layout pass and change of the page's strokes.
+  const frameForNow = useRef<((anchor: InkAnchor, element: FreedrawElement) => InkAnchorFrame) | null>(null);
+  const notesNow = useRef<{ pass: Pass | null; version: number; byBlock: Map<string, PlacedNote[]> }>({ pass: null, version: -1, byBlock: new Map() });
 
   // Marks moved to the block their words went to, written once the layout pass is over.
   const moves = useRef(new Map<string, { element: FreedrawElement; moved: { block: string; start: number; end: number } }>());
@@ -450,16 +539,77 @@ function PageInkFrame({
     [editor, editable, named],
   );
 
+  /** The strokes beside `block` where the frame draws them now, each with its line (null for none); strokes whose line is not found are left out. */
+  const notesIn = useCallback((now: Pass, block: PageBlock, lines: readonly BlockLineAt[]): PlacedNote[] => {
+    const cache = notesNow.current;
+    if (cache.pass !== now || cache.version !== elementsNow.current.version) notesNow.current = { pass: now, version: elementsNow.current.version, byBlock: new Map() };
+    const known = notesNow.current.byBlock.get(block.id!);
+    if (known) return known;
+    const notes: PlacedNote[] = [];
+    for (const element of elementsNow.current.byId.values()) {
+      if (element.isDeleted || !isFreedraw(element)) continue;
+      const anchor = element.customData?.ensemble?.anchor;
+      if (anchor?.kind !== 'block' || anchor.id !== block.id) continue;
+      const line = anchor.line ? lineIndexIn(now, block, anchor.line) : null;
+      if (line !== null && !lines[line]) continue;
+      const frame = frameForNow.current?.(anchor, element);
+      if (!frame || frame === 'hidden' || Array.isArray(frame)) continue;
+      notes.push({ id: element.id, box: centreBox(element, placeElement(element, () => frame)), line });
+    }
+    notesNow.current.byBlock.set(block.id!, notes);
+    return notes;
+  }, []);
+  /** The line of the note a stroke beside `block` belongs to: an index into `lines`, null for a note on the block itself, undefined for none. */
+  const noteLine = useCallback(
+    (now: Pass, block: PageBlock, lines: readonly BlockLineAt[], bounds: Extent, moving: ReadonlySet<string>, at: number): number | null | undefined => {
+      handedOut.current = handedOut.current.filter((given) => at - given.at < BURST_MS);
+      const recent = handedOut.current.filter((given) => given.block === block.id).map((given) => ({ box: given.box, line: given.line, recent: true }));
+      const placed = notesIn(now, block, lines).filter((note) => !moving.has(note.id));
+      const heights = [bounds.maxY - bounds.minY, ...recent.map((note) => note.box.maxY - note.box.minY)];
+      return sharedLine(bounds, [...recent, ...placed], strokeGroupGap(heights));
+    },
+    [notesIn],
+  );
+  /**
+   * Which of a block's lines a stroke beside it keeps (`AnchorLine`, its `dy` measured now), or null for none: the
+   * line of a note it belongs to (`sharedLine`: written in the same burst, or overlapping the note), or else the line
+   * nearest its middle. So a note written over two of a list's lines stays one, beside its first, and notes written
+   * apart beside neighbouring items keep their own. Lines are kept only in a block of more than one.
+   */
+  const lineFor = useCallback(
+    (now: Pass, block: PageBlock, bounds: Extent, moving: ReadonlySet<string>): AnchorLine | null => {
+      const lines = linesIn(now, block);
+      const top = boxIn(now, block.dom);
+      if (lines.length < 2 || !top) return null;
+      const at = performance.now();
+      const shared = block.id ? noteLine(now, block, lines, bounds, moving, at) : undefined;
+      if (shared === null) return null;
+      const index = shared ?? nearestLine(lines, (bounds.minY + bounds.maxY) / 2, (dom) => boxIn(now, dom));
+      const box = lines[index] ? boxIn(now, lines[index].dom) : null;
+      const line = box ? describeLine(lines, index, box.y - top.y) : null;
+      if (line && block.id) handedOut.current.push({ block: block.id, box: bounds, line: index, at });
+      return line;
+    },
+    [noteLine],
+  );
+
   const anchorFor = useCallback(
     (stroke: InkStrokeShape): InkAnchor | null => {
       const now = measure();
       if (!now) return null;
       const blocks = now.blocks;
       const tops = blocks.filter((block) => block.index >= 0);
-      const words = wordsNear(blocks, now.origin, stroke.bounds);
+      // A mark drawn once per line of its words (a wrapped mark the person moved) goes by every copy: the words under
+      // all of them, fitted to the first line, so it is drawn on each line again.
+      const copies = stroke.copies ?? [];
+      const span = copies.length ? spanOf([stroke.points, ...copies]) : stroke.bounds;
+      const words = wordsNear(blocks, now.origin, span);
       const verdict = classifyStroke(stroke, words);
       if (verdict.kind === 'mark') {
-        const text = textAnchorFor(words, verdict, blocks);
+        const more = copies.map((points) => classifyStroke({ points, highlighter: stroke.highlighter }, words));
+        const joined = copies.length > 0 && more.every((one) => one.kind === 'mark');
+        const marked = joined ? [...new Set([...verdict.words, ...more.flatMap((one) => (one.kind === 'mark' ? one.words : []))])].sort((a, b) => a - b) : verdict.words;
+        const text = textAnchorFor(words, marked, blocks, now.origin, { read: readIn(now), perLine: joined });
         const id = text ? named(text.block, blocks) : null;
         if (text && id) return { ...text, block: id };
       }
@@ -476,10 +626,14 @@ function PageInkFrame({
       }
       const { bounds } = stroke;
       const key = blockAnchorFor({ x: bounds.minX, y: bounds.minY, w: bounds.maxX - bounds.minX, h: bounds.maxY - bounds.minY }, boxes);
+      // Beside a line inside a block of several (a list item, a quote's line), the ink keeps that line too, read
+      // before naming the block (naming can redraw its element).
+      const chosen = key ? tops.find((block) => keyOf(block) === key) : undefined;
+      const line = chosen ? lineFor(now, chosen, bounds, new Set(stroke.moving ?? [])) : null;
       const id = key ? named(key, blocks) : null;
-      return id ? { kind: 'block', id } : null;
+      return id ? { kind: 'block', id, ...(line ? { line } : {}) } : null;
     },
-    [measure, named, growSpace, passes],
+    [measure, named, growSpace, passes, lineFor],
   );
 
   // Where each mark was placed last, and its block's box then: a mark in a block no change touched moves with it.
@@ -494,15 +648,14 @@ function PageInkFrame({
         const before = placed.current.get(element.id);
         const box = own ? boxIn(now, own.dom) : null;
         if (own && box && before && before.block === anchor.block && !touched(now.dirty, own)) {
-          const shifted = before.frame && before.frame !== 'hidden' ? { ...before.frame, x: before.frame.x + box.x - before.box.x, y: before.frame.y + box.y - before.box.y } : before.frame;
+          const dx = box.x - before.box.x;
+          const dy = box.y - before.box.y;
+          const move = (frame: AnchorFrame): AnchorFrame => ({ ...frame, x: frame.x + dx, y: frame.y + dy });
+          const shifted: InkAnchorFrame = !before.frame || before.frame === 'hidden' ? before.frame : Array.isArray(before.frame) ? before.frame.map(move) : move(before.frame as AnchorFrame);
           placed.current.set(element.id, { block: anchor.block, box, frame: shifted });
           return shifted;
         }
-        const place = textPlace(now.blocks, anchor, element.customData?.ensemble?.at ?? null, now.origin, (dom) => {
-          let read = now.texts.get(dom);
-          if (!read) now.texts.set(dom, (read = blockText(dom)));
-          return read;
-        });
+        const place = textPlace(now.blocks, anchor, element.customData?.ensemble?.at ?? null, now.origin, readIn(now));
         // Only this person's own changes move a mark and save it: others' steps come with their own moves.
         if (place.moved && editable && (now.dirty.local || !now.dirty.remote) && !moves.current.has(element.id)) {
           if (!moves.current.size) queueMicrotask(flushMoves);
@@ -522,13 +675,18 @@ function PageInkFrame({
       const drawnWidth = element.customData?.ensemble?.w;
       const scale = drawnWidth && drawnWidth > 0 ? now.column / drawnWidth : 1;
       const points = pointsBox(element);
+      // Ink beside a line inside the block follows that line (`frame.line`); a line with no layout (in a closed toggle)
+      // hides it. A line no longer there leaves the ink where it was drawn in the block: not lost, and never on another
+      // line's words.
+      const lineTop = anchor.line ? lineTopIn(now, block, anchor.line) : undefined;
+      if (lineTop === 'hidden') return 'hidden';
       // Ink beside a closed toggle's body is shut with it; ink beside its summary stays.
-      if (block.node.type.name === 'toggleBlock' && block.node.attrs.collapsed) {
+      if (lineTop === undefined && block.node.type.name === 'toggleBlock' && block.node.attrs.collapsed) {
         const summary = block.dom.querySelector('.toggle-block-content > :first-child') ?? block.dom.firstElementChild;
         const shown = summary ? boxIn(now, summary) : null;
         if (shown && box.y + (element.y + points.minY) * scale > shown.y + shown.h + 4) return 'hidden';
       }
-      const placedFrame: AnchorFrame = { x: box.x, y: box.y, w: now.column };
+      const placedFrame: AnchorFrame = { x: box.x, y: box.y, w: now.column, ...(lineTop !== undefined ? { line: lineTop } : {}) };
       // Margin ink stays where it can be seen: a phone, with no margin, keeps it at the edge rather than off-screen.
       if (now.area) {
         const left = placedFrame.x + (element.x + points.minX) * scale;
@@ -540,6 +698,19 @@ function PageInkFrame({
       return placedFrame;
     },
     [measure, editable, flushMoves],
+  );
+  useLayoutEffect(() => {
+    frameForNow.current = frameFor;
+  }, [frameFor]);
+
+  // Each change the moment the layer makes it, for the next stroke's note (a quick second stroke comes before a render).
+  const onFrameChange = useCallback(
+    (changed: InkElement[], meta: { input: 'pen' | 'pointer' }) => {
+      for (const element of changed) elementsNow.current.byId.set(element.id, element);
+      if (changed.length) elementsNow.current.version += 1;
+      onChange(changed, meta);
+    },
+    [onChange],
   );
 
   // Show: the stroke anchors to the top-level block nearest where it last was, at today's column width.
@@ -565,5 +736,5 @@ function PageInkFrame({
     };
   });
 
-  return createPortal(<InkLayer.Frame id={frameId} elements={elements} onChange={editable ? onChange : undefined} anchorFor={anchorFor} frameFor={frameFor} area={() => wrapper} />, body);
+  return createPortal(<InkLayer.Frame id={frameId} elements={elements} onChange={editable ? onFrameChange : undefined} anchorFor={anchorFor} frameFor={frameFor} area={() => wrapper} />, body);
 }

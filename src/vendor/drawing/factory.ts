@@ -1,4 +1,4 @@
-// Vendored from ensemblework/ensemble@273e0890197cfc0b0fda4aa0307abfe418a0c67a packages/drawing/src/factory.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
+// Vendored from ensemblework/ensemble@82e713ec4216db26b032cf072d5769aac1ec87fe packages/drawing/src/factory.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
 import type { ElementBase, FreedrawElement, Point } from "./types";
 
 // Element factories for code that makes elements without Excalidraw: the ink layer and agent-made ink.
