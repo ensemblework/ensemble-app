@@ -35,20 +35,28 @@ export type FileInkSummary = {
   reason: string | null;
   /** Pages whose ink could not be read: they take no ink until it is (Try again). */
   loadFailed: boolean;
+  /** The file changed after its marks were made (the hub's `sourceChanged`), and it has marks: they may not line up. */
+  changed: boolean;
 };
 
-const SAVED: FileInkSummary = { status: 'saved', reason: null, loadFailed: false };
+const SAVED: FileInkSummary = { status: 'saved', reason: null, loadFailed: false, changed: false };
+
+type PageSnapshot = { loaded: boolean; status: SaveStatus; reason: string | null; document?: { sourceChanged?: boolean } | null; elements?: readonly StoredElement[] };
 
 /** The screen's status from each page's sync snapshot. */
-export function summarise(snapshots: readonly { loaded: boolean; status: SaveStatus; reason: string | null }[]): FileInkSummary {
+export function summarise(snapshots: readonly PageSnapshot[]): FileInkSummary {
   let worst: { status: SaveStatus; reason: string | null } = SAVED;
   let loadFailed = false;
+  let sourceChanged = false;
+  let inked = false;
   for (const snapshot of snapshots) {
     if (!snapshot.loaded && snapshot.reason) loadFailed = true;
     if (!snapshot.loaded) continue;
+    if (snapshot.document?.sourceChanged) sourceChanged = true;
+    if (snapshot.elements?.some((element) => !element.isDeleted)) inked = true;
     if (WORST.indexOf(snapshot.status) < WORST.indexOf(worst.status)) worst = snapshot;
   }
-  return { status: worst.status, reason: worst.reason, loadFailed };
+  return { status: worst.status, reason: worst.reason, loadFailed, changed: sourceChanged && inked };
 }
 
 /** What the web view shows of a page's ink: its live strokes (tombstones stay out). */
@@ -67,7 +75,7 @@ export function useFileInk(options: { fileId: string; scope: string | null; on: 
 
   const refresh = useCallback(() => {
     const next = summarise([...entries.current.values()].map((entry) => entry.sync.getSnapshot()));
-    setSummary((now) => (now.status === next.status && now.reason === next.reason && now.loadFailed === next.loadFailed ? now : next));
+    setSummary((now) => (now.status === next.status && now.reason === next.reason && now.loadFailed === next.loadFailed && now.changed === next.changed ? now : next));
   }, []);
 
   /** The page's ink, whole, to the web view as it is now, once per web view. */

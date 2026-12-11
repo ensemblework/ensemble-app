@@ -22,10 +22,13 @@ export const FILE_INK_PAGES_MAX = 2_000;
 /** The largest file the screen opens: its bytes cross into the web view whole. */
 export const ANNOTATE_BYTES_MAX = 60 * 1024 * 1024;
 
-/** How a file is annotated: a PDF drawn by pdf.js, a picture, or not at all (slides are annotated on the web). */
-export function annotationKind(file: Pick<FileRecord, 'format' | 'filename' | 'mediaType'>): 'pdf' | 'image' | null {
+const PPTX_TYPE = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+
+/** How a file is annotated, as the web annotates it: a PDF drawn by pdf.js, a picture, a PowerPoint deck's slides, or not at all. */
+export function annotationKind(file: Pick<FileRecord, 'format' | 'filename' | 'mediaType'>): 'pdf' | 'image' | 'slides' | null {
   const ext = fileExtension(file);
   if (ext === 'pdf' || file.mediaType === 'application/pdf') return 'pdf';
+  if (ext === 'pptx' || file.mediaType === PPTX_TYPE) return 'slides';
   if (RASTER.has(ext)) return 'image';
   return null;
 }
@@ -34,7 +37,7 @@ export function annotationKind(file: Pick<FileRecord, 'format' | 'filename' | 'm
 export async function fileBase64(file: Pick<FileRecord, 'id' | 'filename' | 'byteSize'>): Promise<string> {
   if (config.useMocks) {
     const bytes = mockFileBase64(file.id);
-    if (!bytes) throw new Error('Mock data has no file to annotate here. Open Q4-roadmap.pdf.');
+    if (!bytes) throw new Error('Mock data has no file to annotate here. Open Q4-roadmap.pdf or Investor-update.pptx.');
     return bytes;
   }
   if (file.byteSize > ANNOTATE_BYTES_MAX) throw new Error('This file is too big to annotate in the app. Annotate it on the web.');

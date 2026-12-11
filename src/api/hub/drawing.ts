@@ -36,7 +36,15 @@ const RefusalSchema = z.object({ id: z.string(), code: z.string(), reason: z.str
 export const DrawingPageSummarySchema = z.object({ id: z.string(), seq: z.number(), elementCount: z.number().optional(), sourcePageIndex: z.number().nullable().optional() }).loose();
 export type DrawingPageSummary = z.infer<typeof DrawingPageSummarySchema>;
 
-export const DrawingDocumentSchema = z.object({ id: z.string(), kind: z.string().optional(), pages: z.array(DrawingPageSummarySchema) }).loose();
+export const DrawingDocumentSchema = z
+  .object({
+    id: z.string(),
+    kind: z.string().optional(),
+    pages: z.array(DrawingPageSummarySchema),
+    /** A file's drawing: the file changed after its marks were made (its original's hash differs). */
+    sourceChanged: z.boolean().optional(),
+  })
+  .loose();
 export type DrawingDocument = z.infer<typeof DrawingDocumentSchema>;
 
 export const DrawingPageViewSchema = DrawingPageSummarySchema.extend({

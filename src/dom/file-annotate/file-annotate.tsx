@@ -11,9 +11,11 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import type { InkElementJson, InkModeName, PageInkCommand, PageInkState } from '@/dom/page-editor/commands';
 import { inkVars } from '@/dom/page-editor/theme-vars';
 import { colors } from '@/theme/tokens';
+import { parsePptx, type PptxDeck } from '@/vendor/files/pptx';
 import { InkLayer, useInk, useInkBusy, type InkElement } from '@/vendor/ink';
 
-import { assembleParts, fitScale, frameKey, renderDensity, type PageSize } from './file-pages';
+import { anchorScroll, assembleParts, clampZoom, fitScale, frameKey, pinchScroll, renderDensity, ZOOM_SETTLE_MS, type PageSize } from './file-pages';
+import { SlideView, type Urls } from './slide-view';
 
 /**
  * A PDF or a picture with pen ink on it, on a tablet (docs/SYSTEM_DESIGN.md §3, "File annotation"): the web's file
@@ -40,8 +42,8 @@ export type FileAnnotateHandle = {
 export type FileAnnotateProps = {
   /** The file's id: each page's frame is `file:<id>:<page>`, the web's canvas key. */
   fileId: string;
-  /** How the file is drawn: pdf.js, or one picture. */
-  kind: 'pdf' | 'image';
+  /** How the file is drawn: pdf.js, one picture, or a PowerPoint deck's slides (the web's slide preview). */
+  kind: 'pdf' | 'image' | 'slides';
   mediaType: string;
   /** `pen`: a pen draws; `draw`: a finger too; `off`: nothing draws (no ink here). */
   mode: InkModeName;
@@ -65,7 +67,7 @@ export type FileAnnotateProps = {
   ref?: Ref<FileAnnotateHandle>;
 };
 
-type Opened = { kind: 'pdf'; doc: PDFDocumentProxy } | { kind: 'image'; url: string };
+type Opened = { kind: 'pdf'; doc: PDFDocumentProxy } | { kind: 'image'; url: string } | { kind: 'slides'; deck: PptxDeck; urls: Urls };
 
 /** Room between pages, and round them, in CSS pixels. */
 const GAP = 16;
@@ -82,7 +84,7 @@ export default function FileAnnotate(props: FileAnnotateProps) {
   );
 }
 
-function FileAnnotateBody({ fileId, kind, mediaType, inkPagesMax, onReady, onOpened, onFailed, onPageNear, onPageShown, onInk, onInkState, onInkBusy, ref }: FileAnnotateProps) {
+function FileAnnotateBody({ fileId, kind, mediaType, mode, inkPagesMax, onReady, onOpened, onFailed, onPageNear, onPageShown, onInk, onInkState, onInkBusy, ref }: FileAnnotateProps) {
   const ink = useInk();
   const { replace, reset, drop, undo, redo, setTool, setStyle, restyleSelection, deleteSelection } = ink;
   const busy = useInkBusy();
@@ -169,11 +171,33 @@ function FileAnnotateBody({ fileId, kind, mediaType, inkPagesMax, onReady, onOpe
     let close = () => {};
     const fail = (error: unknown) => {
       if (!live) return;
-      const message = kind === 'pdf' ? "This PDF couldn't be opened." : "This picture couldn't be shown.";
+      const message = kind === 'pdf' ? "This PDF couldn't be opened." : kind === 'slides' ? "These slides couldn't be read." : "This picture couldn't be shown.";
       setFailed(message);
       latest.current.onFailed?.(error instanceof Error && error.message ? `${message} ${error.message}` : message);
     };
-    if (kind === 'image') {
+    if (kind === 'slides') {
+      // The web's reader: slide size and order, shapes, text and pictures; nothing in the file runs. One page per
+      // slide, every one the deck's size in its own units, as the web registers them.
+      const timer = setTimeout(() => {
+        try {
+          const deck = parsePptx(bytes);
+          if (!live) return;
+          if (!deck.slides.length) throw new Error('This presentation has no slides.');
+          const urls: Urls = {};
+          for (const [path, media] of Object.entries(deck.media)) urls[path] = URL.createObjectURL(new Blob([media.bytes as BlobPart], { type: media.mime }));
+          close = () => {
+            for (const url of Object.values(urls)) URL.revokeObjectURL(url);
+          };
+          const all = deck.slides.map(() => ({ width: deck.width, height: deck.height }));
+          setOpened({ kind: 'slides', deck, urls });
+          setSizes(all);
+          latest.current.onOpened?.(all);
+        } catch (error) {
+          fail(error);
+        }
+      }, 0);
+      close = () => clearTimeout(timer);
+    } else if (kind === 'image') {
       const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: mediaType }));
       close = () => URL.revokeObjectURL(url);
       const picture = new Image();
@@ -246,6 +270,12 @@ function FileAnnotateBody({ fileId, kind, mediaType, inkPagesMax, onReady, onOpe
   }, []);
 
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
+  // The same element for writing its scroll (state is never written to).
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const takeScroller = useCallback((node: HTMLDivElement | null) => {
+    scrollerRef.current = node;
+    setScroller(node);
+  }, []);
   const [width, setWidth] = useState(0);
   useEffect(() => {
     if (!scroller) return;
@@ -255,6 +285,102 @@ function FileAnnotateBody({ fileId, kind, mediaType, inkPagesMax, onReady, onOpe
     return () => observer.disconnect();
   }, [scroller]);
 
+  // Zoom: two fingers pinch and pan while fingers don't draw (a pen still draws). The pages are laid out at `zoom`
+  // as it changes; a PDF's pages are drawn again at the zoom once the pinch has settled, stretched until then.
+  const [zoom, setZoom] = useState(1);
+  const [renderZoom, setRenderZoom] = useState(1);
+  useEffect(() => {
+    const timer = setTimeout(() => setRenderZoom(zoom), ZOOM_SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [zoom]);
+  // Where a pinch wants the pages after its zoom is laid out: the point of the page that was under the fingers put
+  // back under them (or, between pages, the content point scaled), so a pinch zooms about the fingers.
+  type Anchor = { page: number; fx: number; fy: number; x: number; y: number } | { scroll: { left: number; top: number } };
+  const pendingScroll = useRef<Anchor | null>(null);
+  const placeAnchor = useCallback((node: HTMLDivElement, anchor: Anchor) => {
+    let next = 'scroll' in anchor ? anchor.scroll : null;
+    if (!next && 'page' in anchor) {
+      const page = node.querySelector<HTMLElement>(`[data-file-page="${anchor.page}"]`);
+      if (!page) return;
+      const box = node.getBoundingClientRect();
+      const at = page.getBoundingClientRect();
+      next = anchorScroll({ left: at.left - box.left + node.scrollLeft, top: at.top - box.top + node.scrollTop, width: at.width, height: at.height }, anchor);
+    }
+    if (!next) return;
+    node.scrollLeft = next.left;
+    node.scrollTop = next.top;
+  }, []);
+  useLayoutEffect(() => {
+    const anchor = pendingScroll.current;
+    const node = scrollerRef.current;
+    if (!node || !anchor) return;
+    pendingScroll.current = null;
+    placeAnchor(node, anchor);
+  }, [zoom, placeAnchor]);
+  const zoomRef = useRef(zoom);
+  useLayoutEffect(() => {
+    zoomRef.current = zoom;
+  }, [zoom]);
+  const fingersDraw = mode === 'draw';
+  useEffect(() => {
+    const node = scrollerRef.current;
+    if (!node || fingersDraw) return;
+    let pinch: { distance: number; zoom: number; left: number; top: number; x: number; y: number; page: { page: number; fx: number; fy: number } | null } | null = null;
+    const two = (event: TouchEvent) => {
+      const [a, b] = [event.touches[0]!, event.touches[1]!];
+      const box = node.getBoundingClientRect();
+      return { distance: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), x: (a.clientX + b.clientX) / 2 - box.left, y: (a.clientY + b.clientY) / 2 - box.top };
+    };
+    let zoomNow = 1;
+    const onStart = (event: TouchEvent) => {
+      if (event.touches.length !== 2) return;
+      const at = two(event);
+      if (at.distance < 1) return;
+      zoomNow = zoomRef.current;
+      // The page under the fingers, and where on it they are.
+      const box = node.getBoundingClientRect();
+      const under = document.elementFromPoint(box.left + at.x, box.top + at.y)?.closest<HTMLElement>('[data-file-page]');
+      const rect = under?.getBoundingClientRect();
+      const page = under && rect && rect.width > 0 && rect.height > 0 ? { page: Number(under.dataset.filePage), fx: (box.left + at.x - rect.left) / rect.width, fy: (box.top + at.y - rect.top) / rect.height } : null;
+      pinch = { distance: at.distance, zoom: zoomNow, left: node.scrollLeft, top: node.scrollTop, x: at.x, y: at.y, page };
+      event.preventDefault();
+    };
+    const onMove = (event: TouchEvent) => {
+      if (!pinch || event.touches.length < 2) return;
+      event.preventDefault();
+      const at = two(event);
+      const next = clampZoom((pinch.zoom * at.distance) / pinch.distance);
+      const anchor: Anchor = pinch.page ? { ...pinch.page, x: at.x, y: at.y } : { scroll: pinchScroll(pinch, { x: at.x, y: at.y, zoom: next }) };
+      if (next !== zoomNow) {
+        zoomNow = next;
+        pendingScroll.current = anchor;
+        setZoom(next);
+      } else {
+        // Two fingers moving together pan.
+        placeAnchor(node, anchor);
+      }
+    };
+    const onEnd = (event: TouchEvent) => {
+      if (event.touches.length < 2) pinch = null;
+    };
+    // iOS's own page zoom stays off: the pages zoom here.
+    const onGesture = (event: Event) => event.preventDefault();
+    const active = { passive: false } as const;
+    node.addEventListener('touchstart', onStart, active);
+    node.addEventListener('touchmove', onMove, active);
+    node.addEventListener('touchend', onEnd);
+    node.addEventListener('touchcancel', onEnd);
+    node.addEventListener('gesturestart', onGesture, active);
+    node.addEventListener('gesturechange', onGesture, active);
+    return () => {
+      node.removeEventListener('touchstart', onStart);
+      node.removeEventListener('touchmove', onMove);
+      node.removeEventListener('touchend', onEnd);
+      node.removeEventListener('touchcancel', onEnd);
+      node.removeEventListener('gesturestart', onGesture);
+      node.removeEventListener('gesturechange', onGesture);
+    };
+  }, [scroller, fingersDraw, placeAnchor]);
   const onChange = useCallback(
     (page: number, changed: InkElement[], input: 'pen' | 'pointer') => {
       mergePage(page, changed);
@@ -289,17 +415,22 @@ function FileAnnotateBody({ fileId, kind, mediaType, inkPagesMax, onReady, onOpe
       className="file-annotate"
       // In the web view the screen is the view; the web preview draws the component in place, inside its screen.
       style={{ position: IS_DOM ? 'fixed' : 'absolute', inset: 0, display: 'flex', flexDirection: 'column', background: colors.bg, WebkitUserSelect: 'none', userSelect: 'none', WebkitTouchCallout: 'none' } as CSSProperties}>
-      <div ref={setScroller} onScroll={onScroll} style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', WebkitOverflowScrolling: 'touch', padding: `${GAP}px 0 ${GAP * 6}px` } as CSSProperties}>
+      <div
+        ref={takeScroller}
+        onScroll={onScroll}
+        // One finger scrolls (both ways once zoomed in); the browser's own pinch stays off, as the pages zoom here.
+        style={{ flex: 1, overflowY: 'auto', overflowX: zoom > 1 ? 'auto' : 'hidden', touchAction: 'pan-x pan-y', WebkitOverflowScrolling: 'touch', padding: `${GAP}px 0 ${GAP * 6}px` } as CSSProperties}>
         {message ? <p style={{ color: failed ? colors.red : colors.mu, font: '15px -apple-system, system-ui, sans-serif', textAlign: 'center', margin: '40px 24px' }}>{message}</p> : null}
         {opened && sizes && width
           ? sizes.map((size, page) => {
-              const scale = fitScale(size, width - 2 * GAP, MAX_PAGE_WIDTH);
+              const fit = fitScale(size, width - 2 * GAP, MAX_PAGE_WIDTH);
               return (
                 <FilePage
                   key={page}
                   page={page}
                   size={size}
-                  scale={scale}
+                  scale={fit * zoom}
+                  renderScale={fit * renderZoom}
                   opened={opened}
                   root={scroller}
                   frameId={frameKey(fileId, page)}
@@ -320,7 +451,10 @@ function FileAnnotateBody({ fileId, kind, mediaType, inkPagesMax, onReady, onOpe
 type FilePageProps = {
   page: number;
   size: PageSize;
+  /** CSS pixels per page unit, at the zoom now. */
   scale: number;
+  /** The same once a pinch has settled: a PDF page is drawn at it (and stretched to `scale` meanwhile). */
+  renderScale: number;
   opened: Opened;
   root: HTMLElement | null;
   frameId: string;
@@ -332,8 +466,8 @@ type FilePageProps = {
   onChange: (page: number, changed: InkElement[], input: 'pen' | 'pointer') => void;
 };
 
-/** One page: drawn (pdf.js, or the picture) while it is near the screen, with its ink frame over it. */
-const FilePage = memo(function FilePage({ page, size, scale, opened, root, frameId, elements, kept, inkOn, onNear, onChange }: FilePageProps) {
+/** One page: drawn (pdf.js, the picture, or the slide) while it is near the screen, with its ink frame over it. */
+const FilePage = memo(function FilePage({ page, size, scale, renderScale, opened, root, frameId, elements, kept, inkOn, onNear, onChange }: FilePageProps) {
   const holder = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [isNear, setIsNear] = useState(false);
@@ -351,6 +485,7 @@ const FilePage = memo(function FilePage({ page, size, scale, opened, root, frame
   }, [isNear, inkOn, onNear, page]);
 
   // A PDF page renders while near, at the screen's density (within a pixel budget), and lets go of it when far.
+  // It renders off screen and is copied in when done, so a page drawn again at a new zoom never goes blank.
   useEffect(() => {
     if (opened.kind !== 'pdf') return;
     const target = canvas.current;
@@ -366,14 +501,20 @@ const FilePage = memo(function FilePage({ page, size, scale, opened, root, frame
       .getPage(page + 1)
       .then((pdfPage) => {
         if (!live) return;
-        setDrawn(false);
-        const viewport = pdfPage.getViewport({ scale: scale * renderDensity(size, scale, window.devicePixelRatio || 1) });
-        target.width = Math.floor(viewport.width);
-        target.height = Math.floor(viewport.height);
-        const task = pdfPage.render({ canvas: target, viewport });
+        if (target.width === 0) setDrawn(false);
+        const viewport = pdfPage.getViewport({ scale: renderScale * renderDensity(size, renderScale, window.devicePixelRatio || 1) });
+        const off = document.createElement('canvas');
+        off.width = Math.floor(viewport.width);
+        off.height = Math.floor(viewport.height);
+        const task = pdfPage.render({ canvas: off, viewport });
         cancel = () => task.cancel();
         return task.promise.then(() => {
-          if (live) setDrawn(true);
+          if (!live) return;
+          target.width = off.width;
+          target.height = off.height;
+          target.getContext('2d')?.drawImage(off, 0, 0);
+          off.width = 0;
+          setDrawn(true);
         });
       })
       .catch(() => undefined);
@@ -381,7 +522,7 @@ const FilePage = memo(function FilePage({ page, size, scale, opened, root, frame
       live = false;
       cancel();
     };
-  }, [opened, isNear, page, scale, size]);
+  }, [opened, isNear, page, renderScale, size]);
 
   const frameShown = inkOn && elements !== null && (isNear || kept);
   return (
@@ -391,6 +532,8 @@ const FilePage = memo(function FilePage({ page, size, scale, opened, root, frame
       style={{ position: 'relative', width: size.width * scale, height: size.height * scale, margin: `0 auto ${GAP}px`, background: '#ffffff', boxShadow: '0 1px 3px rgba(0, 0, 0, 0.4)' }}>
       {opened.kind === 'pdf' ? (
         <canvas ref={canvas} role="img" aria-label={`Page ${page + 1}`} style={{ display: 'block', width: '100%', height: '100%' }} />
+      ) : opened.kind === 'slides' ? (
+        isNear && opened.deck.slides[page] ? <SlideView deck={opened.deck} slide={opened.deck.slides[page]} urls={opened.urls} width={size.width * scale} /> : null
       ) : (
         <img src={opened.url} alt="" draggable={false} style={{ display: 'block', width: '100%', height: '100%' }} />
       )}

@@ -181,6 +181,11 @@
       "to": "src/vendor/handwriting/teach.ts",
       "from": "apps/hub-web/components/handwriting/teach.ts",
       "sha256": "9c8873c4e26a8caf77cdcd358f2c9ac6a34498e865abb3a118a1d5395ce6b229"
+    },
+    {
+      "to": "src/vendor/files/pptx.ts",
+      "from": "apps/hub-web/lib/files/pptx.ts",
+      "sha256": "6a314340f8db0d1262c515fdf3a777a77e363848b09c973c31e99309493833d6"
     }
   ]
 }
