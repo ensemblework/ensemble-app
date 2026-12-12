@@ -33,7 +33,7 @@ function mount(inbox: PageInkInbox) {
   const render = () =>
     act(async () => {
       root ??= createRoot(container);
-      root.render(<PageInkHost frameId="page:p-1:0" mode="pen" editor={editor} wrapper={wrapper} body={body} controllerRef={controllerRef} inbox={inbox} onInkBusy={(next) => busy.push(next)} />);
+      root.render(<PageInkHost frameId="page:p-1:0" mode="pen" pencilTypes={false} editor={editor} wrapper={wrapper} body={body} controllerRef={controllerRef} inbox={inbox} onInkBusy={(next) => busy.push(next)} />);
     });
   return {
     render,

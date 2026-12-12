@@ -1,4 +1,4 @@
-// Vendored from ensemblework/ensemble@82e713ec4216db26b032cf072d5769aac1ec87fe apps/hub-web/components/editor/page-ink/anchors.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
+// Vendored from ensemblework/ensemble@4616d20bdad15e7f0572bf69a636372fe5ba7e48 apps/hub-web/components/editor/page-ink/anchors.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
 import type { Node as PMNode } from "@tiptap/pm/model";
 import type { EditorView } from "@tiptap/pm/view";
 import { QUOTE_CONTEXT_MAX, QUOTE_MAX, findLineIndex, storableSlice, type AnchorFrame, type AnchorLine, type Extent, type TextAnchor, type WordBox } from "@/vendor/drawing";
@@ -426,21 +426,24 @@ export function findLine(lines: readonly BlockLineAt[], line: AnchorLine): numbe
 
 /**
  * The line a stroke shares with a note it is part of, among `notes` beside the same block (each with the index of
- * its line, or null for none): a stroke of the same burst of writing (`recent`: anchored a moment ago, or moved with
- * it) whose box comes within `gap` of the stroke's (`strokeGroupGap`), or any note the stroke overlaps vertically
- * (the middle of one within the other's height); the nearest of those. Undefined when none is: the stroke takes the
- * line nearest it. So a note written in one go over two of a list's lines stays one, beside its first, while notes
- * written apart beside neighbouring items (26 px apart in a list) keep their own lines.
+ * its line, or null for none), the nearest of those that qualify; undefined when none does, and the stroke takes the
+ * line nearest it. A note qualifies when it is within `gap` of the stroke across (`strokeGroupGap`; a tick in the
+ * left gutter is not part of a brace in the right margin) and either overlaps it vertically (the middle of one within
+ * the other's height) or is of the same burst of writing (`recent`: anchored a moment ago, or moved with it) with two
+ * strokes or more already (`strokes`) and within `gap` down. So a note written in one go over two of a list's lines
+ * stays one, beside its first, while notes and quick ticks beside neighbouring items keep their own lines.
  */
-export function sharedLine(box: Extent, notes: ReadonlyArray<{ box: Extent; line: number | null; recent?: boolean }>, gap: number): number | null | undefined {
+export function sharedLine(box: Extent, notes: ReadonlyArray<{ box: Extent; line: number | null; recent?: boolean; strokes?: number }>, gap: number): number | null | undefined {
   const middle = (extent: Extent) => (extent.minY + extent.maxY) / 2;
   const within = (y: number, extent: Extent) => y >= extent.minY && y <= extent.maxY;
   let best: { line: number | null; distance: number } | undefined;
   for (const note of notes) {
     const dx = Math.max(0, note.box.minX - box.maxX, box.minX - note.box.maxX);
     const dy = Math.max(0, note.box.minY - box.maxY, box.minY - note.box.maxY);
+    if (dx > gap) continue;
     const overlaps = within(middle(box), note.box) || within(middle(note.box), box);
-    if (!overlaps && !(note.recent && dx <= gap && dy <= gap)) continue;
+    const burst = Boolean(note.recent) && (note.strokes ?? 1) >= 2 && dy <= gap;
+    if (!overlaps && !burst) continue;
     const distance = Math.hypot(dx, dy);
     if (!best || distance < best.distance) best = { line: note.line, distance };
   }

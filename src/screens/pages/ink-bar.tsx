@@ -1,17 +1,17 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AccessibilityInfo, StyleSheet, View, type AccessibilityActionEvent, type LayoutChangeEvent } from 'react-native';
+import { AccessibilityInfo, Platform, StyleSheet, View, type AccessibilityActionEvent, type LayoutChangeEvent } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { useAdaptive } from '@/components/adaptive';
 import type { InkModeName, PageInkCommand, PageInkState } from '@/dom/page-editor/commands';
-import { setDeviceDrawingTools } from '@/stores/drawing-tools';
+import { setDeviceDrawingTools, useDeviceDrawingTools } from '@/stores/drawing-tools';
 import { space } from '@/theme';
 import { haptics } from '@/utils/haptics';
 
 import { barOrigin, defaultPlace, isVertical, MOVE_ACTIONS, placeKey, snapPlace, useInkBarPlaces, type BarArea, type BarContext, type BarPlace, type Size } from './ink-bar-place';
-import { barLayout, InkPill, PageInkPalette, PageInkRow, styledTool, type InkPaper } from './page-ink-tools';
+import { barLayout, InkPill, offersPencilTypes, PageInkPalette, PageInkRow, styledTool, type InkPaper } from './page-ink-tools';
 import { showPagesSnackbar } from './pages-snackbar';
 
 /**
@@ -24,6 +24,8 @@ import { showPagesSnackbar } from './pages-snackbar';
  */
 
 const BESIDE = space.xs;
+/** Scribble (a pen's writing typed as text) is an iPad's: only there does the bar offer "Pencil types text here". */
+export const IPAD = Platform.OS === 'ios' && Platform.isPad;
 /** A press this soon after a drag ends belongs to the drag. */
 const AFTER_DRAG_MS = 350;
 
@@ -85,10 +87,14 @@ export function InkBar({ context, area: givenArea, shown, state, mode, onCommand
   const barShown = shown && Boolean(state);
   if (paletteOpen && (!barShown || folded)) setPaletteOpen(false);
 
+  // "Pencil types text here": a page's text on an iPad, once a pen was seen (the web's rule), kept on this device.
+  const pencilOffered = Boolean(state && offersPencilTypes(state, IPAD));
+  const pencilOn = useDeviceDrawingTools((device) => device.pencilTypes);
+  const setPencilOn = useDeviceDrawingTools((device) => device.setPencilTypes);
   const room = screen ? (vertical ? screen.height - area.top - area.bottom : screen.width - area.left - area.right) : 0;
   const layout = useMemo(
-    () => barLayout({ room, vertical, draw: mode === 'draw', inlineAllowed: !(compactTop && place.edge === 'top'), tool: state ? styledTool(state) : 'pen' }),
-    [room, vertical, mode, compactTop, place.edge, state],
+    () => barLayout({ room, vertical, draw: mode === 'draw', inlineAllowed: !(compactTop && place.edge === 'top'), tool: state ? styledTool(state) : 'pen', pencil: pencilOffered }),
+    [room, vertical, mode, compactTop, place.edge, state, pencilOffered],
   );
 
   const x = useSharedValue(0);
@@ -242,6 +248,7 @@ export function InkBar({ context, area: givenArea, shown, state, mode, onCommand
         onHide={hideDrawingTools}
         onBackground={onBackground}
         paper={paper}
+        pencilTypes={pencilOffered ? { on: pencilOn, onChange: guard(setPencilOn) } : undefined}
         moves={MOVE_ACTIONS.map(({ label, place: to }) => ({ label, checked: to.edge === place.edge, onPress: () => moveTo(to) }))}
       />
     )

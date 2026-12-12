@@ -141,6 +141,12 @@ export type PageInkState = {
    */
   eraser?: InkEraserMode;
   eraserModes?: readonly InkEraserMode[];
+  /** The tool picked before the one in hand: tapping the tool in hand again goes back to it (the web's quick switch). */
+  previousTool?: InkToolName | null;
+  /** A tool a pen's own buttons hold for now (its eraser end, its barrel button): shown in hand meanwhile. */
+  heldTool?: InkToolName | null;
+  /** The page has text a pen could write into: on an iPad the bar offers "Pencil types text here". */
+  pencilText?: boolean;
 };
 
 /** Whole strokes the eraser touches, or only the parts of strokes under it. */
@@ -149,6 +155,8 @@ export type InkEraserMode = 'stroke' | 'pixel';
 /** The native tool row's commands to the page's ink layer. */
 export type PageInkCommand =
   | { type: 'tool'; tool: InkToolName }
+  /** The tool in hand tapped again: back to the one before it (the web's `toggleTool`). */
+  | { type: 'toggleTool' }
   /** The eraser's kind; a layer that erases whole strokes only ignores it. */
   | { type: 'eraser'; mode: InkEraserMode }
   | { type: 'style'; tool: InkDrawingTool; color?: string; width?: number; restyleSelection?: boolean }

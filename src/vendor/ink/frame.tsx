@@ -1,4 +1,4 @@
-// Vendored from ensemblework/ensemble@82e713ec4216db26b032cf072d5769aac1ec87fe apps/hub-web/components/ink/frame.tsx by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
+// Vendored from ensemblework/ensemble@4616d20bdad15e7f0572bf69a636372fe5ba7e48 apps/hub-web/components/ink/frame.tsx by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
 import { type ReactNode, type RefObject, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { type Bounds, type FreedrawElement, type InkAnchor, type InkElement, type Point, isFreedraw, isHighlighter } from "./element";
 import { useHubScheme, useInkContext } from "./context";

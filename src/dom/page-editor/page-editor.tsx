@@ -73,7 +73,7 @@ export type PageEditorProps = {
    * `draw`: the page's Draw control, so a finger draws too; `off`: read only). Absent, the page has no ink and none
    * of it runs (its code still loads with the editor). Its elements come through the handle (`inkLoad`).
    */
-  ink?: { frameId: string; mode: InkModeName } | null;
+  ink?: { frameId: string; mode: InkModeName; pencilTypes?: boolean } | null;
   /** The person drew, erased or moved ink: whole elements, `version + 1`, for the sync. */
   onInk?: (changed: InkElementJson[], input: 'pen' | 'pointer') => void | Promise<void>;
   /** The ink's tool state, for the native tool row. */
@@ -388,6 +388,7 @@ export default function PageEditor(props: PageEditorProps) {
         <PageInkHost
           frameId={ink.frameId}
           mode={ink.mode as InkMode}
+          pencilTypes={ink.pencilTypes ?? false}
           editor={editor}
           wrapper={rootElement}
           body={bodyElement}

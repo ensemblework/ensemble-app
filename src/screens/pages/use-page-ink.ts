@@ -4,7 +4,7 @@ import { AppState } from 'react-native';
 import type { DrawingTarget, StoredElement } from '@/api/hub/drawing';
 import type { DrawingSync, SaveStatus } from '@/api/hub/drawing-sync';
 import { useModuleOn } from '@/api/hub/shell';
-import { useDeviceDrawingToolsOn } from '@/stores/drawing-tools';
+import { useDeviceDrawingTools, useDeviceDrawingToolsOn } from '@/stores/drawing-tools';
 import type { PageTarget } from '@/api/hub/pages';
 import type { InkElementJson, InkModeName, PageEditorHandle, PageInkCommand, PageInkState } from '@/dom/page-editor/commands';
 import { haptics } from '@/utils/haptics';
@@ -80,6 +80,7 @@ export function usePageInk(options: { target: PageTarget; editable: boolean; has
   const drawings = useModuleOn('drawings');
   // Drawing tools hidden on this device: the ink still shows (view only), and nothing starts it here.
   const tools = useDeviceDrawingToolsOn();
+  const pencilTypes = useDeviceDrawingTools((device) => device.pencilTypes);
   // No editor on the screen (a task with notes only): nothing to show ink in, so nothing is read.
   const syncTarget = useMemo(() => (drawings && hasEditor ? inkTargetFor(target) : null), [drawings, hasEditor, target]);
   const lastInput = useRef<'pen' | 'pointer' | undefined>(undefined);
@@ -210,7 +211,7 @@ export function usePageInk(options: { target: PageTarget; editable: boolean; has
   const onInkMode = useCallback((next: InkModeName) => setDraw(next === 'draw'), [setDraw]);
   const command = useCallback((next: PageInkCommand) => editor.current?.inkCommand(next), [editor]);
 
-  const ink = useMemo(() => (active ? { frameId: inkFrameId(target), mode } : null), [active, target, mode]);
+  const ink = useMemo(() => (active ? { frameId: inkFrameId(target), mode, pencilTypes } : null), [active, target, mode, pencilTypes]);
   // The tool row shows once a pen has touched this page, or while Draw is on (never with the device's tools hidden).
   const toolsShown = Boolean(active && editable && tools && state && (state.penSeen || mode === 'draw'));
   const shownStatus: SaveStatus | null = active && loaded ? status : null;

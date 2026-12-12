@@ -160,6 +160,7 @@ const ICONS = {
   inkBackground: { sf: 'square.grid.3x3', md: 'grid-on' },
   inkCollapse: { sf: 'arrow.down.right.and.arrow.up.left', md: 'close-fullscreen' },
   inkHide: { sf: 'pencil.slash', md: 'edit-off' },
+  pencilTypes: { sf: 'character.cursor.ibeam', md: 'text-fields' },
 } as const satisfies Record<string, { sf: SFSymbol; md: MaterialName }>;
 
 export type IconName = keyof typeof ICONS;

@@ -10,4 +10,5 @@ export { default as Lasso } from 'lucide-react/icons/lasso';
 export { default as Pointer } from 'lucide-react/icons/pointer';
 export { default as Redo2 } from 'lucide-react/icons/redo-2';
 export { default as Trash2 } from 'lucide-react/icons/trash-2';
+export { default as Type } from 'lucide-react/icons/type';
 export { default as Undo2 } from 'lucide-react/icons/undo-2';

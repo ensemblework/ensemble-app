@@ -3,7 +3,7 @@ import { StyleSheet } from 'react-native';
 
 import type { PageInkCommand, PageInkState } from '@/dom/page-editor/commands';
 
-import { barLayout, barMenu, INK_ROW_MARGIN, LostInkBar, PageInkRow, PageInkStatus, shownInk, styleCommands, styledTool, toolAfterTap } from './page-ink-tools';
+import { barLayout, barMenu, INK_ROW_MARGIN, LostInkBar, offersPencilTypes, PageInkRow, PageInkStatus, shownInk, styleCommands, styledTool, toolAfterTap } from './page-ink-tools';
 
 jest.mock('@/utils/haptics', () => ({ haptics: { tap: () => undefined, select: () => undefined } }));
 
@@ -30,13 +30,35 @@ test('the bar offers the colours of the pen or highlighter in hand, as the dark 
   expect(shownInk('#ffd43b', 'highlighter')).toBe('#ffd43b');
 });
 
-test('the quick switch: the tool in hand tapped again goes to the eraser, and the eraser back to the pen in hand', () => {
-  expect(toolAfterTap({ tool: 'pen', drawingTool: 'pen' }, 'pen')).toBe('eraser');
-  expect(toolAfterTap({ tool: 'highlighter', drawingTool: 'highlighter' }, 'highlighter')).toBe('eraser');
+test("the quick switch is the web's: the tool in hand tapped again goes back to the one before it", () => {
+  // Pen, then eraser: tapping the eraser goes back to the pen, and the pen (eraser before it) to the eraser.
+  expect(toolAfterTap({ tool: 'eraser', drawingTool: 'pen', previousTool: 'pen' }, 'eraser')).toBe('pen');
+  expect(toolAfterTap({ tool: 'pen', drawingTool: 'pen', previousTool: 'eraser' }, 'pen')).toBe('eraser');
+  // The lasso goes back to whatever was before it.
+  expect(toolAfterTap({ tool: 'lasso', drawingTool: 'pen', previousTool: 'highlighter' }, 'lasso')).toBe('highlighter');
+  // Nothing before: to the eraser, and from the eraser to the pen or highlighter in hand.
+  expect(toolAfterTap({ tool: 'highlighter', drawingTool: 'highlighter', previousTool: null }, 'highlighter')).toBe('eraser');
   expect(toolAfterTap({ tool: 'eraser', drawingTool: 'highlighter' }, 'eraser')).toBe('highlighter');
-  expect(toolAfterTap({ tool: 'lasso', drawingTool: 'pen' }, 'lasso')).toBe('pen');
   // Another tool is just that tool.
   expect(toolAfterTap({ tool: 'pen', drawingTool: 'pen' }, 'lasso')).toBe('lasso');
+});
+
+test('"Pencil types text here" is offered on an iPad page once a pen was seen, in the bar where it fits', () => {
+  expect(offersPencilTypes({ pencilText: true, penSeen: true }, true)).toBe(true);
+  expect(offersPencilTypes({ pencilText: true, penSeen: true }, false)).toBe(false);
+  expect(offersPencilTypes({ pencilText: false, penSeen: true }, true)).toBe(false);
+  expect(offersPencilTypes({ pencilText: true, penSeen: false }, true)).toBe(false);
+  // An iPad's bar has room for it; a short upright one puts it in the menu, before Done or the arrows go.
+  expect(barLayout({ room: 700, vertical: false, draw: true, inlineAllowed: false, pencil: true })).toMatchObject({ pencil: 'bar', done: 'words', undo: true, redo: true });
+  const short = barLayout({ room: 400, vertical: true, draw: true, pencil: true });
+  expect(short).toMatchObject({ pencil: 'menu', undo: true, redo: true });
+  const toggle = jest.fn();
+  const menu = barMenu({ state, mode: 'draw', layout: short, send: noop, onDone: noop, onCollapse: noop, onHide: noop, pencilTypes: { on: true, onChange: toggle } });
+  const item = menu.flatMap((group) => group.items).find((entry) => entry.label === 'Pencil types text here')!;
+  expect(item.checked).toBe(true);
+  item.onPress();
+  expect(toggle).toHaveBeenCalledWith(false);
+  expect(barLayout({ room: 700, vertical: false, draw: false }).pencil).toBeNull();
 });
 
 test('a colour picked while erasing picks the pen back up; with strokes selected it restyles them instead', () => {
@@ -130,10 +152,8 @@ test('the tools are a radio group with the one in hand selected; tapping it agai
   expect(screen.queryByRole('button', { name: 'Done drawing' })).toBeNull();
   await fireEvent.press(screen.getByRole('radio', { name: 'Eraser' }));
   await fireEvent.press(screen.getByRole('radio', { name: 'Highlighter' }));
-  expect(commands).toEqual([
-    { type: 'tool', tool: 'eraser' },
-    { type: 'tool', tool: 'eraser' },
-  ]);
+  // Another tool is picked; the tool in hand tapped again is the layer's own switch (it knows the tool before).
+  expect(commands).toEqual([{ type: 'tool', tool: 'eraser' }, { type: 'toggleTool' }]);
   // No keyboard-shortcut hints on a touch screen.
   expect(screen.queryByText(/⌘|Ctrl|Shift/)).toBeNull();
 
@@ -183,4 +203,10 @@ test('the ink status says what is wrong, and offers Try again when the ink could
   await screen.rerender(<PageInkStatus lost={1} problem={null} failed={false} onShow={noop} onDelete={noop} />);
   expect(screen.getByRole('button', { name: 'Show the lost mark' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Try showing the ink again' })).toBeNull();
+});
+
+test("a tool a pen's own button holds shows in hand while held", async () => {
+  await render(<PageInkRow state={{ ...state, tool: 'pen', drawingTool: 'pen', heldTool: 'eraser' }} mode="pen" layout={barLayout({ room: 700, vertical: false, draw: false })} paletteOpen={false} onPalette={noop} onCommand={noop} onDone={noop} onCollapse={noop} onHide={noop} />);
+  expect(screen.getByRole('radio', { name: 'Eraser' })).toBeSelected();
+  expect(screen.getByRole('radio', { name: 'Pen' })).not.toBeSelected();
 });
