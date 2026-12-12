@@ -3,6 +3,7 @@ import type { RefObject } from 'react';
 import { AppState } from 'react-native';
 
 import type { PageEditorHandle, PageInkLoad, PageInkState } from '@/dom/page-editor/commands';
+import { setDeviceDrawingTools } from '@/stores/drawing-tools';
 
 import { INK_RESEND_MS, INK_SEND_TRIES, inkFrameId, inkModeFor, inkParts, inkTargetFor, usePageInk, wholeInkOnReady } from './use-page-ink';
 
@@ -287,4 +288,23 @@ test('Draw ends with the ink: drawings turned off while Draw is on gives the pag
   await rerender(props(editor, { hasEditor: false }));
   await rerender(props(editor));
   expect([result.current.active, result.current.draw]).toEqual([true, false]);
+});
+
+test('drawing tools hidden on this device: the ink still shows, read only, and nothing starts it here', async () => {
+  const editor = handle();
+  const { result } = await renderHook((next: ReturnType<typeof props>) => usePageInk(next), { initialProps: props(editor) });
+  const state: PageInkState = { mode: 'pen', tool: 'pen', drawingTool: 'pen', styles: { pen: { color: '#1e1e1e', width: 0.5 }, highlighter: { color: '#ffd43b', width: 2.5 } }, penSeen: true, canUndo: false, canRedo: false, selection: 0, lost: 0 };
+  await act(async () => result.current.onInkState(state));
+  await act(async () => result.current.setDraw(true));
+  expect([result.current.tools, result.current.mode, result.current.toolsShown]).toEqual([true, 'draw', true]);
+  // Hidden (Settings, or the bar's menu): Draw ends, a pen is a finger ('off'), and the bar goes; the ink stays.
+  await act(async () => setDeviceDrawingTools(false));
+  expect([result.current.tools, result.current.draw, result.current.mode, result.current.toolsShown]).toEqual([false, false, 'off', false]);
+  expect([result.current.active, result.current.ink?.mode]).toEqual([true, 'off']);
+  // Draw can't come back while hidden; Undo in the toast shows them again, with Draw off.
+  await act(async () => result.current.setDraw(true));
+  expect(result.current.mode).toBe('off');
+  await act(async () => setDeviceDrawingTools(true));
+  expect([result.current.tools, result.current.toolsShown]).toEqual([true, true]);
+  expect(inkModeFor(true, false, false)).toBe('off');
 });

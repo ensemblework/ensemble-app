@@ -1,4 +1,4 @@
-import type { Href } from 'expo-router';
+import { router, type Href } from 'expo-router';
 import { useMemo } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 
@@ -9,7 +9,9 @@ import { useRuns } from '@/api/hub/runs';
 import { clockTime, routineRow, runRow, runsSummary } from '@/api/hub/runs-view';
 import { AppText } from '@/components/app-text';
 import { Icon, type IconName } from '@/components/icon';
-import { TabRootHeader, useInSidebar, useIsOpenBeside, useOpenDetail } from '@/components/split-view';
+import { openInTab, TabRootHeader, useInSidebar, useIsOpenBeside, useOpenDetail } from '@/components/split-view';
+import { useWhiteboardsOn } from '@/api/hub/whiteboards';
+import { useDeviceDrawingToolsOn } from '@/stores/drawing-tools';
 import { colors, radius, space } from '@/theme';
 import { haptics } from '@/utils/haptics';
 
@@ -45,6 +47,9 @@ export function MoreScreen() {
   }, [routines.data]);
 
   const filesLine = files.data ? `${files.data.length} ${files.data.length === 1 ? 'file' : 'files'} · view only for code` : 'Documents, and code to read';
+  const whiteboardsOn = useWhiteboardsOn();
+  const drawingTools = useDeviceDrawingToolsOn();
+  const whiteboardsShelved = whiteboardsOn && !drawingTools;
   const recapLine = recap.data ? `Week ${isoWeek(recap.data.start)} is ready` : 'This week';
 
   return (
@@ -62,6 +67,9 @@ export function MoreScreen() {
           <SectionLabel title="Optional" />
           <Card style={{ overflow: 'hidden' }}>
             <MoreRow href="/more/recap" icon="recap" title="Weekly recap" subtitle={recapLine} />
+            {/* With drawing tools hidden on this device the Whiteboards view leaves Pages (the web keeps the Whiteboard
+                out of its main row then, in All tools): the boards stay a row away, in the Pages tab. */}
+            {whiteboardsShelved ? <MoreRow href={WHITEBOARDS} icon="draw" title="Whiteboards" subtitle="Drawing tools are hidden on this device" divider elsewhere /> : null}
           </Card>
         </View>
       </ScrollView>
@@ -70,7 +78,10 @@ export function MoreScreen() {
 }
 
 /** One More row (`.crow`): icon box, title, subtitle, chevron. */
-function MoreRow({ href, icon, title, subtitle, divider }: { href: Href; icon: IconName; title: string; subtitle: string; divider?: boolean }) {
+const WHITEBOARDS: Href = '/pages/whiteboards';
+
+/** `elsewhere`: the row opens a screen of another tab (in that tab, as Today's links do), never beside this list. */
+function MoreRow({ href, icon, title, subtitle, divider, elsewhere }: { href: Href; icon: IconName; title: string; subtitle: string; divider?: boolean; elsewhere?: boolean }) {
   // On an iPad the list sits beside what it opens, as in iPad Settings: the open row is marked and has no chevron.
   const open = useOpenDetail();
   const inSidebar = useInSidebar();
@@ -82,7 +93,8 @@ function MoreRow({ href, icon, title, subtitle, divider }: { href: Href; icon: I
         accessibilityState={{ selected }}
         onPress={() => {
           haptics.tap();
-          open(href);
+          if (elsewhere) openInTab(href, () => router.push(href));
+          else open(href);
         }}
         style={({ pressed }) => ({
           flexDirection: 'row',
@@ -105,7 +117,7 @@ function MoreRow({ href, icon, title, subtitle, divider }: { href: Href; icon: I
             {subtitle}
           </AppText>
         </View>
-        {inSidebar ? null : <Icon name="chevronRight" size={16} color={colors.mu2} />}
+        {inSidebar && !elsewhere ? null : <Icon name="chevronRight" size={16} color={colors.mu2} />}
     </Pressable>
   );
 }

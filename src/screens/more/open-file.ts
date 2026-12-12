@@ -7,8 +7,8 @@ import { Alert, useWindowDimensions } from 'react-native';
 import { downloadDocument, type FileRecord } from '@/api/hub/documents';
 import { fileExtension, fileGroup, formatBytes } from '@/api/hub/documents-view';
 import { annotationKind } from '@/api/hub/file-ink';
-import { useModuleOn } from '@/api/hub/shell';
 import { TABLET_SHORT_SIDE } from '@/components/tablet-rotation';
+import { useDrawingTools } from '@/stores/drawing-tools';
 
 import { showActionSheet } from './web';
 
@@ -21,13 +21,14 @@ import { showActionSheet } from './web';
  * Quick Look is `File.preview` from expo-file-system (in Expo Go). The mockup's
  * "Open in Files" needs native code the app does not have; Share offers "Open in".
  * On a tablet, a PDF or a picture also offers Annotate first: the file opens in the
- * app with pen ink on it (`/annotate/[id]`), with the drawings module on.
+ * app with pen ink on it (`/annotate/[id]`), with the drawings module on and drawing tools shown on this device.
  */
 export function useOpenFile() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const window = useWindowDimensions();
-  const drawings = useModuleOn('drawings');
-  const annotates = drawings && canAnnotateOn(window.width, window.height);
+  // Annotate needs the drawings module and this device's drawing tools (hidden here, the file opens as any other).
+  const drawingTools = useDrawingTools();
+  const annotates = drawingTools && canAnnotateOn(window.width, window.height);
 
   const act = useCallback(async (file: FileRecord, action: 'look' | 'save' | 'share') => {
     setBusyId(file.id);

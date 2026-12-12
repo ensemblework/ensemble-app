@@ -15,9 +15,11 @@ import { useHeaderOverlap } from '@/components/header-overlap';
 import type { InkModeName, PageInkState } from '@/dom/page-editor/commands';
 import FileAnnotate, { type FileAnnotateHandle } from '@/dom/file-annotate/file-annotate';
 import { base64Parts } from '@/dom/file-annotate/file-pages';
+import { useDeviceDrawingToolsOn } from '@/stores/drawing-tools';
 import { colors, radius, space } from '@/theme';
 
-import { PageInkPalette, PageInkRow, PageInkStatus } from '../pages/page-ink-tools';
+import { InkBar } from '../pages/ink-bar';
+import { PageInkStatus } from '../pages/page-ink-tools';
 import { PagesSnackbar } from '../pages/pages-snackbar';
 import { drawingScope } from '../pages/use-whiteboard-sync';
 import { useFileInk, type FileInkSummary } from './use-file-ink';
@@ -93,9 +95,10 @@ function Annotation({ file, kind }: { file: FileRecord; kind: 'pdf' | 'image' | 
   const [shownPage, setShownPage] = useState(0);
   const [inkState, setInkState] = useState<PageInkState | null>(null);
   const [draw, setDraw] = useState(false);
-  const [paletteOpen, setPaletteOpen] = useState(false);
+  // Drawing tools hidden on this device (from the bar's menu, say): the marks still show, and nothing draws.
+  const tools = useDeviceDrawingToolsOn();
   const inkOn = drawings && pageCount <= FILE_INK_PAGES_MAX;
-  const mode: InkModeName = inkOn ? (draw ? 'draw' : 'pen') : 'off';
+  const mode: InkModeName = inkOn && tools ? (draw ? 'draw' : 'pen') : 'off';
 
   const { ready: inkReady, opened: inkOpened } = fileInk;
   const onReady = useCallback(
@@ -124,7 +127,7 @@ function Annotation({ file, kind }: { file: FileRecord; kind: 'pdf' | 'image' | 
     parts.forEach((part, index) => editor.current?.filePart(transfer, index, parts.length, part));
   }, [instance, bytes.data]);
 
-  const toolsShown = Boolean(inkOn && inkState && (inkState.penSeen || mode === 'draw'));
+  const toolsShown = Boolean(inkOn && tools && inkState && (inkState.penSeen || mode === 'draw'));
   const problem = inkProblem(fileInk.summary);
   useEffect(() => {
     if (problem) AccessibilityInfo.announceForAccessibility(problem);
@@ -133,7 +136,7 @@ function Annotation({ file, kind }: { file: FileRecord; kind: 'pdf' | 'image' | 
   const command = useCallback((next: Parameters<FileAnnotateHandle['inkCommand']>[0]) => editor.current?.inkCommand(next), []);
 
   // Draw: a finger draws too (a pen draws without it). Shown once the file is open and takes ink.
-  const headerRight = inkOn && pageCount > 0 ? () => <GlassButton icon="draw" label="Draw" selected={draw} onPress={() => setDraw((on) => !on)} /> : undefined;
+  const headerRight = inkOn && tools && pageCount > 0 ? () => <GlassButton icon="draw" label="Draw" selected={draw} onPress={() => setDraw((on) => !on)} /> : undefined;
   const header: ReactNode = <Stack.Screen options={{ title: file.filename, headerTitle: file.filename, headerRight }} />;
 
   const loadError = bytes.isError ? (bytes.error instanceof Error ? bytes.error.message : "The file couldn't be downloaded.") : null;
@@ -169,14 +172,18 @@ function Annotation({ file, kind }: { file: FileRecord; kind: 'pdf' | 'image' | 
         />
       </View>
 
-      {/* The tool row floats under the header at its trailing end, under Draw, and takes no room from the pages. */}
-      {toolsShown || problem ? (
-        <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, top: headerHeight + space.sm, alignItems: 'flex-end', paddingHorizontal: space.lg, gap: space.xs }}>
-          {toolsShown && inkState ? <PageInkRow state={inkState} mode={mode} paletteOpen={paletteOpen} onPalette={setPaletteOpen} onCommand={command} onDone={() => setDraw(false)} paper="light" /> : null}
-          {toolsShown && inkState && paletteOpen ? <PageInkPalette state={inkState} onCommand={command} paper="light" /> : null}
-          {problem ? <PageInkStatus lost={0} problem={problem} failed={fileInk.summary.loadFailed || fileInk.summary.status === 'failed'} onShow={() => undefined} onDelete={() => undefined} onRetry={fileInk.summary.loadFailed ? fileInk.retryLoad : undefined} /> : null}
-        </View>
-      ) : null}
+      {/* The pen bar floats under the header at its trailing end, under Draw, until moved, and takes no room from the pages. */}
+      <InkBar
+        context="file"
+        area={{ top: headerHeight + space.sm, bottom: space.xl + 40, left: space.lg, right: space.lg }}
+        shown={toolsShown}
+        state={inkState}
+        mode={mode}
+        onCommand={command}
+        onDone={() => setDraw(false)}
+        paper="light"
+        status={problem ? <PageInkStatus lost={0} problem={problem} failed={fileInk.summary.loadFailed || fileInk.summary.status === 'failed'} onShow={() => undefined} onDelete={() => undefined} onRetry={fileInk.summary.loadFailed ? fileInk.retryLoad : undefined} /> : null}
+      />
 
       {pageCount > 1 ? (
         <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: space.xl, alignItems: 'center' }}>

@@ -18,6 +18,8 @@ import { liveInk, summarise, useFileInk } from './use-file-ink';
  * to their page, and the screen says when ink isn't saved.
  */
 
+// The pen bar (Reanimated and Gesture Handler) is tested on its own.
+jest.mock('../pages/ink-bar', () => ({ InkBar: () => null, useInkBarPlace: () => ({ edge: 'top', along: 1 }) }));
 jest.mock('@/api/config', () => ({ config: { useMocks: true, apiUrl: 'https://hub.test' } }));
 jest.mock('@/api/hub/drawing-outbox-store', () => ({ deviceOutbox: null }));
 jest.mock('@/screens/pages/pages-snackbar', () => ({ showPagesSnackbar: jest.fn() }));

@@ -1,51 +1,52 @@
-import { Pressable, View } from 'react-native';
+import { useState, type ReactNode } from 'react';
+import { AccessibilityInfo, Pressable, View, type AccessibilityActionEvent, type StyleProp, type ViewStyle } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 
 import { AppText } from '@/components/app-text';
 import { GlassSurface } from '@/components/glass-surface';
 import { Icon, type IconName } from '@/components/icon';
 import type { InkDrawingTool, InkModeName, InkToolName, PageInkCommand, PageInkState } from '@/dom/page-editor/commands';
+import { ActionMenu, type MenuGroup, type MenuItem } from '@/screens/node-create/action-menu';
 import { colors, radius, space } from '@/theme';
 import { haptics } from '@/utils/haptics';
-import { darkInk } from '@/vendor/drawing';
+import { darkInk, strokeSvgPath } from '@/vendor/drawing';
 import { HIGHLIGHTER_COLORS, HIGHLIGHTER_WIDTHS, PEN_COLORS, PEN_WIDTHS } from '@/vendor/ink/theme';
 
-/**
- * The page's ink tools, native (the page's web view does not scroll, so a tool row inside it would scroll away):
- * pen, highlighter, eraser and lasso, the colour and width of the pen or highlighter in hand, Undo and Redo, and
- * Done while the page's Draw is on. It shows once a pen has touched this page or Draw is on and takes no room (the
- * first stroke moves nothing): on an iPad floating under the header at its trailing end, under Draw (the header's
- * middle has no room with the list beside it); on a phone at the bottom, where the floating buttons are. Every
- * target is 44 pt, and the row fits a 375 pt phone in Draw (`inkRowWidth`). The colours and widths are the web's
- * own (src/vendor/ink/theme.ts), shown as the dark page draws them. `PageInkStatus` floats beside the row: marks
- * that lost their place (Show and Delete), ink not saved yet, and ink that couldn't be shown (Try again).
- */
+import { EraserGlyph, HighlighterGlyph, LassoGlyph, PenGlyph, type EraserMode } from './ink-glyphs';
 
-const TOOLS: readonly { tool: InkToolName; icon: IconName; label: string }[] = [
-  { tool: 'pen', icon: 'inkPen', label: 'Pen' },
-  { tool: 'highlighter', icon: 'highlighter', label: 'Highlighter' },
-  { tool: 'eraser', icon: 'eraser', label: 'Eraser' },
-  { tool: 'lasso', icon: 'lasso', label: 'Lasso: select strokes' },
-];
+/**
+ * The pen bar: the ink tools of a page, a diagram and a file's pages, native (a page's web view does not scroll, so a
+ * bar inside it would scroll away), and the same as the web's tool row (apps/hub-web/components/ink/tool-row.tsx):
+ * pen, highlighter, eraser and lasso, the colours and widths of the pen or highlighter in hand (inline where the bar
+ * has the web's room for them, else one colour button with a palette), Undo and Redo, Done while Draw is on, and a
+ * menu (the eraser's two kinds, Background where a drawing has one, Collapse, and Hide drawing tools on this device).
+ * Tapping the tool in hand again switches between it and the eraser, as the web's quick switch. Every target is
+ * 44 pt; a bar too short for all of them puts Done, then Redo, then Undo in its menu (`barLayout`). The colours and
+ * widths are the web's own (src/vendor/ink/theme.ts), shown as the page draws them, and the width samples are drawn
+ * by the web's stroke engine. No keyboard-shortcut hints: this is a touch screen. `InkBar` (ink-bar.tsx) places it.
+ */
 
 const TARGET = 44;
-const DIVIDER = 1;
-/** A tool's highlight is a circle (`radius.xl` is half a target), so it fits the pill this close to its ends. */
-const ROW_PADDING = 2;
-/** `GlassSurface`'s hairline edge, where there is no liquid glass (iOS before 26, Android). */
+/** The web's `.ink-row` padding; a phone's bar keeps 2 pt (a tool's highlight still fits its rounded end). */
+const ROW_PADDING = 4;
+const ROW_PADDING_TIGHT = 2;
+/** The glass's hairline edge, where there is no liquid glass (iOS before 26, Android). */
 const EDGE = 1;
+/** Between controls on a bar with room; none on a phone's, as the web's narrowest row has none. */
+const GAP = 2;
+/** A divider and its margin each side (the web's `.ink-sep`). */
+const SEP = 9;
+/** Done as words, on a horizontal bar with room (the web's `.ink-done`). */
+const DONE_WIDE = 76;
+/** The web's thresholds: below 820 pt colours and widths fold into one button; below 440 pt no dividers, Done a tick. */
+export const INLINE_STYLE_MIN = 820;
+export const DIVIDERS_MIN = 440;
 
-/**
- * The row's width in points: four tools, the colour, Undo and Redo, and in Draw the Done check, with two
- * dividers, the row's padding and the glass's edge: 360 pt in Draw, so a 375 pt phone fits it with its side
- * margins (`INK_ROW_MARGIN`, `page-ink-tools.test.tsx`).
- */
-export function inkRowWidth(mode: InkModeName): number {
-  const targets = TOOLS.length + 1 + 2 + (mode === 'draw' ? 1 : 0);
-  return targets * TARGET + 2 * DIVIDER + 2 * ROW_PADDING + 2 * EDGE;
-}
-
-/** The phone's margin each side of the row. */
+/** The phone's margin each side of the bar. */
 export const INK_ROW_MARGIN = space.xs;
+
+/** What the ink is drawn on: the app's dark page, or light paper (a file's pages). */
+export type InkPaper = 'dark' | 'light';
 
 /**
  * A swatch as the page shows it: on the dark page a pen's black draws white, a highlighter keeps its colour; on
@@ -55,10 +56,7 @@ export function shownInk(color: string, tool: InkDrawingTool, paper: InkPaper = 
   return tool === 'highlighter' || paper === 'light' ? color : darkInk(color);
 }
 
-/** What the ink is drawn on: the app's dark page, or light paper (a file's pages). */
-export type InkPaper = 'dark' | 'light';
-
-/** Whether a colour is too dark to see on the row's dark glass (a light paper's black pen). */
+/** Whether a colour is too dark to see on the bar's dark glass (a light paper's black pen). */
 export function darkOnGlass(color: string): boolean {
   const hex = /^#([0-9a-f]{6})$/i.exec(color)?.[1];
   if (!hex) return false;
@@ -71,126 +69,403 @@ function swatchRing(color: string, paper: InkPaper | undefined): string {
   return paper === 'light' && darkOnGlass(color) ? colors.mu : 'transparent';
 }
 
-/** A width's bar: in the ink's colour, or the row's text colour where that colour would not show on the glass. */
-function widthBar(color: string, tool: InkDrawingTool, paper: InkPaper | undefined): string {
+/** A width's sample: in the ink's colour, or the bar's text colour where that colour would not show on the glass. */
+function sampleInk(color: string, tool: InkDrawingTool, paper: InkPaper | undefined): string {
   return paper === 'light' && darkOnGlass(color) ? colors.tx2 : shownInk(color, tool, paper);
 }
 
-/** The tool whose colour and widths the row offers: the one in hand, or the pen or highlighter last in hand. */
+/** The tool whose colour and widths the bar offers: the one in hand, or the pen or highlighter last in hand. */
 export function styledTool(state: Pick<PageInkState, 'tool' | 'drawingTool'>): InkDrawingTool {
   return state.tool === 'pen' || state.tool === 'highlighter' ? state.tool : state.drawingTool;
 }
 
-/** The tool row: tools, the colour button (it opens `PageInkPalette`), Undo and Redo, and Done while Draw is on. */
-export function PageInkRow({ state, mode, paletteOpen, onPalette, onCommand, onDone, paper }: { state: PageInkState; mode: InkModeName; paletteOpen: boolean; onPalette: (open: boolean) => void; onCommand: (command: PageInkCommand) => void; onDone: () => void; paper?: InkPaper }) {
+/**
+ * The quick switch (the web's): a tap on a tool already in hand switches between it and the eraser. The pen or
+ * highlighter goes to the eraser; the eraser and the lasso go back to the pen or highlighter last in hand.
+ */
+export function toolAfterTap(state: Pick<PageInkState, 'tool' | 'drawingTool'>, tapped: InkToolName): InkToolName {
+  if (tapped !== state.tool) return tapped;
+  return tapped === 'pen' || tapped === 'highlighter' ? 'eraser' : state.drawingTool;
+}
+
+export const ERASER_NAMES: Record<EraserMode, string> = { stroke: 'Erase whole strokes', pixel: 'Erase parts of strokes' };
+
+/** What a bar of this length shows, and what goes into its menu instead. */
+export type BarLayout = {
+  /** Colours and widths in the bar (else one colour button with a palette). */
+  inline: boolean;
+  dividers: boolean;
+  /** Done while Draw is on: as words, a tick, or in the menu. */
+  done: 'words' | 'tick' | 'menu' | null;
+  /** Undo and Redo in the bar, or in the menu where the bar is too short for them. */
+  undo: boolean;
+  redo: boolean;
+  /** The bar's own length along its axis, padding and edge included. */
+  length: number;
+};
+
+/** The bar's length for what it shows (the sum `barLayout` plans with; the tests hold the drawn bar to it). */
+export function barLength(parts: { targets: number; dividers: number; gaps: boolean; extra?: number }): number {
+  const children = parts.targets + parts.dividers + (parts.extra ? 1 : 0);
+  const gaps = parts.gaps ? Math.max(0, children - 1) * GAP : 0;
+  return parts.targets * TARGET + parts.dividers * SEP + (parts.extra ?? 0) + gaps + 2 * (parts.gaps ? ROW_PADDING : ROW_PADDING_TIGHT) + 2 * EDGE;
+}
+
+/**
+ * Lays the bar out for the room it has (`room`, along its axis): the web's row on a wide horizontal bar (tools,
+ * five colours, the widths, Undo, Redo, Done), folded colours below 820 pt, no dividers below 440 pt. What still
+ * doesn't fit goes into the menu: Done, then Redo, then Undo. Four tools, the colour and the menu always show.
+ */
+export function barLayout({ room, vertical, draw, inlineAllowed = true, tool = 'pen' }: { room: number; vertical: boolean; draw: boolean; inlineAllowed?: boolean; tool?: InkDrawingTool }): BarLayout {
+  const inline = !vertical && inlineAllowed && room >= INLINE_STYLE_MIN;
+  const dividers = room >= DIVIDERS_MIN;
+  const styleTargets = inline ? (tool === 'highlighter' ? HIGHLIGHTER_COLORS.length + HIGHLIGHTER_WIDTHS.length : PEN_COLORS.length + PEN_WIDTHS.length) : 1;
+  const sizeOf = (undo: boolean, redo: boolean, done: BarLayout['done']) =>
+    barLength({
+      // Four tools, the colour (or colours and widths), Undo, Redo, a Done tick, and the menu.
+      targets: 4 + styleTargets + (undo ? 1 : 0) + (redo ? 1 : 0) + (done === 'tick' ? 1 : 0) + 1,
+      dividers: dividers ? (inline ? 3 : 2) - (undo || redo ? 0 : 1) : 0,
+      gaps: dividers,
+      extra: done === 'words' ? DONE_WIDE : 0,
+    });
+  const tries: [boolean, boolean, BarLayout['done']][] = draw
+    ? [
+        [true, true, !vertical && dividers ? 'words' : 'tick'],
+        [true, true, 'tick'],
+        [true, true, 'menu'],
+        [true, false, 'menu'],
+        [false, false, 'menu'],
+      ]
+    : [
+        [true, true, null],
+        [true, false, null],
+        [false, false, null],
+      ];
+  for (const [undo, redo, done] of tries) {
+    const length = sizeOf(undo, redo, done);
+    if (length <= room) return { inline, dividers, done, undo, redo, length };
+  }
+  const [undo, redo, done] = tries.at(-1)!;
+  return { inline, dividers, done, undo, redo, length: sizeOf(undo, redo, done) };
+}
+
+export type InkRowProps = {
+  state: PageInkState;
+  mode: InkModeName;
+  layout: BarLayout;
+  vertical?: boolean;
+  paletteOpen: boolean;
+  onPalette: (open: boolean) => void;
+  onCommand: (command: PageInkCommand) => void;
+  onDone: () => void;
+  onCollapse: () => void;
+  onHide: () => void;
+  /** The drawing's background picker, where the drawing has one (a menu item). */
+  onBackground?: () => void;
+  paper?: InkPaper;
+  /** The bar's places (Move to the top, …): for VoiceOver and anyone who would rather not drag it. */
+  moves?: readonly { label: string; checked: boolean; onPress: () => void }[];
+};
+
+/** The pen bar, as a row or (at the left or right edge) a column. */
+export function PageInkRow({ state, mode, layout, vertical = false, paletteOpen, onPalette, onCommand, onDone, onCollapse, onHide, onBackground, paper, moves }: InkRowProps) {
   const styled = styledTool(state);
   const style = state.styles[styled];
   const colours = styled === 'highlighter' ? HIGHLIGHTER_COLORS : PEN_COLORS;
   const colourName = colours.find((swatch) => swatch.color === style.color)?.name ?? 'Colour';
+  const modes = state.eraserModes ?? ['stroke'];
+  const eraser: EraserMode = state.eraser ?? 'stroke';
   const send = (command: PageInkCommand) => {
     haptics.select();
     onCommand(command);
   };
+  const pick = (tapped: InkToolName) => {
+    onPalette(false);
+    const next = toolAfterTap(state, tapped);
+    send({ type: 'tool', tool: next });
+    // The quick switch says where it went, as the bar's selection moves without a tap on that tool.
+    if (next !== tapped) AccessibilityInfo.announceForAccessibility(next === 'eraser' ? 'Eraser' : TOOL_NAMES[next]);
+  };
+  const ink = (tool: InkDrawingTool) => shownInk(state.styles[tool].color, tool, paper);
+
+  const menu = barMenu({ state, mode, layout, send, onDone, onCollapse, onHide, onBackground, moves });
+
+  const gap = layout.dividers ? GAP : 0;
   return (
-    <GlassSurface style={{ borderRadius: radius.xl, flexDirection: 'row', alignItems: 'center', paddingHorizontal: ROW_PADDING }}>
-      <View accessibilityRole="radiogroup" accessibilityLabel="Ink tool" style={{ flexDirection: 'row' }}>
-        {TOOLS.map((item) => (
+    <GlassSurface style={{ borderRadius: radius.md }}>
+      <View
+        accessibilityRole="toolbar"
+        accessibilityLabel="Drawing tools"
+        style={{ flexDirection: vertical ? 'column' : 'row', alignItems: 'center', padding: layout.dividers ? ROW_PADDING : ROW_PADDING_TIGHT, gap }}>
+        <View accessibilityRole="radiogroup" accessibilityLabel="Tool" style={{ flexDirection: vertical ? 'column' : 'row', gap }}>
+          <ToolButton label="Pen" hint={state.tool === 'pen' ? 'Tap again for the eraser.' : undefined} selected={state.tool === 'pen'} vertical={vertical} onPress={() => pick('pen')}>
+            <PenGlyph color={state.tool === 'pen' ? colors.tx : colors.tx2} ink={ink('pen')} />
+          </ToolButton>
+          <ToolButton label="Highlighter" hint={state.tool === 'highlighter' ? 'Tap again for the eraser.' : undefined} selected={state.tool === 'highlighter'} vertical={vertical} onPress={() => pick('highlighter')}>
+            <HighlighterGlyph color={state.tool === 'highlighter' ? colors.tx : colors.tx2} ink={ink('highlighter')} />
+          </ToolButton>
           <ToolButton
-            key={item.tool}
-            icon={item.icon}
-            label={item.label}
-            role="radio"
-            selected={state.tool === item.tool}
+            label={modes.length > 1 ? `Eraser, ${eraser === 'pixel' ? 'parts of strokes' : 'whole strokes'}` : 'Eraser'}
+            hint={state.tool === 'eraser' ? `Tap again for the ${state.drawingTool === 'highlighter' ? 'highlighter' : 'pen'}.` : undefined}
+            selected={state.tool === 'eraser'}
+            vertical={vertical}
+            onPress={() => pick('eraser')}>
+            <EraserGlyph color={state.tool === 'eraser' ? colors.tx : colors.tx2} mode={eraser} />
+          </ToolButton>
+          <ToolButton label="Lasso" selected={state.tool === 'lasso'} vertical={vertical} onPress={() => pick('lasso')}>
+            <LassoGlyph color={state.tool === 'lasso' ? colors.tx : colors.tx2} />
+          </ToolButton>
+        </View>
+        {layout.dividers ? <Divider vertical={vertical} /> : null}
+        {layout.inline ? (
+          <>
+            <InkSwatches state={state} onCommand={onCommand} paper={paper} gap={gap} />
+            {layout.dividers ? <Divider vertical={vertical} /> : null}
+            <InkWidths state={state} onCommand={onCommand} paper={paper} gap={gap} />
+          </>
+        ) : (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${state.tool === 'lasso' && state.selection > 0 ? (state.selection === 1 ? 'Selected stroke' : 'Selected strokes') : styled === 'highlighter' ? 'Highlighter' : 'Pen'} colour and width: ${colourName}`}
+            accessibilityState={{ expanded: paletteOpen }}
             onPress={() => {
-              onPalette(false);
-              send({ type: 'tool', tool: item.tool });
+              haptics.tap();
+              onPalette(!paletteOpen);
             }}
-          />
-        ))}
+            style={{ width: TARGET, height: TARGET, alignItems: 'center', justifyContent: 'center' }}>
+            <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: shownInk(style.color, styled, paper), borderWidth: 2, borderColor: paletteOpen ? colors.blue : paper === 'light' && darkOnGlass(style.color) ? colors.mu : colors.line }} />
+          </Pressable>
+        )}
+        {layout.dividers && (layout.undo || layout.redo) ? <Divider vertical={vertical} /> : null}
+        {layout.undo || layout.redo ? (
+          <View accessibilityRole="none" accessibilityLabel="History" style={{ flexDirection: vertical ? 'column' : 'row', gap }}>
+            {layout.undo ? <IconButton icon="undo" label="Undo ink" disabled={!state.canUndo} onPress={() => send({ type: 'undo' })} /> : null}
+            {layout.redo ? <IconButton icon="redo" label="Redo ink" disabled={!state.canRedo} onPress={() => send({ type: 'redo' })} /> : null}
+          </View>
+        ) : null}
+        {mode === 'draw' && (layout.done === 'words' || layout.done === 'tick') ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Done drawing"
+            onPress={() => {
+              haptics.tap();
+              onPalette(false);
+              onDone();
+            }}
+            style={({ pressed }) => ({
+              width: layout.done === 'words' ? DONE_WIDE : TARGET,
+              height: TARGET,
+              alignItems: 'center',
+              justifyContent: 'center',
+              borderRadius: radius.sm,
+              backgroundColor: colors.blue,
+              opacity: pressed ? 0.8 : 1,
+            })}>
+            {layout.done === 'words' ? (
+              <AppText variant="chipTitle" style={{ color: colors.buttonLightText }}>
+                Done
+              </AppText>
+            ) : (
+              <Icon name="check" size={20} color={colors.buttonLightText} />
+            )}
+          </Pressable>
+        ) : null}
+        <ActionMenu label="More drawing tools" groups={menu}>
+          <View style={{ width: TARGET, height: TARGET, alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name="more" size={20} color={colors.tx2} />
+          </View>
+        </ActionMenu>
       </View>
-      <Divider />
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${styled === 'highlighter' ? 'Highlighter' : 'Pen'} colour and width: ${colourName}`}
-        accessibilityState={{ expanded: paletteOpen }}
-        onPress={() => {
-          haptics.tap();
-          onPalette(!paletteOpen);
-        }}
-        style={{ width: TARGET, height: TARGET, alignItems: 'center', justifyContent: 'center' }}>
-        <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: shownInk(style.color, styled, paper), borderWidth: 2, borderColor: paletteOpen ? colors.blue : paper === 'light' && darkOnGlass(style.color) ? colors.mu : colors.line }} />
-      </Pressable>
-      <Divider />
-      <ToolButton icon="undo" label="Undo ink" disabled={!state.canUndo} onPress={() => send({ type: 'undo' })} />
-      <ToolButton icon="redo" label="Redo ink" disabled={!state.canRedo} onPress={() => send({ type: 'redo' })} />
-      {mode === 'draw' ? (
-        <ToolButton
-          icon="check"
-          label="Done drawing"
-          tint={colors.blue}
-          onPress={() => {
-            haptics.tap();
-            onPalette(false);
-            onDone();
-          }}
-        />
-      ) : null}
     </GlassSurface>
   );
 }
 
-/** The colours and widths of the pen or highlighter in hand; with strokes selected, they restyle those too (one palette, as on the web). */
-export function PageInkPalette({ state, onCommand, paper }: { state: PageInkState; onCommand: (command: PageInkCommand) => void; paper?: InkPaper }) {
+const TOOL_NAMES: Record<InkToolName, string> = { pen: 'Pen', highlighter: 'Highlighter', eraser: 'Eraser', lasso: 'Lasso' };
+
+/**
+ * The bar's menu: the eraser's two kinds (where the ink layer has both), what the bar had no room for (Done, Redo,
+ * Undo), its places (Move), Background where the drawing has one, Collapse, and Hide drawing tools on this device.
+ */
+export function barMenu({
+  state,
+  mode,
+  layout,
+  send,
+  onDone,
+  onCollapse,
+  onHide,
+  onBackground,
+  moves,
+}: Pick<InkRowProps, 'state' | 'mode' | 'layout' | 'onDone' | 'onCollapse' | 'onHide' | 'onBackground' | 'moves'> & { send: (command: PageInkCommand) => void }): MenuGroup[] {
+  const menu: MenuGroup[] = [];
+  const modes = state.eraserModes ?? ['stroke'];
+  const eraser: EraserMode = state.eraser ?? 'stroke';
+  if (modes.length > 1) {
+    menu.push({
+      key: 'eraser',
+      title: 'Eraser',
+      items: modes.map((kind) => ({ key: kind, label: ERASER_NAMES[kind], checked: kind === eraser, onPress: () => send({ type: 'eraser', mode: kind }) })),
+    });
+  }
+  const moved: MenuItem[] = [];
+  if (layout.done === 'menu' && mode === 'draw') moved.push({ key: 'done', label: 'Done drawing', icon: 'check', onPress: onDone });
+  if (!layout.undo && state.canUndo) moved.push({ key: 'undo', label: 'Undo', icon: 'undo', onPress: () => send({ type: 'undo' }) });
+  if (!layout.redo && state.canRedo) moved.push({ key: 'redo', label: 'Redo', icon: 'redo', onPress: () => send({ type: 'redo' }) });
+  if (moved.length) menu.push({ key: 'moved', items: moved });
+  if (moves?.length) menu.push({ key: 'move', title: 'Move', items: moves.map((move) => ({ key: move.label, label: move.label, checked: move.checked, onPress: move.onPress })) });
+  menu.push({
+    key: 'bar',
+    items: [
+      ...(onBackground ? [{ key: 'background', label: 'Background', icon: 'inkBackground' as const, onPress: onBackground }] : []),
+      { key: 'collapse', label: 'Collapse', icon: 'inkCollapse', onPress: onCollapse },
+      { key: 'hide', label: 'Hide drawing tools on this device', icon: 'inkHide', onPress: onHide },
+    ],
+  });
+  return menu;
+}
+
+/** The bar folded to a pill: the tool in hand and its colour. One tap opens it again. */
+export function InkPill({ state, paper, onExpand, accessibilityActions, onAccessibilityAction }: { state: PageInkState; paper?: InkPaper; onExpand: () => void; accessibilityActions?: readonly { name: string; label: string }[]; onAccessibilityAction?: (event: AccessibilityActionEvent) => void }) {
+  const styled = styledTool(state);
+  const style = state.styles[styled];
+  const colourName = (styled === 'highlighter' ? HIGHLIGHTER_COLORS : PEN_COLORS).find((swatch) => swatch.color === style.color)?.name ?? '';
+  const eraser = state.eraser ?? 'stroke';
+  const glyph =
+    state.tool === 'pen' ? (
+      <PenGlyph color={colors.tx} ink={shownInk(style.color, 'pen', paper)} />
+    ) : state.tool === 'highlighter' ? (
+      <HighlighterGlyph color={colors.tx} ink={shownInk(style.color, 'highlighter', paper)} />
+    ) : state.tool === 'eraser' ? (
+      <EraserGlyph color={colors.tx} mode={eraser} />
+    ) : (
+      <LassoGlyph color={colors.tx} />
+    );
+  return (
+    <GlassSurface interactive style={{ borderRadius: radius.capsule }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Drawing tools: ${TOOL_NAMES[state.tool]}${colourName ? `, ${colourName}` : ''}`}
+        accessibilityHint="Shows the drawing tools."
+        accessibilityActions={accessibilityActions as { name: string; label: string }[] | undefined}
+        onAccessibilityAction={onAccessibilityAction}
+        onPress={() => {
+          haptics.tap();
+          onExpand();
+        }}
+        style={{ height: TARGET, minWidth: TARGET + 28, paddingHorizontal: space.sm, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.xs }}>
+        {glyph}
+        <View style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: shownInk(style.color, styled, paper), borderWidth: 1.5, borderColor: paper === 'light' && darkOnGlass(style.color) ? colors.mu : colors.line }} />
+      </Pressable>
+    </GlassSurface>
+  );
+}
+
+/** The bar's width (or height) folded to a pill, for placing it. */
+export const PILL_SIZE = { width: TARGET + 28 + 2 * EDGE, height: TARGET + 2 * EDGE };
+
+/**
+ * The colour and width choices, picked: with strokes selected by the lasso they restyle those too (one palette, as on
+ * the web); while erasing or selecting nothing, choosing one picks the pen or highlighter back up (the web's rule).
+ */
+export function styleCommands(state: PageInkState, change: { color?: string; width?: number }): PageInkCommand[] {
+  const styled = styledTool(state);
+  const restyle = state.tool === 'lasso' && state.selection > 0;
+  const commands: PageInkCommand[] = [{ type: 'style', tool: styled, ...change, restyleSelection: restyle }];
+  if (!restyle && state.tool !== styled) commands.push({ type: 'tool', tool: styled });
+  return commands;
+}
+
+function InkSwatches({ state, onCommand, paper, gap = 0 }: { state: PageInkState; onCommand: (command: PageInkCommand) => void; paper?: InkPaper; gap?: number }) {
   const styled = styledTool(state);
   const style = state.styles[styled];
   const colours = styled === 'highlighter' ? HIGHLIGHTER_COLORS : PEN_COLORS;
-  const widths = styled === 'highlighter' ? HIGHLIGHTER_WIDTHS : PEN_WIDTHS;
   const restyle = state.tool === 'lasso' && state.selection > 0;
-  const send = (command: PageInkCommand) => {
-    haptics.select();
-    onCommand(command);
-  };
+  const label = restyle ? (state.selection === 1 ? 'Selected stroke' : 'Selected strokes') : styled === 'highlighter' ? 'Highlighter' : 'Pen';
   return (
-    <GlassSurface style={{ borderRadius: radius.xl, flexDirection: 'row', alignItems: 'center', paddingHorizontal: ROW_PADDING }}>
-      <View accessibilityRole="radiogroup" accessibilityLabel={`${styled === 'highlighter' ? 'Highlighter' : 'Pen'} colour`} style={{ flexDirection: 'row' }}>
-        {colours.map((swatch) => (
-          <Pressable
-            key={swatch.color}
-            accessibilityRole="radio"
-            accessibilityLabel={swatch.name}
-            accessibilityState={{ selected: swatch.color === style.color }}
-            onPress={() => send({ type: 'style', tool: styled, color: swatch.color, restyleSelection: restyle })}
-            style={{ width: TARGET, height: TARGET, alignItems: 'center', justifyContent: 'center' }}>
-            <View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: shownInk(swatch.color, styled, paper), borderWidth: 2, borderColor: swatch.color === style.color ? colors.blue : swatchRing(swatch.color, paper) }} />
-          </Pressable>
-        ))}
-      </View>
-      <Divider />
-      <View accessibilityRole="radiogroup" accessibilityLabel="Width" style={{ flexDirection: 'row' }}>
-        {widths.map((choice, index) => (
-          <Pressable
-            key={choice.width}
-            accessibilityRole="radio"
-            accessibilityLabel={choice.name}
-            accessibilityState={{ selected: choice.width === style.width }}
-            onPress={() => send({ type: 'style', tool: styled, width: choice.width, restyleSelection: restyle })}
-            style={{ width: TARGET, height: TARGET, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm, backgroundColor: choice.width === style.width ? colors.s3 : 'transparent' }}>
-            <View style={{ width: 22, height: 4 + index * (styled === 'highlighter' ? 6 : 3), borderRadius: 4, backgroundColor: widthBar(style.color, styled, paper) }} />
-          </Pressable>
-        ))}
+    <View accessibilityRole="radiogroup" accessibilityLabel={`${label} colour`} style={{ flexDirection: 'row', gap }}>
+      {colours.map((swatch) => (
+        <Pressable
+          key={swatch.color}
+          accessibilityRole="radio"
+          accessibilityLabel={swatch.name}
+          accessibilityState={{ selected: swatch.color === style.color }}
+          onPress={() => {
+            haptics.select();
+            for (const command of styleCommands(state, { color: swatch.color })) onCommand(command);
+          }}
+          style={{ width: TARGET, height: TARGET, alignItems: 'center', justifyContent: 'center' }}>
+          <View style={{ width: 26, height: 26, borderRadius: 13, borderWidth: 2, borderColor: swatch.color === style.color ? colors.tx : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+            <View style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: shownInk(swatch.color, styled, paper), borderWidth: 1.5, borderColor: swatchRing(swatch.color, paper) }} />
+          </View>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+const SAMPLE_X = [2, 6, 10, 14, 18, 22, 26];
+const SAMPLE_Y = [12, 8.5, 7.5, 10, 12.5, 11, 7.5];
+const SAMPLE_PRESSURE = [0.35, 0.5, 0.6, 0.62, 0.55, 0.45, 0.3];
+
+/** A short line drawn by the web's stroke engine at this width, so the button shows what the pen will draw. */
+function WidthSample({ width, color, tool }: { width: number; color: string; tool: InkDrawingTool }) {
+  // Highlighter widths are taller than the button: drawn at half size, as on the web.
+  const scale = tool === 'highlighter' ? 0.45 : 1;
+  const points = SAMPLE_X.map((x, at) => [x, SAMPLE_Y[at]!] as const);
+  const pressures = tool === 'highlighter' ? SAMPLE_X.map(() => 0.5) : SAMPLE_PRESSURE;
+  const d = strokeSvgPath({ points, pressures, simulatePressure: false, strokeWidth: width * scale }, true);
+  return (
+    <Svg width={28} height={20} viewBox="0 0 28 20">
+      <Path d={d} fill={color} fillOpacity={tool === 'highlighter' ? 0.55 : 1} />
+    </Svg>
+  );
+}
+
+function InkWidths({ state, onCommand, paper, gap = 0 }: { state: PageInkState; onCommand: (command: PageInkCommand) => void; paper?: InkPaper; gap?: number }) {
+  const styled = styledTool(state);
+  const style = state.styles[styled];
+  const widths = styled === 'highlighter' ? HIGHLIGHTER_WIDTHS : PEN_WIDTHS;
+  return (
+    <View accessibilityRole="radiogroup" accessibilityLabel={`${styled === 'highlighter' ? 'Highlighter' : 'Pen'} width`} style={{ flexDirection: 'row', gap }}>
+      {widths.map((choice) => (
+        <Pressable
+          key={choice.width}
+          accessibilityRole="radio"
+          accessibilityLabel={choice.name}
+          accessibilityState={{ selected: choice.width === style.width }}
+          onPress={() => {
+            haptics.select();
+            for (const command of styleCommands(state, { width: choice.width })) onCommand(command);
+          }}
+          style={{ width: TARGET, height: TARGET, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm, backgroundColor: choice.width === style.width ? colors.tagBlueBg : 'transparent' }}>
+          <WidthSample width={choice.width} color={sampleInk(style.color, styled, paper)} tool={styled} />
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+/** The colours and widths of the pen or highlighter in hand, opened from the bar's colour button. */
+export function PageInkPalette({ state, onCommand, paper, vertical = false }: { state: PageInkState; onCommand: (command: PageInkCommand) => void; paper?: InkPaper; vertical?: boolean }) {
+  return (
+    <GlassSurface style={{ borderRadius: radius.md }}>
+      <View style={{ padding: ROW_PADDING, gap: GAP, flexDirection: vertical ? 'column' : 'row', alignItems: 'center' }}>
+        <InkSwatches state={state} onCommand={onCommand} paper={paper} />
+        {vertical ? null : <Divider />}
+        <InkWidths state={state} onCommand={onCommand} paper={paper} />
       </View>
     </GlassSurface>
   );
 }
 
 /**
- * The ink's status beside the tool row, as the web docks it under its row: marks that lost their place, ink not
- * saved yet, or ink that couldn't be shown (with Try again). It floats, so it never moves the text or the ink on
- * it as it comes and goes.
+ * The ink's status beside the bar, as the web docks it under its row: marks that lost their place, ink not saved
+ * yet, or ink that couldn't be shown (with Try again). It floats, so it never moves the text or the ink on it as it
+ * comes and goes.
  */
-export function PageInkStatus({ lost, problem, failed, onShow, onDelete, onRetry }: { lost: number; problem: string | null; failed: boolean; onShow: () => void; onDelete: () => void; onRetry?: () => void }) {
+export function PageInkStatus({ lost, problem, failed, onShow, onDelete, onRetry, style }: { lost: number; problem: string | null; failed: boolean; onShow: () => void; onDelete: () => void; onRetry?: () => void; style?: StyleProp<ViewStyle> }) {
   return (
-    <GlassSurface style={{ borderRadius: radius.lg, paddingHorizontal: space.md, maxWidth: inkRowWidth('draw') }}>
+    <GlassSurface style={[{ borderRadius: radius.lg, paddingHorizontal: space.md, maxWidth: 360 }, style]}>
       {lost ? <LostInkBar count={lost} onShow={onShow} onDelete={onDelete} /> : null}
       {problem ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.xs, minHeight: TARGET }}>
@@ -217,12 +492,38 @@ export function LostInkBar({ count, onShow, onDelete }: { count: number; onShow:
   );
 }
 
-function ToolButton({ icon, label, selected, disabled, tint, role = 'button', onPress }: { icon: IconName; label: string; selected?: boolean; disabled?: boolean; tint?: string; role?: 'button' | 'radio'; onPress: () => void }) {
+/** A tool in the tray: the one in hand lifts out of it (the web's), on a soft blue. */
+function ToolButton({ label, hint, selected, vertical, onPress, children }: { label: string; hint?: string; selected: boolean; vertical: boolean; onPress: () => void; children: ReactNode }) {
+  const [pressed, setPressed] = useState(false);
   return (
     <Pressable
-      accessibilityRole={role}
+      accessibilityRole="radio"
       accessibilityLabel={label}
-      accessibilityState={{ selected: Boolean(selected), disabled: Boolean(disabled) }}
+      accessibilityHint={hint}
+      accessibilityState={{ selected }}
+      onPress={onPress}
+      onPressIn={() => setPressed(true)}
+      onPressOut={() => setPressed(false)}
+      style={{
+        width: TARGET,
+        height: TARGET,
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderRadius: radius.sm,
+        backgroundColor: selected ? colors.tagBlueBg : pressed ? colors.s2 : 'transparent',
+      }}>
+      {/* The tool in hand lifts out of the tray; upright at a side it stays put (it would rise into the next one). */}
+      <View style={{ transform: selected && !vertical ? [{ translateY: -4 }] : [] }}>{children}</View>
+    </Pressable>
+  );
+}
+
+function IconButton({ icon, label, disabled, onPress }: { icon: IconName; label: string; disabled?: boolean; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: Boolean(disabled) }}
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => ({
@@ -230,11 +531,11 @@ function ToolButton({ icon, label, selected, disabled, tint, role = 'button', on
         height: TARGET,
         alignItems: 'center',
         justifyContent: 'center',
-        borderRadius: radius.xl,
-        backgroundColor: selected ? colors.s3 : pressed ? colors.s2 : 'transparent',
+        borderRadius: radius.sm,
+        backgroundColor: pressed ? colors.s2 : 'transparent',
         opacity: disabled ? 0.35 : 1,
       })}>
-      <Icon name={icon} size={20} color={tint ?? (selected ? colors.blue : colors.tx)} />
+      <Icon name={icon} size={20} color={colors.tx2} />
     </Pressable>
   );
 }
@@ -256,6 +557,6 @@ function TextButton({ label, accessibilityLabel, onPress }: { label: string; acc
   );
 }
 
-function Divider() {
-  return <View style={{ width: DIVIDER, height: 24, backgroundColor: colors.line }} />;
+function Divider({ vertical = false }: { vertical?: boolean }) {
+  return <View style={vertical ? { height: 1, width: 24, marginVertical: 4, backgroundColor: colors.glassLine } : { width: 1, height: 24, marginHorizontal: 4, backgroundColor: colors.glassLine }} />;
 }

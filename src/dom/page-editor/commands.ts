@@ -135,11 +135,22 @@ export type PageInkState = {
   selection: number;
   /** Marks whose block or words are gone ("N marks lost their place"). */
   lost: number;
+  /**
+   * What the eraser takes, and the kinds the ink layer offers: whole strokes, and parts of strokes once the web's
+   * layer erases by area (absent: whole strokes only, and the bar offers no choice).
+   */
+  eraser?: InkEraserMode;
+  eraserModes?: readonly InkEraserMode[];
 };
+
+/** Whole strokes the eraser touches, or only the parts of strokes under it. */
+export type InkEraserMode = 'stroke' | 'pixel';
 
 /** The native tool row's commands to the page's ink layer. */
 export type PageInkCommand =
   | { type: 'tool'; tool: InkToolName }
+  /** The eraser's kind; a layer that erases whole strokes only ignores it. */
+  | { type: 'eraser'; mode: InkEraserMode }
   | { type: 'style'; tool: InkDrawingTool; color?: string; width?: number; restyleSelection?: boolean }
   | { type: 'undo' }
   | { type: 'redo' }
