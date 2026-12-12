@@ -16,6 +16,7 @@ import { ErrorState } from '@/components/error-state';
 import { GlassButton } from '@/components/glass-button';
 import { useHeaderOverlap } from '@/components/header-overlap';
 import DiagramCanvas from '@/dom/diagram/diagram-canvas';
+import { useDeviceDrawingTools } from '@/stores/drawing-tools';
 import { colors, space } from '@/theme';
 
 import { InkBar, useInkBarPlace } from '../pages/ink-bar';
@@ -78,6 +79,8 @@ export function DiagramScreen({ diagramId }: { diagramId: string }) {
   const picture = useDiagramPicture(diagramId, !ink.drawings, diagram.data?.version);
   const [unreadable, setUnreadable] = useState(false);
   const barPlace = useInkBarPlace('diagram');
+  // The eraser's way is this device's (Settings has none: the bar's eraser options choose it).
+  const eraseMode = useDeviceDrawingTools((device) => device.eraseMode);
 
   // Each side: the safe area (a landscape iPhone's notch), and at least the bar's margin.
   const barMargin = split ? space.lg : INK_ROW_MARGIN;
@@ -158,6 +161,7 @@ export function DiagramScreen({ diagramId }: { diagramId: string }) {
             svg={picture.data}
             ink={ink.ink}
             mode={ink.mode}
+            eraseMode={eraseMode}
             command={ink.command}
             onInk={ink.onInk}
             onInkState={ink.onInkState}

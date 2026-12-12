@@ -8,7 +8,7 @@ import { IS_DOM, useDOMImperativeHandle, type DOMImperativeFactory, type DOMProp
 import { getDocument, type PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Ref } from 'react';
 
-import type { InkElementJson, InkModeName, PageInkCommand, PageInkState } from '@/dom/page-editor/commands';
+import { ERASER_MODES, type InkElementJson, type InkEraserMode, type InkModeName, type PageInkCommand, type PageInkState } from '@/dom/page-editor/commands';
 import { inkVars } from '@/dom/page-editor/theme-vars';
 import { colors } from '@/theme/tokens';
 import { parsePptx, type PptxDeck } from '@/vendor/files/pptx';
@@ -47,6 +47,8 @@ export type FileAnnotateProps = {
   mediaType: string;
   /** `pen`: a pen draws; `draw`: a finger too; `off`: nothing draws (no ink here). */
   mode: InkModeName;
+  /** The eraser's way, this device's (kept natively): whole strokes, or the parts of strokes under it. */
+  eraseMode?: InkEraserMode;
   /** The most pages that take ink (the hub's `FILE_PAGES_MAX`): a longer PDF shows, with no ink. */
   inkPagesMax: number;
   /** This web view started (again): native sends the file, then each page's ink as it is asked for. */
@@ -84,9 +86,12 @@ export default function FileAnnotate(props: FileAnnotateProps) {
   );
 }
 
-function FileAnnotateBody({ fileId, kind, mediaType, mode, inkPagesMax, onReady, onOpened, onFailed, onPageNear, onPageShown, onInk, onInkState, onInkBusy, ref }: FileAnnotateProps) {
+function FileAnnotateBody({ fileId, kind, mediaType, mode, eraseMode = 'stroke', inkPagesMax, onReady, onOpened, onFailed, onPageNear, onPageShown, onInk, onInkState, onInkBusy, ref }: FileAnnotateProps) {
   const ink = useInk();
-  const { replace, reset, drop, undo, redo, setTool, toggleTool, setStyle, restyleSelection, deleteSelection } = ink;
+  const { replace, reset, drop, undo, redo, setTool, toggleTool, setStyle, restyleSelection, deleteSelection, setEraseMode } = ink;
+  useEffect(() => {
+    setEraseMode(eraseMode);
+  }, [eraseMode, setEraseMode]);
   const busy = useInkBusy();
   const latest = useRef({ onReady, onOpened, onFailed, onPageNear, onPageShown, onInk, onInkState, onInkBusy });
   useLayoutEffect(() => {
@@ -241,7 +246,7 @@ function FileAnnotateBody({ fileId, kind, mediaType, mode, inkPagesMax, onReady,
 
   // What native draws: the tool row and Undo and Redo.
   const state = useMemo<PageInkState>(
-    () => ({ mode: ink.mode, tool: ink.tool, drawingTool: ink.drawingTool, previousTool: ink.previousTool, heldTool: ink.heldTool, styles: ink.styles, penSeen: ink.penSeen, canUndo: ink.canUndo, canRedo: ink.canRedo, selection: ink.selection ? ink.selection.ids.length : 0, lost: 0 }),
+    () => ({ mode: ink.mode, tool: ink.tool, drawingTool: ink.drawingTool, previousTool: ink.previousTool, heldTool: ink.heldTool, eraserModes: ERASER_MODES, styles: ink.styles, penSeen: ink.penSeen, canUndo: ink.canUndo, canRedo: ink.canRedo, selection: ink.selection ? ink.selection.ids.length : 0, lost: 0 }),
     [ink.mode, ink.tool, ink.drawingTool, ink.previousTool, ink.heldTool, ink.styles, ink.penSeen, ink.canUndo, ink.canRedo, ink.selection],
   );
   const sent = useRef('');

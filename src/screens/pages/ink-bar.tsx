@@ -91,10 +91,14 @@ export function InkBar({ context, area: givenArea, shown, state, mode, onCommand
   const pencilOffered = Boolean(state && offersPencilTypes(state, IPAD));
   const pencilOn = useDeviceDrawingTools((device) => device.pencilTypes);
   const setPencilOn = useDeviceDrawingTools((device) => device.setPencilTypes);
+  // The eraser's way, this device's (the web's per-device `eraseMode`), given to the ink layer by the host.
+  const eraseMode = useDeviceDrawingTools((device) => device.eraseMode);
+  const setEraseMode = useDeviceDrawingTools((device) => device.setEraseMode);
+  const eraserModes = state?.eraserModes?.length ?? 1;
   const room = screen ? (vertical ? screen.height - area.top - area.bottom : screen.width - area.left - area.right) : 0;
   const layout = useMemo(
-    () => barLayout({ room, vertical, draw: mode === 'draw', inlineAllowed: !(compactTop && place.edge === 'top'), tool: state ? styledTool(state) : 'pen', pencil: pencilOffered }),
-    [room, vertical, mode, compactTop, place.edge, state, pencilOffered],
+    () => barLayout({ room, vertical, draw: mode === 'draw', inlineAllowed: !(compactTop && place.edge === 'top'), tool: state ? styledTool(state) : 'pen', pencil: pencilOffered, eraserModes }),
+    [room, vertical, mode, compactTop, place.edge, state, pencilOffered, eraserModes],
   );
 
   const x = useSharedValue(0);
@@ -226,6 +230,7 @@ export function InkBar({ context, area: givenArea, shown, state, mode, onCommand
       <InkPill
         state={state}
         paper={paper}
+        eraser={eraserModes > 1 ? eraseMode : 'stroke'}
         onExpand={guard(() => setFolded(context, false))}
         accessibilityActions={moveActions}
         onAccessibilityAction={onAccessibilityAction}
@@ -249,6 +254,7 @@ export function InkBar({ context, area: givenArea, shown, state, mode, onCommand
         onBackground={onBackground}
         paper={paper}
         pencilTypes={pencilOffered ? { on: pencilOn, onChange: guard(setPencilOn) } : undefined}
+        erase={{ mode: eraseMode, onChange: guard(setEraseMode) }}
         moves={MOVE_ACTIONS.map(({ label, place: to }) => ({ label, checked: to.edge === place.edge, onPress: () => moveTo(to) }))}
       />
     )

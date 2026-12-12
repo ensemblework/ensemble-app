@@ -12,7 +12,7 @@ import { lowerInkUndoBase, releaseInkUndo, setInkUndo } from '@/vendor/page-ink/
 import { LayoutPasses, touched, type Dirty } from '@/vendor/page-ink/layout-pass';
 
 import { BLOCK_ID_ATTR, newBlockId, SPACE_ATTR, SPACE_MAX, SPACE_MIN, spaceHeight } from './block-ids';
-import type { PageInkCommand, PageInkState } from './commands';
+import { ERASER_MODES, type InkEraserMode, type PageInkCommand, type PageInkState } from './commands';
 import type { PageInkInbox } from './page-ink-inbox';
 import { inkVars } from './theme-vars';
 
@@ -43,6 +43,8 @@ export type PageInkHostProps = {
    * then left to Scribble. Otherwise a pen draws and the text under it is locked (the web's `pen-lock.ts`).
    */
   pencilTypes: boolean;
+  /** The eraser's way, this device's (kept natively): whole strokes, or the parts of strokes under it. */
+  eraseMode?: InkEraserMode;
   editor: Editor | null;
   /** The editor's root, the ink surface: the side margins and the room below the text take a pen too. */
   wrapper: HTMLElement | null;
@@ -71,13 +73,17 @@ export function PageInkHost(props: PageInkHostProps) {
   );
 }
 
-function PageInkBody({ frameId, pencilTypes, editor, wrapper, body, controllerRef, inbox, onInk, onInkState, onInkBusy }: PageInkHostProps) {
+function PageInkBody({ frameId, pencilTypes, eraseMode = 'stroke', editor, wrapper, body, controllerRef, inbox, onInk, onInkState, onInkBusy }: PageInkHostProps) {
   const ink = useInk();
   const { replace, reset, drop, releaseLost, deleteElements, relayout, undo, redo, undoDepth, setTool, toggleTool, setStyle, restyleSelection, deleteSelection, setPencilTypes } = ink;
   // The device's choice is native's (the app's key-value store); the layer's own copy follows it.
   useEffect(() => {
     setPencilTypes(pencilTypes);
   }, [pencilTypes, setPencilTypes]);
+  const { setEraseMode } = ink;
+  useEffect(() => {
+    setEraseMode(eraseMode);
+  }, [eraseMode, setEraseMode]);
   const busy = useInkBusy();
   const lost = useLostInk(frameId);
   const latest = useRef({ onInk, onInkState, onInkBusy });
@@ -159,6 +165,7 @@ function PageInkBody({ frameId, pencilTypes, editor, wrapper, body, controllerRe
       drawingTool: ink.drawingTool,
       previousTool: ink.previousTool,
       heldTool: ink.heldTool,
+      eraserModes: ERASER_MODES,
       styles: ink.styles,
       penSeen: ink.penSeen,
       pencilText: ink.pencilText,

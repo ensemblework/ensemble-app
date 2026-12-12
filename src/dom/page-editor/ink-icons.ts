@@ -5,6 +5,7 @@
  * here (the sync's typecheck says which).
  */
 export { default as Check } from 'lucide-react/icons/check';
+export { default as ChevronDown } from 'lucide-react/icons/chevron-down';
 export { default as Eraser } from 'lucide-react/icons/eraser';
 export { default as Lasso } from 'lucide-react/icons/lasso';
 export { default as Pointer } from 'lucide-react/icons/pointer';

@@ -12,7 +12,7 @@ import { colors } from '@/theme/tokens';
 
 import type { InkElement, InkMode } from '@/vendor/ink';
 
-import type { InkElementJson, InkModeName, PageEditorHandle, PageEditorState, PageInkState, PageMentionTarget, PageSuggestion } from './commands';
+import type { InkElementJson, InkEraserMode, InkModeName, PageEditorHandle, PageEditorState, PageInkState, PageMentionTarget, PageSuggestion } from './commands';
 import { applySuggestion, editorState, indent, insertBlock, insertPageLink, outdent, setBlock, startMention, toggleMark } from './editor-commands';
 import { pageExtensions, type EditorHandlers } from './extensions';
 import { themeVars } from './theme-vars';
@@ -73,7 +73,7 @@ export type PageEditorProps = {
    * `draw`: the page's Draw control, so a finger draws too; `off`: read only). Absent, the page has no ink and none
    * of it runs (its code still loads with the editor). Its elements come through the handle (`inkLoad`).
    */
-  ink?: { frameId: string; mode: InkModeName; pencilTypes?: boolean } | null;
+  ink?: { frameId: string; mode: InkModeName; pencilTypes?: boolean; eraseMode?: InkEraserMode } | null;
   /** The person drew, erased or moved ink: whole elements, `version + 1`, for the sync. */
   onInk?: (changed: InkElementJson[], input: 'pen' | 'pointer') => void | Promise<void>;
   /** The ink's tool state, for the native tool row. */
@@ -389,6 +389,7 @@ export default function PageEditor(props: PageEditorProps) {
           frameId={ink.frameId}
           mode={ink.mode as InkMode}
           pencilTypes={ink.pencilTypes ?? false}
+          eraseMode={ink.eraseMode ?? 'stroke'}
           editor={editor}
           wrapper={rootElement}
           body={bodyElement}

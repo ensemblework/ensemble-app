@@ -1,4 +1,4 @@
-// Vendored from ensemblework/ensemble@4616d20bdad15e7f0572bf69a636372fe5ba7e48 packages/drawing/src/validate.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
+// Vendored from ensemblework/ensemble@b17ec17311e331be20d1c6cb46fd7287b8e865ed packages/drawing/src/validate.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
 import {
   ANGLE_LIMIT,
   BATCH_MAX_BYTES,
@@ -147,7 +147,7 @@ export const ELEMENT_KEYS: Readonly<Record<ElementType, ReadonlySet<string>>> = 
   image: new Set([...BASE_KEYS, ...IMAGE_KEYS]),
 };
 
-const ENSEMBLE_KEYS = new Set(["anchor", "at", "w", "role", "by", "change", "text", "attached", "restyled"]);
+const ENSEMBLE_KEYS = new Set(["anchor", "at", "w", "role", "by", "change", "text", "attached", "restyled", "cutFrom"]);
 /** The most of an agent's writing one stroke keeps as text (`EnsembleData.text`). */
 export const AGENT_TEXT_MAX = 500;
 const TEXT_ANCHOR_KEYS = new Set(["kind", "block", "quote", "prefix", "suffix", "start", "end", "lines", "w", "h"]);
@@ -389,6 +389,7 @@ function customData(value: unknown): void {
     optional(ensemble, "attached", (attached) => {
       if (attached !== true) fail("custom_data", "attached must be true.");
     });
+    optional(ensemble, "cutFrom", (from) => idString(from, "cutFrom"));
   }
   // Measured once every field is known to be plain data.
   if (jsonBytes(value) > CUSTOM_DATA_MAX_BYTES) fail("custom_data", "customData is over 4 KB.");

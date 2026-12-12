@@ -7,7 +7,7 @@ import type { AnchorFrame } from '@/vendor/drawing';
 import { InkLayer, defaultInkTap, useInk, useInkBusy, useInkSurface, useLostInk, type InkAnchor, type InkElement, type InkMode, type InkStrokeShape } from '@/vendor/ink';
 import { colors } from '@/theme/tokens';
 
-import type { InkElementJson, InkModeName, PageInkCommand, PageInkState } from '../page-editor/commands';
+import { ERASER_MODES, type InkElementJson, type InkEraserMode, type InkModeName, type PageInkCommand, type PageInkState } from '../page-editor/commands';
 import { inkVars } from '../page-editor/theme-vars';
 import { blockUnder, fitScale, readPicture, type Picture } from './picture';
 
@@ -29,6 +29,8 @@ export type DiagramCanvasProps = {
   /** The diagram's ink: its canvas key and live strokes. Null: no ink layer (drawings off; the picture has the ink). */
   ink: { frameId: string; elements: InkElementJson[] } | null;
   mode: InkModeName;
+  /** The eraser's way, this device's (kept natively): whole strokes, or the parts of strokes under it. */
+  eraseMode?: InkEraserMode;
   command: { seq: number; command: DiagramInkCommand } | null;
   onInk?: (changed: InkElementJson[], input: 'pen' | 'pointer') => void;
   onInkState?: (state: PageInkState) => void;
@@ -44,7 +46,7 @@ export type DiagramCanvasProps = {
 /** Room around the picture, in CSS pixels. */
 const MARGIN = 16;
 
-export default function DiagramCanvas({ svg, ink, mode, command, onInk, onInkState, onInkBusy, onInkMode, onUnreadable, insetTop = 0 }: DiagramCanvasProps) {
+export default function DiagramCanvas({ svg, ink, mode, eraseMode = 'stroke', command, onInk, onInkState, onInkBusy, onInkMode, onUnreadable, insetTop = 0 }: DiagramCanvasProps) {
   const picture = useMemo(() => readPicture(svg), [svg]);
   const latest = useRef({ onUnreadable });
   useLayoutEffect(() => {
@@ -74,7 +76,7 @@ export default function DiagramCanvas({ svg, ink, mode, command, onInk, onInkSta
         <div style={{ position: 'absolute', left: 0, top: 0, width: picture.w, height: picture.h, transform: `scale(${scale})`, transformOrigin: '0 0' }}>
           {/* The hub's own SVG (its labels escaped there), shown as markup so the ink can sit in its coordinates. */}
           <div aria-hidden style={{ width: picture.w, height: picture.h }} dangerouslySetInnerHTML={{ __html: svg }} />
-          {ink && scroller ? <DiagramInk frameId={ink.frameId} elements={ink.elements} picture={picture} scale={scale} scroller={scroller} command={command} onInk={onInk} onInkState={onInkState} onInkBusy={onInkBusy} /> : null}
+          {ink && scroller ? <DiagramInk frameId={ink.frameId} elements={ink.elements} eraseMode={eraseMode} picture={picture} scale={scale} scroller={scroller} command={command} onInk={onInk} onInkState={onInkState} onInkBusy={onInkBusy} /> : null}
         </div>
       </div>
     </div>
@@ -93,6 +95,7 @@ const page: CSSProperties = { position: IS_DOM ? 'fixed' : 'absolute', inset: 0,
 function DiagramInk({
   frameId,
   elements: given,
+  eraseMode,
   picture,
   scale,
   scroller,
@@ -103,6 +106,7 @@ function DiagramInk({
 }: {
   frameId: string;
   elements: InkElementJson[];
+  eraseMode: InkEraserMode;
   picture: Picture;
   scale: number;
   scroller: HTMLDivElement;
@@ -114,6 +118,10 @@ function DiagramInk({
   const ink = useInk();
   const busy = useInkBusy();
   const lost = useLostInk(frameId);
+  const { setEraseMode } = ink;
+  useEffect(() => {
+    setEraseMode(eraseMode);
+  }, [eraseMode, setEraseMode]);
   const latest = useRef({ onInk, onInkState, onInkBusy });
   useLayoutEffect(() => {
     latest.current = { onInk, onInkState, onInkBusy };
@@ -167,7 +175,7 @@ function DiagramInk({
 
   // What native draws: the tool row, Undo and Redo, and "N marks lost their place".
   const state = useMemo<PageInkState>(
-    () => ({ mode: ink.mode, tool: ink.tool, drawingTool: ink.drawingTool, previousTool: ink.previousTool, heldTool: ink.heldTool, styles: ink.styles, penSeen: ink.penSeen, canUndo: ink.canUndo, canRedo: ink.canRedo, selection: ink.selection ? ink.selection.ids.length : 0, lost: lost.length }),
+    () => ({ mode: ink.mode, tool: ink.tool, drawingTool: ink.drawingTool, previousTool: ink.previousTool, heldTool: ink.heldTool, eraserModes: ERASER_MODES, styles: ink.styles, penSeen: ink.penSeen, canUndo: ink.canUndo, canRedo: ink.canRedo, selection: ink.selection ? ink.selection.ids.length : 0, lost: lost.length }),
     [ink.mode, ink.tool, ink.drawingTool, ink.previousTool, ink.heldTool, ink.styles, ink.penSeen, ink.canUndo, ink.canRedo, ink.selection, lost.length],
   );
   const sent = useRef('');

@@ -136,10 +136,9 @@ export type PageInkState = {
   /** Marks whose block or words are gone ("N marks lost their place"). */
   lost: number;
   /**
-   * What the eraser takes, and the kinds the ink layer offers: whole strokes, and parts of strokes once the web's
-   * layer erases by area (absent: whole strokes only, and the bar offers no choice).
+   * The eraser's ways the ink layer offers: whole strokes, and parts of strokes (absent: whole strokes only, and the
+   * bar offers no choice). Which one is in use is this device's choice, kept natively and given to the layer.
    */
-  eraser?: InkEraserMode;
   eraserModes?: readonly InkEraserMode[];
   /** The tool picked before the one in hand: tapping the tool in hand again goes back to it (the web's quick switch). */
   previousTool?: InkToolName | null;
@@ -149,16 +148,17 @@ export type PageInkState = {
   pencilText?: boolean;
 };
 
-/** Whole strokes the eraser touches, or only the parts of strokes under it. */
+/** Whole strokes the eraser touches, or only the parts of strokes under it (the web's `EraseMode`). */
 export type InkEraserMode = 'stroke' | 'parts';
+
+/** The eraser's ways the ink layer offers (both, since the web's two erasers). */
+export const ERASER_MODES: readonly InkEraserMode[] = ['stroke', 'parts'];
 
 /** The native tool row's commands to the page's ink layer. */
 export type PageInkCommand =
   | { type: 'tool'; tool: InkToolName }
   /** The tool in hand tapped again: back to the one before it (the web's `toggleTool`). */
   | { type: 'toggleTool' }
-  /** The eraser's kind; a layer that erases whole strokes only ignores it. */
-  | { type: 'eraser'; mode: InkEraserMode }
   | { type: 'style'; tool: InkDrawingTool; color?: string; width?: number; restyleSelection?: boolean }
   | { type: 'undo' }
   | { type: 'redo' }

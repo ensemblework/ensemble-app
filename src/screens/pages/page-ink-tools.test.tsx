@@ -107,32 +107,38 @@ test('a bar too short for everything puts Redo, then Undo, in its menu', () => {
   expect(menu.flatMap((group) => group.items.map((item) => item.label))).toEqual(['Undo', 'Redo', 'Collapse', 'Hide drawing tools on this device']);
 });
 
-test('the menu offers the two erasers once the ink layer has both, Background where a drawing has one, Collapse and Hide', () => {
-  const layout = barLayout({ room: 700, vertical: false, draw: false });
-  const sent: PageInkCommand[] = [];
-  const hide = jest.fn();
-  const menu = barMenu({
-    state: { ...state, eraserModes: ['stroke', 'parts'], eraser: 'stroke' },
-    mode: 'pen',
-    layout,
-    send: (command) => sent.push(command),
-    onDone: noop,
-    onCollapse: noop,
-    onHide: hide,
-    onBackground: noop,
-  });
+test("the eraser's two ways: a chevron beside it on a row (a phone's too), in the menu on an upright bar", () => {
+  // A phone's row keeps the chevron with 40 pt targets, as the web's narrowest row.
+  const phone = barLayout({ room: PHONE, vertical: false, draw: false, eraserModes: 2 });
+  expect(phone).toMatchObject({ eraserOptions: 'bar', targetWidth: 40, undo: true, redo: true });
+  expect(phone.length).toBeLessThanOrEqual(PHONE);
+  // In Draw on a phone, Done goes to the menu before the chevron does.
+  expect(barLayout({ room: PHONE, vertical: false, draw: true, eraserModes: 2 })).toMatchObject({ eraserOptions: 'bar', done: 'menu', undo: true, redo: true });
+  // Upright at a side: in the menu.
+  const side = barLayout({ room: 700, vertical: true, draw: false, eraserModes: 2 });
+  expect(side).toMatchObject({ eraserOptions: 'menu', targetWidth: 44 });
+  const chosen: string[] = [];
+  const menu = barMenu({ state: { ...state, eraserModes: ['stroke', 'parts'] }, mode: 'pen', layout: side, send: noop, onDone: noop, onCollapse: noop, onHide: noop, erase: { mode: 'stroke', onChange: (mode) => chosen.push(mode) } });
   const eraser = menu.find((group) => group.key === 'eraser')!;
   expect(eraser.items.map((item) => [item.label, Boolean(item.checked)])).toEqual([
     ['Erase whole strokes', true],
     ['Erase parts of strokes', false],
   ]);
   eraser.items[1]!.onPress();
-  expect(sent).toEqual([{ type: 'eraser', mode: 'parts' }]);
+  expect(chosen).toEqual(['parts']);
+  // With the chevron in the bar, the menu has no eraser group; one way only offers none.
+  expect(barMenu({ state: { ...state, eraserModes: ['stroke', 'parts'] }, mode: 'pen', layout: phone, send: noop, onDone: noop, onCollapse: noop, onHide: noop, erase: { mode: 'stroke', onChange: noop } }).map((group) => group.key)).toEqual(['bar']);
+  expect(barLayout({ room: 700, vertical: false, draw: false }).eraserOptions).toBeNull();
+});
+
+test('the menu has Background where a drawing has one, Collapse and Hide', () => {
+  const layout = barLayout({ room: 700, vertical: false, draw: false });
+  const hide = jest.fn();
+  const menu = barMenu({ state, mode: 'pen', layout, send: noop, onDone: noop, onCollapse: noop, onHide: hide, onBackground: noop });
   const bar = menu.at(-1)!;
   expect(bar.items.map((item) => item.label)).toEqual(['Background', 'Collapse', 'Hide drawing tools on this device']);
   bar.items.at(-1)!.onPress();
   expect(hide).toHaveBeenCalledTimes(1);
-  // A layer with whole strokes only: no eraser choice; no Background without a drawing that has one.
   const plain = barMenu({ state, mode: 'pen', layout, send: noop, onDone: noop, onCollapse: noop, onHide: noop });
   expect(plain.map((group) => group.key)).toEqual(['bar']);
   expect(plain[0]!.items.map((item) => item.label)).toEqual(['Collapse', 'Hide drawing tools on this device']);
@@ -170,12 +176,13 @@ test('the tools are a radio group with the one in hand selected; tapping it agai
   expect(onDone).toHaveBeenCalledTimes(1);
 });
 
-test('the eraser says which kind it is once there are two', async () => {
+test('the eraser says which way it erases once there are two', async () => {
   await render(
     <PageInkRow
-      state={{ ...state, tool: 'eraser', eraserModes: ['stroke', 'parts'], eraser: 'parts' }}
+      state={{ ...state, tool: 'eraser', eraserModes: ['stroke', 'parts'] }}
+      erase={{ mode: 'parts', onChange: noop }}
       mode="pen"
-      layout={barLayout({ room: 700, vertical: false, draw: false })}
+      layout={barLayout({ room: 700, vertical: false, draw: false, eraserModes: 2 })}
       paletteOpen={false}
       onPalette={noop}
       onCommand={noop}

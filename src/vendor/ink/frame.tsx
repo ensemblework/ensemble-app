@@ -1,4 +1,4 @@
-// Vendored from ensemblework/ensemble@4616d20bdad15e7f0572bf69a636372fe5ba7e48 apps/hub-web/components/ink/frame.tsx by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
+// Vendored from ensemblework/ensemble@b17ec17311e331be20d1c6cb46fd7287b8e865ed apps/hub-web/components/ink/frame.tsx by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
 import { type ReactNode, type RefObject, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { type Bounds, type FreedrawElement, type InkAnchor, type InkElement, type Point, isFreedraw, isHighlighter } from "./element";
 import { useHubScheme, useInkContext } from "./context";
@@ -424,6 +424,7 @@ export function InkFrame(props: InkFrameProps) {
   const svgRef = useRef<SVGSVGElement>(null);
   const liveRef = useRef<SVGPathElement>(null);
   const guideRef = useRef<SVGPathElement>(null);
+  const cutRef = useRef<SVGGElement>(null);
   const boxRef = useRef<SVGGElement>(null);
   const latest = useRef(props);
   const hubScheme = useHubScheme();
@@ -468,6 +469,7 @@ export function InkFrame(props: InkFrameProps) {
       scheme: () => schemeRef.current,
       livePath: () => liveRef.current,
       guidePath: () => guideRef.current,
+      cutGroup: () => cutRef.current,
       selectionBox: () => boxRef.current,
     }),
     [],
@@ -504,6 +506,12 @@ export function InkFrame(props: InkFrameProps) {
       live.removeAttribute("d");
       delete live.dataset.pending;
     }
+    // So do the pieces the eraser drew while it cut: the frame draws the committed ones now.
+    const cuts = cutRef.current;
+    if (cuts && cuts.dataset.pending !== undefined) {
+      cuts.replaceChildren();
+      delete cuts.dataset.pending;
+    }
   }, [id, snapshot, store]);
 
   const box = {
@@ -521,6 +529,7 @@ export function InkFrame(props: InkFrameProps) {
         <FrameStrokes frameId={id} snapshot={snapshot} region={region} scheme={scheme} boxRef={boxRef} />
       </svg>
       <svg className="ink-frame ink-frame-live" {...box}>
+        <g ref={cutRef} className="ink-cuts" />
         <path ref={liveRef} className="ink-live" />
         <path ref={guideRef} className="ink-guide" vectorEffect="non-scaling-stroke" />
       </svg>
