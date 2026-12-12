@@ -3,11 +3,11 @@ import type { Transaction } from '@tiptap/pm/state';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 
-import { anchorElement, blockAnchorFor, classifyStroke, framePoints, placeElement, strokeGroupGap, touch, type AnchorFrame, type AnchorLine, type Extent, type TextAnchor } from '@/vendor/drawing';
+import { anchorElement, blockAnchorFor, classifyStroke, findLineMatch, framePoints, placeElement, strokeGroupGap, touch, type AnchorFrame, type AnchorLine, type Extent, type LineMatch, type TextAnchor } from '@/vendor/drawing';
 import { InkLayer, defaultInkTap, useInk, useInkBusy, useInkSurface, useLostInk, type FreedrawElement, type InkAnchor, type InkElement, type InkMode, type InkStrokeShape } from '@/vendor/ink';
 import { isFreedraw } from '@/vendor/ink/element';
 import type { InkAnchorFrame } from '@/vendor/ink/store';
-import { blockText, boxOf, describeLine, findLine, keyOf, linesOf, nearestLine, pageBlocks, sharedLine, textAnchorFor, textPlace, wordsNear, type BlockLineAt, type Box, type PageBlock } from '@/vendor/page-ink/anchors';
+import { blockText, boxOf, describeLine, keyOf, linesOf, nearestLine, pageBlocks, sharedLine, textAnchorFor, textPlace, wordsNear, type BlockLineAt, type Box, type PageBlock } from '@/vendor/page-ink/anchors';
 import { lowerInkUndoBase, releaseInkUndo, setInkUndo } from '@/vendor/page-ink/ink-undo';
 import { LayoutPasses, touched, type Dirty } from '@/vendor/page-ink/layout-pass';
 
@@ -38,6 +38,11 @@ export type PageInkHostProps = {
   /** The page's canvas key (`page:<id>:0`, `task:<id>:0`): known before its drawing exists, so undo keeps its strokes. */
   frameId: string;
   mode: InkMode;
+  /**
+   * "Pencil types text here", this device's choice kept natively (off by default): on an iPad a pen in `pen` mode is
+   * then left to Scribble. Otherwise a pen draws and the text under it is locked (the web's `pen-lock.ts`).
+   */
+  pencilTypes: boolean;
   editor: Editor | null;
   /** The editor's root, the ink surface: the side margins and the room below the text take a pen too. */
   wrapper: HTMLElement | null;
@@ -59,15 +64,20 @@ const SPACE_ROOM = 24;
 export function PageInkHost(props: PageInkHostProps) {
   const { mode, onModeChange } = props;
   return (
-    <InkLayer.Root mode={mode} onModeChange={onModeChange}>
+    // A page has typed text a pen could write into (the web's page host says so too).
+    <InkLayer.Root mode={mode} onModeChange={onModeChange} pencilText>
       <PageInkBody {...props} />
     </InkLayer.Root>
   );
 }
 
-function PageInkBody({ frameId, editor, wrapper, body, controllerRef, inbox, onInk, onInkState, onInkBusy }: PageInkHostProps) {
+function PageInkBody({ frameId, pencilTypes, editor, wrapper, body, controllerRef, inbox, onInk, onInkState, onInkBusy }: PageInkHostProps) {
   const ink = useInk();
-  const { replace, reset, drop, releaseLost, deleteElements, relayout, undo, redo, undoDepth, setTool, setStyle, restyleSelection, deleteSelection } = ink;
+  const { replace, reset, drop, releaseLost, deleteElements, relayout, undo, redo, undoDepth, setTool, toggleTool, setStyle, restyleSelection, deleteSelection, setPencilTypes } = ink;
+  // The device's choice is native's (the app's key-value store); the layer's own copy follows it.
+  useEffect(() => {
+    setPencilTypes(pencilTypes);
+  }, [pencilTypes, setPencilTypes]);
   const busy = useInkBusy();
   const lost = useLostInk(frameId);
   const latest = useRef({ onInk, onInkState, onInkBusy });
@@ -113,6 +123,7 @@ function PageInkBody({ frameId, editor, wrapper, body, controllerRef, inbox, onI
       },
       command: (command) => {
         if (command.type === 'tool') setTool(command.tool);
+        else if (command.type === 'toggleTool') toggleTool();
         else if (command.type === 'style') {
           setStyle(command.tool, { ...(command.color ? { color: command.color } : {}), ...(command.width ? { width: command.width } : {}) });
           if (command.restyleSelection) restyleSelection({ ...(command.color ? { strokeColor: command.color } : {}), ...(command.width ? { strokeWidth: command.width } : {}) }, command.tool);
@@ -142,8 +153,21 @@ function PageInkBody({ frameId, editor, wrapper, body, controllerRef, inbox, onI
 
   // What native draws: the tool row, Undo and Redo, and "N marks lost their place".
   const state = useMemo<PageInkState>(
-    () => ({ mode: ink.mode, tool: ink.tool, drawingTool: ink.drawingTool, styles: ink.styles, penSeen: ink.penSeen, canUndo: ink.canUndo, canRedo: ink.canRedo, selection: ink.selection ? ink.selection.ids.length : 0, lost: lost.length }),
-    [ink.mode, ink.tool, ink.drawingTool, ink.styles, ink.penSeen, ink.canUndo, ink.canRedo, ink.selection, lost.length],
+    () => ({
+      mode: ink.mode,
+      tool: ink.tool,
+      drawingTool: ink.drawingTool,
+      previousTool: ink.previousTool,
+      heldTool: ink.heldTool,
+      styles: ink.styles,
+      penSeen: ink.penSeen,
+      pencilText: ink.pencilText,
+      canUndo: ink.canUndo,
+      canRedo: ink.canRedo,
+      selection: ink.selection ? ink.selection.ids.length : 0,
+      lost: lost.length,
+    }),
+    [ink.mode, ink.tool, ink.drawingTool, ink.previousTool, ink.heldTool, ink.styles, ink.penSeen, ink.pencilText, ink.canUndo, ink.canRedo, ink.selection, lost.length],
   );
   const sent = useRef('');
   useEffect(() => {
@@ -274,6 +298,17 @@ function reanchored(element: FreedrawElement, moved: { block: string; start: num
   return touch({ ...element, customData: { ...element.customData, ensemble: { ...data, anchor: { ...anchor, block: moved.block, start: moved.start, end: moved.end } } } });
 }
 
+/** How long the person's editing pauses before a note whose line it weakened keeps that line again. */
+const RELINE_MS = 1_500;
+
+/** The element keeping `line` as it reads now; its y moves by `shift` (drawn units) with `line.dy`, so it stays where it is. */
+function relined(element: FreedrawElement, line: AnchorLine, shift: number): FreedrawElement {
+  const data = element.customData?.ensemble;
+  const anchor = data?.anchor;
+  if (anchor?.kind !== 'block') return element;
+  return touch({ ...element, y: element.y + shift, customData: { ...element.customData, ensemble: { ...data, anchor: { ...anchor, line } } } });
+}
+
 type Pass = {
   blocks: PageBlock[];
   byId: Map<string, PageBlock>;
@@ -282,9 +317,9 @@ type Pass = {
   area: Box | null;
   boxes: Map<Element, Box | null>;
   texts: Map<Element, ReturnType<typeof blockText>>;
-  /** A block's lines (`linesOf`), and a kept line found among them (`findLine`), once per pass. */
+  /** A block's lines (`linesOf`), and a kept line found among them (`findLineMatch`), once per pass. */
   lines: Map<Element, BlockLineAt[]>;
-  found: Map<string, number>;
+  found: Map<string, LineMatch | null>;
   dirty: Dirty;
 };
 
@@ -306,11 +341,14 @@ function linesIn(now: Pass, block: PageBlock) {
   if (!lines) now.lines.set(block.dom, (lines = linesOf(block.dom, readIn(now))));
   return lines;
 }
-function lineIndexIn(now: Pass, block: PageBlock, line: AnchorLine) {
+function lineMatchIn(now: Pass, block: PageBlock, line: AnchorLine): LineMatch | null {
   const key = lineKey(block, line);
-  let index = now.found.get(key);
-  if (index === undefined) now.found.set(key, (index = findLine(linesIn(now, block), line)));
-  return index;
+  let match = now.found.get(key);
+  if (match === undefined) now.found.set(key, (match = findLineMatch(linesIn(now, block), line)));
+  return match;
+}
+function lineIndexIn(now: Pass, block: PageBlock, line: AnchorLine) {
+  return lineMatchIn(now, block, line)?.index ?? -1;
 }
 /** The top of the line a block anchor keeps, now: "hidden" when it has no layout (a closed toggle's body), undefined when no line is it. */
 function lineTopIn(now: Pass, block: PageBlock, line: AnchorLine): number | 'hidden' | undefined {
@@ -491,14 +529,62 @@ function PageInkFrame({
   const notesNow = useRef<{ pass: Pass | null; version: number; byBlock: Map<string, PlacedNote[]> }>({ pass: null, version: -1, byBlock: new Map() });
 
   // Marks moved to the block their words went to, written once the layout pass is over.
-  const moves = useRef(new Map<string, { element: FreedrawElement; moved: { block: string; start: number; end: number } }>());
+  const moves = useRef(new Map<string, FreedrawElement>());
   const flushMoves = useCallback(() => {
-    const list = [...moves.current.values()].map(({ element, moved }) => reanchored(element, moved));
+    const list = [...moves.current.values()];
     moves.current.clear();
     if (!list.length) return;
     replace(frameId, list);
     onChange(list, { input: 'pointer' });
   }, [replace, onChange, frameId]);
+
+  // Notes whose line the person's own edits left found but less sure (an item added beside it, its words edited),
+  // kept again as the line reads now once the editing pauses: the next edit still finds it, and the note never snaps
+  // back to where it was drawn. Others' edits write nothing. (The web's page-ink-layer.tsx, `relineLater`.)
+  const relinePending = useRef(new Set<string>());
+  const relineTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flushRelines = useRef<() => void>(() => {});
+  useLayoutEffect(() => {
+    flushRelines.current = () => {
+      relineTimer.current = null;
+      const ids = [...relinePending.current];
+      relinePending.current.clear();
+      const now = measure();
+      if (!now || !editable) return;
+      const list: FreedrawElement[] = [];
+      for (const id of ids) {
+        const element = elementsNow.current.byId.get(id);
+        if (!element || element.isDeleted || !isFreedraw(element)) continue;
+        const anchor = element.customData?.ensemble?.anchor;
+        if (anchor?.kind !== 'block' || !anchor.line) continue;
+        const block = now.byId.get(anchor.id);
+        const box = block ? boxIn(now, block.dom) : null;
+        if (!block || !box) continue;
+        const match = lineMatchIn(now, block, anchor.line);
+        const lines = linesIn(now, block);
+        const lineBox = match && match.rank < 4 && lines.length > 1 ? boxIn(now, lines[match.index]!.dom) : null;
+        if (!match || !lineBox) continue;
+        const drawnWidth = element.customData?.ensemble?.w;
+        const scale = drawnWidth && drawnWidth > 0 ? now.column / drawnWidth : 1;
+        const fresh = describeLine(lines, match.index, (lineBox.y - box.y) / scale);
+        if (fresh) list.push(relined(element, fresh, fresh.dy - anchor.line.dy));
+      }
+      if (!list.length) return;
+      replace(frameId, list);
+      onChange(list, { input: 'pointer' });
+    };
+  });
+  const relineLater = useCallback((id: string) => {
+    relinePending.current.add(id);
+    if (relineTimer.current) clearTimeout(relineTimer.current);
+    relineTimer.current = setTimeout(() => flushRelines.current(), RELINE_MS);
+  }, []);
+  useEffect(
+    () => () => {
+      if (relineTimer.current) clearTimeout(relineTimer.current);
+    },
+    [],
+  );
 
   /** The id of a top-level block the stroke anchors to, naming it now when the page was saved before ids (`#<index>`). */
   const named = useCallback(
@@ -563,7 +649,9 @@ function PageInkFrame({
   const noteLine = useCallback(
     (now: Pass, block: PageBlock, lines: readonly BlockLineAt[], bounds: Extent, moving: ReadonlySet<string>, at: number): number | null | undefined => {
       handedOut.current = handedOut.current.filter((given) => at - given.at < BURST_MS);
-      const recent = handedOut.current.filter((given) => given.block === block.id).map((given) => ({ box: given.box, line: given.line, recent: true }));
+      const given = handedOut.current.filter((entry) => entry.block === block.id);
+      // A burst's note is the strokes handed the same line: a second line of writing joins one of two strokes or more.
+      const recent = given.map((entry) => ({ box: entry.box, line: entry.line, recent: true, strokes: given.filter((other) => other.line === entry.line).length }));
       const placed = notesIn(now, block, lines).filter((note) => !moving.has(note.id));
       const heights = [bounds.maxY - bounds.minY, ...recent.map((note) => note.box.maxY - note.box.minY)];
       return sharedLine(bounds, [...recent, ...placed], strokeGroupGap(heights));
@@ -659,7 +747,7 @@ function PageInkFrame({
         // Only this person's own changes move a mark and save it: others' steps come with their own moves.
         if (place.moved && editable && (now.dirty.local || !now.dirty.remote) && !moves.current.has(element.id)) {
           if (!moves.current.size) queueMicrotask(flushMoves);
-          moves.current.set(element.id, { element, moved: place.moved });
+          moves.current.set(element.id, reanchored(element, place.moved));
         }
         if (own && box && !place.moved) placed.current.set(element.id, { block: anchor.block, box, frame: place.frame });
         else placed.current.delete(element.id);
@@ -680,6 +768,7 @@ function PageInkFrame({
       // line's words.
       const lineTop = anchor.line ? lineTopIn(now, block, anchor.line) : undefined;
       if (lineTop === 'hidden') return 'hidden';
+      if (anchor.line && typeof lineTop === 'number' && editable && now.dirty.local && (lineMatchIn(now, block, anchor.line)?.rank ?? 4) < 4) relineLater(element.id);
       // Ink beside a closed toggle's body is shut with it; ink beside its summary stays.
       if (lineTop === undefined && block.node.type.name === 'toggleBlock' && block.node.attrs.collapsed) {
         const summary = block.dom.querySelector('.toggle-block-content > :first-child') ?? block.dom.firstElementChild;
@@ -697,7 +786,7 @@ function PageInkFrame({
       }
       return placedFrame;
     },
-    [measure, editable, flushMoves],
+    [measure, editable, flushMoves, relineLater],
   );
   useLayoutEffect(() => {
     frameForNow.current = frameFor;

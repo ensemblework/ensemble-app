@@ -1,4 +1,4 @@
-// Vendored from ensemblework/ensemble@82e713ec4216db26b032cf072d5769aac1ec87fe apps/hub-web/components/ink/store.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
+// Vendored from ensemblework/ensemble@4616d20bdad15e7f0572bf69a636372fe5ba7e48 apps/hub-web/components/ink/store.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
 import { type AnchorFrame, type Placement, type StrokePlace, anchorElement, framesOf, freeElement, isTombstone, pointsBounds, strokeShape } from "@/vendor/drawing";
 import {
   type Bounds,
@@ -99,9 +99,20 @@ export type InkUiState = {
   tool: InkTool;
   /** The pen or highlighter last in hand: the eraser and lasso go back to it. */
   drawingTool: DrawingTool;
+  /** The tool picked before this one: tapping the tool in hand again goes back to it (a quick pen and eraser switch). */
+  previousTool: InkTool | null;
+  /** A tool the pen's own buttons hold for now (its eraser end, its barrel button held); `tool` stays as picked. */
+  heldTool: InkTool | null;
   styles: Readonly<Record<DrawingTool, ToolStyle>>;
   penSeen: boolean;
   fingerDraws: boolean;
+  /** The host's content takes typed text a pen could write into (a page): the tool row offers `pencilTypes`. */
+  pencilText: boolean;
+  /**
+   * "Pencil types text here", this device's choice (off by default): where the host has text (`pencilText`), a pen
+   * in `pen` mode is left to the system's handwriting (iPadOS Scribble) instead of drawing.
+   */
+  pencilTypes: boolean;
   canUndo: boolean;
   canRedo: boolean;
   /** How many steps Undo can take back: a host that shares ⌘Z with its own history counts the ones made since. */
@@ -125,6 +136,15 @@ type FrameRecord = {
 
 const EMPTY: ReadonlySet<string> = new Set();
 const STYLES_KEY = "ensemble.ink.styles";
+const PENCIL_TYPES_KEY = "ensemble.ink.pencilTypes";
+
+function loadPencilTypes(): boolean {
+  try {
+    return typeof localStorage !== "undefined" && localStorage.getItem(PENCIL_TYPES_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
 
 function loadStyles(): Record<DrawingTool, ToolStyle> {
   try {
@@ -175,9 +195,13 @@ export class InkStore {
       mode,
       tool: "pen",
       drawingTool: "pen",
+      previousTool: null,
+      heldTool: null,
       styles: { ...DEFAULT_STYLES },
       penSeen: false,
       fingerDraws: false,
+      pencilText: false,
+      pencilTypes: false,
       canUndo: false,
       canRedo: false,
       undoDepth: 0,
@@ -191,7 +215,9 @@ export class InkStore {
   restorePreferences(): void {
     const penSeen = this.uiState.penSeen || penRemembered();
     this.sense.penSeen = this.sense.penSeen || penSeen;
-    this.setUi({ penSeen, styles: loadStyles() });
+    const pencilTypes = loadPencilTypes();
+    this.sense.penTypes = pencilTypes && this.uiState.pencilText;
+    this.setUi({ penSeen, styles: loadStyles(), pencilTypes });
   }
 
   // ---------------------------------------------------------------- subscriptions
@@ -624,8 +650,24 @@ export class InkStore {
   }
 
   setTool(tool: InkTool): void {
-    if (tool !== this.uiState.tool) this.clearSelection();
-    this.setUi(tool === "pen" || tool === "highlighter" ? { tool, drawingTool: tool } : { tool });
+    const was = this.uiState.tool;
+    if (tool !== was) this.clearSelection();
+    const previousTool = tool === was ? this.uiState.previousTool : was;
+    this.setUi(tool === "pen" || tool === "highlighter" ? { tool, drawingTool: tool, previousTool } : { tool, previousTool });
+  }
+
+  /**
+   * The tool in hand again: back to the one before it (the pen and the eraser, as Apple Pencil's double-tap does in
+   * notes apps, which web pages cannot hear). With none before, the eraser, or from the eraser the pen in hand.
+   */
+  toggleTool(): void {
+    const { tool, previousTool, drawingTool } = this.uiState;
+    this.setTool(previousTool && previousTool !== tool ? previousTool : tool === "eraser" ? drawingTool : "eraser");
+  }
+
+  /** The pen's buttons hold a tool (its eraser end, its barrel), or let go (null). */
+  setHeldTool(tool: InkTool | null): void {
+    if (tool !== this.uiState.heldTool) this.setUi({ heldTool: tool });
   }
 
   setStyle(tool: DrawingTool, patch: Partial<ToolStyle>): void {
@@ -641,6 +683,24 @@ export class InkStore {
   setFingerDraws(on: boolean): void {
     this.sense.fingerDraws = on;
     this.setUi({ fingerDraws: on });
+  }
+
+  /** The host has text a pen could type into (Root's `pencilText`). */
+  setPencilText(on: boolean): void {
+    this.sense.penTypes = on && this.uiState.pencilTypes;
+    if (on !== this.uiState.pencilText) this.setUi({ pencilText: on });
+  }
+
+  /** "Pencil types text here", remembered on this device. */
+  setPencilTypes(on: boolean): void {
+    this.sense.penTypes = on && this.uiState.pencilText;
+    this.setUi({ pencilTypes: on });
+    try {
+      if (on) localStorage.setItem(PENCIL_TYPES_KEY, "1");
+      else localStorage.removeItem(PENCIL_TYPES_KEY);
+    } catch {
+      // A preference; losing it is fine.
+    }
   }
 
   markPenSeen(): void {

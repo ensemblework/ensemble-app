@@ -1,4 +1,4 @@
-// Vendored from ensemblework/ensemble@82e713ec4216db26b032cf072d5769aac1ec87fe apps/hub-web/lib/files/pptx.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
+// Vendored from ensemblework/ensemble@4616d20bdad15e7f0572bf69a636372fe5ba7e48 apps/hub-web/lib/files/pptx.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
 /**
  * A small PowerPoint (.pptx) reader for previews: slide size and order, text with
  * its formatting, pictures, fills, backgrounds, groups, simple tables, and labelled

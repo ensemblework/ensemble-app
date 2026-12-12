@@ -1,4 +1,4 @@
-// Vendored from ensemblework/ensemble@82e713ec4216db26b032cf072d5769aac1ec87fe apps/hub-web/components/editor/page-ink/layout-pass.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
+// Vendored from ensemblework/ensemble@4616d20bdad15e7f0572bf69a636372fe5ba7e48 apps/hub-web/components/editor/page-ink/layout-pass.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
 import { StepMap } from "@tiptap/pm/transform";
 import type { Transaction } from "@tiptap/pm/state";
 

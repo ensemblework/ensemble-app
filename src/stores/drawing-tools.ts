@@ -15,6 +15,12 @@ import { useModuleOn } from '@/api/hub/shell';
 type DrawingToolsState = {
   on: boolean;
   setOn: (on: boolean) => void;
+  /**
+   * "Pencil types text here" on pages (an iPad's Scribble writes typed text instead of ink), the web's per-device
+   * choice: off by default, so a pen draws and the text under it is locked.
+   */
+  pencilTypes: boolean;
+  setPencilTypes: (on: boolean) => void;
 };
 
 export const useDeviceDrawingTools = create<DrawingToolsState>()(
@@ -22,6 +28,8 @@ export const useDeviceDrawingTools = create<DrawingToolsState>()(
     (set) => ({
       on: true,
       setOn: (on) => set({ on }),
+      pencilTypes: false,
+      setPencilTypes: (pencilTypes) => set({ pencilTypes }),
     }),
     {
       name: 'ensemble.drawing-tools',

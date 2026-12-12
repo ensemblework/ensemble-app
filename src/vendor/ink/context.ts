@@ -1,4 +1,4 @@
-// Vendored from ensemblework/ensemble@82e713ec4216db26b032cf072d5769aac1ec87fe apps/hub-web/components/ink/context.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
+// Vendored from ensemblework/ensemble@4616d20bdad15e7f0572bf69a636372fe5ba7e48 apps/hub-web/components/ink/context.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
 import { createContext, use, useCallback, useMemo, useSyncExternalStore } from "react";
 import type { FreedrawElement, InkAnchor, InkElement } from "./element";
 import type { InkMode } from "./input";
@@ -8,8 +8,12 @@ import type { DrawingTool, InkScheme, InkTool, ToolStyle } from "./theme";
 export type InkActions = {
   setMode(mode: InkMode): void;
   setTool(tool: InkTool): void;
+  /** Back to the tool picked before the one in hand (tapping the tool in hand again). */
+  toggleTool(): void;
   setStyle(tool: DrawingTool, patch: Partial<ToolStyle>): void;
   setFingerDraws(on: boolean): void;
+  /** "Pencil types text here" on this device (offered where Root has `pencilText`). */
+  setPencilTypes(on: boolean): void;
   /** Undo for the person: the host's history when Root has one (`history`), otherwise the layer's own. */
   undo(): void;
   redo(): void;

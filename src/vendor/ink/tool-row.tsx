@@ -1,13 +1,15 @@
-// Vendored from ensemblework/ensemble@82e713ec4216db26b032cf072d5769aac1ec87fe apps/hub-web/components/ink/tool-row.tsx by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
-import { Check, Eraser, Lasso, Pointer, Redo2, Undo2 } from "@/dom/page-editor/ink-icons";
+// Vendored from ensemblework/ensemble@4616d20bdad15e7f0572bf69a636372fe5ba7e48 apps/hub-web/components/ink/tool-row.tsx by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
+import { Check, Eraser, Lasso, Pointer, Redo2, Type, Undo2 } from "@/dom/page-editor/ink-icons";
 import { strokeSvgPath } from "@/vendor/drawing";
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useHubScheme, useInk, useInkContext, useSelectedStrokes } from "./context";
 import { isHighlighter } from "./element";
+import { applePencil } from "./pen-lock";
 import { useRovingFocus } from "./roving";
 import { type DrawingTool, type InkScheme, type InkTool, type Swatch, type WidthChoice, colorsFor, displayColor, faintOn, widthsFor } from "./theme";
 
 const TOOL_NAMES: Record<InkTool, string> = { pen: "Pen", highlighter: "Highlighter", eraser: "Eraser", lasso: "Lasso" };
+
 
 /** A pen standing in the tray: the cone carries the ink colour. */
 function PenGlyph({ ink }: { ink: string }) {
@@ -57,6 +59,8 @@ function WidthSample({ width, color, row, tool }: { width: number; color: string
 
 type ButtonProps = {
   label: string;
+  /** What the tooltip says, when more than the label: how to use the control. Read after the label. */
+  hint?: string;
   /** A choice among others (a tool, a colour, a width): a radio. */
   checked?: boolean;
   /** An on-off switch. */
@@ -67,13 +71,14 @@ type ButtonProps = {
   children: ReactNode;
 };
 
-function RowButton({ label, checked, pressed, disabled, onClick, className, children }: ButtonProps) {
+function RowButton({ label, hint, checked, pressed, disabled, onClick, className, children }: ButtonProps) {
   return (
     <button
       type="button"
       role={checked === undefined ? undefined : "radio"}
       className={className ? `ink-btn ${className}` : "ink-btn"}
       aria-label={label}
+      aria-description={hint}
       aria-checked={checked}
       aria-pressed={pressed}
       disabled={disabled}
@@ -81,7 +86,7 @@ function RowButton({ label, checked, pressed, disabled, onClick, className, chil
     >
       {children}
       <span className="ink-tip" aria-hidden="true">
-        {label}
+        {hint ? `${label}. ${hint}` : label}
       </span>
     </button>
   );
@@ -168,10 +173,17 @@ export function InkToolRow({ className }: InkToolRowProps) {
 
   if (!shown) return null;
 
+  // The pen's own buttons (its eraser end, its barrel) hold a tool for now: the row shows it in hand.
+  const inHand = ink.heldTool ?? ink.tool;
   const pick = (tool: InkTool) => {
-    ink.setTool(tool);
+    // The tool in hand again: back to the one before it, a quick pen and eraser switch (an Apple Pencil's
+    // double-tap and squeeze do not reach web pages).
+    if (tool === ink.tool) ink.toggleTool();
+    else ink.setTool(tool);
     setStyleOpen(false);
   };
+  const back = ink.previousTool && ink.previousTool !== ink.tool ? ink.previousTool : ink.tool === "eraser" ? ink.drawingTool : "eraser";
+  const hintFor = (tool: InkTool) => (tool === ink.tool ? `Tap again for ${TOOL_NAMES[back]}` : undefined);
   const common = <T,>(values: readonly T[]): T | null => (values.length && values.every((value) => value === values[0]) ? values[0]! : null);
   const markers = selected.length > 0 && selected.every(isHighlighter);
   const palette: Palette =
@@ -208,16 +220,16 @@ export function InkToolRow({ className }: InkToolRowProps) {
     <div className={className ? `ink-dock ${className}` : "ink-dock"}>
       <div ref={rowRef} className="ink-row" role="toolbar" aria-label="Drawing tools" data-ink-keys="" data-ink-chrome="" onKeyDown={onRowKey}>
         <div className="ink-group ink-tray" role="radiogroup" aria-label="Tool">
-          <RowButton label="Pen" checked={ink.tool === "pen"} onClick={() => pick("pen")} className="ink-tool">
+          <RowButton label="Pen" hint={hintFor("pen")} checked={inHand === "pen"} onClick={() => pick("pen")} className="ink-tool">
             <PenGlyph ink={penInk} />
           </RowButton>
-          <RowButton label="Highlighter" checked={ink.tool === "highlighter"} onClick={() => pick("highlighter")} className="ink-tool">
+          <RowButton label="Highlighter" hint={hintFor("highlighter")} checked={inHand === "highlighter"} onClick={() => pick("highlighter")} className="ink-tool">
             <HighlighterGlyph ink={markerInk} />
           </RowButton>
-          <RowButton label="Eraser" checked={ink.tool === "eraser"} onClick={() => pick("eraser")} className="ink-tool">
+          <RowButton label="Eraser" hint={hintFor("eraser")} checked={inHand === "eraser"} onClick={() => pick("eraser")} className="ink-tool">
             <Eraser size={21} strokeWidth={1.6} className="ink-glyph" aria-hidden />
           </RowButton>
-          <RowButton label="Lasso" checked={ink.tool === "lasso"} onClick={() => pick("lasso")} className="ink-tool">
+          <RowButton label="Lasso" hint={hintFor("lasso")} checked={inHand === "lasso"} onClick={() => pick("lasso")} className="ink-tool">
             <Lasso size={21} strokeWidth={1.6} className="ink-glyph" aria-hidden />
           </RowButton>
         </div>
@@ -257,6 +269,17 @@ export function InkToolRow({ className }: InkToolRowProps) {
         {ink.penSeen ? (
           <RowButton label="Draw with finger" pressed={ink.fingerDraws} onClick={() => ink.setFingerDraws(!ink.fingerDraws)} className="ink-finger">
             <Pointer size={20} strokeWidth={1.75} aria-hidden />
+          </RowButton>
+        ) : null}
+        {/* Only where the system types pen handwriting into the page (an iPad's Scribble); elsewhere the pen draws. */}
+        {ink.penSeen && ink.pencilText && applePencil() ? (
+          <RowButton
+            label="Pencil types text here"
+            pressed={ink.pencilTypes}
+            onClick={() => ink.setPencilTypes(!ink.pencilTypes)}
+            className="ink-types"
+          >
+            <Type size={20} strokeWidth={1.75} aria-hidden />
           </RowButton>
         ) : null}
         {ink.mode === "draw" ? (

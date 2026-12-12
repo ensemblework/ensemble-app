@@ -86,7 +86,7 @@ export default function FileAnnotate(props: FileAnnotateProps) {
 
 function FileAnnotateBody({ fileId, kind, mediaType, mode, inkPagesMax, onReady, onOpened, onFailed, onPageNear, onPageShown, onInk, onInkState, onInkBusy, ref }: FileAnnotateProps) {
   const ink = useInk();
-  const { replace, reset, drop, undo, redo, setTool, setStyle, restyleSelection, deleteSelection } = ink;
+  const { replace, reset, drop, undo, redo, setTool, toggleTool, setStyle, restyleSelection, deleteSelection } = ink;
   const busy = useInkBusy();
   const latest = useRef({ onReady, onOpened, onFailed, onPageNear, onPageShown, onInk, onInkState, onInkBusy });
   useLayoutEffect(() => {
@@ -150,6 +150,7 @@ function FileAnnotateBody({ fileId, kind, mediaType, mode, inkPagesMax, onReady,
         },
         inkCommand: (command) => {
           if (command.type === 'tool') setTool(command.tool);
+          else if (command.type === 'toggleTool') toggleTool();
           else if (command.type === 'style') {
             setStyle(command.tool, { ...(command.color ? { color: command.color } : {}), ...(command.width ? { width: command.width } : {}) });
             if (command.restyleSelection) restyleSelection({ ...(command.color ? { strokeColor: command.color } : {}), ...(command.width ? { strokeWidth: command.width } : {}) }, command.tool);
@@ -161,7 +162,7 @@ function FileAnnotateBody({ fileId, kind, mediaType, mode, inkPagesMax, onReady,
       return handle as unknown as DOMImperativeFactory;
     },
     // Every command reads state through refs and stable store actions.
-    [fileId, reset, replace, drop, mergePage, setTool, setStyle, restyleSelection, undo, redo, deleteSelection],
+    [fileId, reset, replace, drop, mergePage, setTool, toggleTool, setStyle, restyleSelection, undo, redo, deleteSelection],
   );
 
   // The bytes in: pdf.js opens the PDF and reads every page's size; a picture is one page at its own pixels.
@@ -240,8 +241,8 @@ function FileAnnotateBody({ fileId, kind, mediaType, mode, inkPagesMax, onReady,
 
   // What native draws: the tool row and Undo and Redo.
   const state = useMemo<PageInkState>(
-    () => ({ mode: ink.mode, tool: ink.tool, drawingTool: ink.drawingTool, styles: ink.styles, penSeen: ink.penSeen, canUndo: ink.canUndo, canRedo: ink.canRedo, selection: ink.selection ? ink.selection.ids.length : 0, lost: 0 }),
-    [ink.mode, ink.tool, ink.drawingTool, ink.styles, ink.penSeen, ink.canUndo, ink.canRedo, ink.selection],
+    () => ({ mode: ink.mode, tool: ink.tool, drawingTool: ink.drawingTool, previousTool: ink.previousTool, heldTool: ink.heldTool, styles: ink.styles, penSeen: ink.penSeen, canUndo: ink.canUndo, canRedo: ink.canRedo, selection: ink.selection ? ink.selection.ids.length : 0, lost: 0 }),
+    [ink.mode, ink.tool, ink.drawingTool, ink.previousTool, ink.heldTool, ink.styles, ink.penSeen, ink.canUndo, ink.canRedo, ink.selection],
   );
   const sent = useRef('');
   useEffect(() => {

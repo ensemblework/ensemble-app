@@ -1,4 +1,4 @@
-// Vendored from ensemblework/ensemble@82e713ec4216db26b032cf072d5769aac1ec87fe apps/hub-web/components/ink/index.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
+// Vendored from ensemblework/ensemble@4616d20bdad15e7f0572bf69a636372fe5ba7e48 apps/hub-web/components/ink/index.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
 import { InkFrame } from "./frame";
 import { InkRoot } from "./root";
 import { InkSurface } from "./surface";
@@ -27,6 +27,7 @@ export const InkLayer = {
 export { useInk, useInkBusy, useLostInk } from "./context";
 export { useInkSurface } from "./surface";
 export { defaultInkTap } from "./driver";
+export { FINE_POINTER, useFinePointer } from "./fine-pointer";
 export { InkOverlay } from "./overlay";
 export type { InkOverlayProps } from "./overlay";
 export { darkInk } from "./theme";
