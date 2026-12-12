@@ -159,8 +159,13 @@ const ICONS = {
   // the pen bar's menu (src/screens/pages/page-ink-tools.tsx)
   inkBackground: { sf: 'square.grid.3x3', md: 'grid-on' },
   inkCollapse: { sf: 'arrow.down.right.and.arrow.up.left', md: 'close-fullscreen' },
-  inkHide: { sf: 'pencil.slash', md: 'edit-off' },
-  pencilTypes: { sf: 'character.cursor.ibeam', md: 'text-fields' },
+  inkHide: { sf: 'eye.slash', md: 'visibility-off' },
+  dockTop: { sf: 'rectangle.tophalf.inset.filled', md: 'border-top' },
+  dockBottom: { sf: 'rectangle.bottomhalf.inset.filled', md: 'border-bottom' },
+  dockLeft: { sf: 'rectangle.lefthalf.inset.filled', md: 'border-left' },
+  dockRight: { sf: 'rectangle.righthalf.inset.filled', md: 'border-right' },
+  fingerDraw: { sf: 'hand.point.up.left', md: 'touch-app' },
+  pencilTypes: { sf: 'textformat', md: 'text-fields' },
   eraserParts: { sf: 'eraser.line.dashed', md: 'auto-fix-normal' },
 } as const satisfies Record<string, { sf: SFSymbol; md: MaterialName }>;
 

@@ -1,4 +1,4 @@
-// Vendored from ensemblework/ensemble@b17ec17311e331be20d1c6cb46fd7287b8e865ed packages/drawing/src/types.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
+// Vendored from ensemblework/ensemble@6b28a048ccd5a5ccdfcf7f010e4652a07ce1aae8 packages/drawing/src/types.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
 // Structural types for the Excalidraw 0.18.1 element subset Ensemble stores. They mirror
 // `@excalidraw/excalidraw`'s `element/types.d.ts` without importing the package, so hub-api, tests
 // and the ink layer never load Excalidraw.

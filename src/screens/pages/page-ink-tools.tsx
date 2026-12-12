@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { AccessibilityInfo, Pressable, View, type AccessibilityActionEvent, type StyleProp, type ViewStyle } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { Circle, Path } from 'react-native-svg';
 
 import { AppText } from '@/components/app-text';
 import { GlassSurface } from '@/components/glass-surface';
@@ -16,33 +16,34 @@ import { EraserGlyph, HighlighterGlyph, LassoGlyph, PenGlyph, type EraserMode } 
 
 /**
  * The pen bar: the ink tools of a page, a diagram and a file's pages, native (a page's web view does not scroll, so a
- * bar inside it would scroll away), and the same as the web's tool row (apps/hub-web/components/ink/tool-row.tsx):
- * pen, highlighter, eraser and lasso, the colours and widths of the pen or highlighter in hand (inline where the bar
- * has the web's room for them, else one colour button with a palette), Undo and Redo, Done while Draw is on, and a
- * menu (the eraser's two kinds, Background where a drawing has one, Collapse, and Hide drawing tools on this device).
- * Tapping the tool in hand again switches between it and the eraser, as the web's quick switch. Every target is
- * 44 pt; a bar too short for all of them puts Done, then Redo, then Undo in its menu (`barLayout`). The colours and
- * widths are the web's own (src/vendor/ink/theme.ts), shown as the page draws them, and the width samples are drawn
- * by the web's stroke engine. No keyboard-shortcut hints: this is a touch screen. `InkBar` (ink-bar.tsx) places it.
+ * bar inside it would scroll away), built to the web's tool row spec (ensemblework/ensemble
+ * docs/stylus-drawing-build.md, "Tool row"): a grip to drag it by, pen, highlighter, eraser with its options, lasso,
+ * the colours and widths of the pen or highlighter in hand (inline on a wide row, else one colour button with a
+ * palette), Undo and Redo, Done while Draw is on, and More drawing options (Minimise, Move to, the eraser's way, Draw
+ * with finger, Pencil types text here, Background where a drawing has one, Hide drawing tools on this device).
+ * Tapping the tool in hand again goes back to the tool before it. Targets are 44 pt (40 wide on a phone's row, which
+ * has no grip, no eraser options and no dividers); a bar too short for everything puts Done, then Redo, then Undo
+ * in More (`barLayout`). No keyboard-shortcut hints: this is a touch screen. `InkBar` (ink-bar.tsx) places it.
  */
 
 const TARGET = 44;
-/** A phone's row: targets 40 pt wide (44 tall), as the web's narrowest row, so the eraser's options fit beside them. */
+/** A phone's row: targets 40 pt wide (44 tall), as the web's row under 440 px. */
 const TARGET_TIGHT = 40;
-/** The eraser's options, beside it (the web's `.ink-more`). */
+/** The eraser's options, joined to it (the web's `.ink-more`: 22 by 44, 44 by 22 in a column). */
 const CHEVRON = 22;
-/** The web's `.ink-row` padding; a phone's bar keeps 2 pt (a tool's highlight still fits its rounded end). */
+/** The grip the bar is dragged by (the web's `.ink-grip`: 18 by 44, 44 by 18 in a column). */
+const GRIP = 18;
+/** The web's `.ink-row` padding. */
 const ROW_PADDING = 4;
-const ROW_PADDING_TIGHT = 2;
 /** The glass's hairline edge, where there is no liquid glass (iOS before 26, Android). */
 const EDGE = 1;
-/** Between controls on a bar with room; none on a phone's, as the web's narrowest row has none. */
+/** Between controls (the web's `.ink-row` gap). */
 const GAP = 2;
 /** A divider and its margin each side (the web's `.ink-sep`). */
 const SEP = 9;
 /** Done as words, on a horizontal bar with room (the web's `.ink-done`). */
 const DONE_WIDE = 76;
-/** The web's thresholds: below 900 pt colours and widths fold into one button; below 440 pt no dividers, Done a tick. */
+/** The web's thresholds: below 900 pt colours and widths fold into one button; below 440 pt a phone's row. */
 export const INLINE_STYLE_MIN = 900;
 export const DIVIDERS_MIN = 440;
 
@@ -105,6 +106,8 @@ export type BarLayout = {
   /** Colours and widths in the bar (else one colour button with a palette). */
   inline: boolean;
   dividers: boolean;
+  /** A phone's row (under 440 pt): 40 pt wide targets, no dividers, no grip, the eraser's options in More. */
+  tight: boolean;
   /** A target's width along a row: 44 pt, or 40 on a phone's row (always 44 tall). */
   targetWidth: number;
   /** Done while Draw is on: as words, a tick, or in the menu. */
@@ -112,10 +115,10 @@ export type BarLayout = {
   /** Undo and Redo in the bar, or in the menu where the bar is too short for them. */
   undo: boolean;
   redo: boolean;
-  /** "Pencil types text here" (an iPad's page): a toggle in the bar, in the menu where there is no room, or not offered. */
-  pencil: 'bar' | 'menu' | null;
-  /** The eraser's two ways: a chevron beside it (a row), in the menu (a column, or no room), or not offered. */
-  eraserOptions: 'bar' | 'menu' | null;
+  /** The eraser's options chevron beside it (not on a phone's row, where More has the choice). */
+  eraserOptions: boolean;
+  /** The grip to drag the bar by (not on a phone's row). */
+  grip: boolean;
   /** The bar's own length along its axis, padding and edge included. */
   length: number;
 };
@@ -125,20 +128,20 @@ export type BarLayout = {
  * targets, its dividers, controls of their own widths (Done, the eraser's chevron), the gaps between them all on a
  * bar with dividers, and the padding and edge.
  */
-export function barLength(parts: { targets: number; targetWidth?: number; dividers: number; gaps: boolean; extras?: readonly number[] }): number {
+export function barLength(parts: { targets: number; targetWidth?: number; dividers: number; extras?: readonly number[] }): number {
   const extras = parts.extras ?? [];
   const children = parts.targets + parts.dividers + extras.length;
-  const gaps = parts.gaps ? Math.max(0, children - 1) * GAP : 0;
+  const gaps = Math.max(0, children - 1) * GAP;
   const extra = extras.reduce((sum, width) => sum + width, 0);
-  return parts.targets * (parts.targetWidth ?? TARGET) + parts.dividers * SEP + extra + gaps + 2 * (parts.gaps ? ROW_PADDING : ROW_PADDING_TIGHT) + 2 * EDGE;
+  return parts.targets * (parts.targetWidth ?? TARGET) + parts.dividers * SEP + extra + gaps + 2 * ROW_PADDING + 2 * EDGE;
 }
 
 /**
- * Lays the bar out for the room it has (`room`, along its axis), as the web lays its row out: tools, the eraser's
- * options, five colours, the widths, Undo, Redo, the Pencil toggle and Done on a wide row; colours folded into one
- * button below 900 pt; no dividers and 40 pt targets below 440 pt (a phone). What still doesn't fit goes into the
- * menu, in this order: the Pencil toggle, Done in words (a tick then), Done, the eraser's options, Redo, Undo. Four
- * tools, the colour and the menu always show.
+ * Lays the bar out for the room it has (`room`, along its axis), as the web lays its row out: grip, tools, eraser
+ * options, five colours, the widths, Undo, Redo and Done on a wide row; colours folded into one button below 900 pt
+ * and always in a column; under 440 pt (a phone's row) 40 pt wide targets, no dividers, no grip and no eraser
+ * options, and Done a tick. What still doesn't fit (a 375 pt phone in Draw) goes into More: Done in words (a tick
+ * then), Done, Redo, Undo. The tools, the colour and More always show.
  */
 export function barLayout({
   room,
@@ -146,7 +149,6 @@ export function barLayout({
   draw,
   inlineAllowed = true,
   tool = 'pen',
-  pencil = false,
   eraserModes = 1,
 }: {
   room: number;
@@ -154,47 +156,41 @@ export function barLayout({
   draw: boolean;
   inlineAllowed?: boolean;
   tool?: InkDrawingTool;
-  pencil?: boolean;
   /** How many ways the eraser has (the ink layer's `eraserModes`): two offer its options. */
   eraserModes?: number;
 }): BarLayout {
+  const tight = !vertical && room < DIVIDERS_MIN;
   const inline = !vertical && inlineAllowed && room >= INLINE_STYLE_MIN;
-  const dividers = room >= DIVIDERS_MIN;
-  const targetWidth = !vertical && !dividers ? TARGET_TIGHT : TARGET;
+  const dividers = !tight;
+  const targetWidth = tight ? TARGET_TIGHT : TARGET;
+  const eraserOptions = !tight && eraserModes > 1;
+  const grip = !tight;
   const styleTargets = inline ? (tool === 'highlighter' ? HIGHLIGHTER_COLORS.length + HIGHLIGHTER_WIDTHS.length : PEN_COLORS.length + PEN_WIDTHS.length) : 1;
-  type Plan = Omit<BarLayout, 'inline' | 'dividers' | 'targetWidth' | 'length'>;
+  type Plan = Pick<BarLayout, 'done' | 'undo' | 'redo'>;
   const sizeOf = (plan: Plan) =>
     barLength({
-      // Four tools, the colour (or colours and widths), Undo, Redo, the Pencil toggle, and the menu.
-      targets: 4 + styleTargets + (plan.undo ? 1 : 0) + (plan.redo ? 1 : 0) + (plan.pencil === 'bar' ? 1 : 0) + 1,
+      // Four tools, the colour (or colours and widths), Undo, Redo, and More.
+      targets: 4 + styleTargets + (plan.undo ? 1 : 0) + (plan.redo ? 1 : 0) + 1,
       targetWidth,
       dividers: dividers ? (inline ? 3 : 2) - (plan.undo || plan.redo ? 0 : 1) : 0,
-      gaps: dividers,
-      extras: [...(plan.done === 'words' ? [DONE_WIDE] : plan.done === 'tick' ? [TARGET] : []), ...(plan.eraserOptions === 'bar' ? [CHEVRON] : [])],
+      extras: [...(grip ? [GRIP] : []), ...(eraserOptions ? [CHEVRON] : []), ...(plan.done === 'words' ? [DONE_WIDE] : plan.done === 'tick' ? [TARGET] : [])],
     });
-  let plan: Plan = {
-    done: draw ? (!vertical && dividers ? 'words' : 'tick') : null,
-    undo: true,
-    redo: true,
-    pencil: pencil ? 'bar' : null,
-    eraserOptions: eraserModes > 1 ? (vertical ? 'menu' : 'bar') : null,
-  };
+  let plan: Plan = { done: draw ? (!vertical && !tight ? 'words' : 'tick') : null, undo: true, redo: true };
   const drops: ((now: Plan) => Plan | null)[] = [
-    (now) => (now.pencil === 'bar' ? { ...now, pencil: 'menu' } : null),
     (now) => (now.done === 'words' ? { ...now, done: 'tick' } : null),
     (now) => (now.done === 'tick' ? { ...now, done: 'menu' } : null),
-    (now) => (now.eraserOptions === 'bar' ? { ...now, eraserOptions: 'menu' } : null),
     (now) => (now.redo ? { ...now, redo: false } : null),
     (now) => (now.undo ? { ...now, undo: false } : null),
   ];
+  const base = { inline, dividers, tight, targetWidth, eraserOptions, grip };
   for (const drop of [null, ...drops]) {
     const next = drop ? drop(plan) : plan;
     if (!next) continue;
     plan = next;
     const length = sizeOf(plan);
-    if (length <= room) return { inline, dividers, targetWidth, ...plan, length };
+    if (length <= room) return { ...base, ...plan, length };
   }
-  return { inline, dividers, targetWidth, ...plan, length: sizeOf(plan) };
+  return { ...base, ...plan, length: sizeOf(plan) };
 }
 
 export type InkRowProps = {
@@ -206,34 +202,38 @@ export type InkRowProps = {
   onPalette: (open: boolean) => void;
   onCommand: (command: PageInkCommand) => void;
   onDone: () => void;
-  onCollapse: () => void;
+  /** Minimise: the bar folds to a pill. */
+  onMinimise: () => void;
   onHide: () => void;
   /** The drawing's background picker, where the drawing has one (a menu item). */
   onBackground?: () => void;
   paper?: InkPaper;
-  /** The bar's places (Move to the top, …): for VoiceOver and anyone who would rather not drag it. */
-  moves?: readonly { label: string; checked: boolean; onPress: () => void }[];
+  /** Move to: Top, Bottom, Left, Right (the dock in use ticked), for anyone who would rather not drag it. */
+  moves?: readonly { title: string; label: string; icon: IconName; checked: boolean; onPress: () => void }[];
+  /** The grip, as `InkBar` makes it (it holds the drag gesture); shown where the layout has one. */
+  grip?: ReactNode;
   /** "Pencil types text here", where offered (`offersPencilTypes`): this device's choice and its switch. */
   pencilTypes?: { on: boolean; onChange: (on: boolean) => void };
+  /** "Draw with finger" (once a pen was seen): a finger draws too, without Draw. */
+  fingerDraws?: { on: boolean; onChange: (on: boolean) => void };
   /** The eraser's way on this device (kept natively) and its choice; picking one also takes up the eraser. */
   erase?: { mode: EraserMode; onChange: (mode: EraserMode) => void };
 };
 
 /** The pen bar, as a row or (at the left or right edge) a column. */
-export function PageInkRow({ state, mode, layout, vertical = false, paletteOpen, onPalette, onCommand, onDone, onCollapse, onHide, onBackground, paper, moves, pencilTypes, erase }: InkRowProps) {
+export function PageInkRow({ state, mode, layout, vertical = false, paletteOpen, onPalette, onCommand, onDone, onMinimise, onHide, onBackground, paper, moves, grip, pencilTypes, fingerDraws, erase }: InkRowProps) {
   const styled = styledTool(state);
   const style = state.styles[styled];
-  const colours = styled === 'highlighter' ? HIGHLIGHTER_COLORS : PEN_COLORS;
-  const colourName = colours.find((swatch) => swatch.color === style.color)?.name ?? 'Colour';
   const modes = state.eraserModes ?? ['stroke'];
   const eraser: EraserMode = modes.length > 1 ? (erase?.mode ?? 'stroke') : 'stroke';
   const send = (command: PageInkCommand) => {
     haptics.select();
     onCommand(command);
   };
-  const chooseErase = (mode: EraserMode) => {
+  // Choosing the eraser's way also picks the eraser up (the web's).
+  const chooseErase = (way: EraserMode) => {
     haptics.select();
-    erase?.onChange(mode);
+    erase?.onChange(way);
     if (state.tool !== 'eraser') onCommand({ type: 'tool', tool: 'eraser' });
   };
   const w = vertical ? TARGET : layout.targetWidth;
@@ -247,39 +247,34 @@ export function PageInkRow({ state, mode, layout, vertical = false, paletteOpen,
   };
   // A pen's own buttons (its eraser end, its barrel) hold a tool for now: the bar shows it in hand, as the web's row.
   const inHand = state.heldTool ?? state.tool;
-  const hintFor = (tool: InkToolName) => (tool === state.tool ? `Tap again for the ${TOOL_NAMES[toolAfterTap(state, tool)].toLowerCase()}.` : undefined);
+  // The web's tooltip and description for the tool in hand: "Tap again for Eraser".
+  const hintFor = (tool: InkToolName) => (tool === state.tool ? `Tap again for ${TOOL_NAMES[toolAfterTap(state, tool)]}` : undefined);
   const ink = (tool: InkDrawingTool) => shownInk(state.styles[tool].color, tool, paper);
+  const paletteName = state.tool === 'lasso' && state.selection > 0 ? (state.selection === 1 ? 'Selected stroke' : 'Selected strokes') : styled === 'highlighter' ? 'Highlighter' : 'Pen';
 
-  const menu = barMenu({ state, mode, layout, send, onDone, onCollapse, onHide, onBackground, moves, pencilTypes, erase: erase ? { mode: eraser, onChange: chooseErase } : undefined });
-  const eraserChoices: MenuGroup[] = [{ key: 'eraser', items: eraserItems(modes, eraser, chooseErase) }];
+  const menu = barMenu({ state, mode, layout, send, onDone, onMinimise, onHide, onBackground, moves, pencilTypes, fingerDraws, erase: erase ? { mode: eraser, onChange: chooseErase } : undefined });
+  const eraserChoices: MenuGroup[] = [{ key: 'eraser', title: 'Eraser', items: eraserItems(modes, eraser, chooseErase) }];
+  const across = vertical ? 'column' : 'row';
 
-  const gap = layout.dividers ? GAP : 0;
   return (
     <GlassSurface style={{ borderRadius: radius.md }}>
-      <View
-        accessibilityRole="toolbar"
-        accessibilityLabel="Drawing tools"
-        style={{ flexDirection: vertical ? 'column' : 'row', alignItems: 'center', padding: layout.dividers ? ROW_PADDING : ROW_PADDING_TIGHT, gap }}>
-        <View accessibilityRole="radiogroup" accessibilityLabel="Tool" style={{ flexDirection: vertical ? 'column' : 'row', gap }}>
+      <View accessibilityRole="toolbar" accessibilityLabel="Drawing tools" style={{ flexDirection: across, alignItems: 'center', padding: ROW_PADDING, gap: GAP }}>
+        {layout.grip ? grip : null}
+        <View accessibilityRole="radiogroup" accessibilityLabel="Tool" style={{ flexDirection: across, gap: GAP }}>
           <ToolButton label="Pen" hint={hintFor('pen')} selected={inHand === 'pen'} vertical={vertical} width={w} onPress={() => pick('pen')}>
             <PenGlyph color={inHand === 'pen' ? colors.tx : colors.tx2} ink={ink('pen')} />
           </ToolButton>
           <ToolButton label="Highlighter" hint={hintFor('highlighter')} selected={inHand === 'highlighter'} vertical={vertical} width={w} onPress={() => pick('highlighter')}>
             <HighlighterGlyph color={inHand === 'highlighter' ? colors.tx : colors.tx2} ink={ink('highlighter')} />
           </ToolButton>
-          <ToolButton
-            label={modes.length > 1 ? `Eraser, ${eraser === 'parts' ? 'parts of strokes' : 'whole strokes'}` : 'Eraser'}
-            hint={hintFor('eraser')}
-            selected={inHand === 'eraser'}
-            vertical={vertical}
-            width={w}
-            onPress={() => pick('eraser')}>
+          <ToolButton label="Eraser" hint={hintFor('eraser')} selected={inHand === 'eraser'} vertical={vertical} width={w} onPress={() => pick('eraser')}>
             <EraserGlyph color={inHand === 'eraser' ? colors.tx : colors.tx2} mode={eraser} />
           </ToolButton>
-          {layout.eraserOptions === 'bar' ? (
+          {layout.eraserOptions && modes.length > 1 ? (
             <ActionMenu label="Eraser options" groups={eraserChoices}>
-              <View style={{ width: CHEVRON, height: TARGET, alignItems: 'center', justifyContent: 'center' }}>
-                <Icon name="chevronDown" size={13} color={colors.tx2} />
+              {/* Joined to the eraser: 22 by 44 in a row, 44 by 22 in a column, pointing at its menu. */}
+              <View style={{ width: vertical ? TARGET : CHEVRON, height: vertical ? CHEVRON : TARGET, alignItems: 'center', justifyContent: 'center', transform: vertical ? [{ rotate: '-90deg' }] : [] }}>
+                <Icon name="chevronDown" size={14} color={colors.tx2} />
               </View>
             </ActionMenu>
           ) : null}
@@ -290,14 +285,14 @@ export function PageInkRow({ state, mode, layout, vertical = false, paletteOpen,
         {layout.dividers ? <Divider vertical={vertical} /> : null}
         {layout.inline ? (
           <>
-            <InkSwatches state={state} onCommand={onCommand} paper={paper} gap={gap} />
-            {layout.dividers ? <Divider vertical={vertical} /> : null}
-            <InkWidths state={state} onCommand={onCommand} paper={paper} gap={gap} />
+            <InkSwatches state={state} onCommand={onCommand} paper={paper} gap={GAP} />
+            <Divider vertical={vertical} />
+            <InkWidths state={state} onCommand={onCommand} paper={paper} gap={GAP} />
           </>
         ) : (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`${state.tool === 'lasso' && state.selection > 0 ? (state.selection === 1 ? 'Selected stroke' : 'Selected strokes') : styled === 'highlighter' ? 'Highlighter' : 'Pen'} colour and width: ${colourName}`}
+            accessibilityLabel={`${paletteName} colour and width`}
             accessibilityState={{ expanded: paletteOpen }}
             onPress={() => {
               haptics.tap();
@@ -309,36 +304,15 @@ export function PageInkRow({ state, mode, layout, vertical = false, paletteOpen,
         )}
         {layout.dividers && (layout.undo || layout.redo) ? <Divider vertical={vertical} /> : null}
         {layout.undo || layout.redo ? (
-          <View accessibilityRole="none" accessibilityLabel="History" style={{ flexDirection: vertical ? 'column' : 'row', gap }}>
-            {layout.undo ? <IconButton icon="undo" label="Undo ink" width={w} disabled={!state.canUndo} onPress={() => send({ type: 'undo' })} /> : null}
-            {layout.redo ? <IconButton icon="redo" label="Redo ink" width={w} disabled={!state.canRedo} onPress={() => send({ type: 'redo' })} /> : null}
+          <View accessibilityRole="none" accessibilityLabel="History" style={{ flexDirection: across, gap: GAP }}>
+            {layout.undo ? <IconButton icon="undo" label="Undo" width={w} disabled={!state.canUndo} onPress={() => send({ type: 'undo' })} /> : null}
+            {layout.redo ? <IconButton icon="redo" label="Redo" width={w} disabled={!state.canRedo} onPress={() => send({ type: 'redo' })} /> : null}
           </View>
-        ) : null}
-        {layout.pencil === 'bar' && pencilTypes ? (
-          <Pressable
-            accessibilityRole="switch"
-            accessibilityLabel="Pencil types text here"
-            accessibilityHint="Writing with the Pencil on the page's text types it, as Scribble does, instead of drawing."
-            accessibilityState={{ checked: pencilTypes.on }}
-            onPress={() => {
-              haptics.select();
-              pencilTypes.onChange(!pencilTypes.on);
-            }}
-            style={({ pressed }) => ({
-              width: w,
-              height: TARGET,
-              alignItems: 'center',
-              justifyContent: 'center',
-              borderRadius: radius.sm,
-              backgroundColor: pencilTypes.on ? colors.tagBlueBg : pressed ? colors.s2 : 'transparent',
-            })}>
-            <Icon name="pencilTypes" size={20} color={pencilTypes.on ? colors.tx : colors.tx2} />
-          </Pressable>
         ) : null}
         {mode === 'draw' && (layout.done === 'words' || layout.done === 'tick') ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Done drawing"
+            accessibilityLabel="Done"
             onPress={() => {
               haptics.tap();
               onPalette(false);
@@ -362,13 +336,30 @@ export function PageInkRow({ state, mode, layout, vertical = false, paletteOpen,
             )}
           </Pressable>
         ) : null}
-        <ActionMenu label="More drawing tools" groups={menu}>
+        <ActionMenu label="More drawing options" groups={menu}>
           <View style={{ width: w, height: TARGET, alignItems: 'center', justifyContent: 'center' }}>
             <Icon name="more" size={20} color={colors.tx2} />
           </View>
         </ActionMenu>
       </View>
     </GlassSurface>
+  );
+}
+
+/** The grip the bar is dragged by (the web's `GripVertical`, muted; across at a side). `InkBar` gives it its gesture. */
+export function InkGrip({ vertical = false }: { vertical?: boolean }) {
+  return (
+    // Pointer only, as the web's: VoiceOver moves the bar with More drawing options › Move to.
+    <View
+      collapsable={false}
+      accessible={false}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={{ width: vertical ? TARGET : GRIP, height: vertical ? GRIP : TARGET, alignItems: 'center', justifyContent: 'center' }}>
+      <Svg width={16} height={16} viewBox="0 0 24 24" style={vertical ? { transform: [{ rotate: '90deg' }] } : undefined}>
+        {[5, 12, 19].flatMap((y) => [9, 15].map((x) => <Circle key={`${x}-${y}`} cx={x} cy={y} r={1.5} fill={colors.mu} />))}
+      </Svg>
+    </View>
   );
 }
 
@@ -380,8 +371,9 @@ function eraserItems(modes: readonly EraserMode[], mode: EraserMode, choose: (mo
 }
 
 /**
- * The bar's menu: the eraser's two kinds (where the ink layer has both), what the bar had no room for (Done, Redo,
- * Undo), its places (Move), Background where the drawing has one, Collapse, and Hide drawing tools on this device.
+ * More drawing options, in the web's order: what the bar had no room for (Done, Undo, Redo; the app's own), Minimise,
+ * Move to (Top, Bottom, Left, Right), the eraser's way, Draw with finger and Pencil types text here (once a pen was
+ * seen), the host's own (Background), and Hide drawing tools on this device.
  */
 export function barMenu({
   state,
@@ -389,31 +381,30 @@ export function barMenu({
   layout,
   send,
   onDone,
-  onCollapse,
+  onMinimise,
   onHide,
   onBackground,
   moves,
   pencilTypes,
+  fingerDraws,
   erase,
-}: Pick<InkRowProps, 'state' | 'mode' | 'layout' | 'onDone' | 'onCollapse' | 'onHide' | 'onBackground' | 'moves' | 'pencilTypes' | 'erase'> & { send: (command: PageInkCommand) => void }): MenuGroup[] {
+}: Pick<InkRowProps, 'state' | 'mode' | 'layout' | 'onDone' | 'onMinimise' | 'onHide' | 'onBackground' | 'moves' | 'pencilTypes' | 'fingerDraws' | 'erase'> & { send: (command: PageInkCommand) => void }): MenuGroup[] {
   const menu: MenuGroup[] = [];
   const modes = state.eraserModes ?? ['stroke'];
-  if (layout.eraserOptions === 'menu' && erase && modes.length > 1) menu.push({ key: 'eraser', title: 'Eraser', items: eraserItems(modes, erase.mode, erase.onChange) });
   const moved: MenuItem[] = [];
-  if (layout.done === 'menu' && mode === 'draw') moved.push({ key: 'done', label: 'Done drawing', icon: 'check', onPress: onDone });
+  if (layout.done === 'menu' && mode === 'draw') moved.push({ key: 'done', label: 'Done', icon: 'check', onPress: onDone });
   if (!layout.undo && state.canUndo) moved.push({ key: 'undo', label: 'Undo', icon: 'undo', onPress: () => send({ type: 'undo' }) });
   if (!layout.redo && state.canRedo) moved.push({ key: 'redo', label: 'Redo', icon: 'redo', onPress: () => send({ type: 'redo' }) });
-  if (layout.pencil === 'menu' && pencilTypes) moved.push({ key: 'pencil', label: 'Pencil types text here', checked: pencilTypes.on, onPress: () => pencilTypes.onChange(!pencilTypes.on) });
   if (moved.length) menu.push({ key: 'moved', items: moved });
-  if (moves?.length) menu.push({ key: 'move', title: 'Move', items: moves.map((move) => ({ key: move.label, label: move.label, checked: move.checked, onPress: move.onPress })) });
-  menu.push({
-    key: 'bar',
-    items: [
-      ...(onBackground ? [{ key: 'background', label: 'Background', icon: 'inkBackground' as const, onPress: onBackground }] : []),
-      { key: 'collapse', label: 'Collapse', icon: 'inkCollapse', onPress: onCollapse },
-      { key: 'hide', label: 'Hide drawing tools on this device', icon: 'inkHide', onPress: onHide },
-    ],
-  });
+  menu.push({ key: 'minimise', items: [{ key: 'minimise', label: 'Minimise', icon: 'inkCollapse', onPress: onMinimise }] });
+  if (moves?.length) menu.push({ key: 'move', title: 'Move to', items: moves.map((move) => ({ key: move.label, label: move.title, icon: move.icon, checked: move.checked, onPress: move.onPress })) });
+  if (erase && modes.length > 1) menu.push({ key: 'eraser', title: 'Eraser', items: eraserItems(modes, erase.mode, erase.onChange) });
+  const pen: MenuItem[] = [];
+  if (state.penSeen && fingerDraws) pen.push({ key: 'finger', label: 'Draw with finger', icon: 'fingerDraw', checked: fingerDraws.on, onPress: () => fingerDraws.onChange(!fingerDraws.on) });
+  if (state.penSeen && pencilTypes) pen.push({ key: 'pencil', label: 'Pencil types text here', icon: 'pencilTypes', checked: pencilTypes.on, onPress: () => pencilTypes.onChange(!pencilTypes.on) });
+  if (pen.length) menu.push({ key: 'pen', items: pen });
+  if (onBackground) menu.push({ key: 'extra', items: [{ key: 'background', label: 'Background', icon: 'inkBackground', onPress: onBackground }] });
+  menu.push({ key: 'hide', items: [{ key: 'hide', label: 'Hide drawing tools on this device', icon: 'inkHide', onPress: onHide }] });
   return menu;
 }
 
@@ -436,8 +427,8 @@ export function InkPill({ state, paper, eraser = 'stroke', onExpand, accessibili
     <GlassSurface interactive style={{ borderRadius: radius.capsule }}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`Drawing tools: ${TOOL_NAMES[state.tool]}${colourName ? `, ${colourName}` : ''}`}
-        accessibilityHint="Shows the drawing tools."
+        // The web's: "Drawing tools: Pen, Black. Show the tools" (the colour only for a pen or highlighter).
+        accessibilityLabel={`Drawing tools: ${TOOL_NAMES[state.tool]}${colourName && (state.tool === 'pen' || state.tool === 'highlighter') ? `, ${colourName}` : ''}. Show the tools`}
         accessibilityActions={accessibilityActions as { name: string; label: string }[] | undefined}
         onAccessibilityAction={onAccessibilityAction}
         onPress={() => {

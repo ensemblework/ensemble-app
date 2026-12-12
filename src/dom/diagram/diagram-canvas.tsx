@@ -154,13 +154,14 @@ function DiagramInk({
   useLayoutEffect(() => {
     elementsRef.current = elements;
   });
-  const { setTool, toggleTool, setStyle, restyleSelection, undo, redo, deleteSelection, releaseLost, deleteElements, drop, reset } = ink;
+  const { setTool, toggleTool, setFingerDraws, setStyle, restyleSelection, undo, redo, deleteSelection, releaseLost, deleteElements, drop, reset } = ink;
   useEffect(() => {
     if (!command || command.seq <= done.current) return;
     done.current = command.seq;
     const next = command.command;
     if (next.type === 'tool') setTool(next.tool);
     else if (next.type === 'toggleTool') toggleTool();
+    else if (next.type === 'fingerDraws') setFingerDraws(next.on);
     else if (next.type === 'style') {
       setStyle(next.tool, { ...(next.color ? { color: next.color } : {}), ...(next.width ? { width: next.width } : {}) });
       if (next.restyleSelection) restyleSelection({ ...(next.color ? { strokeColor: next.color } : {}), ...(next.width ? { strokeWidth: next.width } : {}) }, next.tool);
@@ -171,12 +172,12 @@ function DiagramInk({
     else if (next.type === 'deleteLost') deleteElements(frameId, lostRef.current.map((element) => element.id));
     else if (next.type === 'drop') drop(frameId, next.ids);
     else if (next.type === 'reset') reset(frameId, elementsRef.current);
-  }, [command, frameId, setTool, toggleTool, setStyle, restyleSelection, undo, redo, deleteSelection, releaseLost, deleteElements, drop, reset]);
+  }, [command, frameId, setTool, toggleTool, setFingerDraws, setStyle, restyleSelection, undo, redo, deleteSelection, releaseLost, deleteElements, drop, reset]);
 
   // What native draws: the tool row, Undo and Redo, and "N marks lost their place".
   const state = useMemo<PageInkState>(
-    () => ({ mode: ink.mode, tool: ink.tool, drawingTool: ink.drawingTool, previousTool: ink.previousTool, heldTool: ink.heldTool, eraserModes: ERASER_MODES, styles: ink.styles, penSeen: ink.penSeen, canUndo: ink.canUndo, canRedo: ink.canRedo, selection: ink.selection ? ink.selection.ids.length : 0, lost: lost.length }),
-    [ink.mode, ink.tool, ink.drawingTool, ink.previousTool, ink.heldTool, ink.styles, ink.penSeen, ink.canUndo, ink.canRedo, ink.selection, lost.length],
+    () => ({ mode: ink.mode, tool: ink.tool, drawingTool: ink.drawingTool, previousTool: ink.previousTool, heldTool: ink.heldTool, eraserModes: ERASER_MODES, fingerDraws: ink.fingerDraws, styles: ink.styles, penSeen: ink.penSeen, canUndo: ink.canUndo, canRedo: ink.canRedo, selection: ink.selection ? ink.selection.ids.length : 0, lost: lost.length }),
+    [ink.mode, ink.tool, ink.drawingTool, ink.previousTool, ink.heldTool, ink.fingerDraws, ink.styles, ink.penSeen, ink.canUndo, ink.canRedo, ink.selection, lost.length],
   );
   const sent = useRef('');
   useEffect(() => {

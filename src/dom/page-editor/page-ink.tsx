@@ -75,7 +75,7 @@ export function PageInkHost(props: PageInkHostProps) {
 
 function PageInkBody({ frameId, pencilTypes, eraseMode = 'stroke', editor, wrapper, body, controllerRef, inbox, onInk, onInkState, onInkBusy }: PageInkHostProps) {
   const ink = useInk();
-  const { replace, reset, drop, releaseLost, deleteElements, relayout, undo, redo, undoDepth, setTool, toggleTool, setStyle, restyleSelection, deleteSelection, setPencilTypes } = ink;
+  const { replace, reset, drop, releaseLost, deleteElements, relayout, undo, redo, undoDepth, setTool, toggleTool, setStyle, restyleSelection, deleteSelection, setPencilTypes, setFingerDraws } = ink;
   // The device's choice is native's (the app's key-value store); the layer's own copy follows it.
   useEffect(() => {
     setPencilTypes(pencilTypes);
@@ -130,6 +130,7 @@ function PageInkBody({ frameId, pencilTypes, eraseMode = 'stroke', editor, wrapp
       command: (command) => {
         if (command.type === 'tool') setTool(command.tool);
         else if (command.type === 'toggleTool') toggleTool();
+        else if (command.type === 'fingerDraws') setFingerDraws(command.on);
         else if (command.type === 'style') {
           setStyle(command.tool, { ...(command.color ? { color: command.color } : {}), ...(command.width ? { width: command.width } : {}) });
           if (command.restyleSelection) restyleSelection({ ...(command.color ? { strokeColor: command.color } : {}), ...(command.width ? { strokeWidth: command.width } : {}) }, command.tool);
@@ -169,12 +170,13 @@ function PageInkBody({ frameId, pencilTypes, eraseMode = 'stroke', editor, wrapp
       styles: ink.styles,
       penSeen: ink.penSeen,
       pencilText: ink.pencilText,
+      fingerDraws: ink.fingerDraws,
       canUndo: ink.canUndo,
       canRedo: ink.canRedo,
       selection: ink.selection ? ink.selection.ids.length : 0,
       lost: lost.length,
     }),
-    [ink.mode, ink.tool, ink.drawingTool, ink.previousTool, ink.heldTool, ink.styles, ink.penSeen, ink.pencilText, ink.canUndo, ink.canRedo, ink.selection, lost.length],
+    [ink.mode, ink.tool, ink.drawingTool, ink.previousTool, ink.heldTool, ink.styles, ink.penSeen, ink.pencilText, ink.fingerDraws, ink.canUndo, ink.canRedo, ink.selection, lost.length],
   );
   const sent = useRef('');
   useEffect(() => {

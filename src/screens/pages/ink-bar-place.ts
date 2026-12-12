@@ -2,12 +2,15 @@ import Storage from 'expo-sqlite/kv-store';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
+import { nearestDock, standsInColumn } from '@/vendor/ink/bar';
+
 /**
  * Where the ink tool bar sits (docs/SYSTEM_DESIGN.md §3, "The pen bar"): docked to one edge of the screen's free
  * area (inside the safe areas, clear of the header, the save status and the keyboard), at a point along that edge.
- * It is dragged anywhere and snaps to the nearest edge when let go; at the left or right edge it stands upright.
- * Each context (a page, a diagram, a file) remembers its own place and whether the bar is folded to a pill, on this
- * device only (the app's key-value store).
+ * It is dragged by its grip (anywhere on a phone's row, which has none) and snaps to the nearest edge when let go,
+ * centred along it, as the web's bar (`src/vendor/ink/bar.ts`); at the left or right it stands in a column when the
+ * area is tall enough. Each context (a page, a diagram, a file) remembers its own place and whether the bar is
+ * minimised to a pill, on this device only (the app's key-value store).
  */
 export type BarEdge = 'top' | 'bottom' | 'left' | 'right';
 export type BarContext = 'page' | 'diagram' | 'file';
@@ -43,29 +46,23 @@ export function barOrigin(place: BarPlace, screen: Size, area: BarArea, bar: Siz
 }
 
 /**
- * The place a bar let go at `origin` (its top left corner, `bar` its size as dragged) snaps to: the edge its centre
- * is nearest, each measured against the room across (so a wide bar on a phone still reaches the sides). Along an edge
- * of its own lie (a flat bar at the top or bottom, an upright one at a side) it stays where it was let go; turning to
- * the other lie, its middle stays where it was.
+ * The place a bar snaps to when let go at `point` (where the finger or pen left the screen, in the overlay's
+ * points): the edge of the free area nearest it (the web's `nearestDock`, `src/vendor/ink/bar.ts`). At its home edge
+ * it goes back to its home place (`home`); at any other edge it is centred along it, as the web docks it.
  */
-export function snapPlace(origin: Point, screen: Size, area: BarArea, bar: Size): BarPlace {
-  const width = Math.max(1, screen.width - area.left - area.right);
-  const height = Math.max(1, screen.height - area.top - area.bottom);
-  const centre = { x: origin.x + bar.width / 2 - area.left, y: origin.y + bar.height / 2 - area.top };
-  // Distance to each edge as a share of the area across it, so the long sides of a phone don't always win.
-  const share = {
-    top: centre.y / height,
-    bottom: (height - centre.y) / height,
-    left: centre.x / width,
-    right: (width - centre.x) / width,
-  } satisfies Record<BarEdge, number>;
-  const edge = (Object.keys(share) as BarEdge[]).reduce((best, next) => (share[next] < share[best] ? next : best), 'top');
-  const upright = bar.height > bar.width;
-  const travel = (start: number, room: number, length: number) => (room - length > 0 ? clamp(start / (room - length), 0, 1) : 0);
-  if (isVertical(edge)) {
-    return { edge, along: upright ? travel(origin.y - area.top, height, bar.height) : clamp(centre.y / height, 0, 1) };
-  }
-  return { edge, along: upright ? clamp(centre.x / width, 0, 1) : travel(origin.x - area.left, width, bar.width) };
+export function snapPlace(point: Point, screen: Size, area: BarArea, home: BarPlace = { edge: 'top', along: 0.5 }): BarPlace {
+  const rect = { left: area.left, top: area.top, right: screen.width - area.right, bottom: screen.height - area.bottom };
+  const edge = nearestDock(point.x, point.y, rect);
+  return edge === home.edge ? home : { edge, along: 0.5 };
+}
+
+/**
+ * Where the bar really docks: at a side it stands in a column only when the free area is at least 560 pt tall (the
+ * web's `standsInColumn`); otherwise it sits at the bottom, centred.
+ */
+export function dockedPlace(place: BarPlace, areaHeight: number): BarPlace {
+  if (isVertical(place.edge) && !standsInColumn(place.edge, areaHeight)) return { edge: 'bottom', along: 0.5 };
+  return place;
 }
 
 /** Where a bar starts before it was ever moved: an iPad's at the top's trailing end (under Draw), a phone's at the bottom. */
@@ -74,25 +71,35 @@ export function defaultPlace(context: BarContext, split: boolean): BarPlace {
   return { edge: 'bottom', along: 0.5 };
 }
 
-/** Each step of the bar's VoiceOver "move" actions and their names. */
-export const MOVE_ACTIONS: readonly { name: string; label: string; place: BarPlace }[] = [
-  { name: 'moveTop', label: 'Move to the top', place: { edge: 'top', along: 0.5 } },
-  { name: 'moveBottom', label: 'Move to the bottom', place: { edge: 'bottom', along: 0.5 } },
-  { name: 'moveLeft', label: 'Move to the left side', place: { edge: 'left', along: 0.5 } },
-  { name: 'moveRight', label: 'Move to the right side', place: { edge: 'right', along: 0.5 } },
+/**
+ * The menu's Move to (the web's Top, Bottom, Left and Right, named "Move to the top" and so on), and the pill's
+ * VoiceOver actions. The home edge's place is the host's own (`home`).
+ */
+export const MOVE_ACTIONS: readonly { name: string; title: string; label: string; edge: BarEdge }[] = [
+  { name: 'moveTop', title: 'Top', label: 'Move to the top', edge: 'top' },
+  { name: 'moveBottom', title: 'Bottom', label: 'Move to the bottom', edge: 'bottom' },
+  { name: 'moveLeft', title: 'Left', label: 'Move to the left', edge: 'left' },
+  { name: 'moveRight', title: 'Right', label: 'Move to the right', edge: 'right' },
 ];
 
+/** The place for an edge: the host's own at its home edge, else centred along it. */
+export function placeAt(edge: BarEdge, home: BarPlace): BarPlace {
+  return edge === home.edge ? home : { edge, along: 0.5 };
+}
+
 type InkBarState = {
-  /** Kept separately for a phone and an iPad layout: a place chosen on one doesn't move the other. */
+  /** Each context's place (the web's `ensemble.ink.bar.<context>`): none while it is at its home place. */
   places: Partial<Record<string, BarPlace>>;
   folded: Partial<Record<BarContext, boolean>>;
   setPlace: (key: string, place: BarPlace) => void;
+  /** Back at its home place: nothing is kept (the web removes its key then). */
+  clearPlace: (key: string) => void;
   setFolded: (context: BarContext, folded: boolean) => void;
 };
 
-/** The key a place is remembered under: the context, and whether the screen is an iPad's split layout. */
-export function placeKey(context: BarContext, split: boolean): string {
-  return `${context}:${split ? 'split' : 'compact'}`;
+/** The key a place is remembered under: its context, as the web keeps one per context on a device. */
+export function placeKey(context: BarContext): string {
+  return context;
 }
 
 export const useInkBarPlaces = create<InkBarState>()(
@@ -101,12 +108,20 @@ export const useInkBarPlaces = create<InkBarState>()(
       places: {},
       folded: {},
       setPlace: (key, place) => set((state) => ({ places: { ...state.places, [key]: place } })),
+      clearPlace: (key) =>
+        set((state) => {
+          const places = { ...state.places };
+          delete places[key];
+          return { places };
+        }),
       setFolded: (context, folded) => set((state) => ({ folded: { ...state.folded, [context]: folded } })),
     }),
     {
       name: 'ensemble.ink-bar',
       storage: createJSONStorage(() => Storage),
-      version: 1,
+      // 2: one place per context (the web's), and the docks it has; an older phone-or-iPad place starts again.
+      version: 2,
+      migrate: () => ({ places: {}, folded: {} }),
       partialize: (state) => ({ places: state.places, folded: state.folded }),
     },
   ),
