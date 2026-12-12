@@ -1,4 +1,4 @@
-// Vendored from ensemblework/ensemble@4616d20bdad15e7f0572bf69a636372fe5ba7e48 apps/hub-web/components/ink/driver.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
+// Vendored from ensemblework/ensemble@b17ec17311e331be20d1c6cb46fd7287b8e865ed apps/hub-web/components/ink/driver.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
 import { strokeRadius } from "@/vendor/drawing";
 import { inkCursor, wantsCursor } from "./cursor";
 import { FINE_POINTER } from "./fine-pointer";
@@ -176,7 +176,7 @@ export function attachInput(surface: HTMLElement, store: InkStore, options: Inpu
     const tool = decision.erase ? "eraser" : ui.tool;
     if (tool === "eraser") {
       store.clearSelection();
-      return new EraseGesture(store, frameId, host, input, first);
+      return new EraseGesture(store, frameId, host, input, first, ui.eraseMode);
     }
     if (tool === "lasso") return new LassoGesture(store, frameId, host, first);
     store.clearSelection();

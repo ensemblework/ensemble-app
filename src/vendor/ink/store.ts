@@ -1,4 +1,4 @@
-// Vendored from ensemblework/ensemble@4616d20bdad15e7f0572bf69a636372fe5ba7e48 apps/hub-web/components/ink/store.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
+// Vendored from ensemblework/ensemble@b17ec17311e331be20d1c6cb46fd7287b8e865ed apps/hub-web/components/ink/store.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
 import { type AnchorFrame, type Placement, type StrokePlace, anchorElement, framesOf, freeElement, isTombstone, pointsBounds, strokeShape } from "@/vendor/drawing";
 import {
   type Bounds,
@@ -16,7 +16,7 @@ import {
 import { framePoints, framePolylines, frameBounds, placeStroke, rescaleStroke, samePlace } from "./geometry";
 import { InkHistory, type InkChange, changeOf, same } from "./history";
 import { type InkMode, PenSense, penRemembered, rememberPen } from "./input";
-import { DEFAULT_STYLES, type DrawingTool, type InkScheme, type InkTool, type ToolStyle } from "./theme";
+import { DEFAULT_STYLES, type DrawingTool, type EraseMode, type InkScheme, type InkTool, type ToolStyle } from "./theme";
 
 /** `source`: the change is a step undone or redone (absent for the person's own drawing, erasing and moving). */
 export type InkChangeMeta = { input: "pen" | "pointer"; source?: "undo" | "redo" };
@@ -81,6 +81,8 @@ export type InkFrameHost = {
   scheme(): InkScheme;
   livePath(): SVGPathElement | null;
   guidePath(): SVGPathElement | null;
+  /** Where the eraser draws what is left of the strokes it cuts while it moves (parts mode), on the live layer. */
+  cutGroup?(): SVGGElement | null;
   selectionBox(): SVGGraphicsElement | null;
 };
 
@@ -101,6 +103,8 @@ export type InkUiState = {
   drawingTool: DrawingTool;
   /** The tool picked before this one: tapping the tool in hand again goes back to it (a quick pen and eraser switch). */
   previousTool: InkTool | null;
+  /** The eraser's way, remembered on this device: whole strokes (default), or the parts of strokes under it. */
+  eraseMode: EraseMode;
   /** A tool the pen's own buttons hold for now (its eraser end, its barrel button held); `tool` stays as picked. */
   heldTool: InkTool | null;
   styles: Readonly<Record<DrawingTool, ToolStyle>>;
@@ -137,6 +141,15 @@ type FrameRecord = {
 const EMPTY: ReadonlySet<string> = new Set();
 const STYLES_KEY = "ensemble.ink.styles";
 const PENCIL_TYPES_KEY = "ensemble.ink.pencilTypes";
+const ERASE_MODE_KEY = "ensemble.ink.eraseMode";
+
+function loadEraseMode(): EraseMode {
+  try {
+    return typeof localStorage !== "undefined" && localStorage.getItem(ERASE_MODE_KEY) === "parts" ? "parts" : "stroke";
+  } catch {
+    return "stroke";
+  }
+}
 
 function loadPencilTypes(): boolean {
   try {
@@ -197,6 +210,7 @@ export class InkStore {
       drawingTool: "pen",
       previousTool: null,
       heldTool: null,
+      eraseMode: "stroke",
       styles: { ...DEFAULT_STYLES },
       penSeen: false,
       fingerDraws: false,
@@ -217,7 +231,7 @@ export class InkStore {
     this.sense.penSeen = this.sense.penSeen || penSeen;
     const pencilTypes = loadPencilTypes();
     this.sense.penTypes = pencilTypes && this.uiState.pencilText;
-    this.setUi({ penSeen, styles: loadStyles(), pencilTypes });
+    this.setUi({ penSeen, styles: loadStyles(), pencilTypes, eraseMode: loadEraseMode() });
   }
 
   // ---------------------------------------------------------------- subscriptions
@@ -663,6 +677,17 @@ export class InkStore {
   toggleTool(): void {
     const { tool, previousTool, drawingTool } = this.uiState;
     this.setTool(previousTool && previousTool !== tool ? previousTool : tool === "eraser" ? drawingTool : "eraser");
+  }
+
+  /** Whole strokes or parts of strokes, remembered on this device. */
+  setEraseMode(mode: EraseMode): void {
+    this.setUi({ eraseMode: mode });
+    try {
+      if (mode === "parts") localStorage.setItem(ERASE_MODE_KEY, mode);
+      else localStorage.removeItem(ERASE_MODE_KEY);
+    } catch {
+      // A preference; losing it is fine.
+    }
   }
 
   /** The pen's buttons hold a tool (its eraser end, its barrel), or let go (null). */

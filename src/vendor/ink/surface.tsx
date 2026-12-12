@@ -1,4 +1,4 @@
-// Vendored from ensemblework/ensemble@4616d20bdad15e7f0572bf69a636372fe5ba7e48 apps/hub-web/components/ink/surface.tsx by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
+// Vendored from ensemblework/ensemble@b17ec17311e331be20d1c6cb46fd7287b8e865ed apps/hub-web/components/ink/surface.tsx by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
 import { type HTMLAttributes, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { useInkContext } from "./context";
 import { attachInput } from "./driver";

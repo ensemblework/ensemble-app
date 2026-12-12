@@ -23,6 +23,7 @@ const EMPTY: SyncSnapshot = {
   elements: [],
   seq: 0,
   document: null,
+  background: 'none',
   page: null,
   refused: [],
   replaced: 0,

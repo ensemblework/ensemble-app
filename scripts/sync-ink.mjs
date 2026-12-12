@@ -38,7 +38,7 @@ const SOURCES = [
   {
     from: 'apps/hub-web/components/ink',
     to: `${VENDOR}/ink`,
-    files: ['context.ts', 'cursor.ts', 'driver.ts', 'element.ts', 'fine-pointer.ts', 'frame.tsx', 'geometry.ts', 'gestures.ts', 'history.ts', 'index.ts', 'ink.css', 'input.ts', 'overlay.tsx', 'pen-lock.ts', 'root.tsx', 'roving.ts', 'selection-bar.tsx', 'store.ts', 'surface.tsx', 'theme.ts', 'tool-row.tsx'],
+    files: ['context.ts', 'cursor.ts', 'cut.ts', 'driver.ts', 'element.ts', 'fine-pointer.ts', 'frame.tsx', 'geometry.ts', 'gestures.ts', 'history.ts', 'index.ts', 'ink.css', 'input.ts', 'overlay.tsx', 'pen-lock.ts', 'root.tsx', 'roving.ts', 'selection-bar.tsx', 'store.ts', 'surface.tsx', 'theme.ts', 'tool-row.tsx'],
   },
   { from: 'apps/hub-web/lib', to: `${VENDOR}/ink`, files: ['undo-ui.ts'] },
   { from: 'apps/hub-web/components/editor/page-ink', to: `${VENDOR}/page-ink`, files: ['anchors.ts', 'layout-pass.ts', 'ink-undo.ts'] },
@@ -46,6 +46,8 @@ const SOURCES = [
   { from: 'apps/hub-web/components/handwriting', to: `${VENDOR}/handwriting`, files: ['teach.ts'] },
   // The PowerPoint reader the web's slide preview uses, for annotating slides on a tablet (src/dom/file-annotate).
   { from: 'apps/hub-web/lib/files', to: `${VENDOR}/files`, files: ['pptx.ts'] },
+  // The backgrounds a drawing can have, their names, and how a stored value is read (src/api/hub/drawing.ts).
+  { from: 'packages/shared-types/src', to: `${VENDOR}/shared`, files: ['drawing-backgrounds.ts'] },
 ];
 
 const SPECIFIERS = new Map([
@@ -55,6 +57,7 @@ const SPECIFIERS = new Map([
   ['@ensemble/shared-types/page-blocks', '@/dom/page-editor/block-ids'],
   ['lucide-react', '@/dom/page-editor/ink-icons'],
   ['../ink/element', '@/vendor/ink/element'],
+  ['@ensemble/shared-types/drawing-backgrounds', '@/vendor/shared/drawing-backgrounds'],
 ]);
 
 const sha256 = (text) => createHash('sha256').update(text).digest('hex');

@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
 import { useModuleOn } from '@/api/hub/shell';
+import type { InkEraserMode } from '@/dom/page-editor/commands';
 
 /**
  * Pen and drawing tools on this device (docs/SYSTEM_DESIGN.md §3, "Drawing tools on this device"), as the web's
@@ -21,6 +22,9 @@ type DrawingToolsState = {
    */
   pencilTypes: boolean;
   setPencilTypes: (on: boolean) => void;
+  /** The eraser's way (the web's per-device `eraseMode`): whole strokes by default, or the parts of strokes under it. */
+  eraseMode: InkEraserMode;
+  setEraseMode: (mode: InkEraserMode) => void;
 };
 
 export const useDeviceDrawingTools = create<DrawingToolsState>()(
@@ -30,6 +34,8 @@ export const useDeviceDrawingTools = create<DrawingToolsState>()(
       setOn: (on) => set({ on }),
       pencilTypes: false,
       setPencilTypes: (pencilTypes) => set({ pencilTypes }),
+      eraseMode: 'stroke',
+      setEraseMode: (eraseMode) => set({ eraseMode }),
     }),
     {
       name: 'ensemble.drawing-tools',

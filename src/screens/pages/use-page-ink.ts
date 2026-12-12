@@ -81,6 +81,7 @@ export function usePageInk(options: { target: PageTarget; editable: boolean; has
   // Drawing tools hidden on this device: the ink still shows (view only), and nothing starts it here.
   const tools = useDeviceDrawingToolsOn();
   const pencilTypes = useDeviceDrawingTools((device) => device.pencilTypes);
+  const eraseMode = useDeviceDrawingTools((device) => device.eraseMode);
   // No editor on the screen (a task with notes only): nothing to show ink in, so nothing is read.
   const syncTarget = useMemo(() => (drawings && hasEditor ? inkTargetFor(target) : null), [drawings, hasEditor, target]);
   const lastInput = useRef<'pen' | 'pointer' | undefined>(undefined);
@@ -211,7 +212,7 @@ export function usePageInk(options: { target: PageTarget; editable: boolean; has
   const onInkMode = useCallback((next: InkModeName) => setDraw(next === 'draw'), [setDraw]);
   const command = useCallback((next: PageInkCommand) => editor.current?.inkCommand(next), [editor]);
 
-  const ink = useMemo(() => (active ? { frameId: inkFrameId(target), mode, pencilTypes } : null), [active, target, mode, pencilTypes]);
+  const ink = useMemo(() => (active ? { frameId: inkFrameId(target), mode, pencilTypes, eraseMode } : null), [active, target, mode, pencilTypes, eraseMode]);
   // The tool row shows once a pen has touched this page, or while Draw is on (never with the device's tools hidden).
   const toolsShown = Boolean(active && editable && tools && state && (state.penSeen || mode === 'draw'));
   const shownStatus: SaveStatus | null = active && loaded ? status : null;

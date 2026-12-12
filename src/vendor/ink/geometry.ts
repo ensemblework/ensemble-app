@@ -1,4 +1,4 @@
-// Vendored from ensemblework/ensemble@4616d20bdad15e7f0572bf69a636372fe5ba7e48 apps/hub-web/components/ink/geometry.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
+// Vendored from ensemblework/ensemble@b17ec17311e331be20d1c6cb46fd7287b8e865ed apps/hub-web/components/ink/geometry.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
 import { type Placement, type StrokePlace, pointsBounds } from "@/vendor/drawing";
 import type { Bounds, Point } from "./element";
 

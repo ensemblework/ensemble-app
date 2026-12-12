@@ -7,8 +7,8 @@ import type { InkEraserMode } from '@/dom/page-editor/commands';
  * The ink tool bar's tool glyphs, drawn as the web's tool row draws them (apps/hub-web/components/ink/tool-row.tsx):
  * a pen standing in the tray with its cone in the ink's colour, and a marker with its chisel tip in the
  * highlighter's. The eraser and the lasso are SF Symbols on iOS (`eraser`, `eraser.line.dashed` for erasing parts of
- * strokes, and `lasso`; iOS 16, under Expo Go's floor of 16.4), and the web's Lucide drawings elsewhere (Android, the
- * web preview), with a dashed line under the eraser for parts of strokes.
+ * strokes, and `lasso`; iOS 16, under Expo Go's floor of 16.4), and the web's own drawings elsewhere (Android, the
+ * web preview): its eraser block, with a gap under it for parts of strokes, and Lucide's lasso.
  */
 
 export const GLYPH_WIDTH = 24;
@@ -39,13 +39,15 @@ export type EraserMode = InkEraserMode;
 
 export function EraserGlyph({ color, mode = 'stroke', size = 22 }: { color: string; mode?: EraserMode; size?: number }) {
   if (process.env.EXPO_OS === 'ios') {
-    return <SymbolView name={mode === 'pixel' ? 'eraser.line.dashed' : 'eraser'} tintColor={color} resizeMode="scaleAspectFit" style={{ width: size, height: size }} />;
+    return <SymbolView name={mode === 'parts' ? 'eraser.line.dashed' : 'eraser'} tintColor={color} resizeMode="scaleAspectFit" style={{ width: size, height: size }} />;
   }
+  // The web's eraser block (its sleeve over the top, the worn rubber end below), with a gap under it for parts.
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
-      <Path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21" />
-      <Path d="m5.082 11.09 8.828 8.828" />
-      {mode === 'pixel' ? <Path d="M2 23.25h20" strokeDasharray="2 2.5" /> : null}
+    <Svg width={GLYPH_WIDTH} height={GLYPH_HEIGHT} viewBox="0 0 24 28">
+      <Path d="M7.25 3.75 a1.5 1.5 0 0 1 1.5 -1.5 h6.5 a1.5 1.5 0 0 1 1.5 1.5 V13 H7.25 Z" fill={color} fillOpacity={0.22} stroke={color} strokeWidth={1.5} strokeLinejoin="round" />
+      <Path d="M7.25 13 H16.75 V19.6 Q16.75 21.4 15 21.6 L9 22.4 Q7.25 22.6 7.25 20.8 Z" fill="none" stroke={color} strokeWidth={1.5} strokeLinejoin="round" />
+      <Path d="M9.5 6 V10 M12 6 V10 M14.5 6 V10" stroke={color} strokeWidth={1} strokeLinecap="round" opacity={0.7} />
+      {mode === 'parts' ? <Path d="M2.5 26 H8 M16 26 H21.5" stroke={color} strokeWidth={1.5} strokeLinecap="round" /> : null}
     </Svg>
   );
 }

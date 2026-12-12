@@ -1,4 +1,4 @@
-// Vendored from ensemblework/ensemble@4616d20bdad15e7f0572bf69a636372fe5ba7e48 apps/hub-web/components/ink/index.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
+// Vendored from ensemblework/ensemble@b17ec17311e331be20d1c6cb46fd7287b8e865ed apps/hub-web/components/ink/index.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
 import { InkFrame } from "./frame";
 import { InkRoot } from "./root";
 import { InkSurface } from "./surface";
@@ -41,4 +41,4 @@ export type { InkAnchorFrame, InkChangeMeta, InkStrokeShape, InkUiState } from "
 export type { Placement } from "./geometry";
 export type { EnsembleData } from "./element";
 export type { Bounds, FreedrawElement, InkAnchor, InkElement, Point } from "./element";
-export type { InkTool } from "./theme";
+export type { EraseMode, InkTool } from "./theme";

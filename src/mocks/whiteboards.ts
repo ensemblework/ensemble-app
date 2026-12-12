@@ -150,8 +150,11 @@ function pageOf(id: string) {
   return page;
 }
 
+/** Each mock drawing's background (mock mode keeps it for the launch). */
+const backgrounds = new Map<string, string>();
+
 function documentOf(id: string): DrawingDocument {
-  return { id, pages: [{ id: `${id}-page`, seq: pageOf(id).seq, elementCount: pageOf(id).elements.size }] };
+  return { id, pages: [{ id: `${id}-page`, seq: pageOf(id).seq, elementCount: pageOf(id).elements.size }], background: backgrounds.get(id) ?? 'none' };
 }
 
 function view(id: string): DrawingPageView {
@@ -173,5 +176,9 @@ export const mockDrawApi: DrawApi = {
     const board = mockWhiteboards.find((row) => row.id === id);
     if (board) Object.assign(board, { seq: page.seq, elementCount: [...page.elements.values()].filter((element) => !element.isDeleted).length, updatedAt: new Date().toISOString() });
     return { seq: page.seq, wrote: true, accepted: body.elements.map((element) => element.id), superseded: [], refused: [], kept: [] };
+  },
+  background: async ({ id }, background) => {
+    backgrounds.set(id, background);
+    return { document: documentOf(id) };
   },
 };

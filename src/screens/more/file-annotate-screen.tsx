@@ -15,7 +15,7 @@ import { useHeaderOverlap } from '@/components/header-overlap';
 import type { InkModeName, PageInkState } from '@/dom/page-editor/commands';
 import FileAnnotate, { type FileAnnotateHandle } from '@/dom/file-annotate/file-annotate';
 import { base64Parts } from '@/dom/file-annotate/file-pages';
-import { useDeviceDrawingToolsOn } from '@/stores/drawing-tools';
+import { useDeviceDrawingTools, useDeviceDrawingToolsOn } from '@/stores/drawing-tools';
 import { colors, radius, space } from '@/theme';
 
 import { InkBar } from '../pages/ink-bar';
@@ -97,6 +97,7 @@ function Annotation({ file, kind }: { file: FileRecord; kind: 'pdf' | 'image' | 
   const [draw, setDraw] = useState(false);
   // Drawing tools hidden on this device (from the bar's menu, say): the marks still show, and nothing draws.
   const tools = useDeviceDrawingToolsOn();
+  const eraseMode = useDeviceDrawingTools((device) => device.eraseMode);
   const inkOn = drawings && pageCount <= FILE_INK_PAGES_MAX;
   const mode: InkModeName = inkOn && tools ? (draw ? 'draw' : 'pen') : 'off';
 
@@ -159,6 +160,7 @@ function Annotation({ file, kind }: { file: FileRecord; kind: 'pdf' | 'image' | 
           kind={kind}
           mediaType={file.mediaType}
           mode={mode}
+          eraseMode={eraseMode}
           inkPagesMax={FILE_INK_PAGES_MAX}
           onReady={onReady}
           onOpened={onOpened}

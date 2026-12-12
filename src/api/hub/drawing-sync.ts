@@ -1,4 +1,5 @@
 import { ApiError } from '../client';
+import { drawingBackground, type DrawingBackground } from '@/vendor/shared/drawing-backgrounds';
 import {
   BATCH_BYTES,
   BATCH_MAX_ELEMENTS,
@@ -51,6 +52,8 @@ export type SyncSnapshot = {
   seq: number;
   document: DrawingDocument | null;
   page: DrawingPageView | null;
+  /** The paper behind the ink, as stored on the document (or as chosen here and being saved). */
+  background: DrawingBackground;
   /** The latest refusals, with why. */
   refused: readonly Refusal[];
   /** This phone's changes that lost to newer edits made elsewhere. */
@@ -135,6 +138,9 @@ export class DrawingSync {
   private known = 0;
   private loaded = false;
   private document: DrawingDocument | null = null;
+  private paper: DrawingBackground = 'none';
+  /** Background choices made here and not answered yet: the server's older value doesn't overwrite them. */
+  private choosing = 0;
   private page: DrawingPageView | null = null;
   private refused: Refusal[] = [];
   private replaced = 0;
@@ -180,6 +186,7 @@ export class DrawingSync {
       seq: this.known,
       document: this.document,
       page: this.page,
+      background: this.paper,
       refused: this.refused,
       replaced: this.replaced,
       unsent: this.unsent.size,
@@ -199,8 +206,38 @@ export class DrawingSync {
   }
 
   private know(document: DrawingDocument | null, target?: DrawingTargetInfo): void {
-    this.document = document;
+    this.setDocument(document);
     if (target) this.storedKeys = storedCanvasKeys(target, this.options.pageIndex);
+  }
+
+  /** The document as the server gave it, and the background it says (unless one chosen here is still being saved). */
+  private setDocument(document: DrawingDocument | null): void {
+    this.document = document;
+    if (!this.choosing) this.paper = drawingBackground(document?.background);
+  }
+
+  /**
+   * Chooses the drawing's background: shown at once, saved with `PATCH` (which makes the document and its page if
+   * they are missing), and put back if the server refuses (the promise rejects, for the screen to say so). Other
+   * devices hear it through `drawing.changed`.
+   */
+  async setBackground(background: DrawingBackground): Promise<void> {
+    const before = this.paper;
+    this.paper = background;
+    this.choosing += 1;
+    this.emit();
+    try {
+      const { document, target } = await this.options.api.background(this.options.target, background);
+      this.choosing -= 1;
+      this.know(document, target);
+      this.paper = background;
+    } catch (error) {
+      this.choosing -= 1;
+      if (this.paper === background) this.paper = before;
+      this.emit();
+      throw error;
+    }
+    this.emit();
   }
 
   /** This sync's page of the document: a file's by its source page, any other target's by its place. */
@@ -249,7 +286,7 @@ export class DrawingSync {
       const page = document ? this.pageOf(document) : undefined;
       if (page) {
         const read = await api.page(target, page.id);
-        this.document = read.document;
+        this.setDocument(read.document);
         this.page = read.page;
         this.known = Math.max(this.known, read.seq);
         if (this.loaded) this.applyRemote(read.elements);
@@ -432,7 +469,7 @@ export class DrawingSync {
     const page = this.pageOf(document);
     if (!page) throw new ApiError(404, this.options.target.kind === 'file' ? 'This page of the file has no drawing page.' : 'This drawing has no page.');
     const read = await this.options.api.page(this.options.target, page.id);
-    this.document = read.document;
+    this.setDocument(read.document);
     this.page = read.page;
     this.applyRemote(read.elements);
     if (read.seq > this.known) this.known = read.seq;
@@ -524,6 +561,14 @@ export class DrawingSync {
   /** A `drawing.changed` notice from the hub stream. This phone's own notices, and other boards', are skipped. */
   notice(notice: DrawingChangedNotice): void {
     if (notice.clientId === this.clientId || !noticeIsFor(notice, this.options.target, this.document?.id ?? null)) return;
+    // Another device (or this one's other screen) chose a background: shown at once; its seq is the page's own.
+    if (notice.background !== undefined && !this.choosing) {
+      const background = drawingBackground(notice.background);
+      if (background !== this.paper) {
+        this.paper = background;
+        this.emit();
+      }
+    }
     if (!this.loaded || this.loading) {
       this.missed = true;
       return;
@@ -589,7 +634,7 @@ export class DrawingSync {
     }
     this.known = read.seq;
     this.page = read.page;
-    this.document = read.document;
+    this.setDocument(read.document);
     this.tell(this.options.onReset, orderElements([...this.elements.values()]));
   }
 
