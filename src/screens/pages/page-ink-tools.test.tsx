@@ -3,7 +3,7 @@ import { StyleSheet } from 'react-native';
 
 import type { PageInkCommand, PageInkState } from '@/dom/page-editor/commands';
 
-import { INK_ROW_MARGIN, inkRowWidth, LostInkBar, PageInkRow, PageInkStatus, shownInk, styledTool } from './page-ink-tools';
+import { barLayout, barMenu, INK_ROW_MARGIN, LostInkBar, PageInkRow, PageInkStatus, shownInk, styleCommands, styledTool, toolAfterTap } from './page-ink-tools';
 
 jest.mock('@/utils/haptics', () => ({ haptics: { tap: () => undefined, select: () => undefined } }));
 
@@ -19,7 +19,9 @@ const state: PageInkState = {
   lost: 0,
 };
 
-test('the tool row offers the colours of the pen or highlighter in hand, as the dark page draws them', () => {
+const noop = () => undefined;
+
+test('the bar offers the colours of the pen or highlighter in hand, as the dark page draws them', () => {
   expect(styledTool({ tool: 'highlighter', drawingTool: 'pen' })).toBe('highlighter');
   expect(styledTool({ tool: 'eraser', drawingTool: 'highlighter' })).toBe('highlighter');
   expect(styledTool({ tool: 'lasso', drawingTool: 'pen' })).toBe('pen');
@@ -28,44 +30,145 @@ test('the tool row offers the colours of the pen or highlighter in hand, as the 
   expect(shownInk('#ffd43b', 'highlighter')).toBe('#ffd43b');
 });
 
-/** The narrowest phone the app supports (an iPhone SE or mini), less the row's margin each side. */
-const PHONE = 375;
-
-test('the row fits a 375 pt phone with its margins, Done included', () => {
-  // The web preview measures the row at 360 pt in Draw: the same sum.
-  expect(inkRowWidth('draw')).toBe(360);
-  expect(inkRowWidth('draw')).toBeLessThanOrEqual(PHONE - 2 * INK_ROW_MARGIN);
-  expect(inkRowWidth('pen')).toBe(inkRowWidth('draw') - 44);
+test('the quick switch: the tool in hand tapped again goes to the eraser, and the eraser back to the pen in hand', () => {
+  expect(toolAfterTap({ tool: 'pen', drawingTool: 'pen' }, 'pen')).toBe('eraser');
+  expect(toolAfterTap({ tool: 'highlighter', drawingTool: 'highlighter' }, 'highlighter')).toBe('eraser');
+  expect(toolAfterTap({ tool: 'eraser', drawingTool: 'highlighter' }, 'eraser')).toBe('highlighter');
+  expect(toolAfterTap({ tool: 'lasso', drawingTool: 'pen' }, 'lasso')).toBe('pen');
+  // Another tool is just that tool.
+  expect(toolAfterTap({ tool: 'pen', drawingTool: 'pen' }, 'lasso')).toBe('lasso');
 });
 
-test('the tools are a radio group with the one in hand selected, and Done shows only in Draw', async () => {
+test('a colour picked while erasing picks the pen back up; with strokes selected it restyles them instead', () => {
+  expect(styleCommands({ ...state, tool: 'eraser', drawingTool: 'pen' }, { color: '#e03131' })).toEqual([
+    { type: 'style', tool: 'pen', color: '#e03131', restyleSelection: false },
+    { type: 'tool', tool: 'pen' },
+  ]);
+  expect(styleCommands({ ...state, tool: 'lasso', drawingTool: 'pen', selection: 2 }, { width: 0.9 })).toEqual([{ type: 'style', tool: 'pen', width: 0.9, restyleSelection: true }]);
+  expect(styleCommands({ ...state, tool: 'pen', drawingTool: 'pen' }, { color: '#1971c2' })).toEqual([{ type: 'style', tool: 'pen', color: '#1971c2', restyleSelection: false }]);
+});
+
+/** The narrowest phone the app supports (an iPhone SE or mini), less the bar's margin each side. */
+const PHONE = 375 - 2 * INK_ROW_MARGIN;
+
+test('a phone fits the bar: no dividers, colours folded, and Done goes to the menu in Draw', () => {
+  const pen = barLayout({ room: PHONE, vertical: false, draw: false });
+  expect(pen).toMatchObject({ inline: false, dividers: false, undo: true, redo: true, done: null });
+  expect(pen.length).toBeLessThanOrEqual(PHONE);
+  const draw = barLayout({ room: PHONE, vertical: false, draw: true });
+  expect(draw).toMatchObject({ undo: true, redo: true, done: 'menu' });
+  expect(draw.length).toBeLessThanOrEqual(PHONE);
+});
+
+test("an iPad's bar has the web's row: dividers and Done in words, and colours and widths inline from 820 pt", () => {
+  const top = barLayout({ room: 700, vertical: false, draw: true, inlineAllowed: false });
+  expect(top).toMatchObject({ inline: false, dividers: true, done: 'words' });
+  const wide = barLayout({ room: 1300, vertical: false, draw: true });
+  expect(wide).toMatchObject({ inline: true, dividers: true, done: 'words' });
+  expect(wide.length).toBeLessThan(INLINE_ROW_MAX);
+  // A page's title shares the top: there the colours stay folded, however wide.
+  expect(barLayout({ room: 1300, vertical: false, draw: false, inlineAllowed: false }).inline).toBe(false);
+  // Upright at a side: never inline, Done a tick.
+  expect(barLayout({ room: 900, vertical: true, draw: true })).toMatchObject({ inline: false, done: 'tick' });
+});
+
+/** The web's full row is about 790 px. */
+const INLINE_ROW_MAX = 820;
+
+test('a bar too short for everything puts Redo, then Undo, in its menu', () => {
+  const short = barLayout({ room: 320, vertical: true, draw: false });
+  expect(short).toMatchObject({ undo: true, redo: false });
+  expect(short.length).toBeLessThanOrEqual(320);
+  const shorter = barLayout({ room: 280, vertical: true, draw: false });
+  expect(shorter).toMatchObject({ undo: false, redo: false });
+  const menu = barMenu({ state: { ...state, canRedo: true }, mode: 'pen', layout: shorter, send: noop, onDone: noop, onCollapse: noop, onHide: noop });
+  expect(menu.flatMap((group) => group.items.map((item) => item.label))).toEqual(['Undo', 'Redo', 'Collapse', 'Hide drawing tools on this device']);
+});
+
+test('the menu offers the two erasers once the ink layer has both, Background where a drawing has one, Collapse and Hide', () => {
+  const layout = barLayout({ room: 700, vertical: false, draw: false });
+  const sent: PageInkCommand[] = [];
+  const hide = jest.fn();
+  const menu = barMenu({
+    state: { ...state, eraserModes: ['stroke', 'pixel'], eraser: 'stroke' },
+    mode: 'pen',
+    layout,
+    send: (command) => sent.push(command),
+    onDone: noop,
+    onCollapse: noop,
+    onHide: hide,
+    onBackground: noop,
+  });
+  const eraser = menu.find((group) => group.key === 'eraser')!;
+  expect(eraser.items.map((item) => [item.label, Boolean(item.checked)])).toEqual([
+    ['Erase whole strokes', true],
+    ['Erase parts of strokes', false],
+  ]);
+  eraser.items[1]!.onPress();
+  expect(sent).toEqual([{ type: 'eraser', mode: 'pixel' }]);
+  const bar = menu.at(-1)!;
+  expect(bar.items.map((item) => item.label)).toEqual(['Background', 'Collapse', 'Hide drawing tools on this device']);
+  bar.items.at(-1)!.onPress();
+  expect(hide).toHaveBeenCalledTimes(1);
+  // A layer with whole strokes only: no eraser choice; no Background without a drawing that has one.
+  const plain = barMenu({ state, mode: 'pen', layout, send: noop, onDone: noop, onCollapse: noop, onHide: noop });
+  expect(plain.map((group) => group.key)).toEqual(['bar']);
+  expect(plain[0]!.items.map((item) => item.label)).toEqual(['Collapse', 'Hide drawing tools on this device']);
+});
+
+test('the tools are a radio group with the one in hand selected; tapping it again is the quick switch', async () => {
   const commands: PageInkCommand[] = [];
   const onDone = jest.fn();
-  const props = { state, paletteOpen: false, onPalette: () => undefined, onCommand: (command: PageInkCommand) => commands.push(command), onDone };
-  await render(<PageInkRow {...props} mode="pen" />);
+  const props = { state, paletteOpen: false, onPalette: noop, onCommand: (command: PageInkCommand) => commands.push(command), onDone, onCollapse: noop, onHide: noop };
+  await render(<PageInkRow {...props} mode="pen" layout={barLayout({ room: PHONE, vertical: false, draw: false })} />);
   const radios = screen.getAllByRole('radio');
-  expect(radios.map((radio) => radio.props.accessibilityLabel)).toEqual(['Pen', 'Highlighter', 'Eraser', 'Lasso: select strokes']);
+  expect(radios.map((radio) => radio.props.accessibilityLabel)).toEqual(['Pen', 'Highlighter', 'Eraser', 'Lasso']);
   expect(screen.getByRole('radio', { name: 'Highlighter' })).toBeSelected();
   expect(screen.getByRole('radio', { name: 'Pen' })).not.toBeSelected();
   expect(screen.getByRole('button', { name: 'Redo ink' })).toBeDisabled();
   expect(screen.getByRole('button', { name: 'Highlighter colour and width: Yellow' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Done drawing' })).toBeNull();
   await fireEvent.press(screen.getByRole('radio', { name: 'Eraser' }));
-  expect(commands).toEqual([{ type: 'tool', tool: 'eraser' }]);
+  await fireEvent.press(screen.getByRole('radio', { name: 'Highlighter' }));
+  expect(commands).toEqual([
+    { type: 'tool', tool: 'eraser' },
+    { type: 'tool', tool: 'eraser' },
+  ]);
+  // No keyboard-shortcut hints on a touch screen.
+  expect(screen.queryByText(/⌘|Ctrl|Shift/)).toBeNull();
 
-  await screen.rerender(<PageInkRow {...props} mode="draw" />);
-  // The width the page plans for is the row it draws: every target 44 pt, and only the two dividers, the padding
-  // and the glass's edge (8 pt) besides. A target added to the row without `inkRowWidth` fails here.
-  const targets = [...screen.getAllByRole('radio'), ...screen.getAllByRole('button')];
-  expect(targets.map((target) => StyleSheet.flatten(target.props.style)?.width)).toEqual(targets.map(() => 44));
-  expect(targets).toHaveLength(8);
-  expect(inkRowWidth('draw') - targets.length * 44).toBe(8);
+  // Draw on an iPad: Done in words, and every other target 44 pt.
+  const wide = barLayout({ room: 700, vertical: false, draw: true, inlineAllowed: false });
+  await screen.rerender(<PageInkRow {...props} mode="draw" layout={wide} />);
+  const width = (element: { props: { style?: unknown } }) => {
+    const style = element.props.style;
+    return StyleSheet.flatten((typeof style === 'function' ? style({ pressed: false }) : style) as never)?.width;
+  };
+  const targets = [...screen.getAllByRole('radio'), screen.getByRole('button', { name: 'Undo ink' }), screen.getByRole('button', { name: 'Redo ink' }), screen.getByRole('button', { name: /colour and width/ })];
+  expect(targets.map(width)).toEqual(targets.map(() => 44));
   await fireEvent.press(screen.getByRole('button', { name: 'Done drawing' }));
   expect(onDone).toHaveBeenCalledTimes(1);
 });
 
+test('the eraser says which kind it is once there are two', async () => {
+  await render(
+    <PageInkRow
+      state={{ ...state, tool: 'eraser', eraserModes: ['stroke', 'pixel'], eraser: 'pixel' }}
+      mode="pen"
+      layout={barLayout({ room: 700, vertical: false, draw: false })}
+      paletteOpen={false}
+      onPalette={noop}
+      onCommand={noop}
+      onDone={noop}
+      onCollapse={noop}
+      onHide={noop}
+    />,
+  );
+  expect(screen.getByRole('radio', { name: 'Eraser, parts of strokes' })).toBeSelected();
+});
+
 test('the lost-marks buttons say what they act on', async () => {
-  await render(<LostInkBar count={2} onShow={() => undefined} onDelete={() => undefined} />);
+  await render(<LostInkBar count={2} onShow={noop} onDelete={noop} />);
   expect(screen.getByText('2 marks lost their place')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Show lost marks' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Delete lost marks' })).toBeTruthy();
@@ -73,11 +176,11 @@ test('the lost-marks buttons say what they act on', async () => {
 
 test('the ink status says what is wrong, and offers Try again when the ink could not be shown', async () => {
   const retry = jest.fn();
-  await render(<PageInkStatus lost={0} problem="Ink couldn't be shown on this page." failed onShow={() => undefined} onDelete={() => undefined} onRetry={retry} />);
+  await render(<PageInkStatus lost={0} problem="Ink couldn't be shown on this page." failed onShow={noop} onDelete={noop} onRetry={retry} />);
   expect(screen.getByText("Ink couldn't be shown on this page.")).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: 'Try showing the ink again' }));
   expect(retry).toHaveBeenCalledTimes(1);
-  await screen.rerender(<PageInkStatus lost={1} problem={null} failed={false} onShow={() => undefined} onDelete={() => undefined} />);
+  await screen.rerender(<PageInkStatus lost={1} problem={null} failed={false} onShow={noop} onDelete={noop} />);
   expect(screen.getByRole('button', { name: 'Show the lost mark' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Try showing the ink again' })).toBeNull();
 });

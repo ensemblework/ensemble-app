@@ -8,6 +8,7 @@ import { useModuleOn, useShell } from '@/api/hub/shell';
 import { AppText } from '@/components/app-text';
 import type { IconName } from '@/components/icon';
 import { readableContent } from '@/components/readable-column';
+import { setDeviceDrawingTools, useDeviceDrawingToolsOn } from '@/stores/drawing-tools';
 import { usePhoneSettings } from '@/stores/phone-settings';
 import { ScreenTitle, SearchField, SectionLabel } from '@/screens/more/ui';
 import { openWeb, WEB } from '@/screens/more/web';
@@ -33,12 +34,13 @@ export function SettingsScreen() {
   const devices = useDevices();
   const terminal = usePhoneSettings((s) => s.showTerminalInThreads);
   const setTerminal = usePhoneSettings((s) => s.setShowTerminalInThreads);
+  const drawingTools = useDeviceDrawingToolsOn();
   const [query, setQuery] = useState('');
   const settings = account.data?.settings;
 
   const firstComputer = devices.data?.find((d) => d.online)?.name ?? devices.data?.[0]?.name;
 
-  const groups = useMemo<{ title: string; rows: Row[]; note?: string }[]>(
+  const groups = useMemo<{ title: string; rows: Row[]; note?: string; noteFor?: string }[]>(
     () => [
       {
         title: 'Personal',
@@ -46,13 +48,14 @@ export function SettingsScreen() {
           { key: 'account', icon: 'person', label: 'Account', value: shell.data?.user.name, onPress: () => openWeb(WEB.account), hint: 'Opens on the web', external: true },
           { key: 'appearance', icon: 'appearance', label: 'Appearance', value: settings ? THEME_LABEL[settings.appearance.theme] : undefined, onPress: () => router.push('/settings/appearance') },
           { key: 'notifications', icon: 'bell', label: 'Notifications', value: settings ? quietHoursLabel(settings.quietHours) : undefined, onPress: () => router.push('/settings/notifications') },
-          // Where a hand is taught with the Pencil (with drawing on in this space).
-          ...(drawingsOn ? [{ key: 'handwriting', icon: 'inkPen' as const, label: 'Handwriting', onPress: () => router.push('/settings/handwriting') }] : []),
+          // Where a hand is taught with the Pencil (with drawing on in this space and drawing tools shown on this device).
+          ...(drawingsOn && drawingTools ? [{ key: 'handwriting', icon: 'inkPen' as const, label: 'Handwriting', onPress: () => router.push('/settings/handwriting') }] : []),
         ],
       },
       {
         title: 'AI',
         note: 'Advanced. Adds a Terminal tab to agent threads. Off by default.',
+        noteFor: 'terminal',
         rows: [
           { key: 'assistant', icon: 'model', label: 'Assistant', value: settings ? assistantModelLabel(settings.assistant) : undefined, onPress: () => openWeb(WEB.assistant), hint: 'Opens on the web', external: true },
           {
@@ -70,6 +73,26 @@ export function SettingsScreen() {
           },
         ],
       },
+      // Pen and drawing tools are this device's alone, kept on it (src/stores/drawing-tools.ts): shown whenever the space
+      // has drawings, whatever the switch, so they can be turned back on after Handwriting and every Draw button went.
+      ...(drawingsOn
+        ? [
+            {
+              title: 'This device',
+              note: 'Draw buttons, pen writing, Annotate and writing spaces. Only this device: ink made on your other devices still shows here, and the assistant can still write or draw like you.',
+              noteFor: 'drawing-tools',
+              rows: [
+                {
+                  key: 'drawing-tools',
+                  icon: 'draw' as const,
+                  // Under "This device"; the switch says it whole to VoiceOver.
+                  label: 'Pen and drawing tools',
+                  trailing: <SettingSwitch label="Pen and drawing tools on this device" value={drawingTools} onValueChange={setDeviceDrawingTools} />,
+                },
+              ],
+            },
+          ]
+        : []),
       {
         title: 'Workspace',
         rows: [
@@ -79,7 +102,7 @@ export function SettingsScreen() {
         ],
       },
     ],
-    [shell.data, settings, account.data, firstComputer, terminal, setTerminal, drawingsOn],
+    [shell.data, settings, account.data, firstComputer, terminal, setTerminal, drawingsOn, drawingTools],
   );
 
   const q = query.trim().toLowerCase();
@@ -115,7 +138,7 @@ export function SettingsScreen() {
                 />
               ))}
             </RowGroup>
-            {group.note && group.rows.some((row) => row.key === 'terminal') ? (
+            {group.note && group.rows.some((row) => row.key === group.noteFor) ? (
               <AppText variant="caption" style={{ color: colors.mu, marginTop: space.sm, marginHorizontal: 6 }}>{group.note}</AppText>
             ) : null}
           </View>

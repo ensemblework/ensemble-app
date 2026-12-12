@@ -52,6 +52,8 @@ jest.mock('./use-page-ink', () => ({
     return { active: false, busy: false, command: nothing, draw: false, ink: null, loadFailed: false, mode: 'off', onInk: nothing, onInkBusy: nothing, onInkLoaded: nothing, onInkMode: nothing, onInkState: nothing, onEditorReady: nothing, reason: null, retryLoad: nothing, setDraw: nothing, state: null, status: null, toolsShown: false };
   },
 }));
+// The pen bar (Reanimated and Gesture Handler) is tested on its own (ink-bar-place.test.ts, page-ink-tools.test.tsx).
+jest.mock('./ink-bar', () => ({ InkBar: () => null, useInkBarPlace: () => ({ edge: 'top', along: 1 }) }));
 jest.mock('@/components/loading-skeleton', () => ({ LoadingSkeleton: () => null, LoadingRows: () => null }));
 jest.mock('react-native-keyboard-controller', () => jest.requireActual('react-native-keyboard-controller/jest'));
 jest.mock('expo-web-browser', () => ({ openBrowserAsync: jest.fn(() => Promise.resolve()) }));

@@ -3,6 +3,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import type { StoredElement } from '@/api/hub/drawing';
 import type { DrawingSync, SaveStatus } from '@/api/hub/drawing-sync';
 import { useModuleOn } from '@/api/hub/shell';
+import { useDeviceDrawingToolsOn } from '@/stores/drawing-tools';
 import type { DiagramInkCommand } from '@/dom/diagram/diagram-canvas';
 import type { InkElementJson, InkModeName, PageInkCommand, PageInkState } from '@/dom/page-editor/commands';
 import { haptics } from '@/utils/haptics';
@@ -29,6 +30,8 @@ export function liveInk(elements: readonly StoredElement[]): InkElementJson[] {
 
 export function useDiagramInk({ diagramId, scope }: { diagramId: string; scope: string | null }) {
   const drawings = useModuleOn('drawings');
+  // Drawing tools hidden on this device: the diagram's ink still shows, and a pen scrolls as a finger does.
+  const tools = useDeviceDrawingToolsOn();
   const target = useMemo(() => (drawings ? { kind: 'diagram' as const, id: diagramId } : null), [drawings, diagramId]);
   const lastInput = useRef<'pen' | 'pointer' | undefined>(undefined);
 
@@ -54,11 +57,11 @@ export function useDiagramInk({ diagramId, scope }: { diagramId: string; scope: 
 
   // Draw is on for one sync: the ink going ends it, so it never comes back by itself.
   const [drawFor, setDrawFor] = useState<DrawingSync | null>(null);
-  const draw = Boolean(sync && drawFor === sync);
+  const draw = Boolean(sync && drawFor === sync && tools);
   const setDraw = useCallback((on: boolean) => setDrawFor(on ? sync : null), [sync]);
   // A stroke drawn before the diagram's ink is known would never be sent: nothing draws until then.
   const ready = Boolean(sync && snapshot.loaded);
-  const mode: InkModeName = !ready ? 'off' : draw ? 'draw' : 'pen';
+  const mode: InkModeName = !ready || !tools ? 'off' : draw ? 'draw' : 'pen';
 
   const [state, setState] = useState<PageInkState | null>(null);
   const [busy, setBusy] = useState(false);
@@ -76,7 +79,7 @@ export function useDiagramInk({ diagramId, scope }: { diagramId: string; scope: 
 
   const ink = useMemo(() => (ready ? { frameId: diagramFrameId(diagramId), elements } : null), [ready, diagramId, elements]);
   // The tool row shows once a pen has touched the diagram, or while Draw is on.
-  const toolsShown = Boolean(ready && state && (state.penSeen || mode === 'draw'));
+  const toolsShown = Boolean(ready && tools && state && (state.penSeen || mode === 'draw'));
   const status: SaveStatus | null = ready ? snapshot.status : null;
 
   return {
@@ -84,6 +87,8 @@ export function useDiagramInk({ diagramId, scope }: { diagramId: string; scope: 
     drawings,
     active: Boolean(sync),
     ready,
+    /** Drawing can start here: the ink is read and this device shows drawing tools. */
+    tools: ready && tools,
     /** The ink could not be read yet (offline, a server error, drawing off): why. */
     reason: snapshot.loaded ? null : snapshot.reason,
     retry: () => void sync?.load(),

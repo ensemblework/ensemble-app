@@ -4,6 +4,7 @@ import { AppState } from 'react-native';
 import type { DrawingTarget, StoredElement } from '@/api/hub/drawing';
 import type { DrawingSync, SaveStatus } from '@/api/hub/drawing-sync';
 import { useModuleOn } from '@/api/hub/shell';
+import { useDeviceDrawingToolsOn } from '@/stores/drawing-tools';
 import type { PageTarget } from '@/api/hub/pages';
 import type { InkElementJson, InkModeName, PageEditorHandle, PageInkCommand, PageInkState } from '@/dom/page-editor/commands';
 import { haptics } from '@/utils/haptics';
@@ -18,9 +19,12 @@ import { useDrawingSyncInstance } from './use-whiteboard-sync';
  * With the `drawings` module off, or no editor on the screen, there is no sync and no read.
  */
 
-/** The ink's mode: a pen draws whenever the page can be written; Draw lets a finger draw too; read only, nothing draws. */
-export function inkModeFor(editable: boolean, draw: boolean): InkModeName {
-  if (!editable) return 'off';
+/**
+ * The ink's mode: a pen draws whenever the page can be written; Draw lets a finger draw too; read only, or with
+ * drawing tools hidden on this device, nothing draws and a pen is a finger (it scrolls, selects and types).
+ */
+export function inkModeFor(editable: boolean, draw: boolean, tools = true): InkModeName {
+  if (!editable || !tools) return 'off';
   return draw ? 'draw' : 'pen';
 }
 
@@ -74,6 +78,8 @@ const NO_STATUS = 'none';
 export function usePageInk(options: { target: PageTarget; editable: boolean; hasEditor: boolean; scope: string | null; editor: RefObject<PageEditorHandle | null> }) {
   const { target, editable, hasEditor, scope, editor } = options;
   const drawings = useModuleOn('drawings');
+  // Drawing tools hidden on this device: the ink still shows (view only), and nothing starts it here.
+  const tools = useDeviceDrawingToolsOn();
   // No editor on the screen (a task with notes only): nothing to show ink in, so nothing is read.
   const syncTarget = useMemo(() => (drawings && hasEditor ? inkTargetFor(target) : null), [drawings, hasEditor, target]);
   const lastInput = useRef<'pen' | 'pointer' | undefined>(undefined);
@@ -182,10 +188,10 @@ export function usePageInk(options: { target: PageTarget; editable: boolean; has
   }, [sync, askWhole]);
 
   const active = Boolean(sync);
-  // Draw holds nothing on a read-only page, and ends with the ink: the page scrolls again.
-  const drawing = Boolean(sync && drawFor === sync && editable);
+  // Draw holds nothing on a read-only page, and ends with the ink (or the device's drawing tools): the page scrolls again.
+  const drawing = Boolean(sync && drawFor === sync && editable && tools);
   const setDraw = useCallback((on: boolean) => setDrawFor(on ? sync : null), [sync]);
-  const mode = inkModeFor(editable, drawing);
+  const mode = inkModeFor(editable, drawing, tools);
   // Leaving the app ends any stroke: nothing is held still after it.
   useEffect(() => {
     const subscription = AppState.addEventListener('change', () => setBusy(false));
@@ -205,12 +211,14 @@ export function usePageInk(options: { target: PageTarget; editable: boolean; has
   const command = useCallback((next: PageInkCommand) => editor.current?.inkCommand(next), [editor]);
 
   const ink = useMemo(() => (active ? { frameId: inkFrameId(target), mode } : null), [active, target, mode]);
-  // The tool row shows once a pen has touched this page, or while Draw is on.
-  const toolsShown = Boolean(active && editable && state && (state.penSeen || mode === 'draw'));
+  // The tool row shows once a pen has touched this page, or while Draw is on (never with the device's tools hidden).
+  const toolsShown = Boolean(active && editable && tools && state && (state.penSeen || mode === 'draw'));
   const shownStatus: SaveStatus | null = active && loaded ? status : null;
 
   return {
     active,
+    /** Drawing can start here: ink is on, the page can be written, and this device shows drawing tools. */
+    tools: active && editable && tools,
     ink,
     mode,
     draw: drawing,

@@ -1,3 +1,4 @@
+import { Stack } from 'expo-router';
 import { useMemo, useState, type ReactNode } from 'react';
 import { RefreshControl, ScrollView, TextInput, View } from 'react-native';
 
@@ -14,6 +15,7 @@ import { LoadingRows } from '@/components/loading-skeleton';
 import { SegmentedControl } from '@/components/segmented-control';
 import { closeOpenDetail, TabRootHeader, useDetailNav } from '@/components/split-view';
 import { colors, radius, space, type } from '@/theme';
+import { useDeviceDrawingToolsOn } from '@/stores/drawing-tools';
 import { haptics } from '@/utils/haptics';
 
 import { useFavourites } from './favourites';
@@ -39,8 +41,12 @@ const TABS_WITH_WHITEBOARDS = [...TABS, 'Whiteboards'] as const;
  * Undo; a whiteboard's rename, archive and restore).
  */
 export function PagesListScreen() {
+  // With drawing tools hidden on this device the Whiteboards view leaves the list's switch (the web keeps the
+  // Whiteboard out of its main row then): More lists it instead (`/pages/whiteboards`), and search still finds boards.
   const whiteboardsOn = useWhiteboardsOn();
-  const tabs = whiteboardsOn ? TABS_WITH_WHITEBOARDS : TABS;
+  const drawingTools = useDeviceDrawingToolsOn();
+  const whiteboardsShown = whiteboardsOn && drawingTools;
+  const tabs = whiteboardsShown ? TABS_WITH_WHITEBOARDS : TABS;
   // A remembered Whiteboards switch shows Pages while the space has no whiteboards (kept for when it has).
   const stored = usePagesView((state) => state.tab);
   const tab = stored < tabs.length ? stored : 0;
@@ -378,6 +384,22 @@ function ProjectsTab({ header, actions }: { header: ReactNode; actions: Actions 
         </>
       )}
     </List>
+  );
+}
+
+/**
+ * `/pages/whiteboards`: the whiteboards on their own, for a device with drawing tools hidden (More's Whiteboards
+ * row; the list's switch has no Whiteboards view there). The boards still open and draw.
+ */
+export function WhiteboardsScreen() {
+  const actions = useStructureActions({});
+  return (
+    <>
+      <Stack.Screen options={{ title: 'Whiteboards' }} />
+      <WhiteboardsTab header={null} actions={actions} />
+      <PagesSnackbar tabBar={false} />
+      {actions.element}
+    </>
   );
 }
 

@@ -18,15 +18,16 @@ import { useHeaderOverlap } from '@/components/header-overlap';
 import DiagramCanvas from '@/dom/diagram/diagram-canvas';
 import { colors, space } from '@/theme';
 
-import { INK_ROW_MARGIN, PageInkPalette, PageInkRow, PageInkStatus } from '../pages/page-ink-tools';
+import { InkBar, useInkBarPlace } from '../pages/ink-bar';
+import { INK_ROW_MARGIN, PageInkStatus } from '../pages/page-ink-tools';
 import { PagesSnackbar } from '../pages/pages-snackbar';
 import { drawingScope } from '../pages/use-whiteboard-sync';
 import { useDiagramInk } from './use-diagram-ink';
 
 const Canvas = memo(DiagramCanvas);
 
-/** Room above the picture on an iPad for the floating tool row (44 pt and its margin). */
-const INK_ROW_ROOM = 44 + space.sm + space.xs;
+/** Room above the picture for a pen bar at the top (its 54 pt and its margin). */
+const INK_ROW_ROOM = 54 + space.sm + space.xs;
 
 const DOM: DOMProps = {
   // The canvas scrolls the picture itself: a pen writes, a finger scrolls (or draws, with Draw on).
@@ -76,9 +77,10 @@ export function DiagramScreen({ diagramId }: { diagramId: string }) {
   // With the drawings module off the app draws no ink: the picture has it in.
   const picture = useDiagramPicture(diagramId, !ink.drawings, diagram.data?.version);
   const [unreadable, setUnreadable] = useState(false);
-  const [paletteOpen, setPaletteOpen] = useState(false);
-  if (paletteOpen && !ink.toolsShown) setPaletteOpen(false);
+  const barPlace = useInkBarPlace('diagram');
 
+  // Each side: the safe area (a landscape iPhone's notch), and at least the bar's margin.
+  const barMargin = split ? space.lg : INK_ROW_MARGIN;
   const title = diagram.data?.title?.trim() || 'Diagram';
   const openWeb = () => void WebBrowser.openBrowserAsync(diagramWebUrl(diagramId));
   const header = (
@@ -89,7 +91,7 @@ export function DiagramScreen({ diagramId }: { diagramId: string }) {
         headerRight: diagram.data
           ? () => (
               <View style={{ flexDirection: 'row', gap: space.sm }}>
-                {ink.ready ? <GlassButton icon="draw" label="Draw" selected={ink.draw} onPress={() => ink.setDraw(!ink.draw)} /> : null}
+                {ink.tools ? <GlassButton icon="draw" label="Draw" selected={ink.draw} onPress={() => ink.setDraw(!ink.draw)} /> : null}
                 <GlassButton icon="openExternal" label="Edit on the web" onPress={openWeb} />
               </View>
             )
@@ -138,9 +140,8 @@ export function DiagramScreen({ diagramId }: { diagramId: string }) {
   // The diagram's ink could not be read (offline, a server error): the picture shows, and why the pen waits.
   const inkWaiting = ink.active && !ink.ready && ink.reason ? `Ink isn't shown yet. ${ink.reason}` : null;
 
-  const lost = ink.state?.lost ?? 0;
-  const row = ink.toolsShown && ink.state ? <PageInkRow state={ink.state} mode={ink.mode} paletteOpen={paletteOpen} onPalette={setPaletteOpen} onCommand={ink.send} onDone={() => ink.setDraw(false)} /> : null;
-  const palette = paletteOpen && row && ink.state ? <PageInkPalette state={ink.state} onCommand={ink.send} /> : null;
+  // Lost marks are an edit (Show, Delete): not with drawing tools hidden here.
+  const lost = ink.tools ? (ink.state?.lost ?? 0) : 0;
   const status =
     ink.ready && (lost || inkProblem) ? (
       <PageInkStatus lost={lost} problem={inkProblem} failed={ink.status === 'failed'} onShow={() => ink.send({ type: 'showLost' })} onDelete={() => ink.send({ type: 'deleteLost' })} />
@@ -163,8 +164,8 @@ export function DiagramScreen({ diagramId }: { diagramId: string }) {
             onInkBusy={ink.onInkBusy}
             onInkMode={ink.onInkMode}
             onUnreadable={() => setUnreadable(true)}
-            // iPad: the tool row floats under the header; the picture starts below it from the start, so nothing moves.
-            insetTop={split && ink.ready ? INK_ROW_ROOM : 0}
+            // A bar at the top floats under the header; the picture starts below it from the start, so nothing moves.
+            insetTop={ink.tools && barPlace.edge === 'top' ? INK_ROW_ROOM : 0}
             dom={DOM}
           />
         ) : (
@@ -174,22 +175,17 @@ export function DiagramScreen({ diagramId }: { diagramId: string }) {
         )}
       </View>
 
-      {/* A phone: the ink's tools at the bottom, where the hand is. */}
-      {!split && (row || status) ? (
-        <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 10, alignItems: 'center', gap: space.xs, paddingHorizontal: INK_ROW_MARGIN }}>
-          {status}
-          {palette}
-          {row}
-        </View>
-      ) : null}
-      {/* iPad: the tool row floats under the header at its trailing end, under Draw, as on a page. */}
-      {split && (row || status) ? (
-        <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, top: headerOverlap + space.sm, alignItems: 'flex-end', paddingHorizontal: space.lg, gap: space.xs }}>
-          {row}
-          {palette}
-          {status}
-        </View>
-      ) : null}
+      {/* The pen bar: an iPad's under the header at its trailing end under Draw, a phone's at the bottom, until moved. */}
+      <InkBar
+        context="diagram"
+        area={{ top: headerOverlap + space.sm, bottom: insets.bottom + 10, left: Math.max(insets.left, barMargin), right: Math.max(insets.right, barMargin) }}
+        shown={ink.toolsShown}
+        state={ink.state}
+        mode={ink.mode}
+        onCommand={ink.send}
+        onDone={() => ink.setDraw(false)}
+        status={status}
+      />
 
       <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, height: 120, bottom: insets.bottom + 10 }}>
         <PagesSnackbar tabBar={false} />

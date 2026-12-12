@@ -127,6 +127,7 @@
         ],
         "moduleNameMapper": {
           "^marked$": "<rootDir>/node_modules/marked/lib/marked.umd.js",
+          "^expo-sqlite/kv-store$": "<rootDir>/scripts/jest-kv-store.cjs",
           "\\.css$": "<rootDir>/scripts/jest-style-stub.cjs"
         }
       },
