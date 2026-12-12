@@ -1,4 +1,4 @@
-import { barOrigin, defaultPlace, placeKey, snapPlace, titleRoom } from './ink-bar-place';
+import { barOrigin, defaultPlace, dockedPlace, placeAt, placeKey, snapPlace, titleRoom } from './ink-bar-place';
 
 const screen = { width: 1024, height: 1366 };
 const area = { top: 100, bottom: 30, left: 16, right: 16 };
@@ -16,21 +16,28 @@ test('a place is a point along an edge of the free area, inside it', () => {
   expect(barOrigin({ edge: 'top', along: 0.5 }, { width: 300, height: 600 }, area, flat).x).toBe(16);
 });
 
-test('a bar let go snaps to the nearest edge, where along it its middle was', () => {
-  // Near the bottom, left of centre.
-  expect(snapPlace({ x: 100, y: 1200 }, screen, area, flat)).toEqual({ edge: 'bottom', along: expect.closeTo((100 - 16) / (1024 - 32 - 480), 5) });
-  // Dragged against the right side, half way down.
-  const right = snapPlace({ x: 980, y: 600 }, screen, area, flat);
-  expect(right.edge).toBe('right');
-  expect(right.along).toBeCloseTo((600 + 27 - 100) / (1366 - 130), 5);
-  // On a phone, the sides are reached as easily as the top and bottom (measured against the room across).
+test("a bar let go snaps to the nearest edge (the web's nearestDock), centred there; at its home edge it goes home", () => {
+  const home = { edge: 'top' as const, along: 1 };
+  // Let go near the bottom: centred along it.
+  expect(snapPlace({ x: 300, y: 1300 }, screen, area, home)).toEqual({ edge: 'bottom', along: 0.5 });
+  // Against the right side, half way down.
+  expect(snapPlace({ x: 1000, y: 600 }, screen, area, home)).toEqual({ edge: 'right', along: 0.5 });
+  // Back at the top: the host's own place (an iPad's trailing end under Draw).
+  expect(snapPlace({ x: 300, y: 130 }, screen, area, home)).toEqual(home);
+  // The release point decides, not the bar (a tall column let go near the bottom goes there).
   const phone = { width: 393, height: 852 };
-  expect(snapPlace({ x: 5, y: 400 }, phone, { top: 100, bottom: 40, left: 6, right: 6 }, { width: 54, height: 360 }).edge).toBe('left');
-  // Snapping again where it lies leaves it there.
-  const place = snapPlace({ x: 300, y: 100 }, screen, area, flat);
-  expect(place.edge).toBe('top');
-  const origin = barOrigin(place, screen, area, flat);
-  expect(snapPlace(origin, screen, area, flat)).toEqual(place);
+  expect(snapPlace({ x: 190, y: 790 }, phone, { top: 100, bottom: 40, left: 6, right: 6 }).edge).toBe('bottom');
+  expect(snapPlace({ x: 10, y: 400 }, phone, { top: 100, bottom: 40, left: 6, right: 6 }).edge).toBe('left');
+});
+
+test('at a side the tools stand in a column only when the area is 560 pt tall or more (else at the bottom)', () => {
+  expect(dockedPlace({ edge: 'left', along: 0.5 }, 700)).toEqual({ edge: 'left', along: 0.5 });
+  expect(dockedPlace({ edge: 'right', along: 0.5 }, 560)).toEqual({ edge: 'right', along: 0.5 });
+  expect(dockedPlace({ edge: 'right', along: 0.5 }, 559)).toEqual({ edge: 'bottom', along: 0.5 });
+  expect(dockedPlace({ edge: 'top', along: 1 }, 300)).toEqual({ edge: 'top', along: 1 });
+  // Move to at the home edge is the home place.
+  expect(placeAt('top', { edge: 'top', along: 1 })).toEqual({ edge: 'top', along: 1 });
+  expect(placeAt('left', { edge: 'top', along: 1 })).toEqual({ edge: 'left', along: 0.5 });
 });
 
 test('a bar starts at the top trailing end on an iPad and on a file, and at the bottom on a phone', () => {
@@ -38,8 +45,8 @@ test('a bar starts at the top trailing end on an iPad and on a file, and at the 
   expect(defaultPlace('page', false)).toEqual({ edge: 'bottom', along: 0.5 });
   expect(defaultPlace('diagram', false)).toEqual({ edge: 'bottom', along: 0.5 });
   expect(defaultPlace('file', false)).toEqual({ edge: 'top', along: 1 });
-  // Each context and layout remembers its own.
-  expect(new Set([placeKey('page', true), placeKey('page', false), placeKey('diagram', true), placeKey('file', true)]).size).toBe(4);
+  // One remembered place per context on a device, as the web's ensemble.ink.bar.<context>.
+  expect([placeKey('page'), placeKey('diagram'), placeKey('file')]).toEqual(['page', 'diagram', 'file']);
 });
 
 test("a page's title makes way for a bar on its line: it stops short of it, or moves below it", () => {

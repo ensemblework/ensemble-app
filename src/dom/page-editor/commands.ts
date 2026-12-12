@@ -146,6 +146,8 @@ export type PageInkState = {
   heldTool?: InkToolName | null;
   /** The page has text a pen could write into: on an iPad the bar offers "Pencil types text here". */
   pencilText?: boolean;
+  /** "Draw with finger" is on: a finger draws too (offered once a pen was seen). */
+  fingerDraws?: boolean;
 };
 
 /** Whole strokes the eraser touches, or only the parts of strokes under it (the web's `EraseMode`). */
@@ -159,6 +161,8 @@ export type PageInkCommand =
   | { type: 'tool'; tool: InkToolName }
   /** The tool in hand tapped again: back to the one before it (the web's `toggleTool`). */
   | { type: 'toggleTool' }
+  /** "Draw with finger": a finger draws too, without Draw (the web's `setFingerDraws`). */
+  | { type: 'fingerDraws'; on: boolean }
   | { type: 'style'; tool: InkDrawingTool; color?: string; width?: number; restyleSelection?: boolean }
   | { type: 'undo' }
   | { type: 'redo' }

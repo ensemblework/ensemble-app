@@ -88,7 +88,7 @@ export default function FileAnnotate(props: FileAnnotateProps) {
 
 function FileAnnotateBody({ fileId, kind, mediaType, mode, eraseMode = 'stroke', inkPagesMax, onReady, onOpened, onFailed, onPageNear, onPageShown, onInk, onInkState, onInkBusy, ref }: FileAnnotateProps) {
   const ink = useInk();
-  const { replace, reset, drop, undo, redo, setTool, toggleTool, setStyle, restyleSelection, deleteSelection, setEraseMode } = ink;
+  const { replace, reset, drop, undo, redo, setTool, toggleTool, setFingerDraws, setStyle, restyleSelection, deleteSelection, setEraseMode } = ink;
   useEffect(() => {
     setEraseMode(eraseMode);
   }, [eraseMode, setEraseMode]);
@@ -156,6 +156,7 @@ function FileAnnotateBody({ fileId, kind, mediaType, mode, eraseMode = 'stroke',
         inkCommand: (command) => {
           if (command.type === 'tool') setTool(command.tool);
           else if (command.type === 'toggleTool') toggleTool();
+          else if (command.type === 'fingerDraws') setFingerDraws(command.on);
           else if (command.type === 'style') {
             setStyle(command.tool, { ...(command.color ? { color: command.color } : {}), ...(command.width ? { width: command.width } : {}) });
             if (command.restyleSelection) restyleSelection({ ...(command.color ? { strokeColor: command.color } : {}), ...(command.width ? { strokeWidth: command.width } : {}) }, command.tool);
@@ -167,7 +168,7 @@ function FileAnnotateBody({ fileId, kind, mediaType, mode, eraseMode = 'stroke',
       return handle as unknown as DOMImperativeFactory;
     },
     // Every command reads state through refs and stable store actions.
-    [fileId, reset, replace, drop, mergePage, setTool, toggleTool, setStyle, restyleSelection, undo, redo, deleteSelection],
+    [fileId, reset, replace, drop, mergePage, setTool, toggleTool, setFingerDraws, setStyle, restyleSelection, undo, redo, deleteSelection],
   );
 
   // The bytes in: pdf.js opens the PDF and reads every page's size; a picture is one page at its own pixels.
@@ -246,8 +247,8 @@ function FileAnnotateBody({ fileId, kind, mediaType, mode, eraseMode = 'stroke',
 
   // What native draws: the tool row and Undo and Redo.
   const state = useMemo<PageInkState>(
-    () => ({ mode: ink.mode, tool: ink.tool, drawingTool: ink.drawingTool, previousTool: ink.previousTool, heldTool: ink.heldTool, eraserModes: ERASER_MODES, styles: ink.styles, penSeen: ink.penSeen, canUndo: ink.canUndo, canRedo: ink.canRedo, selection: ink.selection ? ink.selection.ids.length : 0, lost: 0 }),
-    [ink.mode, ink.tool, ink.drawingTool, ink.previousTool, ink.heldTool, ink.styles, ink.penSeen, ink.canUndo, ink.canRedo, ink.selection],
+    () => ({ mode: ink.mode, tool: ink.tool, drawingTool: ink.drawingTool, previousTool: ink.previousTool, heldTool: ink.heldTool, eraserModes: ERASER_MODES, fingerDraws: ink.fingerDraws, styles: ink.styles, penSeen: ink.penSeen, canUndo: ink.canUndo, canRedo: ink.canRedo, selection: ink.selection ? ink.selection.ids.length : 0, lost: 0 }),
+    [ink.mode, ink.tool, ink.drawingTool, ink.previousTool, ink.heldTool, ink.fingerDraws, ink.styles, ink.penSeen, ink.canUndo, ink.canRedo, ink.selection],
   );
   const sent = useRef('');
   useEffect(() => {

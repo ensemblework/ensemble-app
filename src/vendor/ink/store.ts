@@ -1,4 +1,4 @@
-// Vendored from ensemblework/ensemble@b17ec17311e331be20d1c6cb46fd7287b8e865ed apps/hub-web/components/ink/store.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
+// Vendored from ensemblework/ensemble@6b28a048ccd5a5ccdfcf7f010e4652a07ce1aae8 apps/hub-web/components/ink/store.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
 import { type AnchorFrame, type Placement, type StrokePlace, anchorElement, framesOf, freeElement, isTombstone, pointsBounds, strokeShape } from "@/vendor/drawing";
 import {
   type Bounds,
@@ -14,6 +14,7 @@ import {
   ordered,
 } from "./element";
 import { framePoints, framePolylines, frameBounds, placeStroke, rescaleStroke, samePlace } from "./geometry";
+import { type BarPlace, DEFAULT_BAR } from "./bar";
 import { InkHistory, type InkChange, changeOf, same } from "./history";
 import { type InkMode, PenSense, penRemembered, rememberPen } from "./input";
 import { DEFAULT_STYLES, type DrawingTool, type EraseMode, type InkScheme, type InkTool, type ToolStyle } from "./theme";
@@ -103,6 +104,8 @@ export type InkUiState = {
   drawingTool: DrawingTool;
   /** The tool picked before this one: tapping the tool in hand again goes back to it (a quick pen and eraser switch). */
   previousTool: InkTool | null;
+  /** Where the tool row sits and whether it is minimised (`bar.ts`), as the row read it for its context. */
+  bar: BarPlace;
   /** The eraser's way, remembered on this device: whole strokes (default), or the parts of strokes under it. */
   eraseMode: EraseMode;
   /** A tool the pen's own buttons hold for now (its eraser end, its barrel button held); `tool` stays as picked. */
@@ -211,6 +214,7 @@ export class InkStore {
       previousTool: null,
       heldTool: null,
       eraseMode: "stroke",
+      bar: DEFAULT_BAR,
       styles: { ...DEFAULT_STYLES },
       penSeen: false,
       fingerDraws: false,
@@ -677,6 +681,12 @@ export class InkStore {
   toggleTool(): void {
     const { tool, previousTool, drawingTool } = this.uiState;
     this.setTool(previousTool && previousTool !== tool ? previousTool : tool === "eraser" ? drawingTool : "eraser");
+  }
+
+  /** Where the tool row sits (the row saves it per device and context). */
+  setBar(bar: BarPlace): void {
+    const now = this.uiState.bar;
+    if (now.dock !== bar.dock || now.collapsed !== bar.collapsed) this.setUi({ bar });
   }
 
   /** Whole strokes or parts of strokes, remembered on this device. */

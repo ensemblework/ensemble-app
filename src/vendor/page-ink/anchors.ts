@@ -1,4 +1,4 @@
-// Vendored from ensemblework/ensemble@b17ec17311e331be20d1c6cb46fd7287b8e865ed apps/hub-web/components/editor/page-ink/anchors.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
+// Vendored from ensemblework/ensemble@6b28a048ccd5a5ccdfcf7f010e4652a07ce1aae8 apps/hub-web/components/editor/page-ink/anchors.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
 import type { Node as PMNode } from "@tiptap/pm/model";
 import type { EditorView } from "@tiptap/pm/view";
 import { QUOTE_CONTEXT_MAX, QUOTE_MAX, findLineIndex, storableSlice, type AnchorFrame, type AnchorLine, type Extent, type TextAnchor, type WordBox } from "@/vendor/drawing";

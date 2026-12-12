@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { AccessibilityInfo, Platform, StyleSheet, View, type AccessibilityActionEvent, type LayoutChangeEvent } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
@@ -10,17 +10,21 @@ import { setDeviceDrawingTools, useDeviceDrawingTools } from '@/stores/drawing-t
 import { space } from '@/theme';
 import { haptics } from '@/utils/haptics';
 
-import { barOrigin, defaultPlace, isVertical, MOVE_ACTIONS, placeKey, snapPlace, useInkBarPlaces, type BarArea, type BarContext, type BarPlace, type Size } from './ink-bar-place';
-import { barLayout, InkPill, offersPencilTypes, PageInkPalette, PageInkRow, styledTool, type InkPaper } from './page-ink-tools';
+import type { IconName } from '@/components/icon';
+
+import { barOrigin, defaultPlace, dockedPlace, isVertical, MOVE_ACTIONS, placeAt, placeKey, snapPlace, useInkBarPlaces, type BarArea, type BarContext, type BarEdge, type BarPlace, type Size } from './ink-bar-place';
+import { barLayout, InkGrip, InkPill, offersPencilTypes, PageInkPalette, PageInkRow, styledTool, type InkPaper } from './page-ink-tools';
 import { showPagesSnackbar } from './pages-snackbar';
 
 /**
- * The pen bar's place on a page, a diagram or a file (docs/SYSTEM_DESIGN.md §3, "The pen bar"): it floats over the
- * screen and takes no room, so nothing moves when it comes. It is dragged by hand (Gesture Handler and Reanimated) and
- * snaps to the nearest edge of the free area when let go, upright at the left and right; the place is remembered for
- * this kind of screen on this device. Collapse folds it to a pill (the tool in hand and its colour) that one tap
- * opens. The palette and the ink's status float beside it, on the side away from its edge. Reduced motion places it
- * without the spring. VoiceOver moves it from the bar's menu or the pill's actions.
+ * The pen bar's place on a page, a diagram or a file (docs/SYSTEM_DESIGN.md §3, "The pen bar"), as the web docks its
+ * row: it floats over the screen and takes no room, so nothing moves when it comes. It is dragged by its grip (a
+ * phone's row has none, so there by the whole bar; Gesture Handler and Reanimated) and snaps to the nearest edge of
+ * the free area when let go: its home place (the host's own) at its home edge, else centred along the edge, in a
+ * column at a side when the area is at least 560 pt tall (else at the bottom). The place is remembered for this kind
+ * of screen on this device. Minimise folds it to a pill (the tool in hand and its colour) that one tap opens and that
+ * drags too. The palette and the ink's status float beside it, on the side away from its edge. Reduced motion places
+ * it without the spring. More drawing options › Move to, and the pill's VoiceOver actions, move it without a drag.
  */
 
 const BESIDE = space.xs;
@@ -45,9 +49,11 @@ export function hideDrawingTools(): void {
 /** This screen's bar place: the one chosen on this device, or where it starts. */
 export function useInkBarPlace(context: BarContext): BarPlace {
   const { split } = useAdaptive();
-  const stored = useInkBarPlaces((state) => state.places[placeKey(context, split)]);
+  const stored = useInkBarPlaces((state) => state.places[placeKey(context)]);
   return useMemo(() => stored ?? defaultPlace(context, split), [stored, context, split]);
 }
+
+const DOCK_ICONS: Record<BarEdge, IconName> = { top: 'dockTop', bottom: 'dockBottom', left: 'dockLeft', right: 'dockRight' };
 
 export type InkBarProps = {
   context: BarContext;
@@ -74,15 +80,20 @@ export function InkBar({ context, area: givenArea, shown, state, mode, onCommand
     () => ({ top: givenArea.top, bottom: givenArea.bottom, left: givenArea.left, right: givenArea.right }),
     [givenArea.top, givenArea.bottom, givenArea.left, givenArea.right],
   );
-  const key = placeKey(context, split);
-  const place = useInkBarPlace(context);
+  const key = placeKey(context);
+  const home = useMemo(() => defaultPlace(context, split), [context, split]);
+  const chosen = useInkBarPlace(context);
   const setPlace = useInkBarPlaces((store) => store.setPlace);
+  const clearPlace = useInkBarPlaces((store) => store.clearPlace);
   const folded = useInkBarPlaces((store) => store.folded[context] ?? false);
   const setFolded = useInkBarPlaces((store) => store.setFolded);
   const reduced = useReducedMotion();
   const [screen, setScreen] = useState<Size | null>(null);
   const [bar, setBar] = useState<Size | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  // At a side the tools stand in a column only with room for one; else they sit at the bottom.
+  const areaHeight = screen ? screen.height - area.top - area.bottom : 0;
+  const place = useMemo(() => (screen ? dockedPlace(chosen, areaHeight) : chosen), [screen, chosen, areaHeight]);
   const vertical = isVertical(place.edge);
   const barShown = shown && Boolean(state);
   if (paletteOpen && (!barShown || folded)) setPaletteOpen(false);
@@ -97,8 +108,8 @@ export function InkBar({ context, area: givenArea, shown, state, mode, onCommand
   const eraserModes = state?.eraserModes?.length ?? 1;
   const room = screen ? (vertical ? screen.height - area.top - area.bottom : screen.width - area.left - area.right) : 0;
   const layout = useMemo(
-    () => barLayout({ room, vertical, draw: mode === 'draw', inlineAllowed: !(compactTop && place.edge === 'top'), tool: state ? styledTool(state) : 'pen', pencil: pencilOffered, eraserModes }),
-    [room, vertical, mode, compactTop, place.edge, state, pencilOffered, eraserModes],
+    () => barLayout({ room, vertical, draw: mode === 'draw', inlineAllowed: !(compactTop && place.edge === 'top'), tool: state ? styledTool(state) : 'pen', eraserModes }),
+    [room, vertical, mode, compactTop, place.edge, state, eraserModes],
   );
 
   const x = useSharedValue(0);
@@ -106,6 +117,7 @@ export function InkBar({ context, area: givenArea, shown, state, mode, onCommand
   const lifted = useSharedValue(0);
   const dragging = useSharedValue(false);
   const start = useSharedValue({ x: 0, y: 0 });
+  const pointer = useSharedValue({ x: 0, y: 0 });
   // Hidden until it has a place (its first layout), then shown there without moving.
   const placed = useRef(false);
   const visible = useSharedValue(0);
@@ -136,13 +148,22 @@ export function InkBar({ context, area: givenArea, shown, state, mode, onCommand
       if (clock() - dragEnded.current < AFTER_DRAG_MS || dragEnded.current === Number.POSITIVE_INFINITY) return;
       run(...args);
     };
+  /** Chooses a place: kept on this device, or forgotten at the home place (the web removes its key there). */
+  const choose = (next: BarPlace) => {
+    if (next.edge === home.edge && next.along === home.along) clearPlace(key);
+    else setPlace(key, next);
+  };
+  // The overlay's place in the window: the pointer's release point is read in window points.
+  const overlay = useRef<ComponentRef<typeof View>>(null);
+  const overlayAt = useRef({ x: 0, y: 0 });
   const release = (at: { x: number; y: number }) => {
     dragEnded.current = clock();
     if (!screen || !bar) return;
-    const next = snapPlace(at, screen, area, bar);
+    const next = snapPlace({ x: at.x - overlayAt.current.x, y: at.y - overlayAt.current.y }, screen, area, home);
     haptics.select();
-    setPlace(key, next);
-    if (next.edge !== place.edge) AccessibilityInfo.announceForAccessibility(`Drawing tools moved to the ${next.edge === 'top' || next.edge === 'bottom' ? next.edge : `${next.edge} side`}.`);
+    choose(next);
+    const shown = dockedPlace(next, areaHeight);
+    if (shown.edge !== place.edge) AccessibilityInfo.announceForAccessibility(`Drawing tools moved to the ${shown.edge}.`);
   };
   const minX = area.left;
   const minY = area.top;
@@ -151,9 +172,10 @@ export function InkBar({ context, area: givenArea, shown, state, mode, onCommand
   const pan = usePanGesture({
     maxPointers: 1,
     minDistance: 6,
-    onActivate: () => {
+    onActivate: (event) => {
       'worklet';
       dragging.set(true);
+      pointer.set({ x: event.absoluteX, y: event.absoluteY });
       scheduleOnRN(dragStarted);
       start.set({ x: x.get(), y: y.get() });
       lifted.set(reduced ? 0 : withTiming(1, { duration: 120 }));
@@ -162,6 +184,7 @@ export function InkBar({ context, area: givenArea, shown, state, mode, onCommand
       'worklet';
       if (!dragging.get()) return;
       const from = start.get();
+      pointer.set({ x: event.absoluteX, y: event.absoluteY });
       x.set(Math.min(maxX, Math.max(minX, from.x + event.translationX)));
       y.set(Math.min(maxY, Math.max(minY, from.y + event.translationY)));
     },
@@ -170,14 +193,14 @@ export function InkBar({ context, area: givenArea, shown, state, mode, onCommand
       if (!dragging.get()) return;
       dragging.set(false);
       lifted.set(reduced ? 0 : withTiming(0, { duration: 160 }));
-      scheduleOnRN(release, { x: x.get(), y: y.get() });
+      scheduleOnRN(release, pointer.get());
     },
     onFinalize: () => {
       'worklet';
       if (!dragging.get()) return;
       dragging.set(false);
       lifted.set(0);
-      scheduleOnRN(release, { x: x.get(), y: y.get() });
+      scheduleOnRN(release, pointer.get());
     },
   });
   const style = useAnimatedStyle(() => ({
@@ -185,13 +208,14 @@ export function InkBar({ context, area: givenArea, shown, state, mode, onCommand
     transform: [{ translateX: x.get() }, { translateY: y.get() }, { scale: 1 + 0.03 * lifted.get() }],
   }));
 
-  const moveTo = (next: BarPlace) => {
-    setPlace(key, next);
-    AccessibilityInfo.announceForAccessibility(`Drawing tools moved to the ${next.edge === 'top' || next.edge === 'bottom' ? next.edge : `${next.edge} side`}.`);
+  const moveTo = (edge: BarEdge) => {
+    const next = placeAt(edge, home);
+    choose(next);
+    AccessibilityInfo.announceForAccessibility(`Drawing tools moved to the ${dockedPlace(next, areaHeight).edge}.`);
   };
   const onAccessibilityAction = (event: AccessibilityActionEvent) => {
     const move = MOVE_ACTIONS.find((action) => action.name === event.nativeEvent.actionName);
-    if (move) moveTo(move.place);
+    if (move) moveTo(move.edge);
   };
   const measureBar = (event: LayoutChangeEvent) => {
     const { width, height } = event.nativeEvent.layout;
@@ -224,7 +248,17 @@ export function InkBar({ context, area: givenArea, shown, state, mode, onCommand
       </>
     );
 
-  const moveActions = MOVE_ACTIONS.filter((action) => action.place.edge !== place.edge).map(({ name, label }) => ({ name, label }));
+  const moveActions = MOVE_ACTIONS.filter((action) => action.edge !== place.edge).map(({ name, label }) => ({ name, label }));
+  // The grip holds the drag where the row has one; a phone's row and the pill are dragged whole.
+  const gripDrags = barShown && !folded && layout.grip;
+  const grip = gripDrags ? (
+    <GestureDetector gesture={pan}>
+      {/* The detector attaches to a host view (the grip is a component of its own). */}
+      <View collapsable={false}>
+        <InkGrip vertical={vertical} />
+      </View>
+    </GestureDetector>
+  ) : null;
   const primary = barShown && state ? (
     folded ? (
       <InkPill
@@ -245,31 +279,48 @@ export function InkBar({ context, area: givenArea, shown, state, mode, onCommand
         onPalette={guard(setPaletteOpen)}
         onCommand={guard(onCommand)}
         onDone={guard(onDone)}
-        onCollapse={() => {
+        onMinimise={() => {
           setPaletteOpen(false);
           setFolded(context, true);
-          AccessibilityInfo.announceForAccessibility('Drawing tools collapsed.');
+          AccessibilityInfo.announceForAccessibility('Drawing tools minimised.');
         }}
         onHide={hideDrawingTools}
         onBackground={onBackground}
         paper={paper}
+        grip={grip}
         pencilTypes={pencilOffered ? { on: pencilOn, onChange: guard(setPencilOn) } : undefined}
+        fingerDraws={{ on: Boolean(state.fingerDraws), onChange: guard((on: boolean) => onCommand({ type: 'fingerDraws', on })) }}
         erase={{ mode: eraseMode, onChange: guard(setEraseMode) }}
-        moves={MOVE_ACTIONS.map(({ label, place: to }) => ({ label, checked: to.edge === place.edge, onPress: () => moveTo(to) }))}
+        moves={MOVE_ACTIONS.map(({ edge, title, label }) => ({ title, label, icon: DOCK_ICONS[edge], checked: edge === place.edge, onPress: () => moveTo(edge) }))}
       />
     )
   ) : null;
 
   if (!primary && !status) return null;
   return (
-    <View pointerEvents="box-none" style={StyleSheet.absoluteFill} onLayout={(event) => setScreen({ width: event.nativeEvent.layout.width, height: event.nativeEvent.layout.height })}>
+    <View
+      ref={overlay}
+      pointerEvents="box-none"
+      style={StyleSheet.absoluteFill}
+      onLayout={(event) => {
+        setScreen({ width: event.nativeEvent.layout.width, height: event.nativeEvent.layout.height });
+        overlay.current?.measureInWindow((left, top) => {
+          overlayAt.current = { x: left, y: top };
+        });
+      }}>
       {primary ? (
         <Animated.View pointerEvents="box-none" style={[{ position: 'absolute', left: 0, top: 0 }, style]}>
-          <GestureDetector gesture={pan}>
+          {gripDrags ? (
             <View onLayout={measureBar} collapsable={false}>
               {primary}
             </View>
-          </GestureDetector>
+          ) : (
+            <GestureDetector gesture={pan}>
+              <View onLayout={measureBar} collapsable={false}>
+                {primary}
+              </View>
+            </GestureDetector>
+          )}
           {palette || status ? (
             <View pointerEvents="box-none" style={[{ position: 'absolute', gap: BESIDE, width: besideWidth }, beside]}>
               {besideChildren}

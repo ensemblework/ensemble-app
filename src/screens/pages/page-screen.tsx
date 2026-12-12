@@ -37,7 +37,7 @@ import { haptics } from '@/utils/haptics';
 import { KeyboardToolbar, StylePanel, type ToolbarPanel } from './editor-toolbar';
 import { pageIcon } from './format';
 import { pageHref } from './links';
-import { InkBar, IPAD, useInkBarPlace } from './ink-bar';
+import { InkBar, useInkBarPlace } from './ink-bar';
 import { barOrigin, titleRoom, useInkBarPlaces } from './ink-bar-place';
 import { barLayout, INK_ROW_MARGIN, PageInkStatus, PILL_SIZE } from './page-ink-tools';
 import { PageMenu } from './page-menu';
@@ -508,7 +508,7 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
   const titleSpace = (() => {
     if (!pageInk.tools || barPlace.edge !== 'top') return { left: 0, right: 0, top: 0 };
     const room = paneWidth - barArea.left - barArea.right;
-    const bar = barFolded ? PILL_SIZE : { width: barLayout({ room, vertical: false, draw: true, inlineAllowed: false, pencil: IPAD }).length, height: BAR_HEIGHT };
+    const bar = barFolded ? PILL_SIZE : { width: barLayout({ room, vertical: false, draw: true, inlineAllowed: false, eraserModes: 2 }).length, height: BAR_HEIGHT };
     const at = barOrigin(barPlace, { width: paneWidth, height: 1000 }, { ...barArea, bottom: 0 }, bar);
     const titleStart = (paneWidth - column) / 2 + SIDE;
     return titleRoom({ start: titleStart, end: titleStart + column - 2 * SIDE }, { start: at.x, end: at.x + bar.width }, bar.height);

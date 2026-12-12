@@ -1,4 +1,4 @@
-// Vendored from ensemblework/ensemble@b17ec17311e331be20d1c6cb46fd7287b8e865ed apps/hub-web/components/ink/root.tsx by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
+// Vendored from ensemblework/ensemble@6b28a048ccd5a5ccdfcf7f010e4652a07ce1aae8 apps/hub-web/components/ink/root.tsx by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type InkActions, InkContext, type InkHostHistory } from "./context";
 import type { InkMode } from "./input";

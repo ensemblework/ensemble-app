@@ -38,7 +38,7 @@ const SOURCES = [
   {
     from: 'apps/hub-web/components/ink',
     to: `${VENDOR}/ink`,
-    files: ['context.ts', 'cursor.ts', 'cut.ts', 'driver.ts', 'element.ts', 'fine-pointer.ts', 'frame.tsx', 'geometry.ts', 'gestures.ts', 'history.ts', 'index.ts', 'ink.css', 'input.ts', 'overlay.tsx', 'pen-lock.ts', 'root.tsx', 'roving.ts', 'selection-bar.tsx', 'store.ts', 'surface.tsx', 'theme.ts', 'tool-row.tsx'],
+    files: ['bar.ts', 'context.ts', 'cursor.ts', 'cut.ts', 'driver.ts', 'element.ts', 'fine-pointer.ts', 'frame.tsx', 'geometry.ts', 'gestures.ts', 'history.ts', 'index.ts', 'ink.css', 'input.ts', 'overlay.tsx', 'pen-lock.ts', 'root.tsx', 'roving.ts', 'selection-bar.tsx', 'store.ts', 'surface.tsx', 'theme.ts', 'tool-row.tsx'],
   },
   { from: 'apps/hub-web/lib', to: `${VENDOR}/ink`, files: ['undo-ui.ts'] },
   { from: 'apps/hub-web/components/editor/page-ink', to: `${VENDOR}/page-ink`, files: ['anchors.ts', 'layout-pass.ts', 'ink-undo.ts'] },
