@@ -201,6 +201,11 @@
       "to": "src/vendor/files/pptx.ts",
       "from": "apps/hub-web/lib/files/pptx.ts",
       "sha256": "7eaa2d31a3ea6a7f10765b44999da0cd55be93a1979fe903f8af8db66c3c2497"
+    },
+    {
+      "to": "src/vendor/shared/drawing-backgrounds.ts",
+      "from": "packages/shared-types/src/drawing-backgrounds.ts",
+      "sha256": "ae8d0c0ed55b2ebf59ac60513b5403c8360dc8e785dca5ceb829199fd9a2b4b4"
     }
   ]
 }

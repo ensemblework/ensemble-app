@@ -39,13 +39,13 @@ export type EraserMode = InkEraserMode;
 
 export function EraserGlyph({ color, mode = 'stroke', size = 22 }: { color: string; mode?: EraserMode; size?: number }) {
   if (process.env.EXPO_OS === 'ios') {
-    return <SymbolView name={mode === 'pixel' ? 'eraser.line.dashed' : 'eraser'} tintColor={color} resizeMode="scaleAspectFit" style={{ width: size, height: size }} />;
+    return <SymbolView name={mode === 'parts' ? 'eraser.line.dashed' : 'eraser'} tintColor={color} resizeMode="scaleAspectFit" style={{ width: size, height: size }} />;
   }
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
       <Path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21" />
       <Path d="m5.082 11.09 8.828 8.828" />
-      {mode === 'pixel' ? <Path d="M2 23.25h20" strokeDasharray="2 2.5" /> : null}
+      {mode === 'parts' ? <Path d="M2 23.25h20" strokeDasharray="2 2.5" /> : null}
     </Svg>
   );
 }

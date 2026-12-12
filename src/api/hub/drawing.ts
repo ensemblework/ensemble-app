@@ -2,6 +2,7 @@ import { fetch } from 'expo/fetch';
 import { z } from 'zod';
 
 import { useAuth } from '@/auth/auth-store';
+import type { DrawingBackground } from '@/vendor/shared/drawing-backgrounds';
 
 import { apiFetch, ApiError } from '../client';
 import { config } from '../config';
@@ -43,6 +44,8 @@ export const DrawingDocumentSchema = z
     pages: z.array(DrawingPageSummarySchema),
     /** A file's drawing: the file changed after its marks were made (its original's hash differs). */
     sourceChanged: z.boolean().optional(),
+    /** The paper behind the ink (`DRAWING_BACKGROUNDS`; "none" when unset). Read with `drawingBackground`. */
+    background: z.string().optional(),
   })
   .loose();
 export type DrawingDocument = z.infer<typeof DrawingDocumentSchema>;
@@ -105,6 +108,8 @@ export const DrawingChangedSchema = z
     kind: z.string().optional(),
     id: z.string().optional(),
     taskId: z.string().nullable().optional(),
+    /** The drawing's background changed (its `seq` is the page's own: nothing to fetch). */
+    background: z.string().optional(),
   })
   .loose();
 export type DrawingChangedNotice = z.infer<typeof DrawingChangedSchema>;
@@ -125,6 +130,11 @@ export type DrawApi = {
   /** Rows written after `since`, tombstones included. A 410 means read the whole page again. */
   changes(target: DrawingTarget, pageId: string, since: number): Promise<DrawingChanges>;
   write(target: DrawingTarget, pageId: string, body: { clientId: string; elements: StoredElement[]; lastInput?: 'pen' | 'pointer' }): Promise<DrawingWrite>;
+  /**
+   * The drawing's background (`PATCH /api/drawings/:kind/:id {background}`), making its document and page if they are
+   * missing. Not for a file (400 `no_background`); a task with no page is 409 `no_page`.
+   */
+  background(target: DrawingTarget, background: DrawingBackground): Promise<{ document: DrawingDocument; target?: DrawingTargetInfo }>;
 };
 
 const base = (target: DrawingTarget) => `/api/drawings/${target.kind}/${encodeURIComponent(target.id)}`;
@@ -137,6 +147,7 @@ export const liveDrawApi: DrawApi = {
   page: (target, pageId) => apiFetch(pageBase(target, pageId), { schema: PageReadSchema }),
   changes: (target, pageId, since) => apiFetch(`${pageBase(target, pageId)}/elements?since=${since}`, { schema: ChangesSchema }),
   write: (target, pageId, body) => apiFetch(`${pageBase(target, pageId)}/elements`, { method: 'POST', body, schema: WriteSchema }),
+  background: (target, background) => apiFetch(base(target), { method: 'PATCH', body: { background }, schema: DocumentOpenSchema }),
 };
 
 /** A picture from the API as a data URI, fetched with the signed-in key (thumbnails and pictures on a board). */

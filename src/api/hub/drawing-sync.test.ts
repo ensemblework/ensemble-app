@@ -18,9 +18,12 @@ class FakeServer {
   /** Ids the write refuses, answering the stored copy when there is one. */
   refuse = new Set<string>();
   swept = 0;
+  background = 'none';
+  backgroundCalls: string[] = [];
+  failBackground: ApiError | null = null;
 
   doc(): DrawingDocument {
-    return { id: BOARD, pages: [{ id: 'page-1', seq: this.seq }] };
+    return { id: BOARD, pages: [{ id: 'page-1', seq: this.seq }], background: this.background };
   }
 
   notice(clientId: string | null = 'elsewhere'): DrawingChangedNotice {
@@ -56,6 +59,13 @@ class FakeServer {
         if (since < this.swept) throw new ApiError(410, 'Reload it.', 'reload');
         const elements = [...this.rows.values()].filter((row) => row.seq > since).sort((a, b) => a.seq - b.seq).map((row) => row.element);
         return { seq: this.seq, elements };
+      },
+      background: async (_board, background) => {
+        guard();
+        this.backgroundCalls.push(background);
+        if (this.failBackground) throw this.failBackground;
+        this.background = background;
+        return { document: this.doc() };
       },
       write: async (_board, _pageId, body) => {
         guard();
@@ -418,6 +428,40 @@ describe('DrawingSync on the phone', () => {
   });
 });
 
+describe('a drawing’s background', () => {
+  test('read with the drawing, chosen at once, saved, and put back when refused', async () => {
+    const server = new FakeServer();
+    server.background = 'dots';
+    const { sync } = client(server);
+    expect(sync.getSnapshot().background).toBe('none');
+    await sync.load();
+    expect(sync.getSnapshot().background).toBe('dots');
+    const choosing = sync.setBackground('graph');
+    expect(sync.getSnapshot().background).toBe('graph');
+    await choosing;
+    expect([server.backgroundCalls, server.background, sync.getSnapshot().background]).toEqual([['graph'], 'graph', 'graph']);
+    // Refused (offline, no access): the one before comes back, and the screen hears why.
+    server.failBackground = new ApiError(403, 'No access.', 'forbidden');
+    await expect(sync.setBackground('staff')).rejects.toThrow('No access.');
+    expect(sync.getSnapshot().background).toBe('graph');
+  });
+
+  test('another device’s choice arrives with drawing.changed, with nothing to fetch; an unknown pattern shows none', async () => {
+    const server = new FakeServer();
+    const { sync, clock } = client(server);
+    await sync.load();
+    const seq = sync.getSnapshot().seq;
+    sync.notice({ ...server.notice(null), background: 'ruled-wide' });
+    await clock.runAll();
+    expect([sync.getSnapshot().background, sync.getSnapshot().seq]).toEqual(['ruled-wide', seq]);
+    sync.notice({ ...server.notice(null), background: 'wallpaper-from-a-newer-app' });
+    expect(sync.getSnapshot().background).toBe('none');
+    // Another drawing's notice changes nothing here.
+    sync.notice({ ...server.notice(null), documentId: 'board-2', background: 'staff' });
+    expect(sync.getSnapshot().background).toBe('none');
+  });
+});
+
 describe('a page’s ink (a page, a task’s page, a project page, meeting notes)', () => {
   /**
    * A page with no ink: no drawing until the first stroke opens one, as the hub does. Task `task-1`'s page is
@@ -441,6 +485,7 @@ describe('a page’s ink (a page, a task’s page, a project page, meeting notes
         calls.push(`document ${target.kind}:${target.id}`);
         return { document: made ? document() : null, target: stored(target) };
       },
+      background: async () => ({ document: document() }),
       open: async (target) => {
         guard();
         calls.push(`open ${target.kind}:${target.id}`);

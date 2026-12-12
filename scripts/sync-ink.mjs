@@ -46,6 +46,8 @@ const SOURCES = [
   { from: 'apps/hub-web/components/handwriting', to: `${VENDOR}/handwriting`, files: ['teach.ts'] },
   // The PowerPoint reader the web's slide preview uses, for annotating slides on a tablet (src/dom/file-annotate).
   { from: 'apps/hub-web/lib/files', to: `${VENDOR}/files`, files: ['pptx.ts'] },
+  // The backgrounds a drawing can have, their names, and how a stored value is read (src/api/hub/drawing.ts).
+  { from: 'packages/shared-types/src', to: `${VENDOR}/shared`, files: ['drawing-backgrounds.ts'] },
 ];
 
 const SPECIFIERS = new Map([
@@ -55,6 +57,7 @@ const SPECIFIERS = new Map([
   ['@ensemble/shared-types/page-blocks', '@/dom/page-editor/block-ids'],
   ['lucide-react', '@/dom/page-editor/ink-icons'],
   ['../ink/element', '@/vendor/ink/element'],
+  ['@ensemble/shared-types/drawing-backgrounds', '@/vendor/shared/drawing-backgrounds'],
 ]);
 
 const sha256 = (text) => createHash('sha256').update(text).digest('hex');

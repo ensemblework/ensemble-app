@@ -57,4 +57,8 @@ export const mockFileDrawApi: DrawApi = {
     page.seq += 1;
     return { seq: page.seq, wrote: true, accepted: body.elements.map((element) => element.id), superseded: [], refused: [], kept: [] };
   },
+  // A file keeps its own look, as the hub says (400 `no_background`).
+  background: async () => {
+    throw new Error('A file keeps its own look: it has no background.');
+  },
 };

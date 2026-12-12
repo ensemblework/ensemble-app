@@ -112,7 +112,7 @@ test('the menu offers the two erasers once the ink layer has both, Background wh
   const sent: PageInkCommand[] = [];
   const hide = jest.fn();
   const menu = barMenu({
-    state: { ...state, eraserModes: ['stroke', 'pixel'], eraser: 'stroke' },
+    state: { ...state, eraserModes: ['stroke', 'parts'], eraser: 'stroke' },
     mode: 'pen',
     layout,
     send: (command) => sent.push(command),
@@ -127,7 +127,7 @@ test('the menu offers the two erasers once the ink layer has both, Background wh
     ['Erase parts of strokes', false],
   ]);
   eraser.items[1]!.onPress();
-  expect(sent).toEqual([{ type: 'eraser', mode: 'pixel' }]);
+  expect(sent).toEqual([{ type: 'eraser', mode: 'parts' }]);
   const bar = menu.at(-1)!;
   expect(bar.items.map((item) => item.label)).toEqual(['Background', 'Collapse', 'Hide drawing tools on this device']);
   bar.items.at(-1)!.onPress();
@@ -173,7 +173,7 @@ test('the tools are a radio group with the one in hand selected; tapping it agai
 test('the eraser says which kind it is once there are two', async () => {
   await render(
     <PageInkRow
-      state={{ ...state, tool: 'eraser', eraserModes: ['stroke', 'pixel'], eraser: 'pixel' }}
+      state={{ ...state, tool: 'eraser', eraserModes: ['stroke', 'parts'], eraser: 'parts' }}
       mode="pen"
       layout={barLayout({ room: 700, vertical: false, draw: false })}
       paletteOpen={false}

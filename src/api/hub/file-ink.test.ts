@@ -34,6 +34,7 @@ function counted(api: DrawApi) {
     page: (target, pageId) => (calls.push(`page ${pageId}`), api.page(target, pageId)),
     changes: (target, pageId, since) => (calls.push(`changes ${pageId}`), api.changes(target, pageId, since)),
     write: (target, pageId, body) => (calls.push(`write ${pageId} ${body.elements.map((element) => element.id).join(',')}`), api.write(target, pageId, body)),
+    background: (target, background) => api.background(target, background),
   };
   return { api: wrapped, calls };
 }

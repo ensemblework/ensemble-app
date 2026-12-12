@@ -94,7 +94,7 @@ export function offersPencilTypes(state: Pick<PageInkState, 'pencilText' | 'penS
   return Boolean(ipad && state.pencilText && state.penSeen);
 }
 
-export const ERASER_NAMES: Record<EraserMode, string> = { stroke: 'Erase whole strokes', pixel: 'Erase parts of strokes' };
+export const ERASER_NAMES: Record<EraserMode, string> = { stroke: 'Erase whole strokes', parts: 'Erase parts of strokes' };
 
 /** What a bar of this length shows, and what goes into its menu instead. */
 export type BarLayout = {
@@ -224,7 +224,7 @@ export function PageInkRow({ state, mode, layout, vertical = false, paletteOpen,
             <HighlighterGlyph color={inHand === 'highlighter' ? colors.tx : colors.tx2} ink={ink('highlighter')} />
           </ToolButton>
           <ToolButton
-            label={modes.length > 1 ? `Eraser, ${eraser === 'pixel' ? 'parts of strokes' : 'whole strokes'}` : 'Eraser'}
+            label={modes.length > 1 ? `Eraser, ${eraser === 'parts' ? 'parts of strokes' : 'whole strokes'}` : 'Eraser'}
             hint={hintFor('eraser')}
             selected={inHand === 'eraser'}
             vertical={vertical}

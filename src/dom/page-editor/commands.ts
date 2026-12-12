@@ -150,7 +150,7 @@ export type PageInkState = {
 };
 
 /** Whole strokes the eraser touches, or only the parts of strokes under it. */
-export type InkEraserMode = 'stroke' | 'pixel';
+export type InkEraserMode = 'stroke' | 'parts';
 
 /** The native tool row's commands to the page's ink layer. */
 export type PageInkCommand =
