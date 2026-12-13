@@ -9,13 +9,16 @@ import { CaptureUpdateAction, convertToExcalidrawElements, Excalidraw, exportToB
 import type { ExcalidrawElement, ExcalidrawTextElement, FileId, OrderedExcalidrawElement } from '@excalidraw/excalidraw/element/types';
 import type { AppState, BinaryFileData, ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types';
 import { IS_DOM, useDOMImperativeHandle, type DOMImperativeFactory, type DOMProps } from 'expo/dom';
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type Ref } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type Ref } from 'react';
 
 import { orderElements, type StoredElement } from '@/api/hub/drawing-merge';
 import type { DrawnPart, LivePointer } from '@/api/hub/whiteboard-live';
 import { colors } from '@/theme/tokens';
+import { randomId, randomInteger } from '@/vendor/drawing';
+import { PIXEL_ERASER, PIXEL_ERASER_RADIUS, PixelErasure, type Point, type SceneElement } from '@/vendor/whiteboard/pixel-eraser';
 
 import { changedHere, isBusy, mergeRemote, missingPictures, settleHeld, SETTLE_MS } from './canvas-merge';
+import { EraserChoice, type EraserKind } from './eraser-choice';
 import { pictureFrame } from './picture-frame';
 import {
   applyLiveUpdate,
@@ -81,6 +84,13 @@ export type WhiteboardCanvasProps = {
   tool: PhoneTool;
   /** A pen was used on this device before: start with the pen tool and Excalidraw's pen mode. */
   penFirst: boolean;
+  /**
+   * The eraser this device uses (the web's two, remembered natively): Excalidraw's own, which removes whole objects,
+   * or the pixel eraser, which rubs out pen strokes only where it passes. A phone's Erase takes it; elsewhere
+   * Excalidraw's eraser button does, and the chooser beside it changes it (`onEraser`).
+   */
+  eraser?: EraserKind;
+  onEraser?: (kind: EraserKind) => void | Promise<void>;
   /** The scene shown for this key; called again after the web view was reloaded (native sends what it has). */
   onReady?: (sceneKey: string) => void | Promise<void>;
   /** Elements the person changed since the last settle, and what they drew with. */
@@ -285,6 +295,23 @@ function drawnStroke(element: unknown): Omit<DrawnPart, 'from'> | null {
 /** Pictures fetched at once: each comes through the bridge as base64, so a board full of them loads a few at a time. */
 const PICTURES_AT_ONCE = 3;
 
+const PIECES = { newId: randomId, randomInteger, now: () => Date.now() };
+
+/** One pixel eraser gesture: the cut so far, where it last was, and the scene waiting for the next frame. */
+type Rubbing = {
+  erasure: PixelErasure;
+  pointerId: number;
+  last: Point;
+  /** The scene with the cuts not yet drawn, so a second move in the same frame cuts the pieces of the first. */
+  working: readonly SceneElement[] | null;
+  frame: number;
+  stop: () => void;
+};
+
+/** The tool in hand, as the chooser needs it. */
+type Tool = { type: string; customType: string | null };
+const sameTool = (a: Tool, b: { type: string; customType?: string | null }) => a.type === b.type && a.customType === (b.customType ?? null);
+
 /** Undo and redo as Excalidraw's own shortcuts, sent to its frame (its API has no undo). */
 function pressShortcut(frame: HTMLElement | null, key: 'z', shift: boolean) {
   const target = frame?.querySelector<HTMLElement>('.excalidraw') ?? frame;
@@ -292,9 +319,15 @@ function pressShortcut(frame: HTMLElement | null, key: 'z', shift: boolean) {
 }
 
 export default function WhiteboardCanvas(props: WhiteboardCanvasProps) {
-  const { sceneKey, elements, background, readOnly, phone, tool, penFirst, ref } = props;
+  const { sceneKey, elements, background, readOnly, phone, tool, penFirst, eraser = 'object', ref } = props;
   const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null);
   const frame = useRef<HTMLDivElement>(null);
+  // The frame as state too, for the eraser chooser to measure against (refs are not read while rendering).
+  const [frameNode, setFrameNode] = useState<HTMLDivElement | null>(null);
+  const holdFrame = useCallback((node: HTMLDivElement | null) => {
+    frame.current = node;
+    setFrameNode(node);
+  }, []);
   const callbacks = useRef(props);
   useLayoutEffect(() => {
     callbacks.current = props;
@@ -326,6 +359,22 @@ export default function WhiteboardCanvas(props: WhiteboardCanvasProps) {
   /** Other people on the board, from native (`showLive`), and the scroll and zoom their layer follows. */
   const [live, setLive] = useState(NO_LIVE);
   const [view] = useState(viewportStore);
+  /** The tool in hand, for the eraser chooser. */
+  const [inHandTool, setInHandTool] = useState<Tool>({ type: 'selection', customType: null });
+  /** The pixel eraser's gesture while one runs: scene changes wait for its end to be settled and sent. */
+  const rubbing = useRef<Rubbing | null>(null);
+  /**
+   * A pixel eraser gesture just ended: Excalidraw puts a custom tool down after each press unless the tool is locked,
+   * so the change to the selection tool that follows within the same frame picks the pixel eraser up again.
+   */
+  const keepPixelEraser = useRef(false);
+  /** The eraser this device uses, as chosen here at once (native's prop follows). */
+  const eraserKind = useRef<EraserKind>(eraser);
+  useEffect(() => {
+    eraserKind.current = eraser;
+  }, [eraser]);
+  /** The circle under a pen or finger while the pixel eraser runs (they have no pointer on screen). */
+  const rubDot = useRef<HTMLDivElement>(null);
 
   const initialData = useMemo(() => {
     const scene = measured(restoreAsGiven(liveOnly(shown.elements)));
@@ -397,6 +446,8 @@ export default function WhiteboardCanvas(props: WhiteboardCanvasProps) {
   const settle = (excalidraw: ExcalidrawImperativeAPI) => {
     if (settleTimer.current) clearTimeout(settleTimer.current);
     settleTimer.current = null;
+    // A pixel eraser gesture writes its cuts once, when it ends.
+    if (rubbing.current) return;
     let scene = excalidraw.getSceneElementsIncludingDeleted();
     const { take, lift } = settleHeld(scene, inHand(excalidraw.getAppState()), handed(), held.current);
     if (take.size) {
@@ -555,11 +606,105 @@ export default function WhiteboardCanvas(props: WhiteboardCanvasProps) {
     api.updateScene({ appState: { viewBackgroundColor: background ?? '#ffffff' }, captureUpdate: CaptureUpdateAction.NEVER });
   }, [api, background]);
 
-  // A phone's tool: what a finger does, chosen natively (Excalidraw's own tools are hidden).
+  // A phone's tool: what a finger does, chosen natively (Excalidraw's own tools are hidden); Erase is this device's eraser.
   useEffect(() => {
     if (!api || !phone || readOnly || tool === 'look') return;
-    api.setActiveTool({ type: tool === 'erase' ? 'eraser' : 'freedraw', locked: true });
-  }, [api, phone, readOnly, tool]);
+    if (tool === 'erase' && eraser === 'pixel') api.setActiveTool({ type: 'custom', customType: PIXEL_ERASER, locked: true });
+    else api.setActiveTool({ type: tool === 'erase' ? 'eraser' : 'freedraw', locked: true });
+  }, [api, phone, readOnly, tool, eraser]);
+
+  // The pixel eraser (the web's pixel-eraser.ts, vendored), Excalidraw's custom tool `PIXEL_ERASER`: a press starts a
+  // gesture that cuts pen strokes along the pointer's path. The cuts show at once (each frame's scene goes in without
+  // an undo step); when the pointer lifts, the scene goes back to how it was and the whole cut goes in again as one
+  // undo step, so Undo takes back the gesture, and the settle that follows sends it once through native's sync and
+  // outbox: the strokes it cut, erased one version up, and the pieces left, new. As the web's excalidraw-canvas.tsx.
+  useEffect(() => {
+    if (!api || readOnly) return;
+    const scene = () => api.getSceneElementsIncludingDeleted() as unknown as readonly SceneElement[];
+    const put = (next: readonly SceneElement[], captureUpdate: (typeof CaptureUpdateAction)[keyof typeof CaptureUpdateAction]) =>
+      api.updateScene({ elements: next as unknown as ExcalidrawElement[], captureUpdate });
+    const toScene = (clientX: number, clientY: number): Point => {
+      const state = api.getAppState();
+      return { x: (clientX - state.offsetLeft) / state.zoom.value - state.scrollX, y: (clientY - state.offsetTop) / state.zoom.value - state.scrollY };
+    };
+    let box: DOMRect | null = null;
+    const showDot = (event: PointerEvent | null) => {
+      const dot = rubDot.current;
+      if (!dot) return;
+      if (!event || event.pointerType === 'mouse' || !box) {
+        dot.style.display = 'none';
+        return;
+      }
+      dot.style.display = 'block';
+      dot.style.transform = `translate(${event.clientX - box.left}px, ${event.clientY - box.top}px)`;
+    };
+    const draw = () => {
+      const run = rubbing.current;
+      if (!run) return;
+      run.frame = 0;
+      if (!run.working) return;
+      run.working = null;
+      put(run.erasure.compose(scene()), CaptureUpdateAction.NEVER);
+    };
+    const rub = (run: Rubbing, to: Point) => {
+      const base = run.working ?? scene();
+      if (run.erasure.erase(base, run.last, to, PIXEL_ERASER_RADIUS / api.getAppState().zoom.value)) {
+        run.working = run.erasure.compose(base);
+        if (!run.frame) run.frame = requestAnimationFrame(draw);
+      }
+      run.last = to;
+    };
+    const finish = () => {
+      const run = rubbing.current;
+      if (!run) return;
+      rubbing.current = null;
+      run.stop();
+      cancelAnimationFrame(run.frame);
+      showDot(null);
+      keepPixelEraser.current = true;
+      requestAnimationFrame(() => (keepPixelEraser.current = false));
+      if (!run.erasure.changed) return;
+      put(run.erasure.revert(scene()), CaptureUpdateAction.NEVER);
+      put(run.erasure.compose(scene()), CaptureUpdateAction.IMMEDIATELY);
+      settle(api);
+    };
+    const offDown = api.onPointerDown((active, _state, event) => {
+      if (active.type !== 'custom' || active.customType !== PIXEL_ERASER || rubbing.current) return;
+      const pointerId = event.pointerId;
+      const onMove = (move: PointerEvent) => {
+        const run = rubbing.current;
+        if (!run || move.pointerId !== pointerId) return;
+        const moves = typeof move.getCoalescedEvents === 'function' ? move.getCoalescedEvents() : [];
+        for (const each of moves.length ? moves : [move]) rub(run, toScene(each.clientX, each.clientY));
+        showDot(move);
+      };
+      const onEnd = (end: PointerEvent) => {
+        if (end.pointerId === pointerId) finish();
+      };
+      window.addEventListener('pointermove', onMove, true);
+      window.addEventListener('pointerup', onEnd, true);
+      window.addEventListener('pointercancel', onEnd, true);
+      window.addEventListener('blur', finish);
+      const stop = () => {
+        window.removeEventListener('pointermove', onMove, true);
+        window.removeEventListener('pointerup', onEnd, true);
+        window.removeEventListener('pointercancel', onEnd, true);
+        window.removeEventListener('blur', finish);
+      };
+      box = frame.current?.getBoundingClientRect() ?? null;
+      const start = toScene(event.clientX, event.clientY);
+      const run: Rubbing = { erasure: new PixelErasure(PIECES), pointerId, last: start, working: null, frame: 0, stop };
+      rubbing.current = run;
+      showDot(event.nativeEvent);
+      rub(run, start);
+    });
+    return () => {
+      offDown();
+      finish();
+    };
+    // `settle` reads refs and the API only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [api, readOnly]);
 
   // A stroke ends when the pen or finger lifts: send it now rather than after the idle wait.
   useEffect(() => {
@@ -702,8 +847,17 @@ export default function WhiteboardCanvas(props: WhiteboardCanvasProps) {
       lastBackground.current = appState.viewBackgroundColor;
       if (!readOnly) void callbacks.current.onBackground?.(appState.viewBackgroundColor);
     }
+    // After a pixel eraser stroke Excalidraw puts its custom tool down: it goes back in hand. Excalidraw's eraser
+    // button, picked while this device uses the pixel eraser, gives the pixel eraser (the chooser beside it changes it).
+    const active = appState.activeTool;
+    if (keepPixelEraser.current && active.type === 'selection') {
+      keepPixelEraser.current = false;
+      excalidraw.setActiveTool({ type: 'custom', customType: PIXEL_ERASER });
+    } else if (!phone && !readOnly && active.type === 'eraser' && eraserKind.current === 'pixel') {
+      excalidraw.setActiveTool({ type: 'custom', customType: PIXEL_ERASER });
+    } else if (!sameTool(inHandTool, active)) setInHandTool({ type: active.type, customType: active.customType ?? null });
     if (readOnly) return;
-    if (isBusy(appState)) {
+    if (isBusy(appState) || rubbing.current) {
       if (settleTimer.current) clearTimeout(settleTimer.current);
       settleTimer.current = null;
       return;
@@ -713,9 +867,16 @@ export default function WhiteboardCanvas(props: WhiteboardCanvasProps) {
     settleTimer.current = setTimeout(() => settle(excalidraw), SETTLE_MS);
   };
 
+  const pixelEraser = inHandTool.type === 'custom' && inHandTool.customType === PIXEL_ERASER;
+  const chooseEraser = (kind: EraserKind) => {
+    eraserKind.current = kind;
+    void callbacks.current.onEraser?.(kind);
+    api?.setActiveTool(kind === 'pixel' ? { type: 'custom', customType: PIXEL_ERASER } : { type: 'eraser' });
+  };
+
   const style: CSSProperties = IS_DOM ? { position: 'fixed', inset: 0 } : { position: 'absolute', inset: 0 };
   return (
-    <div ref={frame} className={`wb-canvas${phone ? ' wb-phone' : ''}${readOnly ? ' wb-read-only' : ''}`} style={style}>
+    <div ref={holdFrame} className={`wb-canvas${phone ? ' wb-phone' : ''}${readOnly ? ' wb-read-only' : ''}`} style={style} data-pixel-eraser={pixelEraser || undefined}>
       <Excalidraw
         key={shown.key}
         excalidrawAPI={setApi}
@@ -747,6 +908,9 @@ export default function WhiteboardCanvas(props: WhiteboardCanvasProps) {
         <MainMenu>{readOnly ? null : <MainMenu.DefaultItems.ChangeCanvasBackground />}</MainMenu>
       </Excalidraw>
       <LiveLayer strokes={live.strokes} cursors={live.cursors} view={view} />
+      {/* A phone chooses its eraser natively (Excalidraw's tools are hidden there). */}
+      {!readOnly && !phone && (pixelEraser || inHandTool.type === 'eraser') ? <EraserChoice frame={frameNode} kind={pixelEraser ? 'pixel' : 'object'} onChoose={chooseEraser} /> : null}
+      <div ref={rubDot} className="wb-rub-dot" aria-hidden="true" />
     </div>
   );
 }

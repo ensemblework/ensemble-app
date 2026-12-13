@@ -212,7 +212,8 @@ export function usePageInk(options: { target: PageTarget; editable: boolean; has
   const onInkMode = useCallback((next: InkModeName) => setDraw(next === 'draw'), [setDraw]);
   const command = useCallback((next: PageInkCommand) => editor.current?.inkCommand(next), [editor]);
 
-  const ink = useMemo(() => (active ? { frameId: inkFrameId(target), mode, pencilTypes, eraseMode } : null), [active, target, mode, pencilTypes, eraseMode]);
+  // `writes`: an editable page keeps others' marks on its words as the text changes, also with drawing tools hidden here.
+  const ink = useMemo(() => (active ? { frameId: inkFrameId(target), mode, pencilTypes, eraseMode, writes: editable } : null), [active, target, mode, pencilTypes, eraseMode, editable]);
   // The tool row shows once a pen has touched this page, or while Draw is on (never with the device's tools hidden).
   const toolsShown = Boolean(active && editable && tools && state && (state.penSeen || mode === 'draw'));
   const shownStatus: SaveStatus | null = active && loaded ? status : null;
