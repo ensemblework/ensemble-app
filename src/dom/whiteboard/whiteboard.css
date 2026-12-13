@@ -175,3 +175,18 @@
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
   pointer-events: none;
 }
+
+/* A background pattern (BoardPaper, the web's board-paper.tsx): the board's colour and the pattern under Excalidraw's
+   canvas, which is clear while one shows. The colour takes the filter Excalidraw puts on its canvas in the dark theme. */
+.wb-paper {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.wb-paper > div {
+  position: absolute;
+  inset: 0;
+}
+.wb-paper-colour {
+  filter: invert(93%) hue-rotate(180deg);
+}

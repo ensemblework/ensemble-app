@@ -48,6 +48,8 @@ const SOURCES = [
   { from: 'apps/hub-web/lib/files', to: `${VENDOR}/files`, files: ['pptx.ts'] },
   // The whiteboard's pixel eraser: plain geometry over Excalidraw's freedraw shape (src/dom/whiteboard).
   { from: 'apps/hub-web/components/whiteboard', to: `${VENDOR}/whiteboard`, files: ['pixel-eraser.ts'] },
+  // The paper behind ink: each background as CSS layers of small SVG tiles (pages, diagrams, whiteboards, the picker).
+  { from: 'apps/hub-web/lib/draw', to: `${VENDOR}/draw`, files: ['paper.ts'] },
   // The backgrounds a drawing can have, their names, and how a stored value is read (src/api/hub/drawing.ts).
   { from: 'packages/shared-types/src', to: `${VENDOR}/shared`, files: ['drawing-backgrounds.ts'] },
 ];

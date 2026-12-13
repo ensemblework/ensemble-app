@@ -6,10 +6,12 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import type { AnchorFrame } from '@/vendor/drawing';
 import { InkLayer, defaultInkTap, useInk, useInkBusy, useInkSurface, useLostInk, type InkAnchor, type InkElement, type InkMode, type InkStrokeShape } from '@/vendor/ink';
 import { colors } from '@/theme/tokens';
+import { paperStyle } from '@/vendor/draw/paper';
+import type { DrawingBackground } from '@/vendor/shared/drawing-backgrounds';
 
 import { ERASER_MODES, type InkElementJson, type InkEraserMode, type InkModeName, type PageInkCommand, type PageInkState } from '../page-editor/commands';
 import { inkVars } from '../page-editor/theme-vars';
-import { blockUnder, fitScale, readPicture, type Picture } from './picture';
+import { blockUnder, clearedBackdrop, fitScale, readPicture, type Picture } from './picture';
 
 /**
  * A block diagram with pen ink on it (docs/SYSTEM_DESIGN.md §3, "Diagrams"): the hub's picture of the diagram (its
@@ -40,14 +42,17 @@ export type DiagramCanvasProps = {
   onUnreadable?: () => void;
   /** Room kept above the picture (an iPad's tool row floats there), in CSS pixels. */
   insetTop?: number;
+  /** The diagram's background (the paper under its blocks and ink); none keeps the picture's own snap dots. */
+  paper?: DrawingBackground;
   dom?: DOMProps;
 };
 
 /** Room around the picture, in CSS pixels. */
 const MARGIN = 16;
 
-export default function DiagramCanvas({ svg, ink, mode, eraseMode = 'stroke', command, onInk, onInkState, onInkBusy, onInkMode, onUnreadable, insetTop = 0 }: DiagramCanvasProps) {
+export default function DiagramCanvas({ svg, ink, mode, eraseMode = 'stroke', paper = 'none', command, onInk, onInkState, onInkBusy, onInkMode, onUnreadable, insetTop = 0 }: DiagramCanvasProps) {
   const picture = useMemo(() => readPicture(svg), [svg]);
+  const cleared = useMemo(() => clearedBackdrop(svg), [svg]);
   const latest = useRef({ onUnreadable });
   useLayoutEffect(() => {
     latest.current = { onUnreadable };
@@ -68,14 +73,17 @@ export default function DiagramCanvas({ svg, ink, mode, eraseMode = 'stroke', co
     return () => observer.disconnect();
   }, [scroller]);
 
+  // A background: the picture's own backdrop and dots go, and the paper is drawn under it at the screen's scale.
+  const papered = paper === 'none' ? null : cleared;
   if (!picture) return <div style={page} />;
   const scale = fitScale(picture, width);
+  const paperBox = papered ? { backgroundColor: papered.colour, ...(paperStyle(paper, { theme: 'dark', zoom: scale, x: -picture.x * scale, y: -picture.y * scale }) ?? {}) } : null;
   const body = (
     <div ref={setScroller} style={page} data-diagram-canvas="">
-      <div style={{ width: picture.w * scale, height: picture.h * scale, margin: MARGIN, marginTop: MARGIN + insetTop, position: 'relative' }}>
+      <div style={{ width: picture.w * scale, height: picture.h * scale, margin: MARGIN, marginTop: MARGIN + insetTop, position: 'relative', ...paperBox }} data-paper={papered ? paper : undefined}>
         <div style={{ position: 'absolute', left: 0, top: 0, width: picture.w, height: picture.h, transform: `scale(${scale})`, transformOrigin: '0 0' }}>
           {/* The hub's own SVG (its labels escaped there), shown as markup so the ink can sit in its coordinates. */}
-          <div aria-hidden style={{ width: picture.w, height: picture.h }} dangerouslySetInnerHTML={{ __html: svg }} />
+          <div aria-hidden style={{ width: picture.w, height: picture.h }} dangerouslySetInnerHTML={{ __html: papered ? papered.svg : svg }} />
           {ink && scroller ? <DiagramInk frameId={ink.frameId} elements={ink.elements} eraseMode={eraseMode} picture={picture} scale={scale} scroller={scroller} command={command} onInk={onInk} onInkState={onInkState} onInkBusy={onInkBusy} /> : null}
         </div>
       </div>

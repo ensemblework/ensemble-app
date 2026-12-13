@@ -1,6 +1,6 @@
 import { mockDiagramSvg } from '@/mocks/diagrams';
 
-import { blockUnder, fitScale, readPicture } from './picture';
+import { blockUnder, fitScale, readPicture, clearedBackdrop } from './picture';
 
 describe('readPicture', () => {
   it("reads the hub's picture: its view box and each block's and text box's box", () => {
@@ -39,4 +39,15 @@ describe('blockUnder', () => {
     expect(blockUnder({ minX: 50, minY: 20, maxX: 380, maxY: 100 }, 'loop', targets)).toBeNull();
     expect(blockUnder({ minX: 300, minY: 150, maxX: 400, maxY: 180 }, 'open', targets)).toBeNull();
   });
+});
+
+test("a background clears the hub picture's backdrop and dots, keeping its colour for under the paper", () => {
+  const svg = '<svg viewBox="-12 -12 100 50"><defs><pattern id="udl-dots" width="18" height="18"><circle r="0.7" /></pattern></defs><rect x="-12" y="-12" width="100" height="50" fill="#161411" /><rect x="-12" y="-12" width="100" height="50" fill="url(#udl-dots)" /><path d="M 0 0 L 10 10" /></svg>';
+  const cleared = clearedBackdrop(svg)!;
+  expect(cleared.colour).toBe('#161411');
+  expect(cleared.svg).toContain('<rect x="-12" y="-12" width="100" height="50" fill="none" />');
+  expect(cleared.svg).not.toContain('url(#udl-dots)"');
+  expect(cleared.svg).toContain('<path d="M 0 0 L 10 10" />');
+  // A picture without the backdrop the app knows keeps its own look.
+  expect(clearedBackdrop('<svg viewBox="0 0 10 10"><path d="M0 0" /></svg>')).toBeNull();
 });

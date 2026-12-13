@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom';
 import { anchorElement, blockAnchorFor, classifyStroke, findLineMatch, framePoints, placeElement, strokeGroupGap, touch, type AnchorFrame, type AnchorLine, type Extent, type LineMatch, type TextAnchor } from '@/vendor/drawing';
 import { InkLayer, defaultInkTap, useInk, useInkBusy, useInkSurface, useLostInk, type FreedrawElement, type InkAnchor, type InkElement, type InkMode, type InkStrokeShape } from '@/vendor/ink';
 import { isFreedraw } from '@/vendor/ink/element';
+import type { DrawingBackground } from '@/vendor/shared/drawing-backgrounds';
 import type { InkAnchorFrame } from '@/vendor/ink/store';
 import { blockText, boxOf, describeLine, keyOf, linesOf, nearestLine, pageBlocks, sharedLine, textAnchorFor, textPlace, wordsNear, type BlockLineAt, type Box, type PageBlock } from '@/vendor/page-ink/anchors';
 import { lowerInkUndoBase, releaseInkUndo, setInkUndo } from '@/vendor/page-ink/ink-undo';
@@ -13,6 +14,7 @@ import { LayoutPasses, touched, type Dirty } from '@/vendor/page-ink/layout-pass
 
 import { BLOCK_ID_ATTR, newBlockId, SPACE_ATTR, SPACE_MAX, SPACE_MIN, spaceHeight } from './block-ids';
 import { ERASER_MODES, type InkEraserMode, type PageInkCommand, type PageInkState } from './commands';
+import { usePagePaper } from './page-paper';
 import type { PageInkInbox } from './page-ink-inbox';
 import { inkVars } from './theme-vars';
 
@@ -50,6 +52,8 @@ export type PageInkHostProps = {
   writes?: boolean;
   /** The eraser's way, this device's (kept natively): whole strokes, or the parts of strokes under it. */
   eraseMode?: InkEraserMode;
+  /** The page's background (the paper behind the text and its ink), drawn on the editor's root. */
+  paper?: DrawingBackground;
   editor: Editor | null;
   /** The editor's root, the ink surface: the side margins and the room below the text take a pen too. */
   wrapper: HTMLElement | null;
@@ -78,7 +82,7 @@ export function PageInkHost(props: PageInkHostProps) {
   );
 }
 
-function PageInkBody({ frameId, pencilTypes, eraseMode = 'stroke', writes, editor, wrapper, body, controllerRef, inbox, onInk, onInkState, onInkBusy }: PageInkHostProps) {
+function PageInkBody({ frameId, pencilTypes, eraseMode = 'stroke', writes, paper = 'none', editor, wrapper, body, controllerRef, inbox, onInk, onInkState, onInkBusy }: PageInkHostProps) {
   const ink = useInk();
   const { replace, reset, drop, releaseLost, deleteElements, relayout, undo, redo, undoDepth, setTool, toggleTool, setStyle, restyleSelection, deleteSelection, setPencilTypes, setFingerDraws } = ink;
   // The device's choice is native's (the app's key-value store); the layer's own copy follows it.
@@ -89,6 +93,7 @@ function PageInkBody({ frameId, pencilTypes, eraseMode = 'stroke', writes, edito
   useEffect(() => {
     setEraseMode(eraseMode);
   }, [eraseMode, setEraseMode]);
+  usePagePaper(wrapper, paper);
   const busy = useInkBusy();
   const lost = useLostInk(frameId);
   const latest = useRef({ onInk, onInkState, onInkBusy });

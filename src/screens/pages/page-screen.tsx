@@ -33,10 +33,12 @@ import type { PageEditorHandle, PageEditorState, PageMentionTarget, PageSuggesti
 import { colors, radius, size, space, type } from '@/theme';
 import { goBackOr } from '@/utils/go-back';
 import { haptics } from '@/utils/haptics';
+import { DRAWING_BACKGROUND_LABELS } from '@/vendor/shared/drawing-backgrounds';
 
 import { KeyboardToolbar, StylePanel, type ToolbarPanel } from './editor-toolbar';
 import { pageIcon } from './format';
 import { pageHref } from './links';
+import { BackgroundSheet } from './background-picker';
 import { InkBar, useInkBarPlace } from './ink-bar';
 import { barOrigin, titleRoom, useInkBarPlaces } from './ink-bar-place';
 import { barLayout, INK_ROW_MARGIN, PageInkStatus, PILL_SIZE } from './page-ink-tools';
@@ -182,6 +184,8 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
   const accountId = shell.data?.user.id;
   const inkScope = config.useMocks ? 'mock' : accountId ? drawingScope(config.apiUrl, accountId) : null;
   const pageInk = usePageInk({ target, editable, hasEditor: editable && state.ready, scope: inkScope, editor });
+  // The Background picker (the page's ••• menu and the pen bar's More drawing options).
+  const [paperSheet, setPaperSheet] = useState(false);
   const emptyPage = Boolean(version && !version.fromNotes && isEmptyDoc(version.content));
 
   // A page just made, or one still untitled and empty: the title is ready to type.
@@ -735,10 +739,20 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
         onDone={() => pageInk.setDraw(false)}
         status={inkStatus}
         compactTop
+        onBackground={pageInk.setBackground ? () => setPaperSheet(true) : undefined}
       />
+      {pageInk.setBackground ? <BackgroundSheet visible={paperSheet} value={pageInk.background} onPick={pageInk.setBackground} onClose={() => setPaperSheet(false)} /> : null}
 
       {target.kind === 'project' || target.kind === 'meeting' ? null : (
-        <PageMenu target={{ kind: target.kind, id: target.id }} task={task.data} visible={menu} onClose={() => setMenu(false)} waitForSaved={waitForSaved} onDeleted={leaveDeleted} />
+        <PageMenu
+          target={{ kind: target.kind, id: target.id }}
+          task={task.data}
+          visible={menu}
+          onClose={() => setMenu(false)}
+          waitForSaved={waitForSaved}
+          onDeleted={leaveDeleted}
+          background={pageInk.setBackground ? { label: DRAWING_BACKGROUND_LABELS[pageInk.background], onOpen: () => setPaperSheet(true) } : undefined}
+        />
       )}
 
       {/* "Link copied.", "Moved to Reading.": just above the buttons at the bottom right. */}

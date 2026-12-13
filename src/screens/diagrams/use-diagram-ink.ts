@@ -4,6 +4,7 @@ import type { StoredElement } from '@/api/hub/drawing';
 import type { DrawingSync, SaveStatus } from '@/api/hub/drawing-sync';
 import { useModuleOn } from '@/api/hub/shell';
 import { useDeviceDrawingToolsOn } from '@/stores/drawing-tools';
+import type { DrawingBackground } from '@/vendor/shared/drawing-backgrounds';
 import type { DiagramInkCommand } from '@/dom/diagram/diagram-canvas';
 import type { InkElementJson, InkModeName, PageInkCommand, PageInkState } from '@/dom/page-editor/commands';
 import { haptics } from '@/utils/haptics';
@@ -81,6 +82,16 @@ export function useDiagramInk({ diagramId, scope }: { diagramId: string; scope: 
   // The tool row shows once a pen has touched the diagram, or while Draw is on.
   const toolsShown = Boolean(ready && tools && state && (state.penSeen || mode === 'draw'));
   const status: SaveStatus | null = ready ? snapshot.status : null;
+  const setBackground = useCallback(
+    (kind: DrawingBackground) => {
+      if (!sync) return;
+      sync.setBackground(kind).catch((error: unknown) => {
+        haptics.error();
+        showPagesSnackbar(`Couldn't change the background.${error instanceof Error && error.message ? ` ${error.message}` : ''}`);
+      });
+    },
+    [sync],
+  );
 
   return {
     /** The drawings module is on: the app draws the diagram's ink itself. */
@@ -89,6 +100,9 @@ export function useDiagramInk({ diagramId, scope }: { diagramId: string; scope: 
     ready,
     /** Drawing can start here: the ink is read and this device shows drawing tools. */
     tools: ready && tools,
+    /** The diagram's background, and choosing one once its ink is read (the person is told if it fails). */
+    background: snapshot.background,
+    setBackground: ready ? setBackground : null,
     /** The ink could not be read yet (offline, a server error, drawing off): why. */
     reason: snapshot.loaded ? null : snapshot.reason,
     retry: () => void sync?.load(),

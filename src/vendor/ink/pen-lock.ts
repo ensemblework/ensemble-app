@@ -1,4 +1,4 @@
-// Vendored from ensemblework/ensemble@862e84a5059c2103864e0931381084d6d39d6331 apps/hub-web/components/ink/pen-lock.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
+// Vendored from ensemblework/ensemble@5cccff8aa28a272c6779b135ff371615387e04a6 apps/hub-web/components/ink/pen-lock.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
 /**
  * Keeps the system's handwriting-to-text (iPadOS Scribble, a stylus writing into text fields elsewhere) off the
  * text a pen draws over, so a pen stroke is ink only, never ink and typed text at once.

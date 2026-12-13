@@ -526,3 +526,31 @@
   outline: 2px solid color-mix(in srgb, var(--pe-blue) 60%, transparent);
   outline-offset: 6px;
 }
+
+/* A ruled background (page-paper.ts, the web's globals.css): text sits on the rules. Blocks follow each other with
+   no gap, and headings take whole lines (two for h1 and h2) with a blank line above, their text moved down onto the
+   rule below it (a line's baseline is about 0.35em under its middle), never crossed by one. A wide rule widens the
+   text's lines. */
+.ens-page-editor[data-paper-ruled] .pe-content > * + * {
+  margin-top: 0;
+}
+.ens-page-editor[data-paper-ruled] .pe-content > :is(h1, h2, h3) {
+  position: relative;
+  margin-top: var(--paper-lh);
+  margin-bottom: 0;
+  padding-bottom: 0;
+}
+.ens-page-editor[data-paper-ruled] .pe-content > :is(h1, h2) {
+  line-height: calc(var(--paper-lh) * 2);
+  top: calc(var(--paper-lh) / 2 + 0.35 * var(--paper-fs) - 0.35em);
+}
+.ens-page-editor[data-paper-ruled] .pe-content > h3 {
+  line-height: var(--paper-lh);
+  top: calc(0.35 * var(--paper-fs) - 0.35em);
+}
+.ens-page-editor[data-paper-ruled] .pe-content > :is(h1, h2, h3):first-child {
+  margin-top: 0;
+}
+.ens-page-editor[data-paper='ruled-wide'] .pe-content {
+  line-height: 2;
+}

@@ -54,3 +54,16 @@ export function blockUnder(bounds: { minX: number; minY: number; maxX: number; m
   const box = { x: bounds.minX, y: bounds.minY, w: bounds.maxX - bounds.minX, h: bounds.maxY - bounds.minY };
   return nodeAnchorFor(box, targets) ?? (shape === 'loop' ? ringedBlock(box, targets) : null);
 }
+
+/**
+ * The hub's picture made ready for a background under it (ensemble's diagram paper): its own snap dots are taken out
+ * and its backdrop made clear, so the paper and the backdrop's colour can be drawn under the blocks, ink and arrows.
+ * Null when the picture has no backdrop the app knows (it then keeps its own look).
+ */
+export function clearedBackdrop(svg: string): { svg: string; colour: string } | null {
+  const backdrop = /<\/defs>\s*<rect\b[^>]*\bfill="(#[0-9a-fA-F]{3,8})"[^>]*\/>/.exec(svg);
+  if (!backdrop) return null;
+  const clear = backdrop[0].replace(/\bfill="#[0-9a-fA-F]{3,8}"/, 'fill="none"');
+  const cleared = svg.replace(backdrop[0], clear).replace(/<rect\b[^>]*\bfill="url\(#udl-dots\)"[^>]*\/>/g, '');
+  return { svg: cleared, colour: backdrop[1]! };
+}
