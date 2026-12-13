@@ -15,12 +15,18 @@ const mockFake = {
   target: null as unknown,
   handlers: null as Handlers | null,
   updates: [] as unknown[][],
-  snapshot: { loaded: false, status: 'saved', reason: null as string | null, elements: [] as unknown[] },
+  snapshot: { loaded: false, status: 'saved', reason: null as string | null, elements: [] as unknown[], background: 'none' },
+  backgrounds: [] as string[],
   listeners: new Set<() => void>(),
 };
 const mockSync = {
   update: (elements: unknown[]) => mockFake.updates.push(elements),
   getSnapshot: () => mockFake.snapshot,
+  setBackground: async (kind: string) => {
+    mockFake.backgrounds.push(kind);
+    mockFake.snapshot = { ...mockFake.snapshot, background: kind };
+    for (const listener of mockFake.listeners) listener();
+  },
   subscribe: (listener: () => void) => {
     mockFake.listeners.add(listener);
     return () => mockFake.listeners.delete(listener);
@@ -75,7 +81,8 @@ beforeEach(() => {
   mockInstance = null;
   mockDrawings = true;
   mockFake.updates = [];
-  mockFake.snapshot = { loaded: false, status: 'saved', reason: null, elements: [] };
+  mockFake.snapshot = { loaded: false, status: 'saved', reason: null, elements: [], background: 'none' };
+  mockFake.backgrounds = [];
   mockFake.listeners.clear();
   mockSnackbar.length = 0;
 });
@@ -120,7 +127,7 @@ test('ready before the web view registered its handle: the ink is sent again unt
   const editor = handle();
   setLoaded([stroke('a'), stroke('gone', true)]);
   const { result } = await renderHook(() => usePageInk(props(editor)));
-  expect(result.current.ink).toEqual({ frameId: 'page:p-1:0', mode: 'pen', pencilTypes: false, eraseMode: 'stroke', writes: true });
+  expect(result.current.ink).toEqual({ frameId: 'page:p-1:0', mode: 'pen', pencilTypes: false, eraseMode: 'stroke', writes: true, paper: 'none' });
   // onReady arrives first: the send goes nowhere (no handle yet).
   await act(async () => result.current.onEditorReady('e1'));
   expect(editor.loads()).toEqual([]);
@@ -308,4 +315,16 @@ test('drawing tools hidden on this device: the ink still shows, read only, and n
   await act(async () => setDeviceDrawingTools(true));
   expect([result.current.tools, result.current.toolsShown]).toEqual([true, true]);
   expect(inkModeFor(true, false, false)).toBe('off');
+});
+
+test("the page's background: read from its sync, given to the editor, and chosen through the sync", async () => {
+  const editor = handle();
+  const { result, rerender } = await renderHook((next: ReturnType<typeof props>) => usePageInk(next), { initialProps: props(editor) });
+  expect([result.current.background, result.current.ink?.paper]).toEqual(['none', 'none']);
+  await act(async () => result.current.setBackground?.('ruled-narrow'));
+  expect(mockFake.backgrounds).toEqual(['ruled-narrow']);
+  expect([result.current.background, result.current.ink?.paper]).toEqual(['ruled-narrow', 'ruled-narrow']);
+  // A read-only page shows the paper and offers no choice.
+  await rerender(props(editor, { editable: false }));
+  expect([result.current.ink?.paper, result.current.setBackground]).toEqual(['ruled-narrow', null]);
 });

@@ -31,9 +31,11 @@ import type { LiveUpdate } from '@/dom/whiteboard/live-ink';
 import WhiteboardCanvas, { type PhoneTool, type WhiteboardCanvasHandle } from '@/dom/whiteboard/whiteboard-canvas';
 import { useDeviceDrawingTools } from '@/stores/drawing-tools';
 import { colors, radius, space } from '@/theme';
+import { DRAWING_BACKGROUND_LABELS, type DrawingBackground } from '@/vendor/shared/drawing-backgrounds';
 import { goBackOr } from '@/utils/go-back';
 import { haptics } from '@/utils/haptics';
 
+import { BackgroundSheet } from './background-picker';
 import { boardLinkTarget } from './board-links';
 import { whiteboardHref } from './links';
 import { PagesSnackbar, showPagesSnackbar } from './pages-snackbar';
@@ -466,12 +468,28 @@ export function WhiteboardScreen({ whiteboardId }: { whiteboardId: string }) {
     else void WebBrowser.openBrowserAsync(target.url).catch(() => undefined);
   }, []);
 
+  const [paperSheet, setPaperSheet] = useState(false);
   const openMenu = useCallback(() => {
     if (!board) return;
     haptics.tap();
     // While every place is taken, archiving is the drawers' (it would end their drawing): no Archive here.
-    actions.whiteboardMenu(board, { here: true, canArchive: !full, onArchive: () => void archiveHere() });
-  }, [actions, archiveHere, board, full]);
+    actions.whiteboardMenu(board, {
+      here: true,
+      canArchive: !full,
+      onArchive: () => void archiveHere(),
+      background: readOnly || !sync ? undefined : { label: DRAWING_BACKGROUND_LABELS[snapshot.background], onOpen: () => setPaperSheet(true) },
+    });
+  }, [actions, archiveHere, board, full, readOnly, sync, snapshot.background]);
+  // The Background picker: set for everyone at once (`PATCH`), put back and said when refused.
+  const pickBackground = useCallback(
+    (kind: DrawingBackground) => {
+      sync?.setBackground(kind).catch((error: unknown) => {
+        haptics.error();
+        showPagesSnackbar(`Couldn't change the background.${error instanceof Error && error.message ? ` ${error.message}` : ''}`);
+      });
+    },
+    [sync],
+  );
 
   const retry = useCallback(() => {
     haptics.tap();
@@ -556,6 +574,7 @@ export function WhiteboardScreen({ whiteboardId }: { whiteboardId: string }) {
               phone={phone}
               tool={readOnly ? 'look' : tool}
               penFirst={penUsed && !phone}
+              paper={snapshot.background}
               eraser={boardEraser}
               onEraser={onEraser}
               onReady={onReady}
@@ -607,6 +626,7 @@ export function WhiteboardScreen({ whiteboardId }: { whiteboardId: string }) {
       ) : null}
       <PagesSnackbar />
       {actions.element}
+      <BackgroundSheet visible={paperSheet} value={snapshot.background} onPick={pickBackground} onClose={() => setPaperSheet(false)} />
       <ChoiceSheet visible={pictureSheet} title="Add picture" subtitle="It goes in the middle of what you see." onClose={() => setPictureSheet(false)}>
         <ChoiceRow first title="Photos" leading={<Icon name="photo" size={20} color={colors.tx2} />} onPress={() => void addPicture('library')} />
         <ChoiceRow title="Take photo" leading={<Icon name="camera" size={20} color={colors.tx2} />} onPress={() => void addPicture('camera')} />

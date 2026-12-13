@@ -5,6 +5,7 @@ import type { DrawingTarget, StoredElement } from '@/api/hub/drawing';
 import type { DrawingSync, SaveStatus } from '@/api/hub/drawing-sync';
 import { useModuleOn } from '@/api/hub/shell';
 import { useDeviceDrawingTools, useDeviceDrawingToolsOn } from '@/stores/drawing-tools';
+import type { DrawingBackground } from '@/vendor/shared/drawing-backgrounds';
 import type { PageTarget } from '@/api/hub/pages';
 import type { InkElementJson, InkModeName, PageEditorHandle, PageInkCommand, PageInkState } from '@/dom/page-editor/commands';
 import { haptics } from '@/utils/haptics';
@@ -107,6 +108,22 @@ export function usePageInk(options: { target: PageTarget; editable: boolean; has
     () => NO_STATUS,
   );
   const [loadedText, statusText, ...reasonParts] = summary.split('|');
+  // The page's background (the paper behind its ink), as stored or as chosen here and being saved.
+  const background = useSyncExternalStore(
+    sync?.subscribe ?? noSubscribe,
+    () => (sync ? sync.getSnapshot().background : 'none'),
+    () => 'none' as const,
+  );
+  const setBackground = useCallback(
+    (kind: DrawingBackground) => {
+      if (!sync) return;
+      sync.setBackground(kind).catch((error: unknown) => {
+        haptics.error();
+        showPagesSnackbar(`Couldn't change the background.${error instanceof Error && error.message ? ` ${error.message}` : ''}`);
+      });
+    },
+    [sync],
+  );
   const loaded = loadedText === 'loaded';
   const status = statusText as SaveStatus;
   const reason = reasonParts.join('|') || null;
@@ -213,7 +230,7 @@ export function usePageInk(options: { target: PageTarget; editable: boolean; has
   const command = useCallback((next: PageInkCommand) => editor.current?.inkCommand(next), [editor]);
 
   // `writes`: an editable page keeps others' marks on its words as the text changes, also with drawing tools hidden here.
-  const ink = useMemo(() => (active ? { frameId: inkFrameId(target), mode, pencilTypes, eraseMode, writes: editable } : null), [active, target, mode, pencilTypes, eraseMode, editable]);
+  const ink = useMemo(() => (active ? { frameId: inkFrameId(target), mode, pencilTypes, eraseMode, writes: editable, paper: background } : null), [active, target, mode, pencilTypes, eraseMode, editable, background]);
   // The tool row shows once a pen has touched this page, or while Draw is on (never with the device's tools hidden).
   const toolsShown = Boolean(active && editable && tools && state && (state.penSeen || mode === 'draw'));
   const shownStatus: SaveStatus | null = active && loaded ? status : null;
@@ -222,6 +239,9 @@ export function usePageInk(options: { target: PageTarget; editable: boolean; has
     active,
     /** Drawing can start here: ink is on, the page can be written, and this device shows drawing tools. */
     tools: active && editable && tools,
+    /** The page's background, and choosing one (an editable page with ink on; the person is told if it fails). */
+    background,
+    setBackground: active && editable ? setBackground : null,
     ink,
     mode,
     draw: drawing,

@@ -1,4 +1,4 @@
-// Vendored from ensemblework/ensemble@862e84a5059c2103864e0931381084d6d39d6331 apps/hub-web/components/whiteboard/pixel-eraser.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
+// Vendored from ensemblework/ensemble@5cccff8aa28a272c6779b135ff371615387e04a6 apps/hub-web/components/whiteboard/pixel-eraser.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
 // The whiteboard's pixel eraser (docs/stylus-drawing-feature-plan.md, "Whiteboard"): it cuts pen strokes along
 // its path instead of taking whole objects, as Excalidraw's own eraser does. Plain geometry over Excalidraw's
 // freedraw element shape, without importing Excalidraw: the adapter (excalidraw-canvas.tsx) runs a gesture
@@ -328,4 +328,9 @@ export class PixelErasure {
     }
     return out;
   }
+}
+
+/** A pen's eraser end pressed: `button` 5 as it goes down, or the eraser's bit (32) in `buttons`. */
+export function isEraserEnd(event: { pointerType: string; button: number; buttons: number }): boolean {
+  return event.pointerType === "pen" && (event.button === 5 || (event.buttons & 32) !== 0);
 }

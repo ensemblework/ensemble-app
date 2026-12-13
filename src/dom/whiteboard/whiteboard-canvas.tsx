@@ -15,6 +15,8 @@ import { orderElements, type StoredElement } from '@/api/hub/drawing-merge';
 import type { DrawnPart, LivePointer } from '@/api/hub/whiteboard-live';
 import { colors } from '@/theme/tokens';
 import { randomId, randomInteger } from '@/vendor/drawing';
+import { paperStyle } from '@/vendor/draw/paper';
+import type { DrawingBackground } from '@/vendor/shared/drawing-backgrounds';
 import { PIXEL_ERASER, PIXEL_ERASER_RADIUS, PixelErasure, type Point, type SceneElement } from '@/vendor/whiteboard/pixel-eraser';
 
 import { changedHere, isBusy, mergeRemote, missingPictures, settleHeld, SETTLE_MS } from './canvas-merge';
@@ -84,6 +86,8 @@ export type WhiteboardCanvasProps = {
   tool: PhoneTool;
   /** A pen was used on this device before: start with the pen tool and Excalidraw's pen mode. */
   penFirst: boolean;
+  /** The board's background pattern: drawn under the canvas (`BoardPaper`), which is then clear. */
+  paper?: DrawingBackground;
   /**
    * The eraser this device uses (the web's two, remembered natively): Excalidraw's own, which removes whole objects,
    * or the pixel eraser, which rubs out pen strokes only where it passes. A phone's Erase takes it; elsewhere
@@ -226,6 +230,26 @@ function viewportStore() {
 }
 type ViewportStore = ReturnType<typeof viewportStore>;
 
+/** The canvas's own colour: clear while a pattern shows (the board's colour is drawn under it with the pattern). */
+const canvasColour = (colour: string | null | undefined, papered: boolean) => (papered ? 'transparent' : (colour ?? '#ffffff'));
+
+/**
+ * A board's background pattern (the web's `board-paper.tsx`) under Excalidraw's canvas, which is clear while it
+ * shows: the board's colour (under the dark theme's filter, as Excalidraw draws it on its canvas) and the pattern in
+ * the dark theme's line colour, placed by the scene's scroll and zoom so the paper moves with the drawing. Only this
+ * layer renders as the board pans.
+ */
+function BoardPaper({ kind, colour, view }: { kind: DrawingBackground; colour: string; view: ViewportStore }) {
+  const { scrollX, scrollY, zoom } = useSyncExternalStore(view.subscribe, view.get, view.get);
+  const style = paperStyle(kind, { theme: 'dark', zoom, x: scrollX * zoom, y: scrollY * zoom });
+  return (
+    <div className="wb-paper" data-paper={kind} aria-hidden="true">
+      <div className="wb-paper-colour" style={{ backgroundColor: colour }} />
+      {style ? <div className="wb-paper-pattern" style={style} /> : null}
+    </div>
+  );
+}
+
 /** One stroke in progress: its outline is worked out again only when a frame brings it new points. */
 const LiveStrokeInk = memo(
   function LiveStrokeInk({ element }: { element: CanvasStroke['element'] }) {
@@ -320,6 +344,12 @@ function pressShortcut(frame: HTMLElement | null, key: 'z', shift: boolean) {
 
 export default function WhiteboardCanvas(props: WhiteboardCanvasProps) {
   const { sceneKey, elements, background, readOnly, phone, tool, penFirst, eraser = 'object', ref } = props;
+  const paper = props.paper ?? 'none';
+  // Read by the change handler: with a pattern the canvas stays clear, whatever colour the menu gives it.
+  const papered = useRef(paper !== 'none');
+  useLayoutEffect(() => {
+    papered.current = paper !== 'none';
+  }, [paper]);
   const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null);
   const frame = useRef<HTMLDivElement>(null);
   // The frame as state too, for the eraser chooser to measure against (refs are not read while rendering).
@@ -383,7 +413,7 @@ export default function WhiteboardCanvas(props: WhiteboardCanvasProps) {
       key: shown.key,
       elements: scene,
       appState: {
-        viewBackgroundColor: background ?? '#ffffff',
+        viewBackgroundColor: canvasColour(background, paper !== 'none'),
         theme: 'dark' as const,
         ...(drawing && !readOnly
           ? { penMode: penFirst, penDetected: penFirst, activeTool: { type: tool === 'erase' ? ('eraser' as const) : ('freedraw' as const), customType: null, locked: true, lastActiveTool: null, fromSelection: false } }
@@ -600,11 +630,15 @@ export default function WhiteboardCanvas(props: WhiteboardCanvasProps) {
     };
   }, [api]);
 
+  // The board's colour from native, and the canvas clear while a pattern shows (the colour is then the paper's).
+  const applied = useRef<string | null>(null);
   useEffect(() => {
-    if (!api || background === lastBackground.current) return;
     lastBackground.current = background;
-    api.updateScene({ appState: { viewBackgroundColor: background ?? '#ffffff' }, captureUpdate: CaptureUpdateAction.NEVER });
-  }, [api, background]);
+    const colour = canvasColour(background, paper !== 'none');
+    if (!api || colour === applied.current) return;
+    applied.current = colour;
+    api.updateScene({ appState: { viewBackgroundColor: colour }, captureUpdate: CaptureUpdateAction.NEVER });
+  }, [api, background, paper]);
 
   // A phone's tool: what a finger does, chosen natively (Excalidraw's own tools are hidden); Erase is this device's eraser.
   useEffect(() => {
@@ -843,9 +877,15 @@ export default function WhiteboardCanvas(props: WhiteboardCanvasProps) {
       penReported.current = true;
       void callbacks.current.onPen?.();
     }
-    if (appState.viewBackgroundColor !== (lastBackground.current ?? '#ffffff')) {
+    if (appState.viewBackgroundColor !== canvasColour(lastBackground.current, papered.current) && appState.viewBackgroundColor !== 'transparent') {
       lastBackground.current = appState.viewBackgroundColor;
       if (!readOnly) void callbacks.current.onBackground?.(appState.viewBackgroundColor);
+      // A colour picked from the canvas menu while a pattern shows goes under the pattern; the canvas stays clear.
+      if (papered.current)
+        requestAnimationFrame(() => {
+          applied.current = 'transparent';
+          excalidraw.updateScene({ appState: { viewBackgroundColor: 'transparent' }, captureUpdate: CaptureUpdateAction.NEVER });
+        });
     }
     // After a pixel eraser stroke Excalidraw puts its custom tool down: it goes back in hand. Excalidraw's eraser
     // button, picked while this device uses the pixel eraser, gives the pixel eraser (the chooser beside it changes it).
@@ -877,6 +917,7 @@ export default function WhiteboardCanvas(props: WhiteboardCanvasProps) {
   const style: CSSProperties = IS_DOM ? { position: 'fixed', inset: 0 } : { position: 'absolute', inset: 0 };
   return (
     <div ref={holdFrame} className={`wb-canvas${phone ? ' wb-phone' : ''}${readOnly ? ' wb-read-only' : ''}`} style={style} data-pixel-eraser={pixelEraser || undefined}>
+      {paper === 'none' ? null : <BoardPaper kind={paper} colour={background ?? '#ffffff'} view={view} />}
       <Excalidraw
         key={shown.key}
         excalidrawAPI={setApi}

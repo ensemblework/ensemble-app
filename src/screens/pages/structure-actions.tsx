@@ -481,7 +481,10 @@ export function useStructureActions({ onLeaving }: { onLeaving?: (id: string) =>
    * A whiteboard's menu: open, rename, archive (or restore an archived one). `here`: opened on that
    * board (no "Open whiteboard"); archiving it there is the board screen's own (it saves first).
    */
-  function whiteboardMenu(board: Pick<Whiteboard, 'id' | 'title' | 'archivedAt'>, { here = false, canArchive = true, onArchive }: { here?: boolean; canArchive?: boolean; onArchive?: () => void } = {}) {
+  function whiteboardMenu(
+    board: Pick<Whiteboard, 'id' | 'title' | 'archivedAt'>,
+    { here = false, canArchive = true, onArchive, background }: { here?: boolean; canArchive?: boolean; onArchive?: () => void; background?: { label: string; onOpen: () => void } } = {},
+  ) {
     const archived = Boolean(board.archivedAt);
     setMenu({
       title: whiteboardTitle(board),
@@ -491,12 +494,15 @@ export function useStructureActions({ onLeaving }: { onLeaving?: (id: string) =>
           ? [{ key: 'restore', label: 'Restore', icon: 'unarchive' as const }]
           : [
               { key: 'rename', label: 'Rename', icon: 'rename' as const },
+              // The board's background pattern (the web's Background button on the board), from its own screen.
+              ...(background ? [{ key: 'background', label: `Background: ${background.label}`, icon: 'inkBackground' as const }] : []),
               ...(canArchive ? [{ key: 'archive', label: 'Archive', icon: 'archive' as const }] : []),
             ]),
       ],
       onSelect: (key) => {
         if (key === 'open') openDetail(whiteboardHref(board.id));
         else if (key === 'rename') later(() => renameWhiteboard(board));
+        else if (key === 'background') background?.onOpen();
         else if (key === 'archive') (onArchive ?? (() => archiveWhiteboard(board)))();
         else if (key === 'restore') restoreWhiteboard(board);
       },

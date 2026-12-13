@@ -18,7 +18,9 @@ import { useHeaderOverlap } from '@/components/header-overlap';
 import DiagramCanvas from '@/dom/diagram/diagram-canvas';
 import { useDeviceDrawingTools } from '@/stores/drawing-tools';
 import { colors, space } from '@/theme';
+import { DRAWING_BACKGROUND_LABELS } from '@/vendor/shared/drawing-backgrounds';
 
+import { BackgroundSheet } from '../pages/background-picker';
 import { InkBar, useInkBarPlace } from '../pages/ink-bar';
 import { INK_ROW_MARGIN, PageInkStatus } from '../pages/page-ink-tools';
 import { PagesSnackbar } from '../pages/pages-snackbar';
@@ -79,6 +81,7 @@ export function DiagramScreen({ diagramId }: { diagramId: string }) {
   const picture = useDiagramPicture(diagramId, !ink.drawings, diagram.data?.version);
   const [unreadable, setUnreadable] = useState(false);
   const barPlace = useInkBarPlace('diagram');
+  const [paperSheet, setPaperSheet] = useState(false);
   // The eraser's way is this device's (Settings has none: the bar's eraser options choose it).
   const eraseMode = useDeviceDrawingTools((device) => device.eraseMode);
 
@@ -95,6 +98,8 @@ export function DiagramScreen({ diagramId }: { diagramId: string }) {
           ? () => (
               <View style={{ flexDirection: 'row', gap: space.sm }}>
                 {ink.tools ? <GlassButton icon="draw" label="Draw" selected={ink.draw} onPress={() => ink.setDraw(!ink.draw)} /> : null}
+                {/* The web's diagram More menu has Background; the app's header has no menu, so it is a button here. */}
+                {ink.setBackground ? <GlassButton icon="inkBackground" label={`Background: ${DRAWING_BACKGROUND_LABELS[ink.background]}`} onPress={() => setPaperSheet(true)} /> : null}
                 <GlassButton icon="openExternal" label="Edit on the web" onPress={openWeb} />
               </View>
             )
@@ -162,6 +167,7 @@ export function DiagramScreen({ diagramId }: { diagramId: string }) {
             ink={ink.ink}
             mode={ink.mode}
             eraseMode={eraseMode}
+            paper={ink.drawings ? ink.background : 'none'}
             command={ink.command}
             onInk={ink.onInk}
             onInkState={ink.onInkState}
@@ -189,7 +195,9 @@ export function DiagramScreen({ diagramId }: { diagramId: string }) {
         onCommand={ink.send}
         onDone={() => ink.setDraw(false)}
         status={status}
+        onBackground={ink.setBackground ? () => setPaperSheet(true) : undefined}
       />
+      {ink.setBackground ? <BackgroundSheet visible={paperSheet} value={ink.background} onPick={ink.setBackground} onClose={() => setPaperSheet(false)} /> : null}
 
       <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, height: 120, bottom: insets.bottom + 10 }}>
         <PagesSnackbar tabBar={false} />

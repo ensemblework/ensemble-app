@@ -28,6 +28,8 @@ type Props = {
   waitForSaved: () => Promise<string | null>;
   /** The page went to Trash: leave it. */
   onDeleted: () => void;
+  /** The page's background and its picker (with the drawings module on and the page editable), as the web's page menu. */
+  background?: { label: string; onOpen: () => void };
 };
 
 /**
@@ -36,7 +38,7 @@ type Props = {
  * Today (tasks), Copy link, Duplicate (pages of their own), Move to board, Open on the web and
  * Delete (to Trash, with Undo). Version history, export and Convert to page stay on the web.
  */
-export function PageMenu({ target, task, visible, onClose, waitForSaved, onDeleted }: Props) {
+export function PageMenu({ target, task, visible, onClose, waitForSaved, onDeleted, background }: Props) {
   const client = useQueryClient();
   const favourites = useFavourites();
   const pin = usePinToday();
@@ -58,6 +60,7 @@ export function PageMenu({ target, task, visible, onClose, waitForSaved, onDelet
     { key: 'link', label: 'Copy link', icon: 'link' },
     ...(isTask ? [] : [{ key: 'duplicate', label: 'Duplicate', icon: 'duplicate' as const }]),
     { key: 'move', label: 'Move to board', icon: 'board' },
+    ...(background ? [{ key: 'background', label: `Background: ${background.label}`, icon: 'inkBackground' as const }] : []),
     { key: 'web', label: 'Open on the web', icon: 'openExternal' },
     { key: 'delete', label: 'Delete', icon: 'trash', destructive: true },
   ];
@@ -146,6 +149,7 @@ export function PageMenu({ target, task, visible, onClose, waitForSaved, onDelet
           if (key === 'link') void copyLink();
           if (key === 'duplicate') void makeCopy();
           if (key === 'move') setMoveSheet('open');
+          if (key === 'background') background?.onOpen();
           if (key === 'web') void WebBrowser.openBrowserAsync(pageWebUrl(target));
           if (key === 'delete') confirmDelete();
         }}
