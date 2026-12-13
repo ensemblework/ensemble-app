@@ -46,6 +46,8 @@ const SOURCES = [
   { from: 'apps/hub-web/components/handwriting', to: `${VENDOR}/handwriting`, files: ['teach.ts'] },
   // The PowerPoint reader the web's slide preview uses, for annotating slides on a tablet (src/dom/file-annotate).
   { from: 'apps/hub-web/lib/files', to: `${VENDOR}/files`, files: ['pptx.ts'] },
+  // The whiteboard's pixel eraser: plain geometry over Excalidraw's freedraw shape (src/dom/whiteboard).
+  { from: 'apps/hub-web/components/whiteboard', to: `${VENDOR}/whiteboard`, files: ['pixel-eraser.ts'] },
   // The backgrounds a drawing can have, their names, and how a stored value is read (src/api/hub/drawing.ts).
   { from: 'packages/shared-types/src', to: `${VENDOR}/shared`, files: ['drawing-backgrounds.ts'] },
 ];

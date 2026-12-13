@@ -120,7 +120,7 @@ test('ready before the web view registered its handle: the ink is sent again unt
   const editor = handle();
   setLoaded([stroke('a'), stroke('gone', true)]);
   const { result } = await renderHook(() => usePageInk(props(editor)));
-  expect(result.current.ink).toEqual({ frameId: 'page:p-1:0', mode: 'pen', pencilTypes: false, eraseMode: 'stroke' });
+  expect(result.current.ink).toEqual({ frameId: 'page:p-1:0', mode: 'pen', pencilTypes: false, eraseMode: 'stroke', writes: true });
   // onReady arrives first: the send goes nowhere (no handle yet).
   await act(async () => result.current.onEditorReady('e1'));
   expect(editor.loads()).toEqual([]);
@@ -300,7 +300,8 @@ test('drawing tools hidden on this device: the ink still shows, read only, and n
   // Hidden (Settings, or the bar's menu): Draw ends, a pen is a finger ('off'), and the bar goes; the ink stays.
   await act(async () => setDeviceDrawingTools(false));
   expect([result.current.tools, result.current.draw, result.current.mode, result.current.toolsShown]).toEqual([false, false, 'off', false]);
-  expect([result.current.active, result.current.ink?.mode]).toEqual([true, 'off']);
+  // The page still keeps others' marks on its words as its text changes (`writes`), with nothing drawn here.
+  expect([result.current.active, result.current.ink?.mode, result.current.ink?.writes]).toEqual([true, 'off', true]);
   // Draw can't come back while hidden; Undo in the toast shows them again, with Draw off.
   await act(async () => result.current.setDraw(true));
   expect(result.current.mode).toBe('off');

@@ -25,6 +25,9 @@ type DrawingToolsState = {
   /** The eraser's way (the web's per-device `eraseMode`): whole strokes by default, or the parts of strokes under it. */
   eraseMode: InkEraserMode;
   setEraseMode: (mode: InkEraserMode) => void;
+  /** The whiteboard's eraser (the web's two): Excalidraw's own, which removes whole objects, or the pixel eraser. */
+  boardEraser: 'object' | 'pixel';
+  setBoardEraser: (kind: 'object' | 'pixel') => void;
 };
 
 export const useDeviceDrawingTools = create<DrawingToolsState>()(
@@ -36,6 +39,8 @@ export const useDeviceDrawingTools = create<DrawingToolsState>()(
       setPencilTypes: (pencilTypes) => set({ pencilTypes }),
       eraseMode: 'stroke',
       setEraseMode: (eraseMode) => set({ eraseMode }),
+      boardEraser: 'object',
+      setBoardEraser: (boardEraser) => set({ boardEraser }),
     }),
     {
       name: 'ensemble.drawing-tools',

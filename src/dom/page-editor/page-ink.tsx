@@ -43,6 +43,11 @@ export type PageInkHostProps = {
    * then left to Scribble. Otherwise a pen draws and the text under it is locked (the web's `pen-lock.ts`).
    */
   pencilTypes: boolean;
+  /**
+   * The page can be written (an editable page, whatever the device's drawing tools): marks moved by the person's own
+   * text edits are re-anchored and saved, also with the ink only shown (`mode` off), as the web's page host does.
+   */
+  writes?: boolean;
   /** The eraser's way, this device's (kept natively): whole strokes, or the parts of strokes under it. */
   eraseMode?: InkEraserMode;
   editor: Editor | null;
@@ -73,7 +78,7 @@ export function PageInkHost(props: PageInkHostProps) {
   );
 }
 
-function PageInkBody({ frameId, pencilTypes, eraseMode = 'stroke', editor, wrapper, body, controllerRef, inbox, onInk, onInkState, onInkBusy }: PageInkHostProps) {
+function PageInkBody({ frameId, pencilTypes, eraseMode = 'stroke', writes, editor, wrapper, body, controllerRef, inbox, onInk, onInkState, onInkBusy }: PageInkHostProps) {
   const ink = useInk();
   const { replace, reset, drop, releaseLost, deleteElements, relayout, undo, redo, undoDepth, setTool, toggleTool, setStyle, restyleSelection, deleteSelection, setPencilTypes, setFingerDraws } = ink;
   // The device's choice is native's (the app's key-value store); the layer's own copy follows it.
@@ -238,7 +243,7 @@ function PageInkBody({ frameId, pencilTypes, eraseMode = 'stroke', editor, wrapp
   );
 
   if (!loaded || !editor || !wrapper || !body) return null;
-  return <PageInkFrame frameId={frameId} editor={editor} wrapper={wrapper} body={body} elements={elements} editable={ink.mode !== 'off'} onChange={onChange} placeFreedRef={placeFreedRef} />;
+  return <PageInkFrame frameId={frameId} editor={editor} wrapper={wrapper} body={body} elements={elements} editable={writes ?? ink.mode !== 'off'} onChange={onChange} placeFreedRef={placeFreedRef} />;
 }
 
 /** A stroke's points never change while it is the same object: their box is worked out once. */

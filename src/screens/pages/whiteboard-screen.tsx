@@ -29,6 +29,7 @@ import { useAboveTabBar } from '@/components/tab-bar-inset';
 import { thumbnailWait } from '@/dom/whiteboard/canvas-merge';
 import type { LiveUpdate } from '@/dom/whiteboard/live-ink';
 import WhiteboardCanvas, { type PhoneTool, type WhiteboardCanvasHandle } from '@/dom/whiteboard/whiteboard-canvas';
+import { useDeviceDrawingTools } from '@/stores/drawing-tools';
 import { colors, radius, space } from '@/theme';
 import { goBackOr } from '@/utils/go-back';
 import { haptics } from '@/utils/haptics';
@@ -48,6 +49,8 @@ export const PHONE_BOARD_WIDTH = 600;
 const SLOW_MS = 12_000;
 const PHONE_TOOLS = ['Look', 'Draw', 'Erase'] as const;
 const TOOL_OF: readonly PhoneTool[] = ['look', 'draw', 'erase'];
+/** The web's two erasers: Object (Excalidraw's own, whole strokes and shapes) and Pixel (only where it passes). */
+const ERASER_KINDS = ['Object', 'Pixel'];
 
 const Canvas = memo(WhiteboardCanvas);
 
@@ -130,6 +133,10 @@ export function WhiteboardScreen({ whiteboardId }: { whiteboardId: string }) {
   const penUsed = useWhiteboardPen((state) => state.used);
   const setPenUsed = useWhiteboardPen((state) => state.setUsed);
   const [tool, setTool] = useState<PhoneTool>('look');
+  // The eraser this device uses on whiteboards (the web's Object and Pixel), remembered here.
+  const boardEraser = useDeviceDrawingTools((device) => device.boardEraser);
+  const setBoardEraser = useDeviceDrawingTools((device) => device.setBoardEraser);
+  const onEraser = useCallback((kind: 'object' | 'pixel') => setBoardEraser(kind), [setBoardEraser]);
 
   const canvas = useRef<WhiteboardCanvasHandle | null>(null);
   const lastInput = useRef<'pen' | 'pointer' | undefined>(undefined);
@@ -549,6 +556,8 @@ export function WhiteboardScreen({ whiteboardId }: { whiteboardId: string }) {
               phone={phone}
               tool={readOnly ? 'look' : tool}
               penFirst={penUsed && !phone}
+              eraser={boardEraser}
+              onEraser={onEraser}
               onReady={onReady}
               onSettle={onSettle}
               onBackground={onBackground}
@@ -575,7 +584,13 @@ export function WhiteboardScreen({ whiteboardId }: { whiteboardId: string }) {
         </View>
       </View>
       {showTools ? (
-        <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom, alignItems: 'center' }}>
+        <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom, alignItems: 'center', gap: space.sm }}>
+          {/* Erase on a phone: which eraser, as the web's chooser beside Excalidraw's eraser (remembered on this device). */}
+          {tool === 'erase' ? (
+            <View accessibilityLabel="Eraser" style={{ width: 200, padding: 4, borderRadius: radius.xl, borderCurve: 'continuous', backgroundColor: colors.s1, borderWidth: 1, borderColor: colors.line }}>
+              <SegmentedControl values={ERASER_KINDS} selectedIndex={boardEraser === 'pixel' ? 1 : 0} onChange={(index) => setBoardEraser(index === 1 ? 'pixel' : 'object')} />
+            </View>
+          ) : null}
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: 4, borderRadius: radius.xl, borderCurve: 'continuous', backgroundColor: colors.s1, borderWidth: 1, borderColor: colors.line }}>
             {/* Excalidraw takes no undo while it only shows the board (Look): the buttons wait for Draw or Erase. */}
             <GlassButton icon="undo" label="Undo" disabled={tool === 'look'} onPress={() => canvas.current?.undo()} />
