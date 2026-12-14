@@ -1,12 +1,29 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { z } from 'zod';
 
 import { apiFetch, ApiError } from '../client';
 import { config } from '../config';
 import { withMockAnswers } from './approvals-mock';
 import { nodeKeys, type Bootstrap } from './bootstrap';
-import { applyNodeStreamEvent, pruneDrafts, pruneStatuses, settleDrafts, statusList, ENDED_DRAFT_MS, type NodeLiveMessage, type NodeLiveStatus } from './frames';
+import {
+  applyNodeStreamEvent,
+  endPendingTurn,
+  PENDING_MS,
+  pruneDrafts,
+  pruneStatuses,
+  readsNextKey,
+  readsNextOf,
+  settleDrafts,
+  settlePendingTurns,
+  startPendingTurn,
+  statusList,
+  stopRoomWork,
+  ENDED_DRAFT_MS,
+  type NodeLiveMessage,
+  type NodeLiveStatus,
+  type ReadsNext,
+} from './frames';
 import {
   appendLocal,
   mergeLatestPage,
@@ -14,6 +31,7 @@ import {
   optimisticMessage,
   PAGE_SIZE,
   prependOlder,
+  removeLocal,
   setLocalState,
   upsertMessage,
   type MessagePage,
@@ -61,6 +79,8 @@ export function useRoomMessages(roomId: string) {
         const settled = settleDrafts(drafts, fetched);
         if (settled !== drafts) client.setQueryData(draftsKey, settled);
       }
+      // A reply that came while the stream was down ends the working line it answers.
+      settlePendingTurns(client, roomId, fetched);
       return mergeLatestPage(client.getQueryData<MessagePage>(key), fetched);
     },
     staleTime: config.useMocks ? Infinity : 30_000,
@@ -135,6 +155,7 @@ export function useRoomStatuses(roomId: string): readonly NodeLiveStatus[] {
   });
   const statuses = data ?? EMPTY_STATUSES;
   const thinking = statuses.some((row) => row.state === 'thinking');
+  // Rows nothing renewed for a while go (`usePendingTurns` ends pending turns on time, wherever you are).
   useEffect(() => {
     if (!thinking) return;
     const timer = setInterval(() => {
@@ -149,11 +170,165 @@ export function useRoomStatuses(roomId: string): readonly NodeLiveStatus[] {
   return statuses;
 }
 
+/** When a pending turn has had no sign from the server, the room is read again (Ensemble Node's 12, 40 and 90 s). */
+export const CATCH_UP_MS = [12_000, 40_000, 90_000] as const;
+
+const isLiveKey = (key: readonly unknown[]) => key[0] === nodeKeys.all[0] && key[1] === 'live';
+
+/**
+ * Pending turns, wherever you are in the app (mounted once, at the root): while a message I sent waits for any
+ * sign of its node, its room's messages are read again at 12, 40 and 90 s (a reply or an error the stream never
+ * brought shows, and settles the turn), and the turn ends at its own time even when its chat is closed, so the
+ * Chats row does not say "Working…" for nothing.
+ */
+export function usePendingTurns() {
+  const client = useQueryClient();
+  useEffect(() => {
+    const timers = new Map<string, ReturnType<typeof setTimeout>>();
+    const prune = (roomId: string) => {
+      const key = nodeKeys.live(roomId);
+      const current = statusList(client.getQueryData(key));
+      const next = pruneStatuses(current, Date.now());
+      if (next !== current) client.setQueryData(key, next);
+    };
+    const reread = (roomId: string) => {
+      if (!config.useMocks) void client.refetchQueries({ queryKey: nodeKeys.messages(roomId), type: 'all' });
+    };
+    const schedule = () => {
+      const now = Date.now();
+      const wanted = new Set<string>();
+      for (const query of client.getQueryCache().findAll({ queryKey: nodeKeys.liveAll() })) {
+        const roomId = query.queryKey[2];
+        if (typeof roomId !== 'string') continue;
+        for (const row of statusList(query.state.data)) {
+          if (!row.pending) continue;
+          const since = row.since ?? row.at;
+          const marks: [string, number, () => void][] = [
+            ...CATCH_UP_MS.map((after): [string, number, () => void] => [`read${after}`, since + after, () => reread(roomId)]),
+            ['end', row.expires ?? since + PENDING_MS, () => prune(roomId)],
+          ];
+          for (const [name, at, run] of marks) {
+            const id = `${roomId}:${row.pending}:${name}`;
+            // One already waiting stays, even when it is due as this runs (another status changed meanwhile).
+            if (timers.has(id)) {
+              wanted.add(id);
+              continue;
+            }
+            // A re-read whose time passed while nothing watched is skipped; an end that passed runs now.
+            if (name !== 'end' && at < now) continue;
+            wanted.add(id);
+            timers.set(
+              id,
+              setTimeout(() => {
+                timers.delete(id);
+                run();
+              }, Math.max(0, at - now) + 20),
+            );
+          }
+        }
+      }
+      for (const [id, timer] of timers) {
+        if (wanted.has(id)) continue;
+        clearTimeout(timer);
+        timers.delete(id);
+      }
+    };
+    schedule();
+    const unsubscribe = client.getQueryCache().subscribe((event) => {
+      if (isLiveKey(event.query.queryKey)) queueMicrotask(schedule);
+    });
+    return () => {
+      unsubscribe();
+      for (const timer of timers.values()) clearTimeout(timer);
+    };
+  }, [client]);
+}
+
+/** Messages sent here while their node worked, by client id: "{Name} reads this next" under each. */
+export function useReadsNext(roomId: string): ReadsNext {
+  const client = useQueryClient();
+  const key = readsNextKey(roomId);
+  const { data } = useQuery({
+    queryKey: key,
+    queryFn: () => readsNextOf(client.getQueryData(key)),
+    initialData: () => readsNextOf(client.getQueryData(key)),
+    staleTime: Infinity,
+    gcTime: 10 * 60_000,
+  });
+  return data ?? EMPTY_READS;
+}
+
+const EMPTY_READS: ReadsNext = {};
+
+/** Rooms where a node works now (a pending turn, a thinking status, a reply being written): "Working…" in the chats list. */
+export function useBusyRooms(): ReadonlySet<string> {
+  const client = useQueryClient();
+  // Only the live and drafts caches matter, and a cache event can fire while another screen renders (a query
+  // made in its render): the list hears of it just after.
+  const subscribe = useCallback(
+    (onChange: () => void) =>
+      client.getQueryCache().subscribe((event) => {
+        const kind = event.query.queryKey[1];
+        if (event.query.queryKey[0] === nodeKeys.all[0] && (kind === 'live' || kind === 'drafts')) queueMicrotask(onChange);
+      }),
+    [client],
+  );
+  const snapshot = useCallback(() => busyRoomIds(client).join(' '), [client]);
+  const joined = useSyncExternalStore(subscribe, snapshot, snapshot);
+  return useMemo(() => new Set(joined ? joined.split(' ') : []), [joined]);
+}
+
+function busyRoomIds(client: QueryClient): string[] {
+  const busy = new Set<string>();
+  const now = Date.now();
+  for (const query of client.getQueryCache().findAll({ queryKey: nodeKeys.liveAll() })) {
+    const roomId = query.queryKey[2];
+    // A pending turn past its time is not work, even before it is pruned.
+    if (typeof roomId === 'string' && pruneStatuses(statusList(query.state.data), now).some((row) => row.state === 'thinking')) busy.add(roomId);
+  }
+  for (const query of client.getQueryCache().findAll({ queryKey: [...nodeKeys.all, 'drafts'] })) {
+    const roomId = query.queryKey[2];
+    const drafts = query.state.data;
+    if (typeof roomId === 'string' && Array.isArray(drafts) && drafts.some((draft: NodeLiveMessage) => draft?.pending && draft.endedAt === undefined)) busy.add(roomId);
+  }
+  return [...busy].sort();
+}
+
 const EMPTY_STATUSES: readonly NodeLiveStatus[] = [];
 
 // ── Sending ──────────────────────────────────────────────────────────────────
 
-type SendVariables = SendInput & { meId: string };
+/** Sends on their way, by room. Stop waits for them, so it reaches the server after the message it is meant to stop. */
+const inFlight = new Map<string, Set<Promise<unknown>>>();
+
+function trackSend<T>(roomId: string, work: Promise<T>): Promise<T> {
+  const set = inFlight.get(roomId) ?? new Set<Promise<unknown>>();
+  inFlight.set(roomId, set);
+  set.add(work);
+  const done = () => {
+    set.delete(work);
+    if (!set.size) inFlight.delete(roomId);
+  };
+  work.then(done, done);
+  return work;
+}
+
+/** How long Stop waits for sends on their way, at most; then it goes anyway. */
+export const STOP_WAITS_MS = 10_000;
+
+/** Resolves once every send in this room has been answered (or failed), or after `limit`. */
+export function sendsSettled(roomId: string, limit = STOP_WAITS_MS): Promise<void> {
+  const set = inFlight.get(roomId);
+  if (!set?.size) return Promise.resolve();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, limit);
+  });
+  return Promise.race([Promise.allSettled([...set]).then(() => undefined), late]).finally(() => clearTimeout(timer));
+}
+
+/** `expect`: the node that will answer (`replyExpectedFrom`); its working line shows at once. Never sent to the server. */
+type SendVariables = SendInput & { meId: string; expect?: string | null };
 
 /**
  * Sends a message at once with a `clientId`: it shows straight away, the
@@ -164,24 +339,32 @@ export function useSendMessage(roomId: string) {
   const client = useQueryClient();
   const key = nodeKeys.messages(roomId);
   return useMutation({
-    mutationFn: async ({ meId: _me, ...input }: SendVariables): Promise<NodeMessage> => {
-      if (config.useMocks) return mockSend(client, roomId, input);
+    mutationFn: ({ meId: _me, expect: _expect, ...input }: SendVariables): Promise<NodeMessage> => {
+      if (config.useMocks) return trackSend(roomId, mockSend(client, roomId, input));
       const body: Record<string, unknown> = { body: input.body, clientId: input.clientId };
       if (input.replyTo) body.replyToId = input.replyTo.id;
       if (input.files?.length) body.files = input.files.map((file) => file.id);
-      const sent = await apiFetch(`/api/node/rooms/${encodeURIComponent(roomId)}/messages`, { method: 'POST', body, schema: SentSchema });
-      return sent.message;
+      return trackSend(
+        roomId,
+        apiFetch(`/api/node/rooms/${encodeURIComponent(roomId)}/messages`, { method: 'POST', body, schema: SentSchema }).then((sent) => sent.message),
+      );
     },
-    onMutate: async ({ meId, ...input }) => {
-      // A refetch already running would land without this message; the first load is left to finish, and keeps it.
-      if (client.getQueryData(key)) await client.cancelQueries({ queryKey: key });
+    onMutate: async ({ meId, expect, ...input }) => {
+      // On screen at once: the bubble, and the working line of the node that answers (DESIGN_SPEC §4.2).
       client.setQueryData<MessagePage>(key, (page) => appendLocal(page, optimisticMessage(roomId, meId, input)));
+      if (expect) startPendingTurn(client, roomId, expect, input.clientId);
+      // A refetch already running would land without this message; the first load is left to finish, and keeps it.
+      if (client.getQueryData(key)) {
+        await client.cancelQueries({ queryKey: key });
+        client.setQueryData<MessagePage>(key, (page) => appendLocal(page, optimisticMessage(roomId, meId, input)));
+      }
     },
     onSuccess: (message) => {
       client.setQueryData<MessagePage>(key, (page) => upsertMessage(page, message) ?? page);
     },
     onError: (error, { clientId }) => {
       client.setQueryData<MessagePage>(key, (page) => setLocalState(page, clientId, { sending: false, failed: sendError(error) }));
+      endPendingTurn(client, roomId, clientId);
     },
     onSettled: () => client.invalidateQueries({ queryKey: nodeKeys.bootstrap() }),
   });
@@ -191,6 +374,12 @@ function sendError(error: unknown): string {
   if (error instanceof ApiError && error.status === 403 && /verif/i.test(error.message)) return 'Verify your email to talk to nodes.';
   if (error instanceof ApiError) return error.message;
   return 'Not sent. Check the connection.';
+}
+
+/** Drops a message this phone could not send (Edit puts its words back in the composer). */
+export function useDiscardLocal(roomId: string) {
+  const client = useQueryClient();
+  return useCallback((clientId: string) => client.setQueryData<MessagePage>(nodeKeys.messages(roomId), (page) => removeLocal(page, clientId)), [client, roomId]);
 }
 
 /** The message a local copy will be sent as again (Retry). */
@@ -222,10 +411,24 @@ const StopSchema = z.object({ stopped: z.number(), line: z.string().optional() }
 export function useStopRoom(roomId: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: () => (config.useMocks ? mockStop(client, roomId) : apiFetch(`/api/node/rooms/${encodeURIComponent(roomId)}/stop`, { method: 'POST', body: {}, schema: StopSchema })),
-    onSuccess: () => {
-      // The replies being written stop with it.
+    mutationFn: async () => {
+      // A message still on its way would reach the server after a Stop sent now, and its node would run: Stop waits for it.
+      await sendsSettled(roomId);
+      return config.useMocks ? mockStop(client, roomId) : apiFetch(`/api/node/rooms/${encodeURIComponent(roomId)}/stop`, { method: 'POST', body: {}, schema: StopSchema });
+    },
+    // Stop is at once on screen: the working lines go and the replies being written stop where they are.
+    onMutate: () => {
+      const before = { live: client.getQueryData(nodeKeys.live(roomId)), drafts: client.getQueryData(nodeKeys.drafts(roomId)), next: client.getQueryData(readsNextKey(roomId)) };
+      stopRoomWork(client, roomId);
       client.setQueryData<readonly NodeLiveMessage[]>(nodeKeys.drafts(roomId), (drafts) => (drafts ?? []).map((draft) => ({ ...draft, endedAt: draft.endedAt ?? Date.now() })));
+      return before;
+    },
+    // Refused: the screen shows the work again, as it was.
+    onError: (_error, _input, before) => {
+      if (!before) return;
+      client.setQueryData(nodeKeys.live(roomId), before.live ?? []);
+      client.setQueryData(nodeKeys.drafts(roomId), before.drafts ?? []);
+      client.setQueryData(readsNextKey(roomId), before.next ?? {});
     },
   });
 }
@@ -360,9 +563,13 @@ function nextSeq(client: QueryClient, roomId: string): number {
   return Math.max(0, ...(page?.messages.filter((row) => !row.local).map((row) => row.seq) ?? [])) + 1;
 }
 
-/** Mock send: the message lands, then the room's node streams an answer word by word, as `node.frame` would. */
+/**
+ * Mock send: the message lands, then the room's node streams an answer word by word, as `node.frame` would.
+ * A message that starts with "fail" is refused, to show Not sent in the preview.
+ */
 async function mockSend(client: QueryClient, roomId: string, input: SendInput): Promise<NodeMessage> {
   await new Promise((resolve) => setTimeout(resolve, 350));
+  if (/^fail\b/i.test(input.body)) throw new Error('Not sent. Check the connection.');
   const data: Record<string, unknown> = {};
   if (input.replyTo) data.replyTo = input.replyTo;
   if (input.files?.length) data.files = input.files;
@@ -385,11 +592,17 @@ async function mockSend(client: QueryClient, roomId: string, input: SendInput): 
   return sent;
 }
 
+/** Mock mode: each room's Stop count, so a reply streaming in a room stops when it is stopped, as on the server. */
+const mockStops = new Map<string, number>();
+
 async function streamMockReply(client: QueryClient, roomId: string, reply: { nodeId: string; text: string; tools: { name: string; summary: string }[] }) {
   const turnId = `mock-turn-${Date.now()}`;
-  const frame = (payload: object) => applyNodeStreamEvent(client, 'node.frame', { roomId, nodeId: reply.nodeId, turnId, frame: payload });
+  const stops = mockStops.get(roomId) ?? 0;
+  const stopped = () => (mockStops.get(roomId) ?? 0) !== stops;
+  const frame = (payload: object) => !stopped() && applyNodeStreamEvent(client, 'node.frame', { roomId, nodeId: reply.nodeId, turnId, frame: payload });
   const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
   await wait(300);
+  if (stopped()) return;
   // The node starts working before its first words, as `node.status` says on the server.
   applyNodeStreamEvent(client, 'node.status', { roomId, nodeId: reply.nodeId, state: 'thinking' });
   await wait(1800);
@@ -403,6 +616,7 @@ async function streamMockReply(client: QueryClient, roomId: string, reply: { nod
     await wait(45);
   }
   await wait(400);
+  if (stopped()) return;
   applyNodeStreamEvent(client, 'node.status', { roomId, nodeId: reply.nodeId, state: 'idle' });
   const final: NodeMessage = {
     id: `mock-reply-${turnId}`,
@@ -422,6 +636,7 @@ async function streamMockReply(client: QueryClient, roomId: string, reply: { nod
 }
 
 async function mockStop(client: QueryClient, roomId: string) {
+  mockStops.set(roomId, (mockStops.get(roomId) ?? 0) + 1);
   await new Promise((resolve) => setTimeout(resolve, 250));
   const line: NodeMessage = {
     id: `mock-stop-${Date.now()}`,

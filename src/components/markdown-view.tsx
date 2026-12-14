@@ -143,7 +143,7 @@ function renderBlock(token: Token, key: string, depth: number, first: boolean): 
       return <List key={key} list={token as Tokens.List} id={key} depth={depth} />;
     case 'code': {
       const code = token as Tokens.Code;
-      return <CodeView key={key} code={code.text} language={code.lang?.split(/\s/)[0] || undefined} header lineNumbers={false} overflow="scroll" />;
+      return <CodeBlock key={key} code={code.text} language={code.lang?.split(/\s/)[0] || undefined} />;
     }
     case 'blockquote':
       return <Quote key={key} tokens={(token as Tokens.Blockquote).tokens} id={key} depth={depth} />;
@@ -156,6 +156,12 @@ function renderBlock(token: Token, key: string, depth: number, first: boolean): 
     default:
       return token.raw.trim() ? <Plain key={key} text={token.raw.trim()} /> : null;
   }
+}
+
+/** A fenced code block: its language and Copy over it (no Copy while the reply is still being written), scrolling sideways. */
+function CodeBlock({ code, language }: { code: string; language: string | undefined }) {
+  const { streaming } = useMd();
+  return <CodeView code={code} language={language} header lineNumbers={false} overflow="scroll" copy={!streaming} />;
 }
 
 function Plain({ text }: { text: string }) {
@@ -293,7 +299,7 @@ function Table({ table, id }: { table: Tokens.Table; id: string }) {
   const context = useMd();
   // Inline code in a cell is set a little smaller than the cell's text, as in a paragraph.
   const inCells = useMemo(() => ({ ...context, style: { ...context.style, codeSize: inlineCodeSize(type.tableCell.fontSize) } }), [context]);
-  const cell = (row: Tokens.TableCell, key: string): TableCell => ({ text: plainText(row.tokens) || row.text, node: renderInline(row.tokens, key) });
+  const cell = (row: Tokens.TableCell, key: string): TableCell => ({ text: plainText(row.tokens) || row.text, plain: plainText(row.tokens, false) || row.text, node: renderInline(row.tokens, key) });
   return (
     <Ctx.Provider value={inCells}>
       <MarkdownTable
@@ -311,15 +317,15 @@ function Table({ table, id }: { table: Tokens.Table; id: string }) {
  * monospaced face a little smaller than the text, with a space each side, so
  * it counts for about two characters more.
  */
-function plainText(tokens: Token[] | undefined): string {
+function plainText(tokens: Token[] | undefined, sizing = true): string {
   if (!tokens) return '';
   return tokens
     .map((token) => {
       if (token.type === 'codespan') {
         const code = (token as Tokens.Codespan).text;
-        return `${code}${'_'.repeat(Math.ceil(code.length * 0.04) + 2)}`;
+        return sizing ? `${code}${'_'.repeat(Math.ceil(code.length * 0.04) + 2)}` : code;
       }
-      if ('tokens' in token && Array.isArray(token.tokens) && token.tokens.length) return plainText(token.tokens as Token[]);
+      if ('tokens' in token && Array.isArray(token.tokens) && token.tokens.length) return plainText(token.tokens as Token[], sizing);
       return 'text' in token && typeof token.text === 'string' ? token.text : '';
     })
     .join('');

@@ -18,6 +18,7 @@ import type { AreaEvents, EventMap } from './events/types';
 import { isBoardFrameEvent, noticeBoardFrame, noticeBoardLive, noticeDrawings, resumeDrawings } from './hub/drawing-notices';
 import { applyNodeStreamEvent, forgetStatuses } from './node/frames';
 import { rereadOpenCards } from './node/reread-cards';
+import { nodeStreamHealth, useNodeStream } from './node/stream-health';
 import { PRESENCE_CLIENT } from './presence';
 import type { StreamEvent } from './stream-reconnect';
 
@@ -97,6 +98,7 @@ const RESYNC_MS = 1000;
  */
 export function useLiveEvents() {
   const signedIn = useAuth((s) => s.status === 'signed-in');
+  const retries = useNodeStream((s) => s.retries);
   const [active, setActive] = useState(AppState.currentState !== 'background');
 
   useEffect(() => {
@@ -169,6 +171,8 @@ export function useLiveEvents() {
       void openEventStream({
         path: '/api/node/events',
         onEvent,
+        // A chat says when this stream is down (`stream-health.ts`).
+        onHealth: nodeStreamHealth,
         onReconnect: () => {
           forgetStatuses(queryClient);
           refetch();
@@ -178,5 +182,7 @@ export function useLiveEvents() {
       });
     });
     return () => controller.abort();
-  }, [signedIn, active]);
+    // Try now (a chat's "Connection lost" line) opens the streams again; they are `resumed`, so once open they read
+    // what was missed and forget what nodes were doing, as a reconnect does (the `node.statuses` snapshot follows).
+  }, [signedIn, active, retries]);
 }

@@ -307,3 +307,9 @@ export function onlyRecords(tokens: readonly ModelToken[] | undefined, hosts: re
   }
   return records > 0;
 }
+
+/** A table as CSV (RFC 4180): a field with a comma, a quote or a line break is quoted, its quotes doubled. */
+export function tableAsCsv(header: readonly string[], rows: readonly (readonly string[])[]): string {
+  const field = (value: string) => (/[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value);
+  return [header, ...rows].map((row) => header.map((_, column) => field((row[column] ?? '').trim())).join(',')).join('\n');
+}

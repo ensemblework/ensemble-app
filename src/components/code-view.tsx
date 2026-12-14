@@ -3,7 +3,7 @@ import { ScrollView, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
 import { CopyButton } from '@/components/copy-button';
-import { colors, radius } from '@/theme';
+import { colors, fonts, radius } from '@/theme';
 
 const theme: PrismTheme = {
   plain: { color: colors.tx, backgroundColor: 'transparent' },
@@ -51,6 +51,8 @@ type Props = {
   lineNumbers?: boolean;
   /** `wrap` (default) breaks long lines; `scroll` keeps each line whole and scrolls sideways. */
   overflow?: 'wrap' | 'scroll';
+  /** Copy in the header. Off while a reply is still being written (the block is not complete). */
+  copy?: boolean;
 };
 
 /** "ts" → "TypeScript": the name over a code block. */
@@ -91,11 +93,28 @@ export function languageName(language: string | undefined): string {
  * screen that shows a whole file (the file viewer) should split it into a
  * virtualised list of lines rather than pass thousands of lines here.
  */
-export function CodeView({ code, language, header = false, lineNumbers = true, overflow = 'wrap' }: Props) {
+export function CodeView({ code, language, header = false, lineNumbers = true, overflow = 'wrap', copy = true }: Props) {
   const lang = language ? LANGUAGE[language.toLowerCase()] : undefined;
   const source = code.replace(/\n$/, '');
   const scroll = overflow === 'scroll';
-  const body = lang ? (
+  const diff = !lang && /^(diff|patch)$/i.test(language ?? '');
+  const body = diff ? (
+    // A diff washes its added lines green and its removed ones red (DESIGN_SPEC §6.1).
+    <View style={{ paddingVertical: 10 }}>
+      {source.split('\n').map((line, index) => {
+        const added = line.startsWith('+') && !line.startsWith('+++');
+        const removed = line.startsWith('-') && !line.startsWith('---');
+        const hunk = line.startsWith('@@');
+        return (
+          <View key={index} style={{ paddingHorizontal: 14, backgroundColor: added ? colors.diffAddBg : removed ? colors.diffDelBg : 'transparent' }}>
+            <AppText variant="code" selectable style={{ color: hunk ? colors.mu : added ? colors.tagGreenFg : removed ? colors.red : colors.tx2 }}>
+              {line || ' '}
+            </AppText>
+          </View>
+        );
+      })}
+    </View>
+  ) : lang ? (
     <Highlight code={source} language={lang} theme={theme}>
       {({ tokens }) => (
         <View style={{ paddingVertical: 12, paddingHorizontal: lineNumbers ? 0 : 14 }}>
@@ -127,13 +146,14 @@ export function CodeView({ code, language, header = false, lineNumbers = true, o
     </View>
   );
   return (
-    <View style={{ backgroundColor: colors.codeBg, borderRadius: radius.md, borderCurve: 'continuous', overflow: 'hidden', borderWidth: header ? 1 : 0, borderColor: colors.line }}>
+    <View style={{ backgroundColor: header ? colors.bg : colors.codeBg, borderRadius: header ? radius.sm : radius.md, borderCurve: 'continuous', overflow: 'hidden', borderWidth: header ? 1 : 0, borderColor: colors.line }}>
       {header ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', height: 36, paddingLeft: 14, paddingRight: 8, borderBottomWidth: 1, borderBottomColor: colors.line, backgroundColor: colors.s1 }}>
-          <AppText variant="caption" style={{ flex: 1 }} numberOfLines={1}>
-            {languageName(language)}
+        // A code block in a reply (DESIGN_SPEC §6.1): its language on the left, Copy on the right.
+        <View style={{ flexDirection: 'row', alignItems: 'center', height: 32, paddingLeft: 12, paddingRight: 6 }}>
+          <AppText variant="time" style={{ flex: 1, fontFamily: fonts.mono, fontSize: 11 }} numberOfLines={1}>
+            {language ? language.toLowerCase() : 'Code'}
           </AppText>
-          <CopyButton text={source} label="Copy code" showWord />
+          {copy ? <CopyButton text={source} label="Copy code" showWord /> : null}
         </View>
       ) : null}
       {scroll ? (

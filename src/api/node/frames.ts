@@ -29,6 +29,17 @@ import { NodeMessageSchema, turnOf, type NodeMessage } from './messages-schema';
  * is answered (a frame meanwhile does not end the wait). A frame otherwise
  * means it is thinking; its reply landing or `idle` ends it. Ensemble Node
  * does the same (`live.ts`).
+ *
+ * A message sent here starts a **pending turn** at once (DESIGN_SPEC §4.2): a
+ * thinking status for the node that will answer (`pending`, the send's
+ * `clientId`), so the working line shows within a frame of Send, before the
+ * server has read the room and said the node is thinking. The server's own
+ * status, a frame, the node's reply or card, a line from Ensemble, Stop, a
+ * failed send or `PENDING_MS` without a sign end it. A message sent while the
+ * node already works is read next (`node/steering.ts` folds it into the work
+ * going on): it is noted (`readsNext`) until the node posts or starts its
+ * next turn, and when the turn at work ends the node gets `PENDING_GRACE_MS`
+ * to start on it.
  */
 export type NodeToolCall = { id: string; name: string; state: string; summary?: string };
 
@@ -74,9 +85,20 @@ const FrameSchema = z
   .loose();
 
 const StatusSchema = z.object({ roomId: z.string(), nodeId: z.string(), state: z.string(), cardId: z.string().nullable().optional().catch(null) }).loose();
+/** `node.statuses`: who is thinking or waiting now, sent as each Node stream opens (hub-api `node/events.ts`). */
+const SnapshotSchema = z.object({ statuses: z.array(z.unknown()) }).loose();
 
-/** A node thinking in a room, or waiting for its owner's answer on a card (`cardId`). `at`: when it last said so. */
-export type NodeLiveStatus = { nodeId: string; state: 'thinking' | 'waiting'; cardId: string | null; at: number };
+/**
+ * A node thinking in a room, or waiting for its owner's answer on a card (`cardId`). `at`: when it last said
+ * so; `since`: when this stretch of work began (the activity line's elapsed time). `pending`: the client id of
+ * the message that started it, before the server confirmed anything; it ends at `expires`.
+ */
+export type NodeLiveStatus = { nodeId: string; state: 'thinking' | 'waiting'; cardId: string | null; at: number; since?: number; pending?: string; expires?: number };
+
+/** A pending turn with no sign from the server for this long goes (Ensemble Node's `EXPECT_MS`). */
+export const PENDING_MS = 3 * 60_000;
+/** A message read next: once the turn working when it went ends, how long the node has to start on it. */
+export const PENDING_GRACE_MS = 20_000;
 
 /**
  * A status no event has renewed for this long is dropped: an `idle` missed
@@ -87,10 +109,62 @@ export const STALE_STATUS_MS = 10 * 60_000;
 
 /** What `node.status` says about one node, applied to the room's statuses. Anything but thinking or waiting is idle. */
 export function applyNodeStatus(list: readonly NodeLiveStatus[], status: { nodeId: string; state: string; cardId?: string | null }, now: number): readonly NodeLiveStatus[] {
+  const current = list.find((row) => row.nodeId === status.nodeId);
   const rest = list.filter((row) => row.nodeId !== status.nodeId);
-  if (status.state === 'thinking') return [...rest, { nodeId: status.nodeId, state: 'thinking', cardId: null, at: now }];
-  if (status.state === 'waiting') return [...rest, { nodeId: status.nodeId, state: 'waiting', cardId: status.cardId ?? null, at: now }];
+  // Work that goes on (thinking, then waiting, then thinking again) keeps when it began.
+  const since = current?.since ?? current?.at ?? now;
+  if (status.state === 'thinking') return [...rest, { nodeId: status.nodeId, state: 'thinking', cardId: null, at: now, since }];
+  if (status.state === 'waiting') return [...rest, { nodeId: status.nodeId, state: 'waiting', cardId: status.cardId ?? null, at: now, since }];
   return rest.length === list.length ? list : rest;
+}
+
+/**
+ * A message I sent here, that `nodeId` will answer: its working line shows at once. A node already working
+ * (or waiting on me) keeps its status; the message is read next instead (`noteReadsNext`).
+ */
+export function startPending(list: readonly NodeLiveStatus[], nodeId: string, clientId: string, now: number, wait = PENDING_MS): readonly NodeLiveStatus[] {
+  if (list.some((row) => row.nodeId === nodeId)) return list;
+  return [...list, { nodeId, state: 'thinking', cardId: null, at: now, since: now, pending: clientId, expires: now + wait }];
+}
+
+/**
+ * A room's statuses after the stream's snapshot (`node.statuses`): the server's word on every node it names (a
+ * waiting row wins over a thinking one for the same node), and a node it does not name is idle; a pending turn
+ * stays until its node is named (the server took over) or it ends by its own rules.
+ */
+export function applySnapshot(list: readonly NodeLiveStatus[], rows: readonly { nodeId: string; state: string; cardId?: string | null }[], now: number): readonly NodeLiveStatus[] {
+  const byNode = new Map<string, { nodeId: string; state: string; cardId?: string | null }>();
+  for (const row of rows) {
+    if (row.state !== 'thinking' && row.state !== 'waiting') continue;
+    if (byNode.get(row.nodeId)?.state === 'waiting') continue;
+    byNode.set(row.nodeId, row);
+  }
+  // A pending turn stays (a named node's is replaced below, keeping when its work began); others only if named.
+  let next: readonly NodeLiveStatus[] = list.filter((row) => row.pending || byNode.has(row.nodeId));
+  for (const row of byNode.values()) next = applyNodeStatus(next, row, now);
+  return next.length === list.length && next.every((row, index) => row === list[index]) ? list : next;
+}
+
+/** The pending turn a send started, gone (the send failed). */
+export function dropPending(list: readonly NodeLiveStatus[], clientId: string): readonly NodeLiveStatus[] {
+  const next = list.filter((row) => row.pending !== clientId);
+  return next.length === list.length ? list : next;
+}
+
+/**
+ * Pending turns a newly read list of messages has answered: the node posted (a reply, a card, an error) after my
+ * message, or Ensemble did (a stop, a brake). Matched by `seq` once my message is in, so the phone's clock does
+ * not matter.
+ */
+export function settlePending(list: readonly NodeLiveStatus[], messages: readonly Pick<NodeMessage, 'authorKind' | 'authorNodeId' | 'kind' | 'clientId' | 'seq'>[]): readonly NodeLiveStatus[] {
+  if (!list.some((row) => row.pending)) return list;
+  const next = list.filter((row) => {
+    if (!row.pending) return true;
+    const mine = messages.find((message) => message.clientId === row.pending && message.authorKind === 'human');
+    if (!mine) return true;
+    return !messages.some((message) => message.seq > mine.seq && (message.authorKind === 'system' || message.authorNodeId === row.nodeId));
+  });
+  return next.length === list.length ? list : next;
 }
 
 /**
@@ -101,21 +175,40 @@ export function applyNodeStatus(list: readonly NodeLiveStatus[], status: { nodeI
 export function touchStatus(list: readonly NodeLiveStatus[], nodeId: string, now: number): readonly NodeLiveStatus[] {
   const current = list.find((row) => row.nodeId === nodeId);
   if (current?.state === 'waiting') return list;
-  if (current?.state === 'thinking' && now - current.at < 1000) return list;
+  if (current?.state === 'thinking' && !current.pending && now - current.at < 1000) return list;
   return applyNodeStatus(list, { nodeId, state: 'thinking' }, now);
 }
 
-/** A node's reply landed: it is no longer thinking (it may still wait on a card). */
-export function statusAfterMessage(list: readonly NodeLiveStatus[], message: Pick<NodeMessage, 'authorNodeId' | 'kind'>): readonly NodeLiveStatus[] {
-  if (!message.authorNodeId || message.kind !== 'text') return list;
-  const next = list.filter((row) => !(row.nodeId === message.authorNodeId && row.state === 'thinking'));
+/**
+ * A message landed. The node's reply (or an error) ends its thinking; its card ends only a pending turn (the
+ * server says when it waits); a line from Ensemble (a stop, a brake) ends every pending turn here.
+ */
+export function statusAfterMessage(list: readonly NodeLiveStatus[], message: Pick<NodeMessage, 'authorKind' | 'authorNodeId' | 'kind'>): readonly NodeLiveStatus[] {
+  let next = list;
+  if (message.authorKind === 'system') next = list.filter((row) => !row.pending);
+  else if (message.authorNodeId && (message.kind === 'text' || message.kind === 'error')) next = list.filter((row) => !(row.nodeId === message.authorNodeId && row.state === 'thinking'));
+  else if (message.authorNodeId) next = list.filter((row) => !(row.nodeId === message.authorNodeId && row.pending));
   return next.length === list.length ? list : next;
 }
 
-/** Statuses nothing renewed for `STALE_STATUS_MS` (thinking), or whose wait is over. */
+/** Statuses nothing renewed for `STALE_STATUS_MS` (thinking), pending turns past their time, or whose wait is over. */
 export function pruneStatuses(list: readonly NodeLiveStatus[], now: number, after = STALE_STATUS_MS): readonly NodeLiveStatus[] {
-  const next = list.filter((row) => row.state === 'waiting' || now - row.at < after);
+  const next = list.filter((row) => (row.pending ? now < (row.expires ?? row.at + PENDING_MS) : row.state === 'waiting' || now - row.at < after));
   return next.length === list.length ? list : next;
+}
+
+/** Messages sent while their node worked, by client id: read next, until the node's next turn or message after them. */
+export type ReadsNext = Readonly<Record<string, { nodeId: string; at: number }>>;
+
+/** A message sent while `nodeId` works here: it reads it next. */
+export function noteReadsNext(map: ReadsNext, clientId: string, nodeId: string, now: number): ReadsNext {
+  return { ...map, [clientId]: { nodeId, at: now } };
+}
+
+/** The node started a turn or posted after these messages went: they are no longer waiting to be read. */
+export function readsNextAfter(map: ReadsNext, nodeId: string, now: number): ReadsNext {
+  const left = Object.entries(map).filter(([, row]) => !(row.nodeId === nodeId && now > row.at));
+  return left.length === Object.keys(map).length ? map : Object.fromEntries(left);
 }
 
 function isRecord(value: unknown): value is { id?: unknown; roomId?: unknown; pending?: unknown; text?: unknown; tools?: unknown } {
@@ -209,10 +302,63 @@ export interface StreamCache {
 /**
  * The Node stream opened again after a gap: what nodes were doing may have
  * changed unseen, so every room forgets it. The next frame or status brings
- * a working row back.
+ * a working row back. A pending turn stays: it is this phone's own, and the
+ * messages read again on reconnect settle it (`settlePending`).
  */
 export function forgetStatuses(client: Pick<QueryClient, 'setQueriesData'>): void {
-  client.setQueriesData({ queryKey: nodeKeys.liveAll() }, (value: unknown) => (Array.isArray(value) && value.length ? [] : value));
+  client.setQueriesData({ queryKey: nodeKeys.liveAll() }, (value: unknown) => {
+    if (!Array.isArray(value) || !value.length) return value;
+    const kept = statusList(value).filter((row) => row.pending);
+    return kept.length === value.length ? value : kept;
+  });
+}
+
+/** Messages read next in a room (`noteReadsNext`), kept on the phone only. */
+export const readsNextKey = (roomId: string) => [...nodeKeys.all, 'reads-next', roomId] as const;
+
+export const readsNextOf = (value: unknown): ReadsNext => (value && typeof value === 'object' && !Array.isArray(value) ? (value as ReadsNext) : {});
+
+/** The node did something in this room: what was sent to it while it worked has been read. */
+function touchReadsNext(client: StreamCache, roomId: string, nodeId: string, now: number) {
+  const key = readsNextKey(roomId);
+  const current = readsNextOf(client.getQueryData(key));
+  const next = readsNextAfter(current, nodeId, now);
+  if (next !== current) client.setQueryData(key, next);
+}
+
+/** Sent here: the working line of the node that answers shows at once, or the message is read next by a node already at work. */
+export function startPendingTurn(client: StreamCache, roomId: string, nodeId: string, clientId: string, now = Date.now()): void {
+  const busy = statusList(client.getQueryData(nodeKeys.live(roomId))).some((row) => row.nodeId === nodeId && !row.pending);
+  const writing = draftList(client.getQueryData(nodeKeys.drafts(roomId))).some((draft) => draft.nodeId === nodeId && draft.endedAt === undefined);
+  if (busy || writing) {
+    const key = readsNextKey(roomId);
+    client.setQueryData(key, noteReadsNext(readsNextOf(client.getQueryData(key)), clientId, nodeId, now));
+    return;
+  }
+  setStatuses(client, roomId, (list) => startPending(list, nodeId, clientId, now));
+}
+
+/** The send failed: its pending turn goes, and nothing waits to read it. */
+export function endPendingTurn(client: StreamCache, roomId: string, clientId: string): void {
+  setStatuses(client, roomId, (list) => dropPending(list, clientId));
+  const key = readsNextKey(roomId);
+  const current = readsNextOf(client.getQueryData(key));
+  if (current[clientId]) {
+    const { [clientId]: _gone, ...rest } = current;
+    client.setQueryData(key, rest);
+  }
+}
+
+/** Stop: nothing works here any more, as far as the screen goes (the server's next status says otherwise). */
+export function stopRoomWork(client: StreamCache, roomId: string): void {
+  const key = nodeKeys.live(roomId);
+  if (statusList(client.getQueryData(key)).length) client.setQueryData(key, []);
+  if (Object.keys(readsNextOf(client.getQueryData(readsNextKey(roomId)))).length) client.setQueryData(readsNextKey(roomId), {});
+}
+
+/** The room's messages were read again: pending turns they answer go. */
+export function settlePendingTurns(client: StreamCache, roomId: string, messages: Parameters<typeof settlePending>[1]): void {
+  setStatuses(client, roomId, (list) => settlePending(list, messages));
 }
 
 const draftList = (value: unknown): readonly NodeLiveMessage[] => (Array.isArray(value) ? value.filter(isDraft) : []);
@@ -257,8 +403,23 @@ export function applyNodeStreamEvent(client: StreamCache, event: string, data: u
     const drafts = draftList(client.getQueryData(draftsKey));
     const kept = dropDraftsFor(drafts, message);
     if (kept !== drafts) client.setQueryData(draftsKey, kept);
-    if (event === 'node.message') setStatuses(client, message.roomId, (list) => statusAfterMessage(list, message));
+    if (event === 'node.message') {
+      setStatuses(client, message.roomId, (list) => statusAfterMessage(list, message));
+      if (message.authorNodeId) touchReadsNext(client, message.roomId, message.authorNodeId, now);
+    }
     return false;
+  }
+  if (event === 'node.statuses') {
+    // The stream just opened: who works or waits now, which no event would tell (a node blocked on an ask sends none).
+    const parsed = SnapshotSchema.safeParse(data);
+    if (!parsed.success) return true;
+    const rows = parsed.data.statuses.flatMap((row) => {
+      const status = StatusSchema.safeParse(row);
+      return status.success ? [status.data] : [];
+    });
+    const rooms = new Set(rows.map((row) => row.roomId));
+    for (const roomId of rooms) setStatuses(client, roomId, (list) => applySnapshot(list, rows.filter((row) => row.roomId === roomId), now));
+    return true;
   }
   if (event === 'node.status') {
     const parsed = StatusSchema.safeParse(data);
@@ -266,7 +427,19 @@ export function applyNodeStreamEvent(client: StreamCache, event: string, data: u
     const { roomId, nodeId, state, cardId } = parsed.data;
     setStatuses(client, roomId, (list) => applyNodeStatus(list, { nodeId, state, cardId }, now));
     // Thinking, or waiting on its owner's answer (its words so far stay): the drafts go on. Idle ends them.
-    if (state === 'thinking' || state === 'waiting') return false;
+    if (state === 'thinking' || state === 'waiting') {
+      // A new turn starts: what was sent while the last one worked is being read.
+      if (state === 'thinking') touchReadsNext(client, roomId, nodeId, now);
+      return false;
+    }
+    // The turn that was working when a message went has ended: the next one, for that message, starts in moments,
+    // unless that turn already answered it (its reply is in).
+    const waitingToRead = Object.entries(readsNextOf(client.getQueryData(readsNextKey(roomId)))).find(([, row]) => row.nodeId === nodeId);
+    if (waitingToRead) {
+      touchReadsNext(client, roomId, nodeId, now);
+      const loaded = (client.getQueryData(nodeKeys.messages(roomId)) as MessagePage | undefined)?.messages ?? [];
+      setStatuses(client, roomId, (list) => settlePending(startPending(list, nodeId, waitingToRead[0], now, PENDING_GRACE_MS), loaded));
+    }
     const key = nodeKeys.drafts(roomId);
     const drafts = draftList(client.getQueryData(key));
     const ended = endDrafts(drafts, nodeId, now);

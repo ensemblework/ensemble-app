@@ -1,6 +1,6 @@
 import { lexer } from 'marked';
 
-import { ensembleHosts, imageSource, isAddress, onlyRecords, recordOf, recordsByBlock, splitHandles, tableColumnWidths, type ModelToken } from './markdown-model';
+import { ensembleHosts, imageSource, isAddress, onlyRecords, recordOf, recordsByBlock, splitHandles, tableAsCsv, tableColumnWidths, type ModelToken } from './markdown-model';
 
 const HOSTS = ensembleHosts('https://app.ensemblework.com', 'https://api.ensemblework.com');
 const ID = '3f2b9c1e-7a4d-4c2e-9b1a-0d8e6f5a4b21';
@@ -145,4 +145,8 @@ describe('tableColumnWidths', () => {
     const widths = tableColumnWidths(['a', 'b', 'c'], [[long, long, long]], { fill: 350 });
     expect(widths).toEqual([240, 240, 240]);
   });
+});
+
+test('a table copies as CSV: quoted where it must be, every row as wide as the header', () => {
+  expect(tableAsCsv(['Name', 'Notes'], [['a', 'plain'], ['b, c', 'say "hi"'], ['d']])).toBe('Name,Notes\na,plain\n"b, c","say ""hi"""\nd,');
 });
