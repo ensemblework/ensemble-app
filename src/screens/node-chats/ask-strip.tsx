@@ -55,7 +55,7 @@ export function AskStrip({ asks: loaded, nodes, roomId, meId }: { asks: readonly
   const { cards, decisions, stale } = useMemo(() => {
     const strip = keptId ? Object.fromEntries(Object.entries(local).filter(([id]) => id !== keptId)) : local;
     const withKept = keptId && !loaded.some((row) => row.id === keptId) ? [...loaded, ...(page?.messages.filter((row) => row.id === keptId) ?? [])] : loaded;
-    return stripEntries({ loaded: withKept, loadedIds: new Set(page?.messages.map((row) => row.id) ?? []), activity: activity.data, decisions: pending.data, roomId, meId, local: strip });
+    return stripEntries({ loaded: withKept, loadedCards: page?.messages ?? [], activity: activity.data, decisions: pending.data, roomId, meId, local: strip });
   }, [loaded, page, activity.data, pending.data, roomId, meId, local, keptId]);
   // A card still open here that Ensemble no longer lists was answered elsewhere: read it again.
   const staleKey = stale.join(' ');

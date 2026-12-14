@@ -9,6 +9,7 @@ import { mockSettle } from './approvals-mock';
 import { useLocalAnswers } from './approvals-decide';
 import { nodeKeys } from './bootstrap';
 import { upsertMessage, type MessagePage } from './messages-cache';
+import { waitsOnOwner } from './card-answers';
 import { fetchMessage } from './reread-cards';
 import { NodeMessageSchema, settledStatus, type NodeMessage } from './messages-schema';
 
@@ -120,8 +121,11 @@ export function useSettleApproval(roomId: string) {
     // The card reads as answered at once (approved: working on it); the server's copy replaces it.
     onMutate: ({ message, decision }) => useLocalAnswers.getState().set(message.id, { status: decision === 'approve' ? 'applying' : settledStatus(message.data.type, decision), answeredAt: new Date().toISOString() }),
     onSuccess: (message) => {
-      useLocalAnswers.getState().clear(message.id);
       client.setQueryData<MessagePage>(key, (page) => upsertMessage(page, message) ?? page);
+      // Settled: keep reading it as Ensemble says, also where only the activity feed has the card (not loaded here),
+      // until the feed is read again; asking again (an attempt that failed), it shows the card's own state.
+      if (waitsOnOwner(message.data)) useLocalAnswers.getState().clear(message.id);
+      else useLocalAnswers.getState().set(message.id, { status: typeof message.data.status === 'string' ? message.data.status : 'applied', answeredAt: new Date().toISOString() });
     },
     onError: (error, { message }) => {
       // Answered elsewhere meanwhile: the card is read again and shows that answer, not this phone's guess.
