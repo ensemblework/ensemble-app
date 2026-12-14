@@ -37,11 +37,17 @@ export function NodePermissionsScreen({ nodeId }: { nodeId: string }) {
   );
 }
 
-/** One setting's save: shown at once, put back if refused, busy only on its own rows. */
+/**
+ * One setting's save: shown at once, put back if refused, busy only on its own
+ * rows. Its rows take no tap while it is on its way (`pending`).
+ */
 function useSetting(node: NodeInfo) {
   const update = useUpdateNode({ optimistic: true });
   return {
-    save: (autonomy: Autonomy) => update.mutate({ id: node.id, changes: { autonomy } }),
+    pending: update.isPending,
+    save: (autonomy: Autonomy) => {
+      if (!update.isPending) update.mutate({ id: node.id, changes: { autonomy } });
+    },
     busy: (autonomy: Autonomy) => update.isPending && JSON.stringify(update.variables?.changes.autonomy) === JSON.stringify(autonomy),
     error: update.error ? `Couldn't save: ${update.error.message}` : null,
   };
@@ -65,7 +71,7 @@ function Permissions({ node }: { node: NodeInfo }) {
       <GroupTitle title="Permission mode" />
       <RowGroup>
         {PERMISSION_MODES.map((option, index) => (
-          <ChoiceRow key={option.id} first={index === 0} title={option.title} hint={option.hint} selected={mode === option.id} onPress={() => mode !== option.id && setMode.set(node, option.id)} />
+          <ChoiceRow key={option.id} first={index === 0} title={option.title} hint={option.hint} selected={mode === option.id} busy={setMode.pending === option.id} disabled={setMode.isPending} onPress={() => mode !== option.id && setMode.set(node, option.id)} />
         ))}
       </RowGroup>
       <GroupNote>How this node treats a tool call and a decision. Review only is the default, including for a node that has never chosen. The chat&apos;s model chip changes it too.</GroupNote>
@@ -79,6 +85,7 @@ function Permissions({ node }: { node: NodeInfo }) {
           hint="It runs your coding agents (Claude Code, Codex, Copilot…) on your computer right away, and you can stop it any time."
           selected={now.computerWork === 'auto'}
           busy={work.busy({ computerWork: 'auto' })}
+          disabled={work.pending}
           onPress={() => now.computerWork !== 'auto' && work.save({ computerWork: 'auto' })}
         />
         <ChoiceRow
@@ -86,6 +93,7 @@ function Permissions({ node }: { node: NodeInfo }) {
           hint="Each new piece of work waits for your approval card."
           selected={now.computerWork === 'ask'}
           busy={work.busy({ computerWork: 'ask' })}
+          disabled={work.pending}
           onPress={() => now.computerWork !== 'ask' && work.save({ computerWork: 'ask' })}
         />
       </RowGroup>
@@ -101,7 +109,7 @@ function Permissions({ node }: { node: NodeInfo }) {
               Read-only, in shared folders and private chats only.
             </AppText>
           </View>
-          <SettingSwitch label="Read-only file access" value={now.computerFiles} onValueChange={(on) => files.save({ computerFiles: on })} />
+          <SettingSwitch label="Read-only file access" value={now.computerFiles} disabled={files.pending} onValueChange={(on) => files.save({ computerFiles: on })} />
         </View>
       </RowGroup>
       <GroupNote>
@@ -117,6 +125,7 @@ function Permissions({ node }: { node: NodeInfo }) {
           hint="You approve every message it sends for you in a room with other people."
           selected={now.sharedRooms === 'ask'}
           busy={rooms.busy({ sharedRooms: 'ask' })}
+          disabled={rooms.pending}
           onPress={() => now.sharedRooms !== 'ask' && rooms.save({ sharedRooms: 'ask' })}
         />
         <ChoiceRow
@@ -124,6 +133,7 @@ function Permissions({ node }: { node: NodeInfo }) {
           hint="Changes to your workspace and computer still wait for you."
           selected={now.sharedRooms === 'auto'}
           busy={rooms.busy({ sharedRooms: 'auto' })}
+          disabled={rooms.pending}
           onPress={() => now.sharedRooms !== 'auto' && rooms.save({ sharedRooms: 'auto' })}
         />
       </RowGroup>
@@ -137,6 +147,7 @@ function Permissions({ node }: { node: NodeInfo }) {
           hint="It proposes a node or a crew on a card, and you make it or discard it."
           selected={now.createNodes === 'ask'}
           busy={create.busy({ createNodes: 'ask' })}
+          disabled={create.pending}
           onPress={() => now.createNodes !== 'ask' && create.save({ createNodes: 'ask' })}
         />
         <ChoiceRow
@@ -144,6 +155,7 @@ function Permissions({ node }: { node: NodeInfo }) {
           hint="It makes the nodes and crews it needs, and tells you."
           selected={now.createNodes === 'auto'}
           busy={create.busy({ createNodes: 'auto' })}
+          disabled={create.pending}
           onPress={() => now.createNodes !== 'auto' && create.save({ createNodes: 'auto' })}
         />
       </RowGroup>

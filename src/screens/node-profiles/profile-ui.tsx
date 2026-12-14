@@ -27,6 +27,15 @@ export function useHeaderInset(): number {
   return process.env.EXPO_OS === 'ios' ? 0 : overlap;
 }
 
+/**
+ * Room above a form that is a sheet on the iPhone and a full screen on Android
+ * (Edit node, New routine: `GUARDED_SHEET` in the Node layout): the status bar's
+ * height there, nothing in a sheet.
+ */
+export function screenTop(insetTop: number): number {
+  return process.env.EXPO_OS === 'android' ? insetTop : 0;
+}
+
 /** Big face or cluster, name, a grey line under it, and the Edit pill. */
 export function ProfileHeader({ art, name, subtitle, onEdit, editLabel }: { art: ReactNode; name: string; subtitle: string; onEdit?: () => void; editLabel: string }) {
   return (
@@ -150,13 +159,16 @@ export function GroupNote({ children }: { children: ReactNode }) {
 /**
  * One choice in a list of choices: its name, a line on what it does, and a
  * tick when chosen (as iPhone Settings). The whole row is the target.
+ * `disabled` while a save of the same setting is on its way: a second tap
+ * could leave a refused choice showing.
  */
-export function ChoiceRow({ title, hint, selected, onPress, first, busy }: { title: string; hint?: string; selected: boolean; onPress: () => void; first?: boolean; busy?: boolean }) {
+export function ChoiceRow({ title, hint, selected, onPress, first, busy, disabled }: { title: string; hint?: string; selected: boolean; onPress: () => void; first?: boolean; busy?: boolean; disabled?: boolean }) {
   return (
     <Pressable
       accessibilityRole="radio"
       accessibilityLabel={hint ? `${title}. ${hint}` : title}
-      accessibilityState={{ selected, checked: selected, busy: Boolean(busy) }}
+      accessibilityState={{ selected, checked: selected, busy: Boolean(busy), disabled: Boolean(disabled) }}
+      disabled={disabled}
       onPress={() => {
         if (!selected) haptics.select();
         onPress();

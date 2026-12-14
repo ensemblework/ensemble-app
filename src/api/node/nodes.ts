@@ -310,11 +310,13 @@ export function useRoutineActions() {
     },
     onMutate: async ({ id, status }) => {
       await client.cancelQueries({ queryKey: nodeCreateKeys.routines() });
-      const before = client.getQueryData<NodeRoutine[]>(nodeCreateKeys.routines());
+      const before = client.getQueryData<NodeRoutine[]>(nodeCreateKeys.routines())?.find((row) => row.id === id)?.status;
       client.setQueryData<NodeRoutine[]>(nodeCreateKeys.routines(), (old) => old?.map((row) => (row.id === id ? { ...row, status } : row)));
       return { before };
     },
-    onError: (_error, _input, context) => client.setQueryData(nodeCreateKeys.routines(), context?.before),
+    // Only this routine's status goes back; the rest of the list stays as it is now.
+    onError: (_error, { id }, context) =>
+      client.setQueryData<NodeRoutine[]>(nodeCreateKeys.routines(), (old) => old?.map((row) => (row.id === id ? { ...row, status: context?.before ?? row.status } : row))),
     onSettled: settle,
   });
   const runNow = useMutation({

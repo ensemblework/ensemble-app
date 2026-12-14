@@ -40,6 +40,10 @@ export function nodePermissionMode(node: Pick<NodeInfo, 'autonomy'> | null | und
 /** Change a node's mode. It shows at once and goes back if the hub refuses; the error comes back through the mutation. */
 export function useSetPermissionMode() {
   const update = useUpdateNode({ optimistic: true });
-  const set = (node: Pick<NodeInfo, 'id'>, mode: PermissionMode) => update.mutate({ id: node.id, changes: { autonomy: { permissionMode: mode } } });
-  return { set, isPending: update.isPending, error: update.error };
+  // One save at a time: a second tap while the first is on its way could leave a refused choice showing.
+  const set = (node: Pick<NodeInfo, 'id'>, mode: PermissionMode) => {
+    if (!update.isPending) update.mutate({ id: node.id, changes: { autonomy: { permissionMode: mode } } });
+  };
+  const pending = update.isPending ? update.variables?.changes.autonomy?.permissionMode : undefined;
+  return { set, isPending: update.isPending, pending, error: update.error };
 }

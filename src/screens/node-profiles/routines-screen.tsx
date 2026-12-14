@@ -111,6 +111,7 @@ function RoutineRow({ routine, first }: { routine: NodeRoutine; first: boolean }
         <SettingSwitch
           label={title}
           value={on}
+          disabled={setStatus.isPending}
           onValueChange={(next) =>
             setStatus.mutate({ id: routine.id, status: next ? 'active' : 'paused' }, { onError: (failure) => showError(next ? `Couldn't turn on “${title}”` : `Couldn't turn off “${title}”`, failure) })
           }

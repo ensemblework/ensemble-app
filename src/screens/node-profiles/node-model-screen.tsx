@@ -47,6 +47,8 @@ function ModelList({ node }: { node: NodeInfo }) {
   const pick: ModelPick = { provider: node.provider ?? null, model: node.model ?? null };
   const fallback = defaultOption(models);
   const choose = (next: ModelPick) => {
+    // One save at a time: a second tap while the first is on its way could leave a refused model showing.
+    if (update.isPending) return;
     if (next.model === pick.model && (next.provider ?? null) === (pick.provider ?? null)) return;
     update.mutate({ id: node.id, changes: next });
   };
@@ -66,6 +68,7 @@ function ModelList({ node }: { node: NodeInfo }) {
           mark={modelEngine(fallback?.model, fallback?.provider)}
           selected={!pick.model}
           busy={saving !== undefined && !saving.model}
+          disabled={update.isPending}
           onPress={() => choose({ provider: null, model: null })}
         />
       </RowGroup>
@@ -87,6 +90,7 @@ function ModelList({ node }: { node: NodeInfo }) {
                 mark={modelEngine(option.model, option.provider)}
                 selected={same(option, pick)}
                 busy={saving?.model === option.model && saving.provider === option.provider}
+                disabled={update.isPending}
                 onPress={() => choose({ provider: option.provider, model: option.model })}
               />
             ))}
@@ -99,12 +103,13 @@ function ModelList({ node }: { node: NodeInfo }) {
   );
 }
 
-function ModelRow({ label, detail, mark, selected, busy, onPress, first }: { label: string; detail: string; mark: string; selected: boolean; busy: boolean; onPress: () => void; first?: boolean }) {
+function ModelRow({ label, detail, mark, selected, busy, onPress, first, disabled }: { label: string; detail: string; mark: string; selected: boolean; busy: boolean; onPress: () => void; first?: boolean; disabled?: boolean }) {
   return (
     <Pressable
       accessibilityRole="radio"
       accessibilityLabel={`${label}, ${detail}`}
-      accessibilityState={{ selected, checked: selected, busy }}
+      accessibilityState={{ selected, checked: selected, busy, disabled: Boolean(disabled) }}
+      disabled={disabled}
       onPress={() => {
         if (!selected) haptics.select();
         onPress();

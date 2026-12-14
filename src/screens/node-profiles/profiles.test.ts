@@ -162,6 +162,7 @@ describe('node settings', () => {
     expect(modelRowValue(models, { provider: 'included', model: 'gpt-6-luna' })).toBe('GPT-6 Luna · Included');
     expect(modelRowValue(models, { provider: 'claude-code', model: 'claude-code' })).toBe('Claude Code · Claude Code');
     expect(modelRowValue(models, { provider: 'x', model: 'unknown-model' })).toBe('unknown-model · x');
+    expect(modelRowValue(models, { provider: 'ensemble', model: 'gone-model' })).toBe('gone-model · Included');
     expect(modelRowValue({ ...models, options: models.options.map((row) => ({ ...row, vendor: undefined })) }, { provider: 'claude-code', model: 'claude-code' })).toBe('Claude Code · claude-code');
     expect(modelDetail(models.options[2]!)).toBe('Claude Code on MacBook Pro');
     expect(modelDetail({ ...models.options[0]!, role: 'step-up', relativeCost: 3 })).toBe('Step-up · 3× credits');

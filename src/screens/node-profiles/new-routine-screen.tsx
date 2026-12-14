@@ -14,7 +14,7 @@ import { goBackOr } from '@/utils/go-back';
 import { haptics } from '@/utils/haptics';
 
 import { confirmDiscard } from './confirm';
-import { ProfileGone, ProfileLoading } from './profile-ui';
+import { ProfileGone, ProfileLoading, screenTop } from './profile-ui';
 import { deviceTimeZone, HOURS, hourLabel, REPEATS, scheduleCron, scheduleLabel, type Repeat } from './routine-schedule';
 
 /**
@@ -64,7 +64,7 @@ export function NewRoutineScreen({ nodeId }: { nodeId: string }) {
 
   if (!node) {
     return (
-      <View style={{ flex: 1, backgroundColor: colors.bg, padding: space.screen, gap: 16 }}>
+      <View style={{ flex: 1, backgroundColor: colors.bg, padding: space.screen, paddingTop: space.screen + screenTop(insets.top), gap: 16 }}>
         <SheetTitle title="New routine" size="medium" onClose={close} />
         {directory.isPending ? <ProfileLoading /> : <ProfileGone title="This node is gone" body="It may have been deleted." />}
       </View>
@@ -73,7 +73,7 @@ export function NewRoutineScreen({ nodeId }: { nodeId: string }) {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <KeyboardAwareScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: space.screen, paddingBottom: 24, gap: 18 }} keyboardShouldPersistTaps="handled" bottomOffset={100}>
+      <KeyboardAwareScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: space.screen, paddingTop: space.screen + screenTop(insets.top), paddingBottom: 24, gap: 18 }} keyboardShouldPersistTaps="handled" bottomOffset={100}>
         <SheetTitle title="New routine" size="medium" onClose={close} />
         <Field label="Name">
           <TextField accessibilityLabel="Name" value={title} onChangeText={setTitle} placeholder="Morning papers" maxLength={120} returnKeyType="next" />

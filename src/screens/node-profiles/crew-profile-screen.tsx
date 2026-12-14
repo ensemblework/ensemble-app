@@ -79,7 +79,7 @@ export function CrewProfileScreen({ roomId }: { roomId: string }) {
                           label: GROUP_MODE_LABEL[value],
                           checked: value === mode,
                           onPress: () => {
-                            if (value !== mode) answers.mutate({ roomId, changes: { mode: value } });
+                            if (value !== mode && !answers.isPending) answers.mutate({ roomId, changes: { mode: value } });
                           },
                         })),
                       },

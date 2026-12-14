@@ -16,7 +16,7 @@ import { Field, FormError, PrimaryButton, SheetTitle } from '@/screens/node-crea
 
 import { confirmDiscard } from './confirm';
 import { formOf, nodeChanges, type NodeForm } from './node-changes';
-import { ProfileError, ProfileGone, ProfileLoading } from './profile-ui';
+import { ProfileError, ProfileGone, ProfileLoading, screenTop } from './profile-ui';
 
 /**
  * Edit node (sheet over the node profile): the Create node fields (name,
@@ -24,13 +24,14 @@ import { ProfileError, ProfileGone, ProfileLoading } from './profile-ui';
  * the mockups; it reuses designs 12 and 13 so Edit on the profile works.
  */
 export function NodeEditScreen({ nodeId, focus }: { nodeId: string; focus?: string }) {
+  const insets = useSafeAreaInsets();
   const directory = useNodeDirectory();
   const node = directory.data?.nodes.find((row) => row.id === nodeId);
   const close = useCallback(() => goBackOr({ pathname: '/node/node-profile/[nodeId]', params: { nodeId } }), [nodeId]);
 
   if (!node) {
     return (
-      <View style={{ flex: 1, backgroundColor: colors.bg, padding: space.screen, gap: 16 }}>
+      <View style={{ flex: 1, backgroundColor: colors.bg, padding: space.screen, paddingTop: space.screen + screenTop(insets.top), gap: 16 }}>
         <SheetTitle title="Edit node" size="medium" onClose={close} />
         {directory.isPending ? (
           <ProfileLoading />
@@ -93,7 +94,7 @@ function EditForm({ node, others, focusInstructions, onDone }: { node: NodeInfo;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <KeyboardAwareScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: space.screen, paddingBottom: 24, gap: 16 }} keyboardShouldPersistTaps="handled" bottomOffset={100}>
+      <KeyboardAwareScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: space.screen, paddingTop: space.screen + screenTop(insets.top), paddingBottom: 24, gap: 16 }} keyboardShouldPersistTaps="handled" bottomOffset={100}>
         <SheetTitle title="Edit node" size="medium" onClose={onDone} />
         <NodeBasicsFields
           name={form.name}

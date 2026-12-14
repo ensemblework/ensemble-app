@@ -140,7 +140,8 @@ function NodeSettings({ node }: { node: NodeInfo }) {
                     label: row.label,
                     checked: row.level === level,
                     onPress: () => {
-                      if (row.level !== level) thinking.mutate({ id: node.id, changes: { effort: row.level } });
+                      // One save at a time: a second pick while the first is on its way could leave a refused level showing.
+                      if (row.level !== level && !thinking.isPending) thinking.mutate({ id: node.id, changes: { effort: row.level } });
                     },
                   })),
                 },

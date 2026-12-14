@@ -79,6 +79,11 @@ export function optionLabel(option: ModelOption): string {
   return option.computer ? `${name} on ${option.computer}` : name;
 }
 
+/** The hub's own models (`INCLUDED_PROVIDER`, "ensemble"; the mocks say "included"): no provider is the same. */
+export function isIncludedProvider(provider: string | null | undefined): boolean {
+  return !provider || provider === 'ensemble' || provider === 'included';
+}
+
 /** The model a pick really is: the default's option when none is set. */
 export function pickedOption(models: NodeModels | undefined, pick: ModelPick): ModelOption | undefined {
   if (!pick.model) return defaultOption(models);
@@ -98,7 +103,7 @@ export function modelRowValue(models: NodeModels | undefined, pick: ModelPick): 
   if (option) return `${modelValue(models, pick)} · ${modelSource(option)}`;
   // A model the list does not have: its id, then where it runs as the node says.
   const name = pick.model ?? 'Default';
-  return `${name} · ${!pick.provider || pick.provider === 'included' ? 'Included' : pick.provider}`;
+  return `${name} · ${isIncludedProvider(pick.provider) ? 'Included' : pick.provider}`;
 }
 
 /**
