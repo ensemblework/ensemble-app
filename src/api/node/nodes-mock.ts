@@ -2,8 +2,10 @@ import { mockNodeCreate } from '@/mocks/node-create';
 
 import { ApiError } from '../client';
 import type { Bootstrap, RoomMember } from './bootstrap';
+import type { NodeCapture } from './captures';
 import type { CrewChanges, NewCrewInput } from './crews';
-import type { NewNodeInput, NodeChanges, NodeDirectory, NodeInfo, NodeMember, NodeRoomInfo } from './nodes';
+import type { MemoryChange, NodeMemory } from './memory';
+import type { NewNodeInput, NewRoutineInput, NodeChanges, NodeDirectory, NodeInfo, NodeMember, NodeRoomInfo, NodeRoutine } from './nodes';
 
 /**
  * Mock mode only: the Node create fixtures as a small in-memory server, so
@@ -16,6 +18,8 @@ const wait = () => new Promise((resolve) => setTimeout(resolve, 250));
 const norm = (value: string) => value.trim().toLowerCase();
 
 let state: NodeDirectory = clone(mockNodeCreate.directory);
+let routines: NodeRoutine[] = clone(mockNodeCreate.routines);
+let memories: Record<string, NodeMemory[]> = clone(mockNodeCreate.memories);
 let next = 100;
 const newId = (prefix: string) => `${prefix}${(next += 1)}`;
 
@@ -35,6 +39,16 @@ function view(target: NodeRoomInfo): NodeRoomInfo {
   return clone(target);
 }
 
+/** The server's words for the schedules the phone makes (`routine-schedule.ts`). */
+function mockWhen(cron: string): string {
+  const [minute = '0', hour = '9', , , days = '*'] = cron.split(' ');
+  const time = `${hour.padStart(2, '0')}:${minute.padStart(2, '0')}`;
+  if (hour === '*') return 'Every hour';
+  if (days === '1-5') return `Weekdays at ${time}`;
+  if (days === '1') return `Mondays at ${time}`;
+  return `Every day at ${time}`;
+}
+
 function titleTaken(title: string, except?: string) {
   return state.rooms.some((row) => row.kind !== 'dm' && row.id !== except && norm(row.title ?? '') === norm(title));
 }
@@ -50,7 +64,65 @@ export const mockNodeStore = {
   },
 
   routines() {
-    return clone(mockNodeCreate.routines.filter((row) => state.nodes.some((node) => node.id === row.nodeId)));
+    return clone(routines.filter((row) => state.nodes.some((node) => node.id === row.nodeId)));
+  },
+
+  async createRoutine(input: NewRoutineInput): Promise<NodeRoutine> {
+    await wait();
+    const node = state.nodes.find((row) => row.id === input.nodeId);
+    if (!node) throw new ApiError(404, 'That node is not one of yours.');
+    const dm = state.rooms.find((row) => row.kind === 'dm' && nodeMembers(row).some((member) => member.node.id === node.id));
+    const made: NodeRoutine = { id: newId('rt'), title: input.title, nodeId: node.id, roomId: input.roomId ?? dm?.id ?? null, status: 'active', trigger: 'schedule', when: mockWhen(input.cron), nextRunAt: null, lastRunAt: null };
+    routines = [...routines, made];
+    return clone(made);
+  },
+
+  async updateRoutine(id: string, changes: { status: 'active' | 'paused' }): Promise<NodeRoutine> {
+    await wait();
+    const found = routines.find((row) => row.id === id);
+    if (!found) throw new ApiError(404, 'That routine is not yours.');
+    found.status = changes.status;
+    return clone(found);
+  },
+
+  async runRoutine(id: string): Promise<void> {
+    await wait();
+    const found = routines.find((row) => row.id === id);
+    if (!found) throw new ApiError(404, 'That routine is not yours.');
+    found.lastRunAt = new Date().toISOString();
+  },
+
+  async deleteRoutine(id: string): Promise<void> {
+    await wait();
+    routines = routines.filter((row) => row.id !== id);
+  },
+
+  memories(nodeId: string): NodeMemory[] {
+    const rows = memories[nodeId] ?? [];
+    // The server's order: live ones (pinned, then newest), then archived ones.
+    const rank = (row: NodeMemory) => (row.archived ? 2 : row.pinned ? 0 : 1);
+    return clone([...rows].sort((a, b) => rank(a) - rank(b)));
+  },
+
+  async addMemory(nodeId: string, content: string): Promise<void> {
+    await wait();
+    const words = content.trim();
+    if (!words) throw new ApiError(400, 'Say what to remember.');
+    memories = { ...memories, [nodeId]: [{ id: newId('mem'), content: words, createdAt: new Date().toISOString(), scope: 'node', pinned: false, archived: false, supersededById: null }, ...(memories[nodeId] ?? [])] };
+  },
+
+  async changeMemory(nodeId: string, memoryId: string, change: MemoryChange): Promise<void> {
+    await wait();
+    const rows = memories[nodeId] ?? [];
+    if (!rows.some((row) => row.id === memoryId)) throw new ApiError(404, 'That memory is not available.');
+    memories = {
+      ...memories,
+      [nodeId]: change === 'delete' ? rows.filter((row) => row.id !== memoryId) : rows.map((row) => (row.id === memoryId ? { ...row, ...change } : row)),
+    };
+  },
+
+  captures(nodeId: string): NodeCapture[] {
+    return clone(mockNodeCreate.captures[nodeId] ?? []);
   },
 
   async createNode(input: NewNodeInput): Promise<{ node: NodeInfo; roomId: string }> {
@@ -95,12 +167,14 @@ export const mockNodeStore = {
     if (changes.slug !== undefined && state.nodes.some((row) => row.id !== id && row.slug === changes.slug)) {
       throw new ApiError(409, `Another of your nodes is already @${changes.slug}. Pick another handle.`);
     }
-    const { provider, model, ...rest } = changes;
+    const { provider, model, autonomy, ...rest } = changes;
+    if (autonomy?.permissionMode !== undefined && !['ask', 'review', 'unattended'].includes(autonomy.permissionMode)) throw new ApiError(400, 'Choose ask, review or unattended.');
     const updated: NodeInfo = {
       ...current,
       ...rest,
       ...(rest.name !== undefined ? { name: rest.name.trim() } : {}),
       ...(model !== undefined ? { model, provider: model ? (provider ?? 'included') : null } : {}),
+      ...(autonomy ? { autonomy: { ...current.autonomy, ...autonomy } } : {}),
     };
     state = {
       ...state,
@@ -260,6 +334,8 @@ export const mockNodeStore = {
   /** Tests: start again from the fixtures. */
   reset() {
     state = clone(mockNodeCreate.directory);
+    routines = clone(mockNodeCreate.routines);
+    memories = clone(mockNodeCreate.memories);
     next = 100;
   },
 };

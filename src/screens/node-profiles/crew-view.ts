@@ -36,11 +36,6 @@ export function nodeRoutineCount(routines: readonly NodeRoutine[] | undefined, n
   return (routines ?? []).filter((routine) => routine.nodeId === nodeId).length;
 }
 
-/** Routines of this crew that are on ("0 on"). */
-export function crewRoutinesOn(routines: readonly NodeRoutine[] | undefined, roomId: string): number {
-  return (routines ?? []).filter((routine) => routine.roomId === roomId && routine.status === 'active').length;
-}
-
 /** The first line of a node's instructions, for the profile row. */
 export function firstLine(text: string | null | undefined): string {
   return (text ?? '').split('\n').find((line) => line.trim())?.trim() ?? '';

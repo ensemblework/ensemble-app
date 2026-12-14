@@ -34,3 +34,17 @@ export function showError(title: string, error: unknown) {
   }
   Alert.alert(title, message);
 }
+
+/** Tell the person something in a plain alert (the browser's in the web preview). */
+export function showNotice(title: string, message: string) {
+  if (process.env.EXPO_OS === 'web') {
+    (globalThis as { alert?: (text: string) => void }).alert?.(`${title}\n\n${message}`);
+    return;
+  }
+  Alert.alert(title, message);
+}
+
+/** Leave a form with something typed in it? Resolves true to discard it. */
+export function confirmDiscard(title: string, message = 'What you typed here is not saved.'): Promise<boolean> {
+  return confirmAction({ title, message, action: 'Discard', destructive: true });
+}

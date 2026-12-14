@@ -14,18 +14,16 @@ import { ActionMenu } from '@/screens/node-create/action-menu';
 import { FaceSlot, LeadBadge } from '@/screens/node-create/ui';
 
 import { confirmAction, showError } from './confirm';
-import { useCrewActions } from './crew-actions';
 import { findCrew } from './crew-profile-screen';
-import { CrewSettingsFields } from './crew-settings-fields';
 import { crewNodes, isLeadMember, yourNodesIn } from './crew-view';
 import { ProfileError, ProfileGone, ProfileLoading, useHeaderInset } from './profile-ui';
 
 /**
- * Crew members (designs 18, 19, 20): Name and Group answers, the crew's
- * nodes with the lead's crown and a ••• menu (Make lead, Remove), the
- * person's nodes with "✓ In the crew" or "+ Add", then Export as Markdown
- * (share sheet) and Delete crew (asks first). A drill-in from the crew
- * profile: the native back button returns to it.
+ * Crew members (designs 18, 19, 20): the crew's nodes with the lead's crown
+ * and a ••• menu (Make lead, Remove), then the person's nodes with
+ * "✓ In the crew" or "+ Add". Name, Group answers, Export chat and Delete crew
+ * are on the crew profile. A drill-in from the crew profile: the native back
+ * button returns to it.
  */
 export function CrewMembersScreen({ roomId }: { roomId: string }) {
   const insets = useSafeAreaInsets();
@@ -61,7 +59,6 @@ function MembersBody({ room, nodes, crewMax, mine }: { room: NodeRoomInfo; nodes
   const add = useAddCrewNode();
   const removeMember = useRemoveCrewMember();
   const makeLead = useMakeCrewLead();
-  const { exportCrew, deleteCrew, exporting, deleting } = useCrewActions(room);
   // Rows whose change is on its way: each shows a spinner and cannot be pressed twice.
   // `mutateAsync` keeps each call's own result even when several run at once.
   const [pending, setPending] = useState<readonly string[]>([]);
@@ -93,9 +90,7 @@ function MembersBody({ room, nodes, crewMax, mine }: { room: NodeRoomInfo; nodes
 
   return (
     <View style={{ gap: 0 }}>
-      {mine ? <CrewSettingsFields key={room.id} room={room} /> : null}
-
-      <AppText variant="headline" accessibilityRole="header" style={{ fontWeight: '700', marginTop: 20, marginBottom: 6 }}>
+      <AppText variant="headline" accessibilityRole="header" style={{ fontWeight: '700', marginTop: 8, marginBottom: 6 }}>
         {`Nodes in this crew (${members.length})`}
       </AppText>
       <AppText variant="meta" style={{ lineHeight: 19, marginBottom: 12 }}>
@@ -208,44 +203,7 @@ function MembersBody({ room, nodes, crewMax, mine }: { room: NodeRoomInfo; nodes
           </View>
         </>
       ) : null}
-
-      <View style={{ flexDirection: 'row', gap: 10, marginTop: 18 }}>
-        <FootButton label="Export as Markdown" icon="download" busy={exporting} onPress={exportCrew} />
-        {mine ? <FootButton label="Delete crew" icon="trash" danger busy={deleting} onPress={() => void deleteCrew()} /> : null}
-      </View>
     </View>
-  );
-}
-
-function FootButton({ label, icon, danger, busy, onPress }: { label: string; icon: 'download' | 'trash'; danger?: boolean; busy?: boolean; onPress: () => void }) {
-  const tint = danger ? colors.red : colors.tx;
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ busy: Boolean(busy) }}
-      disabled={busy}
-      onPress={onPress}
-      style={({ pressed }) => ({
-        flex: 1,
-        height: 48,
-        paddingHorizontal: 10,
-        borderRadius: radius.md,
-        borderCurve: 'continuous',
-        borderWidth: 1,
-        borderColor: danger ? colors.redLine : colors.line,
-        backgroundColor: danger ? colors.redSoft : pressed ? colors.s2 : colors.s1,
-        opacity: pressed ? 0.85 : 1,
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 6,
-      })}>
-      {busy ? <ActivityIndicator color={tint} /> : <Icon name={icon} size={16} color={tint} />}
-      <AppText variant="property" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ flexShrink: 1, color: tint, fontWeight: '600' }}>
-        {label}
-      </AppText>
-    </Pressable>
   );
 }
 
