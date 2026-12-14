@@ -7,6 +7,7 @@ import { ApiError } from '@/api/client';
 import { isLive, useJobLogs, useRun, useStopRun, type RunDetail } from '@/api/hub/runs';
 import { agentKindOf } from '@/api/hub/decisions-view';
 import { clockTime, dayTitle, formatDuration, runState, type RunState } from '@/api/hub/runs-view';
+import { AgentGlyph, modelEngine } from '@/components/agent-logo';
 import { AppText } from '@/components/app-text';
 import { Avatar } from '@/components/avatar';
 import { CodeView } from '@/components/code-view';
@@ -136,8 +137,15 @@ function RunBody({ detail, logText, logsLoading, onRefresh }: { detail: RunDetai
         ) : null}
 
         <Card style={{ marginTop: space.md, paddingHorizontal: space.lg, paddingVertical: space.xs }}>
-          <PropertyRow icon="sparkle" label="Agent" value={job?.engineName ?? run.engineName ?? 'Ensemble agent'} />
-          {job?.modelUsed || run.model ? <PropertyRow icon="model" label="Model" value={job?.modelUsed ?? run.model ?? ''} /> : null}
+          <PropertyRow icon="ensemble" label="Agent" value={job?.engineName ?? run.engineName ?? 'Ensemble agent'} />
+          {job?.modelUsed || run.model ? (
+            <PropertyRow
+              icon="ensemble"
+              leading={<AgentGlyph engine={modelEngine(job?.modelUsed ?? run.model)} size={15} color={colors.mu2} />}
+              label="Model"
+              value={job?.modelUsed ?? run.model ?? ''}
+            />
+          ) : null}
           <PropertyRow icon="computer" label="Where" value={where} />
           {job?.folder ? <PropertyRow icon="folder" label="Folder" value={job.folder} /> : null}
           {job?.branch ? <PropertyRow icon="git" label="Branch" value={job.branch} /> : null}

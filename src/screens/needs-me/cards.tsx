@@ -46,7 +46,7 @@ function CardShell({ children, amber = true }: { children: ReactNode; amber?: bo
 }
 
 /** The agent's logo, or a line icon when the agent is unknown (never an emoji or letters). */
-export function AgentMark({ agent, icon = 'sparkle', size = 40 }: { agent: AgentKind | null; icon?: IconName; size?: number }) {
+export function AgentMark({ agent, icon = 'ensemble', size = 40 }: { agent: AgentKind | null; icon?: IconName; size?: number }) {
   if (agent) return <Avatar kind="agent" agent={agent} size={size} />;
   return (
     <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: colors.s3, alignItems: 'center', justifyContent: 'center' }}>

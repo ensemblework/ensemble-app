@@ -228,8 +228,8 @@ export function ChatScreen({ roomId }: { roomId: string }) {
       if (message.authorKind === 'node' && message.authorNodeId && myNodes.has(message.authorNodeId) && turnId) {
         actions.push({
           key: 'trace',
-          label: 'Trace',
-          icon: 'trace',
+          label: 'Show steps',
+          icon: 'steps',
           onPress: () => setTimeout(() => openTrace(message, messageTools(message), false), MODAL_SWAP_MS),
         });
       }

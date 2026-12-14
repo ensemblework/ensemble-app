@@ -98,7 +98,7 @@ function TaskProperties({ task, runs, labels }: { task: Task; runs?: TaskRun[]; 
       key: 'owner',
       items: [
         { key: 'me', label: 'Me', icon: 'person', checked: isOwner('me'), onPress: () => !isOwner('me') && void changeOwner({ patch: { owner: 'me' } }) },
-        { key: 'agent', label: 'Agent', icon: 'sparkle', checked: isOwner('agent'), onPress: () => !isOwner('agent') && void changeOwner({ patch: { owner: 'agent' } }) },
+        { key: 'agent', label: 'Agent', icon: 'ensemble', checked: isOwner('agent'), onPress: () => !isOwner('agent') && void changeOwner({ patch: { owner: 'agent' } }) },
         { key: 'unassigned', label: 'Unassigned', icon: 'circle', checked: isOwner('unassigned'), onPress: () => !isOwner('unassigned') && void changeOwner({ patch: { owner: 'unassigned' } }) },
       ],
     },
@@ -158,7 +158,7 @@ function TaskProperties({ task, runs, labels }: { task: Task; runs?: TaskRun[]; 
   return (
     <View>
       <ActionMenu label={`Status: ${statusLabel(task.status)}. Change status`} groups={statusGroups} stretch>
-        <PropertyRow icon="sparkle" label="Status" tag={`● ${statusLabel(task.status)}`} tagTone={STATUS_TONE[task.status] ?? 'purple'} />
+        <PropertyRow icon="status" label="Status" tag={`● ${statusLabel(task.status)}`} tagTone={STATUS_TONE[task.status] ?? 'purple'} />
       </ActionMenu>
       <ActionMenu label="Change owner" groups={ownerGroups} stretch>
         <PropertyRow icon="person" label="Owner" trailing={<Owner task={task} runs={runs} />} />

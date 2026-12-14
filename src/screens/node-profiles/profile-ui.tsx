@@ -61,11 +61,11 @@ export function RowGroup({ children }: { children: ReactNode }) {
  * something. A row with no action shows its value and no chevron; a row
  * inside a menu passes `chevron` (the menu handles the touch).
  */
-export function ProfileRow({ icon, label, value, onPress, first, busy, accessibilityHint, chevron }: { icon: IconName; label: string; value?: string; onPress?: () => void; first?: boolean; busy?: boolean; accessibilityHint?: string; chevron?: boolean }) {
+export function ProfileRow({ icon, leading, label, value, onPress, first, busy, accessibilityHint, chevron }: { icon: IconName; leading?: ReactNode; label: string; value?: string; onPress?: () => void; first?: boolean; busy?: boolean; accessibilityHint?: string; chevron?: boolean }) {
   const body = (
     <View style={{ minHeight: 52, paddingHorizontal: space.lg, flexDirection: 'row', alignItems: 'center', gap: 12, borderTopWidth: first ? 0 : 1, borderTopColor: colors.line }}>
       <View style={{ width: 22, alignItems: 'center' }}>
-        <Icon name={icon} size={20} color={colors.mu} />
+        {leading ?? <Icon name={icon} size={20} color={colors.mu} />}
       </View>
       <AppText variant="body" style={{ flexShrink: 0 }}>
         {label}

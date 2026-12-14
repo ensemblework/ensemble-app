@@ -70,7 +70,7 @@ export function pullRequestOf(url: string | null | undefined): string | null {
 }
 
 /** Line icons a page may show. Anything else (an emoji from the API, nothing) shows the plain page icon. */
-const PAGE_ICONS = new Set<IconName>(['document', 'board', 'compass', 'puzzle', 'sync', 'book', 'paperPlane', 'compose', 'device', 'target', 'folder', 'calendar', 'list', 'flag', 'globe', 'sparkle']);
+const PAGE_ICONS = new Set<IconName>(['document', 'board', 'compass', 'puzzle', 'sync', 'book', 'paperPlane', 'compose', 'device', 'target', 'folder', 'calendar', 'list', 'flag', 'globe']);
 
 export function pageIcon(record: object): IconName | null {
   const icon = (record as { icon?: unknown }).icon;

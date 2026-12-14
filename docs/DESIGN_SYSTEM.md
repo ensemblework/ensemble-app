@@ -6,7 +6,7 @@ The approved mockups in [`design/`](../design/README.md) are the source of truth
 
 - Each screen is a PNG at 3× (393 × 852 pt). Open the PNG to see it.
 - For exact numbers, open the matching HTML in `design/source/html/` in a browser: 1 CSS px = 1 pt in the app. `v3-*.html` are the Hub screens (Today, Agents, Needs me, Pages, More, Settings); `v5-*.html` are Node and Crew. `design/README.md` maps each PNG to its HTML and lists what is mock or inferred.
-- Every screen with a tab bar uses the live Node tab from the Node screens: the coral face and the amber dot.
+- Every screen with a tab bar uses the live Node tab: the Network icon (tinted like the others) and the amber dot. The mockups' coral face on that tab is replaced (DESIGN_SPEC §3.3).
 
 ## Tokens
 
@@ -68,7 +68,7 @@ Built (in `src/components/`):
 | Component | File | Notes |
 | --- | --- | --- |
 | `AppText` | `app-text.tsx` | Text with a type variant |
-| `Icon` | `icon.tsx` | SF Symbol on iOS, Material icon on Android. The map holds every icon the mockups draw, grouped by area; add a missing one at the end of your area's group |
+| `Icon` | `icon.tsx` | One Lucide icon on every platform ("Icons" below). The map holds every icon the app draws, grouped by area, each with an SF Symbol and a Material name for native menus; add a missing one at the end of your area's group |
 | `GlassSurface` | `glass-surface.tsx` | Liquid glass on iOS 26, blur on older iOS, translucent fill on Android |
 | `GlassButton` | `glass-button.tsx` | 44 pt round glass icon button with haptics |
 | `Avatar` | `avatar.tsx` | A person: their Ensemble picture (`avatar` id, drawn by `PersonaAvatar`, `persona-avatar.tsx`), else their initials on orange ("AS", Ensemble's rule in `src/utils/person-avatar.ts`); or an agent (`kind="agent"`), which draws the agent's real logo through `AgentLogo` (never letters; `routine` is a clock). Optional status dot |
@@ -85,13 +85,13 @@ Built (in `src/components/`):
 | `ListRow` | `list-row.tsx` | Avatar, title, subtitle, trailing time, badge or action. `badgeTone="accent"` for Node unread counts |
 | `SegmentedControl` | `segmented-control.tsx` | Glass (36 pt) and solid (44 pt), matched to the mockup rather than the system control |
 | `OwnBubble`, `NodeBubble`, `AgentBubble` | `chat-bubble.tsx` | Peach own bubble, node bubble, agent thread bubbles |
-| `ToolCallRow`, `UsedTools` | `tool-call-row.tsx` | One tool line with the paperclip glyph, and "Used N tools" (in the gallery only: chats use `TraceRow`) |
+| `ToolCallRow`, `UsedTools` | `tool-call-row.tsx` | One tool line with the wrench, and "Used N tools" (in the gallery only: chats use `TraceRow`) |
 | `StepsSummary` | `steps-summary.tsx` | List glyph, step count, detail, disclosure chevron, and the step still running (in the gallery only: chats use `TraceRow`) |
 | `TraceRow` | `trace-row.tsx` | One short row per run of thinking and tool calls, as the Claude iPhone app: a fitting line icon (a spinner while it runs), muted words ("Read 5 files", "Searched the web", "Worked for 2m 38s"), a red failed count, a chevron. Agents threads and Node chats |
 | `TraceSheet` | `trace-sheet.tsx` | The run as a vertical timeline in a page sheet with Close: thoughts as bullet lines, each tool call as icon + short title + one line of detail (tap a long one to read it all), notes, a footer line. Loading, error, empty |
 | `trace-model` | `trace-model.ts` | Pure: raw tool names and inputs from every agent and Node's own tools in plain words (`describeTool`), a row's words (`traceLabel`), the sheet's rows (`traceRows`), and an agent program's own lines ("Info: …") taken out of a reply (`splitSystemLines`). Unit tested |
 | `KeyboardRoom` | `keyboard-room.tsx` | A full-screen chat's body kept above the keyboard frame by frame (`react-native-keyboard-controller`'s animation); what `KeyboardAvoidingView` did, without its Reanimated warning |
-| `AllowCard` | `allow-card.tsx` | Command, working directory, Don't allow / Allow |
+| `AllowCard` | `allow-card.tsx` | The ask mark (`ShieldCheck`, muted), command, working directory, Don't allow / Allow |
 | `FileChip` | `file-chip.tsx` | File and PDF chips. Opens through the system share sheet, not in the app |
 | `LinkChip` | `link-chip.tsx` | Inline link |
 | `DatePill` | `date-pill.tsx` | Day marker between messages |
@@ -121,6 +121,23 @@ Built (in `src/components/`):
 | `readableContent`, `formContent` | `readable-column.ts` | Add to a scroll view's `contentContainerStyle`: centred at `size.readable` (or `size.form`) on a wide window, unchanged on a phone |
 | `PreviewInsets` | `preview-insets.tsx` | Web preview only: a device's status bar, home indicator and bar-button margins, and the tabs' content below the web tab bar, so screenshots match the iPhone and iPad (SYSTEM_DESIGN.md §3). Does nothing on iOS and Android |
 | `useTabletRotation` | `tablet-rotation.ts` | Upright for a phone-sized window, every way for a tablet-sized one (shorter side 600 pt), decided again when the window changes |
+
+## Icons
+
+One family everywhere: **Lucide** (`lucide-react-native`), the set Ensemble Hub and the Node website draw with (`lucide-react`), so one concept has one glyph on the web, the iPhone and Android. Screens use `<Icon name=…>`; `src/components/icon.tsx` imports each Lucide icon from its own module (never the index, which would bundle them all) and draws it with a 1.8 stroke (Hub's). The map's `sf` and `md` names are only for chrome the OS draws: native menus (`symbolName`) and the tab bar.
+
+| Context | Size |
+| --- | --- |
+| Inline with 12–13 pt text (steps, labels, chips) | 15 |
+| Icon buttons, rows, menu items | 20 |
+| Composer attach and send | 20 |
+| Stop square (filled) | 13 |
+| Glass header buttons | 22 |
+| Empty and error states | 28 |
+
+Idle icons are `mu`, active ones `tx`. Green and red only on state marks (a copied tick, a failed step). Icons are never gold or amber; the needs-you dot is a dot, not an icon. Only Stop and a favourite's star are filled.
+
+Brand marks are not icons: a node is its face (`NodeFace`), Ensemble's own agent work and the assistant are Ensemble's knot (`Icon name="ensemble"` where a row takes an icon name, else `AgentGlyph engine="ensemble"`), a model or coding agent is its vendor's logo (`AgentGlyph`, `modelEngine` for a chat model). No sparkles, robots, brains, wands or lightning. The concept-to-icon table is DESIGN_SPEC §3.2 (ensemblework/ensemble-node `private/ui-overhaul`); the ones the app uses most: Send `send` (ArrowUp), Stop `stop` (Square, filled), Attach `add` (Plus), attached file `paperclip`, ask `ask` (ShieldCheck), error `error` (CircleAlert), warning `alert` (TriangleAlert), Retry `retry` (RefreshCw), a reply's steps `steps` (ListTree), a tool `wrench`, a command `terminal` (SquareTerminal), a computer `computer` (Monitor), file edited / created / deleted `fileEdited` / `fileCreated` / `fileDeleted`, open elsewhere `openExternal` (ArrowUpRight), thinking level `thinking` (Gauge), Nodes `network`. Thinking in a trace is a 6 pt muted dot, not an icon.
 
 ### Haptics
 
