@@ -94,7 +94,7 @@ export function ThreadScreen() {
   // Under the keyboard the home-indicator inset is covered already: the composer drops it as the keyboard opens.
   const composerPad = useAnimatedStyle(() => ({ paddingBottom: interpolate(keyboard.progress.value, [0, 1], [insets.bottom + space.xs, space.xs]) }));
 
-  // While the thread is in front and the app is active, its agent's asks wait here a minute before Needs me.
+  // While the thread is in front and the app is active, its agent's asks hold their urgent alert a minute (they are in Needs me at once).
   usePresence(threadId, watchThread);
 
   // Read: the latest turn has been seen here (Agents home's Unread filter).

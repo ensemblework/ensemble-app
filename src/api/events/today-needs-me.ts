@@ -36,8 +36,7 @@ export const todayNeedsMeEvents: AreaEvents = {
     'reminder.due': [todayKeys.all, shellKeys.all],
   },
   node: {
-    // An ask answered anywhere: the open chat reads its cards again too, so its card settles even if its own
-    // `node.message.updated` was missed (`['node', 'messages']`, src/api/node/bootstrap.ts `nodeKeys.messages`).
-    'node.needs': [shellKeys.all, decisionKeys.all, ['node', 'messages']],
+    // The chats' matching open cards are read again too, by id (`rereadOpenCards` in src/api/live-events.ts).
+    'node.needs': [shellKeys.all, decisionKeys.all],
   },
 };

@@ -17,6 +17,7 @@ import { todayNeedsMeEvents } from './events/today-needs-me';
 import type { AreaEvents, EventMap } from './events/types';
 import { isBoardFrameEvent, noticeBoardFrame, noticeBoardLive, noticeDrawings, resumeDrawings } from './hub/drawing-notices';
 import { applyNodeStreamEvent, forgetStatuses } from './node/frames';
+import { rereadOpenCards } from './node/reread-cards';
 import { PRESENCE_CLIENT } from './presence';
 import type { StreamEvent } from './stream-reconnect';
 
@@ -64,8 +65,12 @@ export function applyLiveEvent(client: QueryClient, event: string, data: unknown
   if (event === 'whiteboard.live') noticeBoardLive(data);
   // Pointers, strokes in progress and who is on a board reach only the screens watching it: nothing to refetch.
   if (isBoardFrameEvent(event)) return noticeBoardFrame(event, data);
+  // Needs me changed (an ask asked or answered anywhere): the chats' matching open cards are read again too (src/api/node/reread-cards.ts).
+  if (event === 'node.needs') rereadOpenCards(client, isNeedsFrame(data) ? data.id : null);
   for (const queryKey of queriesForEvent(event)) void client.invalidateQueries({ queryKey });
 }
+
+const isNeedsFrame = (data: unknown): data is { id: string } => typeof data === 'object' && data !== null && typeof (data as { id?: unknown }).id === 'string';
 
 function onStreamEvent(client: QueryClient, event: StreamEvent) {
   let data: unknown;
@@ -129,8 +134,9 @@ export function useLiveEvents() {
     // Loaded on connect so tests of the map do not pull the streaming parser.
     void Promise.all([import('./sse'), import('./query-client')]).then(([{ openEventStream }, { queryClient }]) => {
       if (controller.signal.aborted) return;
+      // A fetch already running (the foreground refetch just before the streams opened) is kept, not started again.
       const refetch = () => {
-        void queryClient.invalidateQueries({ refetchType: 'active' });
+        void queryClient.invalidateQueries({ refetchType: 'active' }, { cancelRefetch: false });
       };
       const onEvent = (event: StreamEvent) => onStreamEvent(queryClient, event);
       void openEventStream({

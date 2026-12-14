@@ -223,7 +223,7 @@ export function CiLine({ text }: { text: string }) {
 /**
  * An ask in the thread, answered here: the Allow card for a command, or a
  * question with its options and, when the agent takes one, a typed answer.
- * While the thread is in front it waits here a minute before Needs me.
+ * It is in Needs me at once; while the thread is in front, its urgent alert waits a minute.
  */
 export type AskAnswer = { decision: 'allow' | 'deny'; scope?: 'once' | 'session'; reason?: string; confirmed?: boolean };
 

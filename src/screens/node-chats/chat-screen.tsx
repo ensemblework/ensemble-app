@@ -106,7 +106,7 @@ export function ChatScreen({ roomId }: { roomId: string }) {
   const reactionSet = useMemo(() => (limits?.reactions?.length ? limits.reactions : [...DEFAULT_REACTIONS]), [limits]);
 
   const messages = useRoomMessages(roomId);
-  // While this chat is in front and the app is active, what its nodes ask waits here a minute before Needs me.
+  // While this chat is in front and the app is active, what its nodes ask holds its urgent alert a minute (it is in Needs me at once).
   useWatchRoom(roomId);
   const send = useSendMessage(roomId);
   const markRead = useMarkRead(roomId);
