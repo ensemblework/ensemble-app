@@ -33,6 +33,18 @@ export function toolSteps(tools: readonly Pick<MessageTool, 'id' | 'name' | 'sta
   });
 }
 
+/**
+ * The steps row's words (DESIGN_SPEC §4.4), the same on the web: "Worked for 38s · 6 steps" when the time is
+ * known, else "6 steps"; a failure is said after them in red. The message carries no time yet, so it is the count.
+ */
+export function stepsWords(tools: readonly Pick<MessageTool, 'id' | 'name' | 'state' | 'summary'>[], live = false, durationMs?: number | null): { text: string; failed: number } {
+  const steps = toolSteps(tools, live);
+  const failed = steps.filter((step) => step.type === 'tool' && step.state === 'failed').length;
+  const count = `${steps.length} ${steps.length === 1 ? 'step' : 'steps'}`;
+  if (durationMs && durationMs > 0) return { text: `${traceLabel([], { durationMs }).text} · ${count}`, failed };
+  return { text: count, failed };
+}
+
 /** The row's words for a node's tools: "Searched papers 7 times, saved 6 files and 3 more". */
 export function toolsLabel(tools: readonly Pick<MessageTool, 'id' | 'name' | 'state' | 'summary'>[], live = false): TraceLabel {
   return traceLabel(toolSteps(tools, live), { live });

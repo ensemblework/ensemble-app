@@ -13,11 +13,44 @@ type Props = {
   onPress?: () => void;
   /** Take the full width of its slot, as two chips side by side in an Agents thread. */
   fill?: boolean;
+  /** `pill`: a Node chat's file chip (DESIGN_SPEC §6.3): a 36 pt capsule with the paperclip, the name and its size. */
+  variant?: 'card' | 'pill';
 };
 
 /** A document attached to a message. Tapping it hands the file to the system share sheet. */
-export function FileChip({ name, meta, kind = 'file', onPress, fill }: Props) {
+export function FileChip({ name, meta, kind = 'file', onPress, fill, variant = 'card' }: Props) {
   const pdf = kind === 'pdf';
+  if (variant === 'pill') {
+    return (
+      <Pressable
+        accessibilityRole={onPress ? 'button' : undefined}
+        accessibilityLabel={meta ? `${name}, ${meta}` : name}
+        accessibilityHint={onPress ? 'Opens it' : undefined}
+        disabled={!onPress}
+        onPress={withHaptic(onPress)}
+        style={({ pressed }) => ({
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 7,
+          height: 36,
+          maxWidth: '100%',
+          paddingLeft: 10,
+          paddingRight: 12,
+          borderRadius: radius.capsule,
+          backgroundColor: pressed ? colors.s3 : colors.s2,
+        })}>
+        <Icon name="paperclip" size={14} color={colors.mu} />
+        <AppText variant="caption" numberOfLines={1} style={{ fontSize: 13, color: colors.tx, flexShrink: 1, maxWidth: 220 }}>
+          {name}
+        </AppText>
+        {meta ? (
+          <AppText variant="time" numberOfLines={1} style={{ flexShrink: 0 }}>
+            {meta.replace(/^[A-Z0-9]+ · /, '')}
+          </AppText>
+        ) : null}
+      </Pressable>
+    );
+  }
   return (
     <Pressable
       accessibilityRole={onPress ? 'button' : undefined}

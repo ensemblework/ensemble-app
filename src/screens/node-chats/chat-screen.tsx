@@ -6,16 +6,19 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, t
 import { ActivityIndicator, Alert, FlatList, Linking, Pressable, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent, type TextInput } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { config } from '@/api/config';
 import { nodeCardsQuery, nodeCardUrl } from '@/api/hub/decisions-node';
 import { DEFAULT_REACTIONS, faceOf, useNodeBootstrap, type NodeRoom } from '@/api/node/bootstrap';
 import { useLocalAnswers, waitsOnOwner, withLocalAnswer } from '@/api/node/approvals-decide';
 import { newClientId } from '@/api/node/messages-cache';
 import { useWatchRoom } from '@/api/node/presence';
+import { useNodeStream, useStreamDown } from '@/api/node/stream-health';
 import { fileRecordFrom } from '@/api/node/messages-files';
-import { messagePreview, messageTools, reactionsOf, turnOf, type ChatMessage, type MessageFile, type MessageTool, type ReplyTo } from '@/api/node/messages-schema';
+import { messageFiles, messagePreview, messageTools, reactionsOf, replyOf, turnOf, type ChatMessage, type MessageFile, type MessageTool, type ReplyTo } from '@/api/node/messages-schema';
 import {
   retryInput,
   useDeleteMessage,
+  useDiscardLocal,
   useMarkRead,
   usePin,
   useReact,
@@ -40,6 +43,7 @@ import { useSheetState } from '@/components/use-sheet-state';
 import { MemberCluster } from '@/components/member-cluster';
 import { usePaneWidth } from '@/components/split-view';
 import { colors, radius, size, space } from '@/theme';
+import { chatTint } from '@/theme/tokens';
 import { haptics } from '@/utils/haptics';
 
 import { useActionSheet } from './action-sheet';
@@ -50,9 +54,10 @@ import { crewSubtitle } from './chat-list';
 import { FOLLOW_WITHIN, indexOfMessage, newestFirst, showsJump } from './chat-scroll';
 import { ChatFace } from './face';
 import { ChatContext, type ChatContextValue } from './chat-context';
-import { ReplyChip, TimelineRow } from './message-items';
+import { ReplyChip, StreamDownLine, TimelineRow } from './message-items';
 import type { MenuAction } from './message-menu-types';
-import { buildTimeline, cardsIn, liveItems, type NodeInfo, type TimelineItem } from './timeline';
+import { ModelChip } from './model-chip';
+import { buildTimeline, cardsIn, liveItems, replyExpectedFrom, type NodeInfo, type TimelineItem } from './timeline';
 import { NodeTraceSheet, toolSteps, toolsLabel, type NodeTrace } from './trace';
 
 /** What a new direct chat or crew offers to say first (the web's suggestions). */
@@ -113,7 +118,9 @@ export function ChatScreen({ roomId }: { roomId: string }) {
   const react = useReact(roomId);
   const pin = usePin(roomId);
   const remove = useDeleteMessage(roomId);
+  const discardLocal = useDiscardLocal(roomId);
   const attachments = useAttachments();
+  const restoreFiles = attachments.restore;
   const sheet = useActionSheet();
   const showSheet = sheet.show;
   // `mutate` keeps its identity; the mutation objects do not, so the chat context depends on these.
@@ -124,11 +131,6 @@ export function ChatScreen({ roomId }: { roomId: string }) {
   const readUpTo = markRead.mutate;
 
   const list = messages.data?.messages;
-  // The messages laid out. Replies still streaming are added by the list itself, so a new word re-renders only that.
-  const messageItems = useMemo(() => buildTimeline(list ?? [], [], nodes, meId), [list, nodes, meId]);
-  // The questions waiting for me here: the strip above the composer takes the chat to each.
-  const answeredHere = useLocalAnswers((s) => s.byCard);
-  const asks = useMemo(() => waitingAsks(messageItems, meId, answeredHere), [messageItems, meId, answeredHere]);
 
   const insets = useSafeAreaInsets();
   const client = useQueryClient();
@@ -159,17 +161,31 @@ export function ChatScreen({ roomId }: { roomId: string }) {
 
   const takeReady = attachments.takeReady;
   const readyCount = attachments.ready.length;
+  // Who answers what I send here: their working line shows the moment it goes (DESIGN_SPEC §4.2).
+  // Only what the router reads: a bootstrap refetch on each message changes the room's counts, not these.
+  const roomKind = room?.kind;
+  const roomMembers = room?.members;
+  const roomLeads = room?.leadNodeIds;
+  const expectFrom = useCallback(
+    (body: string) => (roomKind && roomMembers && roomLeads ? replyExpectedFrom({ kind: roomKind, members: roomMembers, leadNodeIds: roomLeads }, body) : null),
+    [roomKind, roomMembers, roomLeads],
+  );
+  // The messages laid out. Replies still streaming are added by the list itself, so a new word re-renders only that.
+  const messageItems = useMemo(() => buildTimeline(list ?? [], [], nodes, meId, undefined, expectFrom), [list, nodes, meId, expectFrom]);
+  // The questions waiting for me here: the strip above the composer takes the chat to each.
+  const answeredHere = useLocalAnswers((s) => s.byCard);
+  const asks = useMemo(() => waitingAsks(messageItems, meId, answeredHere), [messageItems, meId, answeredHere]);
   const submit = useCallback(
     (body: string) => {
       if (!body && !readyCount) return;
-      sendMessage({ meId, body, clientId: newClientId(), replyTo: replyTo ? { id: replyTo.id, handle: replyTo.handle, excerpt: replyTo.excerpt, authorKind: replyTo.authorKind } : null, files: takeReady() });
+      sendMessage({ meId, body, clientId: newClientId(), replyTo: replyTo ? { id: replyTo.id, handle: replyTo.handle, excerpt: replyTo.excerpt, authorKind: replyTo.authorKind } : null, files: takeReady(), expect: expectFrom(body) });
       // The composer leaves controlled text to the screen. A failed send keeps its words in the list, with Retry.
       setText('');
       setReplyTo(null);
       // The list is inverted: offset 0 is the newest message.
       listRef.current?.scrollToOffset({ offset: 0, animated: true });
     },
-    [meId, readyCount, replyTo, sendMessage, takeReady, setReplyTo, setText],
+    [meId, readyCount, replyTo, sendMessage, takeReady, setReplyTo, setText, expectFrom],
   );
 
   // Files open as in the Files screen: Quick Look, Save to Files, Share; Markdown and code in the view-only sheet.
@@ -229,8 +245,8 @@ export function ChatScreen({ roomId }: { roomId: string }) {
             ),
         });
       }
-      // A turn's trace is for the owner of the node that wrote it: the trace sheet, after the menu has gone.
-      if (message.authorKind === 'node' && message.authorNodeId && myNodes.has(message.authorNodeId) && turnId) {
+      // A reply's steps, in the trace sheet after the menu has gone (its turn's line too when the node is mine).
+      if (message.authorKind === 'node' && (messageTools(message).length > 0 || (message.authorNodeId && myNodes.has(message.authorNodeId) && turnId))) {
         actions.push({
           key: 'trace',
           label: 'Show steps',
@@ -262,12 +278,19 @@ export function ChatScreen({ roomId }: { roomId: string }) {
       const reacted = new Set(reactionsOf(message).flatMap((row) => (row.accounts.includes(meId) ? [row.emoji] : [])));
       return { actions, reactions: reactionSet.map((emoji) => ({ emoji, mine: reacted.has(emoji) })) };
     },
-    [deleteMessage, meId, myNodes, nodes, openTrace, reactionSet, room?.pinned, setPin],
+    [deleteMessage, meId, myNodes, nodes, openTrace, reactionSet, room?.pinned, setPin, setReplyTo],
   );
 
+  const crew = room?.kind === 'crew';
+  // The chat tint: a direct chat's node colour, a crew's Satin Gold (DESIGN_SPEC §2.1).
+  const tint = crew ? colors.gold : chatTint(dmNode?.face);
   const context: ChatContextValue = useMemo(
     () => ({
       meId,
+      roomId,
+      crew,
+      tint,
+      nodes,
       nodesByHandle,
       menuFor,
       onReact: (message, emoji) => {
@@ -282,14 +305,24 @@ export function ChatScreen({ roomId }: { roomId: string }) {
       },
       onRetry: (message) => {
         const input = retryInput(message);
-        if (input) sendMessage({ ...input, meId });
+        if (input) sendMessage({ ...input, meId, expect: expectFrom(input.body) });
       },
+      onEdit: (message) => {
+        if (message.clientId) discardLocal(message.clientId);
+        setText(message.body);
+        const quoted = replyOf(message);
+        if (quoted) setReplyTo({ ...quoted, who: quoted.handle ? `@${quoted.handle}` : 'yourself' });
+        restoreFiles(messageFiles(message));
+        setTimeout(() => inputRef.current?.focus(), 100);
+      },
+      // The message itself again, files and quote too, as a new message: not what waits in the composer now.
+      onSendAgain: (message) => sendMessage({ meId, body: message.body, clientId: newClientId(), replyTo: replyOf(message), files: messageFiles(message), expect: expectFrom(message.body) }),
       onLink: (href) => void Linking.openURL(href).catch(() => undefined),
       onOpenApproval: (message) => void openApproval(client, message),
       // The list scrolls to it as it does for a message opened from Search.
       onShowMessage: (messageId) => navigation.setParams({ focus: messageId } as never),
     }),
-    [client, meId, menuFor, navigation, nodesByHandle, openFile, openTrace, reactTo, sendMessage, showSheet],
+    [client, meId, roomId, crew, tint, nodes, menuFor, navigation, nodesByHandle, openFile, openTrace, reactTo, sendMessage, showSheet, expectFrom, discardLocal, setText, setReplyTo, restoreFiles],
   );
 
   function openProfile() {
@@ -298,11 +331,15 @@ export function ChatScreen({ roomId }: { roomId: string }) {
     else if (dmNode) router.push({ pathname: '/node/node-profile/[nodeId]', params: { nodeId: dmNode.id } });
   }
 
-  const crew = room?.kind === 'crew';
+  // The header says when a node here works or waits on me (DESIGN_SPEC §8.1), else who it is.
+  const roomStatuses = useRoomStatuses(roomId);
+  // The Node stream has been down a while: replies cannot arrive (mock mode has no stream).
+  const streamDown = useStreamDown() && !config.useMocks;
+  const headerStatus = roomStatuses.some((row) => row.state === 'waiting') ? 'Needs you' : roomStatuses.some((row) => row.state === 'thinking') ? 'Working…' : null;
   const header = room ? (
     <HeaderCapsule
       title={crew ? (room.title ?? 'Crew') : (dmNode?.name ?? room.title ?? 'Chat')}
-      subtitle={crew ? crewSubtitle(room) : dmNode ? `@${dmNode.handle} · ${dmRole ?? 'node'}` : ' '}
+      subtitle={headerStatus ?? (crew ? crewSubtitle(room) : dmNode ? `@${dmNode.handle} · ${dmRole ?? 'node'}` : ' ')}
       leading={
         crew ? (
           <MemberCluster members={[...nodes.values()].map((node) => ({ id: node.id, appearance: node.face, name: node.name }))} size={40} faceSize={24} />
@@ -315,7 +352,7 @@ export function ChatScreen({ roomId }: { roomId: string }) {
     />
   ) : null;
 
-  const placeholder = crew ? 'Message your crew' : `Message ${dmNode?.name ?? room?.title ?? ''}`.trim();
+  const placeholder = crew ? 'Message the crew' : `Message ${dmNode?.name ?? room?.title ?? ''}`.trim();
   // A failed refetch keeps what was loaded on screen; only a first load that failed shows the error.
   const failed = (boot.isError && !boot.data) || (messages.isError && !messages.data);
 
@@ -353,15 +390,15 @@ export function ChatScreen({ roomId }: { roomId: string }) {
               />
             )}
           </View>
-          <View style={{ paddingHorizontal: readableInset(paneWidth, 14), paddingTop: 6, paddingBottom: bottom }}>
+          <View style={{ paddingHorizontal: readableInset(paneWidth, 12), paddingTop: 6, paddingBottom: bottom }}>
             {!verified ? (
               <AppText variant="caption" style={{ textAlign: 'center', marginBottom: 8 }}>
                 Verify your email in Ensemble to talk to nodes.
               </AppText>
             ) : null}
+            {/* Questions waiting for me here (P6): the strip takes the chat to each. */}
             <AskStrip asks={asks} nodes={nodes} roomId={roomId} meId={meId} />
-            {replyTo ? <ReplyChip title={`Replying to ${replyTo.who}`} excerpt={replyTo.excerpt} onClose={() => setReplyTo(null)} /> : null}
-            {attachments.items.length ? <AttachmentRow items={attachments.items} onRemove={attachments.remove} onRetry={attachments.retry} /> : null}
+            {streamDown ? <StreamDownLine onRetry={() => useNodeStream.getState().retry()} /> : null}
             <ChatComposer
               roomId={roomId}
               placeholder={placeholder}
@@ -370,7 +407,18 @@ export function ChatScreen({ roomId }: { roomId: string }) {
               onSend={submit}
               canSendEmpty={readyCount > 0}
               sendDisabled={attachments.uploading || !verified}
+              sendDisabledReason={attachments.uploading ? 'Waiting for uploads' : undefined}
+              tint={tint}
               inputRef={inputRef}
+              header={
+                replyTo || attachments.items.length ? (
+                  <>
+                    {replyTo ? <ReplyChip title={`Replying to ${replyTo.who}`} excerpt={replyTo.excerpt} onClose={() => setReplyTo(null)} /> : null}
+                    {attachments.items.length ? <AttachmentRow items={attachments.items} onRemove={attachments.remove} onRetry={attachments.retry} /> : null}
+                  </>
+                ) : null
+              }
+              accessory={!crew && dmNode ? <ModelChip nodeId={dmNode.id} /> : null}
               onAttach={() => {
                 if (attachments.full) {
                   Alert.alert('Eight files at most', 'A message can carry up to eight files.');
@@ -378,8 +426,9 @@ export function ChatScreen({ roomId }: { roomId: string }) {
                 }
                 showSheet({
                   options: [
+                    { label: 'Attach files', onPress: () => void attachments.pickFiles() },
                     { label: 'Photo library', onPress: () => void attachments.pickPhotos() },
-                    { label: 'Choose a file', onPress: () => void attachments.pickFiles() },
+                    { label: 'Take photo', onPress: () => void attachments.takePhoto() },
                   ],
                 });
               }}
@@ -434,6 +483,7 @@ function ChatList({
   const paneWidth = usePaneWidth();
   const drafts = useRoomDrafts(roomId);
   const statuses = useRoomStatuses(roomId);
+  const reconnecting = useStreamDown() && !config.useMocks;
   const localAnswers = useLocalAnswers((s) => s.byCard);
   const cards = useMemo(() => cardsIn(messageItems), [messageItems]);
   const items = useMemo(() => {
@@ -443,8 +493,8 @@ function ChatList({
       // Waiting as Ensemble's Needs me counts it: a card being carried out frees the node.
       return !card || waitsOnOwner(withLocalAnswer(card.data, localAnswers[cardId]));
     };
-    return newestFirst(messageItems, liveItems(drafts, statuses, nodes, cardOpen));
-  }, [messageItems, drafts, statuses, nodes, cards, localAnswers]);
+    return newestFirst(messageItems, liveItems(drafts, statuses, nodes, cardOpen, reconnecting));
+  }, [messageItems, drafts, statuses, nodes, cards, localAnswers, reconnecting]);
   const [showJump, setShowJump] = useState(false);
   const jumpShown = useRef(false);
 
@@ -577,7 +627,10 @@ const FOCUS_AFTER_MS = 350;
 const keyOf = (item: TimelineItem) => item.key;
 const renderRow = ({ item }: { item: TimelineItem }) => <TimelineRow item={item} />;
 
-/** The composer, with the orange Stop while a reply is being written here. It reads the drafts itself. */
+/**
+ * The composer (DESIGN_SPEC §7): Send in the chat tint, Stop (ink, a square) while a node here works and the
+ * field is empty; typed words while it works go as a message it reads next. It reads the drafts itself.
+ */
 function ChatComposer({
   roomId,
   placeholder,
@@ -586,7 +639,11 @@ function ChatComposer({
   onSend,
   canSendEmpty,
   sendDisabled,
+  sendDisabledReason,
+  tint,
   inputRef,
+  header,
+  accessory,
   onAttach,
 }: {
   roomId: string;
@@ -596,7 +653,11 @@ function ChatComposer({
   onSend: (text: string) => void;
   canSendEmpty: boolean;
   sendDisabled: boolean;
+  sendDisabledReason?: string;
+  tint: string;
   inputRef: RefObject<ComponentRef<typeof TextInput> | null>;
+  header: ReactNode;
+  accessory: ReactNode;
   onAttach: () => void;
 }) {
   const drafts = useRoomDrafts(roomId);
@@ -605,19 +666,23 @@ function ChatComposer({
   const running = drafts.some((draft) => draft.endedAt === undefined) || statuses.some((status) => status.state === 'thinking');
   return (
     <Composer
+      variant="node"
+      tint={tint}
       placeholder={placeholder}
       value={text}
       onChangeText={onChangeText}
       onSend={onSend}
       canSendEmpty={canSendEmpty}
       sendDisabled={sendDisabled}
+      sendDisabledReason={sendDisabledReason}
       running={running}
       sendWhileRunning
       onStop={() => stop.mutate(undefined, { onError: (error) => Alert.alert("Couldn't stop", error instanceof Error ? error.message : 'Try again.') })}
       onAttach={onAttach}
-      showMic
       idleIcon="send"
       inputRef={inputRef}
+      header={header}
+      accessory={accessory}
     />
   );
 }

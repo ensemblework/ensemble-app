@@ -39,7 +39,11 @@ export const colors = {
   red: '#f0716b',
   purple: '#a78bfa',
 
-  /** Node chats: the user's own bubble (warm peach tint) and node bubbles. */
+  /** Satin Gold: a crew's chat tint and Node's unread counts (DESIGN_SPEC §2.1, `chatTint`). Never an icon colour. */
+  gold: '#D7B56F',
+  /** The arrow on a Send button filled with the chat tint. */
+  onTint: '#14120F',
+  /** The gallery's own bubble (warm peach tint). Node chats draw yours in the chat tint (`chatTint`). */
   bubbleOwn: 'rgba(232,163,181,0.2)',
   bubbleOwnText: '#fbe4ea',
   bubbleNode: '#1b1b1e',
@@ -225,3 +229,17 @@ export const size = {
 } as const;
 
 export type ColorToken = keyof typeof colors;
+
+/**
+ * Node chats: the chat tint (DESIGN_SPEC §2.1), the colour that means "you" in a chat: your bubble (`tintWash`)
+ * and the Send button. In a direct chat it is the node's own colour (its face's hex), in a crew Satin Gold.
+ */
+export function chatTint(face?: { color?: string } | null): string {
+  const color = face?.color;
+  return color && /^#[0-9a-f]{6}$/i.test(color) ? color : colors.gold;
+}
+
+/** The chat tint over the black canvas, for your bubble: 22 % of the tint (DESIGN_SPEC §2.1). */
+export function tintWash(tint: string, alpha = 0.22): string {
+  return `${tint}${Math.round(alpha * 255).toString(16).padStart(2, '0')}`;
+}

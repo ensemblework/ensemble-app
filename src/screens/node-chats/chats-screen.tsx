@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { Pressable, RefreshControl, View } from 'react-native';
 
 import { useNodeBootstrap, useNodeWaiting } from '@/api/node/bootstrap';
+import { useBusyRooms } from '@/api/node/messages';
 import { AppText } from '@/components/app-text';
 import { Badge } from '@/components/badge';
 import { ErrorState } from '@/components/error-state';
@@ -33,6 +34,8 @@ export function ChatsScreen() {
   const [pulling, setPulling] = useState(false);
   const waitingMap = useMemo(() => waiting.data ?? new Map<string, number>(), [waiting.data]);
   const rows = useMemo(() => chatRows(boot.data, waitingMap, filter), [boot.data, waitingMap, filter]);
+  // A node at work in a chat: its row says "Working…" (DESIGN_SPEC §4.2), the same as on the web.
+  const busy = useBusyRooms();
   const unread = boot.data ? unreadConversations(boot.data.rooms) : 0;
   // The list's end stays clear of the floating tab bar.
   const floatBottom = useAboveTabBar();
@@ -61,7 +64,8 @@ export function ChatsScreen() {
       <FlashList
         data={boot.data ? rows : []}
         keyExtractor={(row) => row.id}
-        renderItem={({ item }) => <ChatRow row={item} />}
+        renderItem={({ item }) => <ChatRow row={item} busy={busy.has(item.id)} />}
+        extraData={busy}
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{ paddingHorizontal: 14, paddingBottom: floatBottom + space.xl }}
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={pull} tintColor={colors.tx2} />}
@@ -133,13 +137,13 @@ const ROW_FACE = 56;
 const ROW_CLUSTER = 58;
 const ROW_CLUSTER_FACE = 39;
 
-function ChatRow({ row }: { row: ChatRowModel }) {
+function ChatRow({ row, busy }: { row: ChatRowModel; busy: boolean }) {
   const open = useOpenDetail();
   const href = { pathname: '/node/[roomId]', params: { roomId: row.id } } as const;
   // On an iPad the open chat's row stays marked in the list beside it.
   const selected = useIsOpenBeside(href);
   const needs = row.waiting > 0;
-  const label = [row.title, row.unread ? `${row.unread} unread` : null, needs ? 'needs you' : null, row.empty ? null : row.preview, row.time || null].filter(Boolean).join(', ');
+  const label = [row.title, row.unread ? `${row.unread} unread` : null, needs ? 'needs you' : null, busy ? 'working' : row.empty ? null : row.preview, row.time || null].filter(Boolean).join(', ');
   return (
     <Pressable
       accessibilityRole="button"
@@ -172,9 +176,9 @@ function ChatRow({ row }: { row: ChatRowModel }) {
           {row.title}
         </AppText>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 3 }}>
-          {row.locked ? <Icon name="lock" size={12} color={colors.mu} /> : null}
-          <AppText variant="rowPreview" numberOfLines={1} style={{ flex: 1, color: row.empty ? colors.mu2 : colors.mu }}>
-            {row.preview}
+          {row.locked && !busy ? <Icon name="lock" size={12} color={colors.mu} /> : null}
+          <AppText variant="rowPreview" numberOfLines={1} style={{ flex: 1, color: row.empty && !busy ? colors.mu2 : colors.mu }}>
+            {busy ? 'Working…' : row.preview}
           </AppText>
         </View>
       </View>
@@ -185,7 +189,7 @@ function ChatRow({ row }: { row: ChatRowModel }) {
           </AppText>
         ) : row.unread ? (
           <View style={{ marginTop: -1 }}>
-            <Badge count={row.unread} tone="accent" />
+            <UnreadCount count={row.unread} />
           </View>
         ) : row.time ? (
           <AppText variant="caption" color="mu2">
@@ -194,6 +198,17 @@ function ChatRow({ row }: { row: ChatRowModel }) {
         ) : null}
       </View>
     </Pressable>
+  );
+}
+
+/** Node's unread count: Satin Gold, as on the web (DESIGN_SPEC §2.1). */
+function UnreadCount({ count }: { count: number }) {
+  return (
+    <View style={{ minWidth: 22, height: 22, paddingHorizontal: 6, borderRadius: radius.capsule, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center' }}>
+      <AppText variant="meta" style={{ color: colors.onTint, fontWeight: '700', fontVariant: ['tabular-nums'] }}>
+        {count > 99 ? '99+' : count}
+      </AppText>
+    </View>
   );
 }
 

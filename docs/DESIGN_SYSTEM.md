@@ -20,11 +20,12 @@ All in `src/theme`. Never hard-code a colour, radius or font size in a screen.
 | `colors.mu` / `mu2` | `#85858d` / `#5d5d64` | Meta and section labels / placeholders |
 | `colors.line` | 7 % white | Hairlines between rows |
 | `colors.glass` / `glassLine` | 8.5 % / 13 % white | Glass fallback fill and edge |
-| `colors.accent` | `#ff7a3d` orange | **Send and Stop only** |
+| `colors.accent` | `#ff7a3d` orange | **Send and Stop only**, in Agents (Node chats use the chat tint for Send, and ink for Stop) |
 | `colors.amber` | `#f5a524` | **"Needs you" only** (badges, banners, labels) |
 | `colors.leadBg` / `leadText` | gold tint / `#e8c98a` | The "Lead" badge on a crew's lead node (not amber) |
 | `colors.blue` / `green` / `red` / `purple` | status | Working, success / additions, overdue / deletions, done |
-| `colors.bubbleOwn` / `bubbleOwnText` | peach tint | Your bubbles in Node chats |
+| `colors.bubbleOwn` / `bubbleOwnText` | peach tint | The gallery's own bubble. Node chats draw yours in the chat tint |
+| `chatTint(face)`, `tintWash(tint)`, `colors.gold`, `colors.onTint` | node colour or Satin Gold `#D7B56F` | Node chats (`src/theme/tokens.ts`): the colour that means you. In a direct chat the node's own colour, in a crew Satin Gold. Your bubble is the tint at 22 % over black, Send is filled with it (`onTint` arrow). Node's unread counts are Satin Gold |
 | `colors.bubbleNode` / `bubbleAgentOwn` | greys | Node bubbles; your bubbles in Agents threads |
 | `radius` | 6 · 12 · 16 · 18 · 22 · capsule | Rounded corners (use `borderCurve: 'continuous'`) |
 | `space.screen` | 20 | Side padding of every screen |
@@ -78,7 +79,7 @@ Built (in `src/components/`):
 | `Badge` | `badge.tsx` | Amber count / dot (Needs you) or orange (unread) |
 | `Chip` | `chip.tsx` | Glance chips and filter pills |
 | `SectionHeader` | `section-header.tsx` | Uppercase label + right link |
-| `Composer` | `composer.tsx` | Capsule composer: + / text / mic / send or stop. Optional controlled `value`, `canSendEmpty` (attachments ready) and `idleIcon` (`send` draws the dimmed arrow of the Node mockups) |
+| `Composer` | `composer.tsx` | Capsule composer: + / text / mic / send or stop. Optional controlled `value`, `canSendEmpty` (attachments ready) and `idleIcon` (`send` draws the dimmed arrow). `variant="node"` is a Node chat's (DESIGN_SPEC §7): one pill holding `header` (the reply quote, attachment tiles) over the row, 36 pt buttons, Send in the chat `tint`, Stop in ink with a square, 15 / 22 text up to six lines; with `accessory` (the model chip) the words take the first line and +, the chip and Send sit under them |
 | `LinkList` | `link-list.tsx` | Grouped navigation rows |
 | `NodeFace` | `node-face.tsx` | Skia port of the web face. Nine picker shapes (including gumdrop), eight named colours plus any `#RRGGBB`, eyes dot / happy / sleepy, and the legacy fallbacks (`puff`, `capsule`, `line`, `wide`, `star`, `soft`). States: idle, thinking, working, error, sleeping. `size` is the whole frame: the body fills about 0.56 of it (the web face's camera), where the mockups' placeholder blobs fill about 0.88. `MemberCluster` compensates; a list row or header may need a larger `size` to match a mockup. |
 | `HeaderCapsule` | `header-capsule.tsx` | Thread capsule (name + status dot) and Node chat capsule (name + handle). `leading` replaces the face (a crew's `MemberCluster`) |
@@ -87,12 +88,13 @@ Built (in `src/components/`):
 | `OwnBubble`, `NodeBubble`, `AgentBubble` | `chat-bubble.tsx` | Peach own bubble, node bubble, agent thread bubbles |
 | `ToolCallRow`, `UsedTools` | `tool-call-row.tsx` | One tool line with the wrench, and "Used N tools" (in the gallery only: chats use `TraceRow`) |
 | `StepsSummary` | `steps-summary.tsx` | List glyph, step count, detail, disclosure chevron, and the step still running (in the gallery only: chats use `TraceRow`) |
-| `TraceRow` | `trace-row.tsx` | One short row per run of thinking and tool calls, as the Claude iPhone app: a fitting line icon (a spinner while it runs), muted words ("Read 5 files", "Searched the web", "Worked for 2m 38s"), a red failed count, a chevron. Agents threads and Node chats |
+| `TraceRow` | `trace-row.tsx` | One short row per run of thinking and tool calls, as the Claude iPhone app: a fitting line icon (a spinner while it runs; thinking is a 6 pt dot), muted words ("Read 5 files", "Searched the web", "Worked for 2m 38s"), a red failed count, a chevron. Agents threads (Node chats fold a reply's steps into one "6 steps ›" row above it) |
 | `TraceSheet` | `trace-sheet.tsx` | The run as a vertical timeline in a page sheet with Close: thoughts as bullet lines, each tool call as icon + short title + one line of detail (tap a long one to read it all), notes, a footer line. Loading, error, empty |
 | `trace-model` | `trace-model.ts` | Pure: raw tool names and inputs from every agent and Node's own tools in plain words (`describeTool`), a row's words (`traceLabel`), the sheet's rows (`traceRows`), and an agent program's own lines ("Info: …") taken out of a reply (`splitSystemLines`). Unit tested |
 | `KeyboardRoom` | `keyboard-room.tsx` | A full-screen chat's body kept above the keyboard frame by frame (`react-native-keyboard-controller`'s animation); what `KeyboardAvoidingView` did, without its Reanimated warning |
 | `AllowCard` | `allow-card.tsx` | The ask mark (`ShieldCheck`, muted), command, working directory, Don't allow / Allow |
-| `FileChip` | `file-chip.tsx` | File and PDF chips. Opens through the system share sheet, not in the app |
+| `FileChip` | `file-chip.tsx` | File and PDF chips. Opens through the system share sheet, not in the app. `variant="pill"`: a Node chat's 36 pt capsule (paperclip, name, size) |
+| `FileChangesCard` | `file-changes-card.tsx` | What a node's turn edited, created or deleted on your computer (`kind: files`): "3 files changed", "+12 −4" when the computer counts, the computer; each file with its mark (`fileEdited`, `fileCreated`, `fileDeleted`), name, folder, New or Deleted and its counts, six at first. View only. Pure parts tested |
 | `LinkChip` | `link-chip.tsx` | Inline link |
 | `DatePill` | `date-pill.tsx` | Day marker between messages |
 | `GlanceCard` | `glance-card.tsx` | Pinned tile with a line icon |
@@ -102,10 +104,10 @@ Built (in `src/components/`):
 | `EmptyState` | `empty-state.tsx` | Clear state, with a line icon |
 | `ErrorState` | `error-state.tsx` | Couldn't load, with Try again |
 | `LoadingSkeleton`, `LoadingRows` | `loading-skeleton.tsx` | Pulsing blocks |
-| `MarkdownView` | `markdown-view.tsx` | `marked` lexer to components: headings, paragraphs, lists (ordered, nested, tasks; the marker sits in the item's padding so text wraps like a paragraph), quotes, rules, code (`CodeView` with its language and Copy, scrolls sideways), tables (`markdown-table.tsx`: columns sized to their text and fitted to the width when their words fit, cells wrap, otherwise sideways scroll; Copy, full screen), images (`markdown-image.tsx`: inline at their shape, full screen with pinch to zoom and Share; a path on the agent's computer says so), and Ensemble records (`record-card.tsx`: a page, task or file link shows its title, never its address, and a card after the block; pages and tasks open in Pages, files in the file viewer). Text, links and inline code always wrap. View only. `variant`: `document`, `chat` (the node bubble's size; short links keep the link chip) or `reply` (an agent's answer on the whole canvas). `renderLink` draws a link another way (Node chats: @mention chips, underlined issue numbers); `recordCards={false}` turns the cards off; `streaming` (text still arriving) shows no cards and looks up no titles until it is complete. Pure parts in `markdown-model.ts` |
+| `MarkdownView` | `markdown-view.tsx` | `marked` lexer to components: headings, paragraphs, lists (ordered, nested, tasks; the marker sits in the item's padding so text wraps like a paragraph), quotes, rules, code (`CodeView` in a 12 pt frame with its language and Copy, no Copy while streaming, a diff's added and removed lines washed green and red, scrolls sideways), tables (`markdown-table.tsx`, DESIGN_SPEC §6.2: the header row on the raised grey, columns sized to their text and fitted to the width when their words fit, cells wrap, otherwise sideways scroll; the first 12 rows, then Show all; under it Copy, as Markdown or as CSV, and Full screen, where the header row stays), images (`markdown-image.tsx`: inline at their shape, full screen with pinch to zoom and Share; a path on the agent's computer says so), and Ensemble records (`record-card.tsx`: a page, task or file link shows its title, never its address, and a card after the block; pages and tasks open in Pages, files in the file viewer). Text, links and inline code always wrap. View only. `variant`: `document`, `chat` (the node bubble's size; short links keep the link chip) or `reply` (an agent's answer on the whole canvas). `renderLink` draws a link another way (Node chats: @mention chips, underlined issue numbers); `recordCards={false}` turns the cards off; `streaming` (text still arriving) shows no cards and looks up no titles until it is complete. Pure parts in `markdown-model.ts` |
 | `CodeView` | `code-view.tsx` | `prism-react-renderer`. View only. Shell and diff have no grammar and show as plain mono. Optional `header` (language and Copy), `lineNumbers={false}` and `overflow="scroll"` (lines stay whole and scroll sideways), as a code block in a reply. A whole file needs a virtualised list of lines |
 | `MemberCluster` | `member-cluster.tsx` | A crew's avatar: up to four member faces in the corners of a square (58/39 in Chats, 40/24 in the crew chat header, 120/68 on the crew profile) |
-| `ImageStack` | `image-stack.tsx` | Photos in a chat or thread: up to three cards fanned out, the count and a caption beside them. A card without a picture draws a placeholder. Tapping hands the pictures to the system, never an in-app viewer |
+| `ImageStack`, `ImageGrid` | `image-stack.tsx` | Photos in an Agents thread: up to three cards fanned out, the count and a caption beside them. `ImageGrid`, a Node chat's pictures (DESIGN_SPEC §6.3): one at its shape (at most 260 pt), two to four as 120 pt squares, "+N" past four. Tapping hands the pictures to the system, never an in-app viewer |
 | `ScreenPlaceholder` | `screen-placeholder.tsx` | Stand-in for unbuilt screens |
 | `withHaptic` | `haptic-press.ts` | Wraps a press handler with a subtle haptic (`tap`, or `select` for a choice); undefined stays undefined |
 | `usePullRefresh` | `pull-refresh.ts` | Pull to refresh: the spinner only for the pull, a soft tick when the data is in. `refreshControl={<RefreshControl {...pull} />}` |
@@ -164,7 +166,7 @@ Put a component in `src/components/` only when two screens use it. A piece used 
 9. **Files** is in v1, under More.
 10. **No emoji in the app's own UI.** Page icons, pinned tiles, list rows, headings and empty states use a monochrome line icon from `Icon`, or no icon, as the mockups now show. That includes emoji icons the API sends (a page icon, a pinned card). Emoji typed in a Node chat message, and message reactions, still render: that is the person's content, not the app's chrome.
 
-Colour rules: orange is only for send and stop; amber is only for "Needs you".
+Colour rules: orange is only for send and stop in Agents; a Node chat's colour is its chat tint; amber is only for "Needs you".
 
 ## Copy
 

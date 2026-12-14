@@ -8,6 +8,7 @@ import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useLiveEvents } from '@/api/live-events';
+import { usePendingTurns } from '@/api/node/messages';
 import { queryClient } from '@/api/query-client';
 import { useAuth } from '@/auth/auth-store';
 import { useForgetDataOnSignOut } from '@/auth/sign-out';
@@ -111,6 +112,8 @@ export default function RootLayout() {
 
 function LiveEvents() {
   useLiveEvents();
+  // Node chats: a message waiting for its node is followed up, and ends on time, whichever screen is open.
+  usePendingTurns();
   return null;
 }
 

@@ -2,7 +2,7 @@ import { waitingRooms } from '@/api/node/bootstrap';
 import { mockBootstrap } from '@/mocks/node';
 
 import { chatRows, crewSubtitle, unreadConversations } from './chat-list';
-import { buildTimeline, dayLabel, toolsSummary, type NodeInfo } from './timeline';
+import { buildTimeline, dayLabel, failedTurnRoot, toolsSummary, type NodeInfo } from './timeline';
 
 const NOW = new Date(2026, 11, 4, 10, 0);
 
@@ -123,4 +123,45 @@ test('an approval just before its node reply goes inside that reply', () => {
   expect(items.map((item) => item.type)).toEqual(['day', 'node', 'approval']);
   expect(items[1]).toMatchObject({ showHeader: true, cards: [{ state: 'allowed', message: { id: 'm1' } }] });
   expect(items[2]).toMatchObject({ state: 'pending' });
+});
+
+describe('a failed turn: Retry sends again only the message it was answering', () => {
+  const at = (minutes: number) => new Date(Date.UTC(2026, 11, 4, 10, minutes)).toISOString();
+  const base = { roomId: 'r', authorAccountId: 'me', authorNodeId: null, data: {}, private: false, clientId: null, body: '' };
+  const mine = (id: string, seq: number, minutes: number, extra: object = {}) => ({ ...base, id, seq, authorKind: 'human' as const, kind: 'text', body: 'Open the PR', createdAt: at(minutes), ...extra });
+  const failure = (seq: number, minutes: number, extra: object = {}) => ({ ...base, id: `e${seq}`, seq, authorKind: 'node' as const, authorNodeId: 'n1', kind: 'error', body: 'The model did not answer.', createdAt: at(minutes), ...extra });
+  const reply = (seq: number, minutes: number) => ({ ...base, id: `r${seq}`, seq, authorKind: 'node' as const, authorNodeId: 'n1', kind: 'text', body: 'Done', createdAt: at(minutes) });
+
+  const woke = (nodeId: string | null) => () => nodeId;
+
+  test('the message the failure names, or the one straight before it from the node it woke, within half an hour', () => {
+    expect(failedTurnRoot([mine('m1', 1, 0), failure(2, 1)], 1, 'me', woke('n1'))?.id).toBe('m1');
+    expect(failedTurnRoot([mine('m1', 1, 0), reply(2, 1), failure(3, 2, { rootMessageId: 'm1' })], 2, 'me')?.id).toBe('m1');
+    // Another node's turn, not right after mine, not the newest, too late, offline, or not mine: no Retry.
+    expect(failedTurnRoot([mine('m1', 1, 0), failure(2, 1)], 1, 'me', woke('n2'))).toBeNull();
+    expect(failedTurnRoot([mine('m1', 1, 0), failure(2, 1)], 1, 'me')).toBeNull();
+    expect(failedTurnRoot([mine('m1', 1, 0), reply(2, 1), failure(3, 2)], 2, 'me', woke('n1'))).toBeNull();
+    expect(failedTurnRoot([mine('m1', 1, 0), failure(2, 1), reply(3, 2)], 1, 'me', woke('n1'))).toBeNull();
+    expect(failedTurnRoot([mine('m1', 1, 0), failure(2, 45)], 1, 'me', woke('n1'))).toBeNull();
+    expect(failedTurnRoot([mine('m1', 1, 0), failure(2, 1, { data: { type: 'computer_offline' } })], 1, 'me', woke('n1'))).toBeNull();
+    expect(failedTurnRoot([mine('m1', 1, 0, { authorAccountId: 'someone' }), failure(2, 1)], 1, 'me', woke('n1'))).toBeNull();
+  });
+
+  test('a failure naming its message: only the newest such failure, and none once I wrote again (the resend)', () => {
+    const named = [mine('m1', 1, 0), failure(2, 1, { rootMessageId: 'm1' }), failure(3, 2, { rootMessageId: 'm1' })];
+    expect(failedTurnRoot(named, 1, 'me')).toBeNull();
+    expect(failedTurnRoot(named, 2, 'me')?.id).toBe('m1');
+    expect(failedTurnRoot([...named, mine('m4', 4, 3)], 2, 'me')).toBeNull();
+  });
+
+  test('a file-tracking warning after a turn that went through is a quiet line; an empty files card is not drawn', () => {
+    const items = buildTimeline(
+      [mine('m1', 1, 0), reply(2, 1), failure(3, 2, { data: { type: 'file_tracking' } }), { ...reply(4, 3), id: 'f4', kind: 'files', body: '', data: { sources: [] } }] as never,
+      [],
+      new Map(),
+      'me',
+      NOW,
+    );
+    expect(items.map((item) => item.type)).toEqual(['day', 'own', 'node', 'system']);
+  });
 });

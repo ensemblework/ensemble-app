@@ -306,7 +306,76 @@ const swe2Messages: NodeMessage[] = [
   }),
 ];
 
+/** TechLead's direct chat: a reply with steps, a table and a code block, the files its turn changed, and a turn that failed. */
+const techleadMessages: NodeMessage[] = [
+  fromMe(ROOM.techlead, '2026-11-20T10:02:00', 'Why is the import test flaky? Fix it if you can.'),
+  fromNode(
+    NODES.techlead,
+    ROOM.techlead,
+    '2026-11-20T10:04:00',
+    [
+      'The test reads the clock twice, so a run that crosses a second boundary fails. I pinned the clock and the test now passes 200 times in a row.',
+      '',
+      '| Run | Before | After |',
+      '| --- | ---: | ---: |',
+      '| Local, 200 times | 7 failed | 0 failed |',
+      '| CI, 50 times | 2 failed | 0 failed |',
+      '| Duration | 41 s | 39 s |',
+      '',
+      '```diff',
+      '-  const started = Date.now();',
+      '+  const started = clock.now();',
+      '   await importFile(path);',
+      '-  expect(Date.now() - started).toBeLessThan(1000);',
+      '+  expect(clock.now() - started).toBeLessThan(1000);',
+      '```',
+    ].join('\n'),
+    {
+      turnId: 'turn-tl1',
+      tools: [
+        tool('tl1', 'Read', 'apps/hub-api/src/imports/import.test.ts'),
+        tool('tl2', 'Bash', 'pnpm test --filter import'),
+        tool('tl3', 'Edit', 'apps/hub-api/src/imports/import.test.ts'),
+        tool('tl4', 'Write', 'apps/hub-api/src/imports/fake-clock.ts'),
+        tool('tl5', 'Bash', 'pnpm test --filter import --repeat 200'),
+        tool('tl6', 'Bash', 'pnpm lint', 'failed'),
+      ],
+    },
+  ),
+  message(ROOM.techlead, '2026-11-20T10:04:10', {
+    authorKind: 'node',
+    authorNodeId: NODES.techlead.id,
+    kind: 'files',
+    body: '',
+    private: true,
+    data: {
+      deviceId: 'dev-mac',
+      sources: [
+        {
+          fileId: 'f1',
+          path: 'apps/hub-api/src/imports/import.test.ts',
+          folder: '~/code/ensemble',
+          added: 2,
+          removed: 2,
+          diff: '@@ -12,6 +12,6 @@\n-  const started = Date.now();\n+  const started = clock.now();\n   await importFile(path);\n-  expect(Date.now() - started).toBeLessThan(1000);\n+  expect(clock.now() - started).toBeLessThan(1000);',
+        },
+        { fileId: 'f2', path: 'apps/hub-api/src/imports/fake-clock.ts', folder: '~/code/ensemble', created: true, added: 18, removed: 0 },
+        { fileId: 'f3', path: 'apps/hub-api/src/imports/old-timer.ts', folder: '~/code/ensemble', deleted: true, added: 0, removed: 12 },
+      ],
+    },
+  }),
+  fromMe(ROOM.techlead, '2026-11-20T10:06:00', 'Great. Now open the pull request.'),
+  message(ROOM.techlead, '2026-11-20T10:06:40', {
+    authorKind: 'node',
+    authorNodeId: NODES.techlead.id,
+    kind: 'error',
+    body: 'TechLead couldn’t finish: the model did not answer.',
+    private: true,
+  }),
+];
+
 const MESSAGES: Record<string, NodeMessage[]> = {
+  [ROOM.techlead]: techleadMessages,
   [ROOM.swe1]: swe1Messages,
   [ROOM.swe2]: swe2Messages,
   [ROOM.researcher]: researcherMessages,
