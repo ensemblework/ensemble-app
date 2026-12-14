@@ -213,7 +213,7 @@ export function ChatScreen({ roomId }: { roomId: string }) {
         actions.push({
           key: pinned ? 'unpin' : 'pin',
           label: pinned ? 'Unpin' : 'Pin',
-          icon: 'pin',
+          icon: pinned ? 'unpin' : 'pin',
           onPress: () =>
             setPin(
               { messageId: message.id, pinned: !pinned },

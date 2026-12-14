@@ -89,6 +89,7 @@ import Pen from 'lucide-react-native/icons/pen';
 import PenLine from 'lucide-react-native/icons/pen-line';
 import Pencil from 'lucide-react-native/icons/pencil';
 import Pin from 'lucide-react-native/icons/pin';
+import PinOff from 'lucide-react-native/icons/pin-off';
 import Play from 'lucide-react-native/icons/play';
 import Plug from 'lucide-react-native/icons/plug';
 import Plus from 'lucide-react-native/icons/plus';
@@ -231,6 +232,7 @@ const ICONS = {
   scrollDown: { lu: ArrowDown, sf: 'arrow.down', md: 'arrow-downward' }, // round jump-to-latest button over a chat
   reply: { lu: Reply, sf: 'arrowshape.turn.up.left', md: 'reply' }, // message menu: Reply
   pin: { lu: Pin, sf: 'pin', md: 'push-pin' }, // message menu: Pin
+  unpin: { lu: PinOff, sf: 'pin.slash', md: 'push-pin' }, // message menu: Unpin
   trash: { lu: Trash2, sf: 'trash', md: 'delete-outline' }, // message menu: Delete (own messages); also Delete crew (node-create)
   quickLook: { lu: Eye, sf: 'eye', md: 'visibility' }, // native document sheet: Quick Look; also Files (more-settings)
   download: { lu: Download, sf: 'square.and.arrow.down', md: 'file-download' }, // native document sheet: Save to Files; also Export as Markdown (node-create) and Files (more-settings)
@@ -251,7 +253,7 @@ const ICONS = {
   crown: { lu: Crown, sf: 'crown', md: 'workspace-premium' }, // "Lead" badge on a crew member; member menu: Make lead
   removePerson: { lu: UserRoundMinus, sf: 'person.badge.minus', md: 'person-remove' }, // member menu: Remove
   checkbox: { lu: Square, sf: 'square', md: 'check-box-outline-blank' }, // Create crew "Your nodes" multi-select; also an open to-do on a page (pages)
-  thinking: { lu: Gauge, sf: 'brain', md: 'psychology' }, // node profile Thinking row (low, medium, high)
+  thinking: { lu: Gauge, sf: 'gauge.medium', md: 'speed' }, // node profile Thinking row (low, medium, high)
 
   // pages
   checkboxChecked: { lu: SquareCheck, sf: 'checkmark.square', md: 'check-box' }, // a done to-do on a page
@@ -311,7 +313,7 @@ const ICONS = {
   draw: { lu: PenLine, sf: 'pencil.tip.crop.circle', md: 'draw' },
   inkPen: { lu: Pen, sf: 'pencil.tip', md: 'create' },
   highlighter: { lu: Highlighter, sf: 'highlighter', md: 'border-color' },
-  eraser: { lu: Eraser, sf: 'eraser', md: 'auto-fix-normal' },
+  eraser: { lu: Eraser, sf: 'eraser', md: 'format-color-reset' },
   lasso: { lu: Lasso, sf: 'lasso', md: 'gesture' },
   // the pen bar's menu (src/screens/pages/page-ink-tools.tsx)
   inkBackground: { lu: Grid3x3, sf: 'square.grid.3x3', md: 'grid-on' },
@@ -323,7 +325,7 @@ const ICONS = {
   dockRight: { lu: PanelRight, sf: 'rectangle.righthalf.inset.filled', md: 'border-right' },
   fingerDraw: { lu: Pointer, sf: 'hand.point.up.left', md: 'touch-app' },
   pencilTypes: { lu: Type, sf: 'textformat', md: 'text-fields' },
-  eraserParts: { lu: Eraser, sf: 'eraser.line.dashed', md: 'auto-fix-normal' },
+  eraserParts: { lu: Eraser, sf: 'eraser.line.dashed', md: 'format-color-reset' },
 } as const satisfies Record<string, { lu: LucideIcon | ComponentType<GlyphProps>; fill?: true; sf: SFSymbol; md: MaterialName }>;
 
 export type IconName = keyof typeof ICONS;
@@ -342,7 +344,7 @@ export function symbolName(name: IconName): SFSymbol {
 /** Lucide's stroke in its 24-unit box: Hub's 1.8, the same for every icon. */
 const STROKE = 1.8;
 
-export function Icon({ name, size = 22, color = colors.tx }: Props) {
+export function Icon({ name, size = 22, color = colors.mu }: Props) {
   const icon: { lu: LucideIcon | ComponentType<GlyphProps>; fill?: boolean } = ICONS[name];
   const Glyph = icon.lu as ComponentType<GlyphProps>;
   return <Glyph size={size} color={color} strokeWidth={STROKE} fill={icon.fill ? color : 'none'} />;

@@ -140,7 +140,7 @@ export function GroupHeader({ title, count, tone, detail, icon, onPress }: { tit
         <AppText variant="callout" style={{ color: amber ? colors.amber : colors.mu2 }}>
           {count}
         </AppText>
-        {onPress ? <Icon name="chevronRight" size={13} color={colors.amber} /> : null}
+        {onPress ? <Icon name="chevronRight" size={13} color={colors.mu} /> : null}
       </View>
     </Pressable>
   );

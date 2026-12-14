@@ -264,7 +264,7 @@ export function FormError({ text }: { text: string | null | undefined }) {
 export function LeadBadge() {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, height: 22, paddingHorizontal: 8, borderRadius: radius.capsule, backgroundColor: colors.leadBg }}>
-      <Icon name="crown" size={12} color={colors.leadText} />
+      <Icon name="crown" size={12} color={colors.mu} />
       <AppText variant="time" style={{ color: colors.leadText, fontWeight: '700' }}>
         Lead
       </AppText>

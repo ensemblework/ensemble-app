@@ -74,7 +74,7 @@ type Props = {
   size: number;
   /** Small dot at the bottom right: amber = needs you, blue = working, purple = done. */
   status?: Status;
-  /** `routine` draws a clock instead of an agent (a routine's change waiting for Apply). */
+  /** `routine` draws the routine mark (Repeat) instead of an agent (a routine's change waiting for Apply). */
   kind?: 'agent' | 'routine';
   /** Spoken name; leave out where the row already says which agent it is. */
   accessibilityLabel?: string;
@@ -128,7 +128,7 @@ export function AgentLogo({ engine, size, status, kind = 'agent', accessibilityL
           justifyContent: 'center',
           overflow: 'hidden',
         }}>
-        {kind === 'routine' ? <Icon name="clock" size={size * 0.45} color={colors.tx} /> : <AgentGlyph engine={engine} size={glyph} />}
+        {kind === 'routine' ? <Icon name="routine" size={size * 0.45} color={colors.tx} /> : <AgentGlyph engine={engine} size={glyph} />}
       </View>
       {status ? (
         <View

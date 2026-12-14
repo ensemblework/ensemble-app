@@ -33,12 +33,15 @@ const shapes = iconNode.map(([tag, attrs]) => `<${tag} ${attributes(attrs)}/>`).
 const out = resolve(root, 'assets/images/node-tab.png');
 /** 27 pt, the Agents tab icon's box. React Native picks the @2x / @3x file for the screen. */
 const POINTS = 27;
+/** Lucide's 24-unit box drawn at 23 pt in the middle of it, so the glyph weighs about what the Agents knot does. */
+const GLYPH_POINTS = 23;
+const pad = (24 * (POINTS / GLYPH_POINTS) - 24) / 2;
 /** The stroke in Lucide's 24-unit box: the app's 1.8, a touch heavier so it sits with the system's tab symbols. */
 const STROKE = 2;
 for (const scale of [1, 2, 3]) {
   const size = POINTS * scale;
   // White on clear: a template image keeps only the shape and takes the tab bar's tint.
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="${STROKE}" stroke-linecap="round" stroke-linejoin="round">${shapes}</svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="${-pad} ${-pad} ${24 + 2 * pad} ${24 + 2 * pad}" fill="none" stroke="#fff" stroke-width="${STROKE}" stroke-linecap="round" stroke-linejoin="round">${shapes}</svg>`;
   const bytes = await sharp(Buffer.from(svg)).png().toBuffer();
   const file = scale === 1 ? out : out.replace(/\.png$/, `@${scale}x.png`);
   writeFileSync(file, bytes);

@@ -357,7 +357,7 @@ export function ApplyCard({ item, error, onApply, onDismiss }: { item: ApplyItem
   const earlier = applyError(item);
   return (
     <CardShell>
-      <CardHead mark={<AgentMark agent={null} icon="clock" />} title={item.title} meta={metaLine(['Waiting for Apply', applyArea(item)])} />
+      <CardHead mark={<AgentMark agent={null} icon="routine" />} title={item.title} meta={metaLine(['Waiting for Apply', applyArea(item)])} />
       <Ask>{summary}</Ask>
       <View style={{ flexDirection: 'row', gap: space.sm, marginTop: 13 }}>
         <PillButton grow label="Dismiss" accessibilityLabel={`Dismiss ${summary}`} onPress={onDismiss} />

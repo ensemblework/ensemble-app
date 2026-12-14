@@ -97,7 +97,7 @@ export function NodeProfileScreen({ nodeId }: { nodeId: string }) {
             />
             <View style={{ gap: 12 }}>
               <RowGroup>
-                <ProfileRow first icon="clock" label="Routines" value={routines.isError ? undefined : routines.data ? String(nodeRoutineCount(routines.data, node.id)) : undefined} busy={routines.isPending} />
+                <ProfileRow first icon="routine" label="Routines" value={routines.isError ? undefined : routines.data ? String(nodeRoutineCount(routines.data, node.id)) : undefined} busy={routines.isPending} />
                 <ProfileRow icon="document" label="Instructions" value={firstLine(node.charter) || 'None yet'} onPress={() => edit('instructions')} accessibilityHint="Opens Edit" />
                 <ActionMenu
                   stretch
