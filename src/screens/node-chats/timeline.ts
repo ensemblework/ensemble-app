@@ -47,9 +47,12 @@ export function clockTime(iso: string): string {
 
 const author = (message: ChatMessage) => (message.authorKind === 'node' ? `node:${message.authorNodeId}` : message.authorKind === 'human' ? `human:${message.authorAccountId}` : 'system');
 
-/** Whether a message is drawn in the timeline at all. Cards inside a plan card are not. */
+/**
+ * Whether a message is drawn in the timeline at all. A plan's run cards are not (the app has no plan card), but a
+ * plan step's question to its owner is: an ask always shows in its chat until it is answered.
+ */
 export function shownInTimeline(message: ChatMessage): boolean {
-  if (message.planId) return false;
+  if (message.planId && message.kind !== 'approval') return false;
   if (message.kind === 'text' || message.kind === 'approval' || message.kind === 'status' || message.kind === 'error') return true;
   // Runs, plans and other cards show as a line when they say something.
   return message.body.trim().length > 0;

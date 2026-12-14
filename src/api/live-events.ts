@@ -79,6 +79,9 @@ function onStreamEvent(client: QueryClient, event: StreamEvent) {
   applyLiveEvent(client, event.event || 'message', data);
 }
 
+/** Whether this launch has opened the streams before: later openings refetch once open (`resumed`). */
+let streamsOpened = false;
+
 /**
  * Hub and Node streams while the app is signed in and in the foreground.
  * Coming back to the foreground refetches active queries and opens the
@@ -119,6 +122,10 @@ export function useLiveEvents() {
   useEffect(() => {
     if (config.useMocks || !signedIn || !active) return;
     const controller = new AbortController();
+    // Opened again as the app comes back: what happened while the streams were shut (an ask asked or answered) is read
+    // once they are open, so nothing sent between the foreground refetch and the new streams is lost.
+    const resumed = streamsOpened;
+    streamsOpened = true;
     // Loaded on connect so tests of the map do not pull the streaming parser.
     void Promise.all([import('./sse'), import('./query-client')]).then(([{ openEventStream }, { queryClient }]) => {
       if (controller.signal.aborted) return;
@@ -137,6 +144,7 @@ export function useLiveEvents() {
           resumeDrawings();
           refetch();
         },
+        resumed,
         signal: controller.signal,
       });
       // What nodes were doing may have changed while the stream was shut: each opening forgets it.
@@ -148,6 +156,7 @@ export function useLiveEvents() {
           forgetStatuses(queryClient);
           refetch();
         },
+        resumed,
         signal: controller.signal,
       });
     });

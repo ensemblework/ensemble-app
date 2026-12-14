@@ -101,8 +101,9 @@ export function usePendingDecisions() {
     // Mock mode: the fixtures less what this session answered (`decisions-mock.ts`).
     queryFn: ({ signal }) => (config.useMocks ? Promise.resolve(mockPendingDecisions()) : fetchPendingDecisions(signal)),
     select: answering.length > 0 ? (rows: Decision[]) => rows.filter((row) => !answering.includes(row.id)) : undefined,
-    // The web polls Needs me every 30 s as well as listening to live events.
+    // The web polls Needs me every 30 s as well as listening to live events. Opening Needs me always reads it again.
     refetchInterval: config.useMocks ? false : 30_000,
+    staleTime: config.useMocks ? Infinity : 0,
   });
 }
 
@@ -171,9 +172,10 @@ export function useDecide() {
       // shows the answer (`threadKeys.details()`, `nodeKeys.messages`; those modules import this file).
       // Mock mode: they read the same store.
       void client.invalidateQueries({ queryKey: ['threads', 'detail'] });
+      // The open chat reads its cards again, so the one answered here settles even before its own update arrives.
+      void client.invalidateQueries({ queryKey: ['node', 'messages'] });
       if (config.useMocks) {
         void client.invalidateQueries({ queryKey: ['threads'] });
-        void client.invalidateQueries({ queryKey: ['node', 'messages'] });
         return;
       }
       if (client.isMutating({ mutationKey: decideKey }) > 1) return;

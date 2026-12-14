@@ -96,3 +96,74 @@ test('a failed connect refetches on the next open', async () => {
   expect(opens).toBe(2);
   expect(refetches).toBe(1);
 });
+
+test('a stream that says nothing for too long is opened again, and that open refetches', async () => {
+  const controller = new AbortController();
+  let opens = 0;
+  let cancelled = 0;
+  const refetches: number[] = [];
+  await runEventStream(
+    {
+      path: '/api/node/events',
+      onEvent: () => undefined,
+      onReconnect: () => {
+        refetches.push(opens);
+        controller.abort();
+      },
+      signal: controller.signal,
+    },
+    {
+      apiUrl: 'https://api.example',
+      token: () => 'ens_test',
+      quietMs: 30,
+      wait: async () => undefined,
+      openParser: () => ({ feed: () => undefined }),
+      fetch: async () => {
+        opens += 1;
+        // A half-open socket: headers came, then nothing, until the watchdog cancels the read.
+        let release: (value: { done: boolean }) => void = () => undefined;
+        return {
+          ok: true,
+          status: 200,
+          body: {
+            getReader: () => ({
+              read: () => new Promise<{ done: boolean }>((resolve) => (release = resolve)),
+              cancel: async () => {
+                cancelled += 1;
+                release({ done: true });
+              },
+            }),
+          },
+        };
+      },
+    },
+  );
+  expect(opens).toBe(2);
+  expect(cancelled).toBe(1);
+  expect(refetches).toEqual([2]);
+});
+
+test('streams opened again as the app comes back refetch on their first open', async () => {
+  const controller = new AbortController();
+  const refetches: number[] = [];
+  await runEventStream(
+    {
+      path: '/api/node/events',
+      onEvent: () => undefined,
+      onReconnect: () => {
+        refetches.push(1);
+        controller.abort();
+      },
+      resumed: true,
+      signal: controller.signal,
+    },
+    {
+      apiUrl: 'https://api.example',
+      token: () => 'ens_test',
+      wait: async () => undefined,
+      openParser: () => ({ feed: () => undefined }),
+      fetch: async () => ({ ok: true, status: 200, body: bodyFrom('') as never }),
+    },
+  );
+  expect(refetches).toEqual([1]);
+});

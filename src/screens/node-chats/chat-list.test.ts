@@ -77,6 +77,7 @@ test('the timeline groups runs, marks days, and shows drafts last', () => {
       msg('m4', at(4), { kind: 'approval', data: { status: 'approved' } }),
       msg('m5', at(5), { authorKind: 'system', authorNodeId: null, kind: 'status' }),
       msg('m6', at(6), { planId: 'p1' }),
+      msg('m6q', at(6), { planId: 'p1', kind: 'approval', data: { type: 'run_decision', status: 'pending' } }),
       msg('m7', at(0, 9, 1)),
     ],
     [{ id: 'turn:t', roomId: 'r', nodeId: 'n', pending: true, text: 'Writ', tools: [] }],
@@ -84,7 +85,8 @@ test('the timeline groups runs, marks days, and shows drafts last', () => {
     'me',
     NOW,
   );
-  expect(items.map((item) => item.type)).toEqual(['day', 'own', 'node', 'node', 'approval', 'system', 'day', 'node', 'draft']);
+  // A plan's run card (m6) is left out; a plan step's question (m6q) stays in the chat until it is answered.
+  expect(items.map((item) => item.type)).toEqual(['day', 'own', 'node', 'node', 'approval', 'system', 'approval', 'day', 'node', 'draft']);
   const [, own, first, second] = items;
   expect(own).toMatchObject({ showTime: true });
   expect(first).toMatchObject({ showHeader: true, tail: false });

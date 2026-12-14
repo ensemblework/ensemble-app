@@ -43,6 +43,7 @@ import { colors, radius, size, space } from '@/theme';
 import { haptics } from '@/utils/haptics';
 
 import { useActionSheet } from './action-sheet';
+import { AskStrip, waitingAsks } from './ask-strip';
 import { AttachmentRow, useAttachments } from './attachments';
 import { crewSubtitle } from './chat-list';
 import { FOLLOW_WITHIN, indexOfMessage, newestFirst, showsJump } from './chat-scroll';
@@ -124,6 +125,9 @@ export function ChatScreen({ roomId }: { roomId: string }) {
   const list = messages.data?.messages;
   // The messages laid out. Replies still streaming are added by the list itself, so a new word re-renders only that.
   const messageItems = useMemo(() => buildTimeline(list ?? [], [], nodes, meId), [list, nodes, meId]);
+  // The questions waiting for me here: the strip above the composer takes the chat to each.
+  const answeredHere = useLocalAnswers((s) => s.byCard);
+  const asks = useMemo(() => waitingAsks(messageItems, meId, answeredHere), [messageItems, meId, answeredHere]);
 
   const insets = useSafeAreaInsets();
   const client = useQueryClient();
@@ -354,6 +358,7 @@ export function ChatScreen({ roomId }: { roomId: string }) {
                 Verify your email in Ensemble to talk to nodes.
               </AppText>
             ) : null}
+            <AskStrip asks={asks} onShow={(messageId) => navigation.setParams({ focus: messageId } as never)} />
             {replyTo ? <ReplyChip title={`Replying to ${replyTo.who}`} excerpt={replyTo.excerpt} onClose={() => setReplyTo(null)} /> : null}
             {attachments.items.length ? <AttachmentRow items={attachments.items} onRemove={attachments.remove} onRetry={attachments.retry} /> : null}
             <ChatComposer
