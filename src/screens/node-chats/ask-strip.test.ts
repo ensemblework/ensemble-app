@@ -1,4 +1,4 @@
-import { askLine, waitingAsks } from './ask-strip';
+import { askLine, waitingAsks } from './ask-strip-model';
 import { buildTimeline, type NodeInfo } from './timeline';
 
 const node: NodeInfo = { id: 'n', name: 'Researcher', handle: 'researcher', face: {} };

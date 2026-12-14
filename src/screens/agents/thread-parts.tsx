@@ -3,7 +3,7 @@ import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { router } from 'expo-router';
 import { useEffect } from 'react';
-import { Alert, Linking, Pressable, TextInput, View } from 'react-native';
+import { Alert, Linking, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 
 import { turnFileText, type ChangedFile, type TurnFile } from '@/api/hub/threads';
@@ -231,7 +231,7 @@ export function AskCard({ view, agent, onAnswer }: { view: AskView; agent: strin
   if (view.approveOn) {
     // The computer answers this kind only on itself: say where, offer nothing that would be refused.
     return (
-      <View style={{ padding: 16, gap: 10, borderRadius: radius.ask, backgroundColor: colors.stepsBg, borderWidth: 1, borderColor: colors.amberLine, borderCurve: 'continuous' }}>
+      <View style={{ padding: 16, gap: 10, borderRadius: radius.lg, backgroundColor: colors.s1, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, borderCurve: 'continuous' }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Icon name="ask" size={16} color={colors.mu} />
           <AppText variant="callout" style={{ flex: 1, color: colors.tx, fontWeight: '600' }}>{`${agent} needs you on ${view.approveOn}`}</AppText>
@@ -266,7 +266,7 @@ export function AskCard({ view, agent, onAnswer }: { view: AskView; agent: strin
     );
   }
   return (
-    <View style={{ padding: 16, gap: 12, borderRadius: radius.ask, backgroundColor: colors.stepsBg, borderWidth: 1, borderColor: colors.amberLine, boxShadow: `0 0 0 4px ${colors.amberGlow}`, borderCurve: 'continuous' }}>
+    <View style={{ padding: 16, gap: 12, borderRadius: radius.lg, backgroundColor: colors.s1, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, borderCurve: 'continuous' }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <Icon name="ask" size={16} color={colors.mu} />
         <AppText variant="callout" style={{ flex: 1, color: colors.tx, fontWeight: '600' }}>{`${agent} asks`}</AppText>

@@ -1,5 +1,5 @@
-import { useMemo, useState, type ReactNode } from 'react';
-import { Alert, Pressable, View } from 'react-native';
+import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+import { Alert, Pressable, StyleSheet, View } from 'react-native';
 
 import type { Decision, DecideBody } from '@/api/hub/decisions';
 import { decisionView } from '@/api/hub/decisions-view';
@@ -67,10 +67,15 @@ export function ApprovalCard({ card, node }: { card: ApprovalCardItem; node: Nod
 
 type CardProps = { message: ChatMessage; state: 'pending' | 'allowed' | 'denied'; node: NodeInfo | null; mine: boolean };
 
-/** The card's frame: amber while it needs you, green once allowed, quiet otherwise. */
-function Frame({ state, working = false, children, label }: { state: CardProps['state']; working?: boolean; children: ReactNode; label?: string }) {
-  const allowed = state === 'allowed';
-  const asking = state === 'pending' && !working;
+/**
+ * The card's frame (DESIGN_SPEC §5.2): a surface and a hairline, the same in every state. Colour is only in its marks
+ * ("Needs you", the state mark), never on the edge.
+ */
+/** Set around a card shown inside the strip above the composer: the strip is its frame. */
+export const InStrip = createContext(false);
+
+function Frame({ children, label }: { state: CardProps['state']; working?: boolean; children: ReactNode; label?: string }) {
+  const strip = useContext(InStrip);
   return (
     <View
       accessible={Boolean(label)}
@@ -81,11 +86,11 @@ function Frame({ state, working = false, children, label }: { state: CardProps['
         gap: 8,
         padding: 10,
         paddingVertical: 8,
-        borderRadius: radius.md,
+        borderRadius: radius.lg,
         borderCurve: 'continuous',
-        borderWidth: 1,
-        backgroundColor: allowed ? colors.approvalBg : asking ? colors.amberGlow : colors.s1,
-        borderColor: allowed ? colors.approvalLine : asking ? colors.amberLine : colors.line,
+        borderWidth: strip ? 0 : StyleSheet.hairlineWidth,
+        backgroundColor: strip ? 'transparent' : colors.s1,
+        borderColor: colors.line,
       }}>
       {children}
     </View>

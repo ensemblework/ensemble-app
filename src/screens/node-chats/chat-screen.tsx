@@ -43,7 +43,8 @@ import { colors, radius, size, space } from '@/theme';
 import { haptics } from '@/utils/haptics';
 
 import { useActionSheet } from './action-sheet';
-import { AskStrip, waitingAsks } from './ask-strip';
+import { AskStrip } from './ask-strip';
+import { waitingAsks } from './ask-strip-model';
 import { AttachmentRow, useAttachments } from './attachments';
 import { crewSubtitle } from './chat-list';
 import { FOLLOW_WITHIN, indexOfMessage, newestFirst, showsJump } from './chat-scroll';
@@ -358,7 +359,7 @@ export function ChatScreen({ roomId }: { roomId: string }) {
                 Verify your email in Ensemble to talk to nodes.
               </AppText>
             ) : null}
-            <AskStrip asks={asks} onShow={(messageId) => navigation.setParams({ focus: messageId } as never)} />
+            <AskStrip asks={asks} nodes={nodes} />
             {replyTo ? <ReplyChip title={`Replying to ${replyTo.who}`} excerpt={replyTo.excerpt} onClose={() => setReplyTo(null)} /> : null}
             {attachments.items.length ? <AttachmentRow items={attachments.items} onRemove={attachments.remove} onRetry={attachments.retry} /> : null}
             <ChatComposer
