@@ -104,10 +104,15 @@ const SettledSchema = z.object({ message: NodeMessageSchema }).loose();
  * and the Node tab's dot). Answered elsewhere first (409), the room is read
  * again to show how.
  */
+/** A two-answer card's answer on its way (`useSettleApproval`). */
+export const settleKey = ['settle-card'] as const;
+
 export function useSettleApproval(roomId: string) {
   const client = useQueryClient();
   const key = nodeKeys.messages(roomId);
   return useMutation<NodeMessage, Error, { message: NodeMessage; decision: 'approve' | 'discard' }>({
+    // The questions strip keeps a card answered in it while this is on its way (`settleKey`).
+    mutationKey: settleKey,
     mutationFn: async ({ message, decision }) => {
       if (config.useMocks) return mockSettle(message, decision);
       return postSettle(message.id, decision);

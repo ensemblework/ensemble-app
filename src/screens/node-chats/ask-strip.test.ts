@@ -35,9 +35,9 @@ test('the strip lists my questions still waiting here, oldest first, a plan step
   );
   // Answered here a moment ago: it leaves at once, before the server's copy says so.
   const asks = waitingAsks(items, 'me', { c6: { status: 'posted', answeredAt: at(9) } });
-  expect(asks.map((row) => row.id)).toEqual(['c1', 'c3']);
+  expect(asks.map((row) => row.id)).toEqual(['c1', 'c3', 'c5']);
   expect(askLine(asks[1]!)).toBe('Card 3 · Run npm test?');
-  expect(waitingAsks(items, 'me', {}).map((row) => row.id)).toEqual(['c1', 'c3', 'c6']);
+  expect(waitingAsks(items, 'me', {}).map((row) => row.id)).toEqual(['c1', 'c3', 'c5', 'c6']);
 });
 
 test('the strip counts what Ensemble\'s Needs me counts: not a card whose answer is being carried out', () => {
@@ -57,23 +57,45 @@ test('the strip counts what Ensemble\'s Needs me counts: not a card whose answer
   expect(waitingAsks(items, 'me', {}).map((row) => row.id)).toEqual(['c2', 'c3', 'c6']);
 });
 
-test('the strip also lists questions not loaded here, and runs waiting with no card; a card the feed no longer lists is read again', () => {
-  const loaded = [card(5, { type: 'post', status: 'pending' }), card(7, { type: 'run_decision', status: 'pending', jobId: 'job-7' })];
+const decision = (id: string, jobId: string, extra: object = {}) => ({
+  id,
+  source: 'ensemble',
+  event: 'permission',
+  toolName: 'Bash',
+  title: `Question ${id}`,
+  detail: { jobId },
+  cwd: null,
+  sessionId: jobId,
+  canAnswer: true,
+  status: 'pending',
+  requestedAt: at(1),
+  expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+  ...extra,
+});
+const run = (jobId: string) => ({ roomId: 'r', status: 'waiting_approval', jobId, messageId: `run-${jobId}` });
+
+test('the strip also lists questions not loaded here, and a run\'s question Needs me lists with no card here; a card the feed no longer lists is read again', () => {
+  const loaded = [card(5, { type: 'post', status: 'pending' }), card(7, { type: 'run_decision', status: 'pending', jobId: 'job-7', decisionId: 'd7' })];
   const activity = {
-    approvals: [
-      { ...card(2, { type: 'tools', status: 'pending' }), id: 'old' },
-      { ...card(3, { type: 'tools', status: 'pending' }), id: 'elsewhere', roomId: 'other' },
-      loaded[1]!,
-    ],
-    runs: [
-      { roomId: 'r', status: 'waiting_approval', jobId: 'job-7', messageId: 'run-7' },
-      { roomId: 'r', status: 'waiting_approval', jobId: 'job-9', messageId: 'run-9', title: 'Deploy the docs' },
-      { roomId: 'r', status: 'running', jobId: 'job-8', messageId: 'run-8' },
-    ],
+    approvals: [{ ...card(2, { type: 'tools', status: 'pending' }), id: 'old' }, { ...card(3, { type: 'tools', status: 'pending' }), id: 'elsewhere', roomId: 'other' }, loaded[1]!],
+    runs: [run('job-7'), run('job-8'), run('job-9')],
   };
-  const entries = stripEntries({ loaded, activity, roomId: 'r', meId: 'me', local: {} });
+  const decisions = [
+    decision('d7', 'job-7'), // its card is here
+    decision('d8', 'job-8', { detail: { jobId: 'job-8', heldForLead: { nodeId: 'lead', turnId: 't', at: at(1) } } }), // held for the plan's lead: waits on nobody
+    decision('d9', 'job-9'), // no card here: an entry
+    decision('d10', 'job-10'), // not a run of this chat
+  ];
+  const entries = stripEntries({ loaded, loadedIds: new Set(loaded.map((row) => row.id)), activity, decisions, roomId: 'r', meId: 'me', local: {} });
   expect(entries.cards.map((row) => row.id)).toEqual(['old', 'c5', 'c7']);
-  expect(entries.runs).toEqual([{ jobId: 'job-9', title: 'Deploy the docs' }]);
+  expect(entries.decisions.map((row) => row.id)).toEqual(['d9']);
   expect(entries.stale).toEqual(['c5']);
-  expect(stripEntries({ loaded, activity: undefined, roomId: 'r', meId: 'me', local: {} }).stale).toEqual([]);
+  expect(stripEntries({ loaded, loadedIds: new Set(), activity: undefined, decisions: undefined, roomId: 'r', meId: 'me', local: {} }).stale).toEqual([]);
+});
+
+test('a copy loaded here, settled or not, is the truth over a stale activity row; one answered here is not listed', () => {
+  // The feed still lists "old" and "mine" as pending; the chat has "old" answered, and "mine" was answered on this phone.
+  const activity = { approvals: [{ ...card(2, { type: 'tools', status: 'pending' }), id: 'old' }, { ...card(3, { type: 'tools', status: 'pending' }), id: 'mine' }], runs: [] };
+  const entries = stripEntries({ loaded: [], loadedIds: new Set(['old']), activity, decisions: [], roomId: 'r', meId: 'me', local: { mine: { status: 'applying', answeredAt: at(4) } } });
+  expect(entries.cards).toEqual([]);
 });
