@@ -13,3 +13,14 @@ export function helperLabel(count: number): string {
 export function helperChoices(current: number): number[] {
   return [...[...new Set([...HELPER_COUNTS, ...(current > 0 ? [current] : [])])].sort((a, b) => a - b), 0];
 }
+
+/** A count on a settings row, in the web's words: "None" at zero; nothing while it loads or when it failed. */
+export function countLabel(n: number | undefined): string | undefined {
+  if (n === undefined) return undefined;
+  return n === 0 ? 'None' : String(n);
+}
+
+/** "1 node", "5 nodes". */
+export function nodeCount(n: number): string {
+  return `${n} ${n === 1 ? 'node' : 'nodes'}`;
+}

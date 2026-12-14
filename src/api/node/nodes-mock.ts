@@ -168,14 +168,13 @@ export const mockNodeStore = {
       throw new ApiError(409, `Another of your nodes is already @${changes.slug}. Pick another handle.`);
     }
     const { provider, model, autonomy, ...rest } = changes;
-    // As the server today: it keeps the autonomy fields it knows, and drops `permissionMode` (SYSTEM_DESIGN.md §13, S24).
-    const { permissionMode: _dropped, ...kept } = autonomy ?? {};
+    if (autonomy?.permissionMode !== undefined && !['ask', 'review', 'unattended'].includes(autonomy.permissionMode)) throw new ApiError(400, 'Choose ask, review or unattended.');
     const updated: NodeInfo = {
       ...current,
       ...rest,
       ...(rest.name !== undefined ? { name: rest.name.trim() } : {}),
       ...(model !== undefined ? { model, provider: model ? (provider ?? 'included') : null } : {}),
-      ...(autonomy ? { autonomy: { ...current.autonomy, ...kept } } : {}),
+      ...(autonomy ? { autonomy: { ...current.autonomy, ...autonomy } } : {}),
     };
     state = {
       ...state,

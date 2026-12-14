@@ -36,16 +36,41 @@ export function modelValue(models: NodeModels | undefined, pick: ModelPick): str
   return modelFieldLabel(models, pick);
 }
 
-const GROUP_TITLES: Record<string, string> = { included: 'Included', keys: 'Your API keys', plans: 'AI plans on your computers' };
-const GROUP_ORDER = ['included', 'keys', 'plans'];
+type ModelRow = ModelOption & { vendor?: unknown; role?: unknown; relativeCost?: unknown };
+const text = (value: unknown): string | null => (typeof value === 'string' && value.trim() ? value.trim() : null);
 
-/** The options in groups, in the server's order inside each group. */
-export function modelGroups(models: NodeModels | undefined): { key: string; title: string; options: ModelOption[] }[] {
-  const options = models?.options ?? [];
-  const keys = [...GROUP_ORDER, ...new Set(options.map((row) => row.group).filter((group) => !GROUP_ORDER.includes(group)))];
-  return keys
-    .map((key) => ({ key, title: GROUP_TITLES[key] ?? key, options: options.filter((row) => row.group === key) }))
-    .filter((group) => group.options.length > 0);
+export type ModelSection = { key: string; title: string; sub?: string; options: ModelOption[] };
+
+/**
+ * The options in the web's sections (`modelSections` in apps/node-web/lib/models.ts):
+ * "Included with Ensemble" (Everyday, then Step-up), "Your API keys" (one per
+ * vendor), then "Your AI plans on {computer}". Any other group comes last under its own name.
+ */
+export function modelSections(models: NodeModels | undefined): ModelSection[] {
+  const options = (models?.options ?? []) as ModelRow[];
+  const sections: ModelSection[] = [];
+  const included = options.filter((row) => row.group === 'included');
+  const everyday = included.filter((row) => row.role !== 'step-up');
+  const stepUp = included.filter((row) => row.role === 'step-up');
+  if (everyday.length) sections.push({ key: 'included-everyday', title: 'Included with Ensemble', sub: 'Everyday', options: everyday });
+  if (stepUp.length) sections.push({ key: 'included-step-up', title: 'Included with Ensemble', sub: 'Step-up: harder work, more credits', options: stepUp });
+  const keys = new Map<string, ModelOption[]>();
+  for (const row of options.filter((option) => option.group === 'keys')) {
+    const vendor = text(row.vendor) ?? row.provider;
+    keys.set(vendor, [...(keys.get(vendor) ?? []), row]);
+  }
+  for (const [vendor, rows] of keys) sections.push({ key: `keys-${vendor}`, title: 'Your API keys', sub: vendor, options: rows });
+  const plans = new Map<string, ModelOption[]>();
+  for (const row of options.filter((option) => option.group === 'plans')) {
+    const computer = row.computer ?? 'your computer';
+    plans.set(computer, [...(plans.get(computer) ?? []), row]);
+  }
+  for (const [computer, rows] of plans) sections.push({ key: `plans-${computer}`, title: `Your AI plans on ${computer}`, options: rows });
+  const known = new Set(['included', 'keys', 'plans']);
+  for (const group of new Set(options.map((row) => row.group).filter((group) => !known.has(group)))) {
+    sections.push({ key: `other-${group}`, title: group, options: options.filter((row) => row.group === group) });
+  }
+  return sections;
 }
 
 /** A menu row's name: plans say which computer they are on. */
@@ -60,42 +85,30 @@ export function pickedOption(models: NodeModels | undefined, pick: ModelPick): M
   return models?.options.find((row) => row.model === pick.model && (pick.provider === null || row.provider === pick.provider));
 }
 
-/** Plans name the agent they run in, by its engine id. */
-const ENGINE_NAMES: Record<string, string> = {
-  'claude-code': 'Claude Code',
-  codex: 'Codex',
-  'cursor-agent': 'Cursor',
-  cursor: 'Cursor',
-  'copilot-cli': 'Copilot',
-  copilot: 'Copilot',
-  'gemini-cli': 'Gemini CLI',
-  'grok-cli': 'Grok Build',
-  opencode: 'OpenCode',
-};
-
-/** Where a model runs, in two words: "Included", "Your key", or the plan's agent ("Copilot"). */
+/** Where a model runs, in the web's words (`modelSummary`): "Included", "Your key", or the plan's vendor ("Copilot"). */
 export function modelSource(option: Pick<ModelOption, 'group' | 'provider'> & { vendor?: unknown }): string {
   if (option.group === 'included') return 'Included';
   if (option.group === 'keys') return 'Your key';
-  if (typeof option.vendor === 'string' && option.vendor.trim()) return option.vendor.trim();
-  return ENGINE_NAMES[option.provider] ?? option.provider;
+  return text(option.vendor) ?? option.provider;
 }
 
 /** The node profile's Model value, the same on the web: "GPT-6 Luna · Included", "GPT-6.1 · Copilot". */
 export function modelRowValue(models: NodeModels | undefined, pick: ModelPick): string {
   const option = pickedOption(models, pick);
-  const name = modelValue(models, pick);
-  return option ? `${name} · ${modelSource(option)}` : name;
+  if (option) return `${modelValue(models, pick)} · ${modelSource(option)}`;
+  // A model the list does not have: its id, then where it runs as the node says.
+  const name = pick.model ?? 'Default';
+  return `${name} · ${!pick.provider || pick.provider === 'included' ? 'Included' : pick.provider}`;
 }
 
 /**
  * The line under a model in the picker, in the web's words: "Everyday · 1× credits",
  * "Your openai key", "Claude Code on MacBook Pro".
  */
-export function modelDetail(option: ModelOption & { vendor?: unknown; role?: unknown; relativeCost?: unknown }): string {
-  const vendor = typeof option.vendor === 'string' && option.vendor ? option.vendor : null;
+export function modelDetail(option: ModelRow): string {
+  const vendor = text(option.vendor);
   if (option.group === 'keys') return `Your ${vendor ?? option.provider} key`;
-  if (option.group === 'plans') return `${vendor ?? ENGINE_NAMES[option.provider] ?? option.provider}${option.computer ? ` on ${option.computer}` : ''}`;
+  if (option.group === 'plans') return `${vendor ?? option.provider}${option.computer ? ` on ${option.computer}` : ''}`;
   const parts = [option.role === 'step-up' ? 'Step-up' : 'Everyday'];
   if (typeof option.relativeCost === 'number' && option.relativeCost > 0) parts.push(`${option.relativeCost}× credits`);
   return parts.join(' · ');

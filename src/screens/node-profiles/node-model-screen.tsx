@@ -7,7 +7,7 @@ import { AppText } from '@/components/app-text';
 import { Icon } from '@/components/icon';
 import { engineLabel } from '@/screens/agents/agent-mark';
 import { useModelChoices } from '@/screens/node-create/model-field';
-import { defaultOption, modelDetail, modelGroups, shortModelLabel, type ModelPick } from '@/screens/node-create/models';
+import { defaultOption, modelDetail, modelSections, shortModelLabel, type ModelPick } from '@/screens/node-create/models';
 import { FormError } from '@/screens/node-create/ui';
 import { colors, space } from '@/theme';
 import { haptics } from '@/utils/haptics';
@@ -55,23 +55,28 @@ function ModelList({ node }: { node: NodeInfo }) {
   return (
     <View>
       <AppText variant="note" style={{ marginHorizontal: 4, marginTop: space.xs }}>
-        The model this node thinks and talks with. The coding agents it runs on your computer use their own models.
+        The model this node thinks and talks with. The coding agents it runs on your computer use their own models, from your run profile unless you name one.
       </AppText>
-      <GroupTitle title="Default" />
+      <View style={{ height: space.xl }} />
       <RowGroup>
         <ModelRow
           first
-          label={fallback ? `Default (${shortModelLabel(fallback.label)})` : 'Default'}
-          detail="Ensemble picks the model"
+          label={fallback ? `Default · ${shortModelLabel(fallback.label)}` : 'Default'}
+          detail="Included with Ensemble"
           mark={modelEngine(fallback?.model, fallback?.provider)}
           selected={!pick.model}
           busy={saving !== undefined && !saving.model}
           onPress={() => choose({ provider: null, model: null })}
         />
       </RowGroup>
-      {modelGroups(models).map((group) => (
+      {modelSections(models).map((group, index, all) => (
         <View key={group.key}>
-          <GroupTitle title={group.title} />
+          {all[index - 1]?.title === group.title ? <View style={{ height: space.md }} /> : <GroupTitle title={group.title} />}
+          {group.sub ? (
+            <AppText variant="caption" style={{ marginHorizontal: 4, marginBottom: space.xs }}>
+              {group.sub}
+            </AppText>
+          ) : null}
           <RowGroup>
             {group.options.map((option, index) => (
               <ModelRow

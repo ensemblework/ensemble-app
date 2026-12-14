@@ -7,7 +7,7 @@ import { Icon } from '@/components/icon';
 import { colors, radius, space } from '@/theme';
 
 import { ActionMenu, type MenuGroup } from './action-menu';
-import { defaultOption, modelFieldLabel, modelGroups, optionLabel, type ModelPick } from './models';
+import { defaultOption, modelFieldLabel, modelSections, optionLabel, type ModelPick } from './models';
 
 /** The models to offer: the full list once it loads, else the bootstrap's included models. */
 export function useModelChoices(): NodeModels | undefined {
@@ -30,9 +30,9 @@ export function modelMenuGroups(models: NodeModels | undefined, pick: ModelPick,
         },
       ],
     },
-    ...modelGroups(models).map((group) => ({
+    ...modelSections(models).map((group) => ({
       key: group.key,
-      title: group.title,
+      title: group.sub ? `${group.title} · ${group.sub}` : group.title,
       items: group.options.map((option) => ({
         key: `${option.provider}:${option.model}`,
         label: optionLabel(option),

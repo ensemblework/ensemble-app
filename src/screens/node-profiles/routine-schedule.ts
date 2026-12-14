@@ -51,3 +51,12 @@ export function untilLabel(iso: string | null | undefined, now: number = Date.no
   const days = Math.round(hours / 24);
   return days === 1 ? 'tomorrow' : `in ${days} days`;
 }
+
+/** This device's time zone ("Europe/London"), sent with a new routine as the web sends the browser's; UTC when unknown. */
+export function deviceTimeZone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch {
+    return 'UTC';
+  }
+}

@@ -20,8 +20,8 @@ export function useCrewActions(room: NodeRoomInfo | undefined) {
   const deleteCrew = async () => {
     if (!room) return;
     const ok = await confirmAction({
-      title: `Delete ${name}?`,
-      message: 'The crew and its chat are deleted. Its nodes stay. This cannot be undone.',
+      title: room.title ? `Delete the crew “${room.title}”?` : 'Delete this crew?',
+      message: 'Its nodes stay. This cannot be undone.',
       action: 'Delete crew',
       destructive: true,
     });

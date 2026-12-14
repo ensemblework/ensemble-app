@@ -2,9 +2,9 @@ import { THINKING_LEVELS, thinkingOf, type NodeInfo, type NodeModels, type NodeR
 import { mockNodeCreate } from '@/mocks/node-create';
 import { memoryGroups, memoryMarkers } from '@/api/node/memory';
 import { captureKept, captureShow, durationLabel } from '@/api/node/captures';
-import { permissionsOf, readAutonomy, withChanges } from '@/api/node/nodes';
+import { changeSnapshot, permissionsOf, readAutonomy, undoChange, withChanges } from '@/api/node/nodes';
 import { nodePermissionMode, permissionModeTitle } from '@/api/node/permission-mode';
-import { modelDetail, modelFieldLabel, modelGroups, modelRowValue, modelValue, optionLabel, shortModelLabel } from '@/screens/node-create/models';
+import { modelDetail, modelFieldLabel, modelRowValue, modelSections, modelValue, optionLabel, shortModelLabel } from '@/screens/node-create/models';
 
 import { crewNodes, crewSubtitle, firstLine, nodeRoutineCount, yourNodesIn } from './crew-view';
 import { formOf, nodeChanges } from './node-changes';
@@ -55,8 +55,18 @@ describe('models', () => {
     expect(modelFieldLabel(undefined, { provider: null, model: null })).toBe('Default');
   });
 
-  test('groups in order, plans name their computer', () => {
-    expect(modelGroups(models).map((group) => group.title)).toEqual(['Included', 'AI plans on your computers']);
+  test("sections in the web's words and order, plans name their computer", () => {
+    expect(modelSections(models).map((group) => [group.title, group.sub ?? null])).toEqual([
+      ['Included with Ensemble', 'Everyday'],
+      ['Your AI plans on MacBook Pro', null],
+    ]);
+    const more = { ...models, options: [...models.options, { provider: 'included', model: 'big', label: 'Big', group: 'included', role: 'step-up' }, { provider: 'openai', model: 'gpt-6', label: 'GPT-6', group: 'keys', vendor: 'OpenAI' }] };
+    expect(modelSections(more).map((group) => [group.title, group.sub ?? null])).toEqual([
+      ['Included with Ensemble', 'Everyday'],
+      ['Included with Ensemble', 'Step-up: harder work, more credits'],
+      ['Your API keys', 'OpenAI'],
+      ['Your AI plans on MacBook Pro', null],
+    ]);
     expect(optionLabel(models.options[2]!)).toBe('Claude Code on MacBook Pro');
   });
 });
@@ -116,12 +126,28 @@ describe('node settings', () => {
     expect(withChanges({ ...node, model: 'x', provider: 'keys' }, { model: null })).toMatchObject({ model: null, provider: null });
   });
 
-  test('permission mode: the node record first, then this phone, else Review only', () => {
-    expect(nodePermissionMode({ id: 'n1', autonomy: { permissionMode: 'unattended' } }, 'ask')).toBe('unattended');
-    expect(nodePermissionMode({ id: 'n1', permissionMode: 'ask' }, 'unattended')).toBe('ask');
-    expect(nodePermissionMode({ id: 'n1', autonomy: {} }, 'ask')).toBe('ask');
-    expect(nodePermissionMode({ id: 'n1', autonomy: { permissionMode: 'sometimes' } }, null)).toBe('review');
+  test('permission mode: what the node stores, else Review only', () => {
+    expect(nodePermissionMode({ autonomy: { permissionMode: 'unattended' } })).toBe('unattended');
+    expect(nodePermissionMode({ autonomy: {} })).toBe('review');
+    expect(nodePermissionMode({ autonomy: { permissionMode: 'sometimes' } })).toBe('review');
+    expect(nodePermissionMode(undefined)).toBe('review');
     expect(permissionModeTitle('review')).toBe('Review only');
+  });
+
+  test('a failed change puts back only its own fields', () => {
+    const node = { id: 'n1', effort: 'low', autonomy: { computerWork: 'auto', grant: 'read' }, provider: null, model: null } as Record<string, unknown>;
+    // Two saves in flight: Work on your computer, then Posting. The first fails after the second showed.
+    const first = changeSnapshot(node, { autonomy: { computerWork: 'ask' } });
+    const afterFirst = withChanges(node, { autonomy: { computerWork: 'ask' } });
+    const second = changeSnapshot(afterFirst, { autonomy: { sharedRooms: 'auto' } });
+    const afterBoth = withChanges(afterFirst, { autonomy: { sharedRooms: 'auto' } });
+    const firstUndone = undoChange(afterBoth, first);
+    expect(firstUndone.autonomy).toEqual({ computerWork: 'auto', grant: 'read', sharedRooms: 'auto' });
+    // The second fails too: the key it added goes, the rest stays.
+    expect(undoChange(firstUndone, second).autonomy).toEqual({ computerWork: 'auto', grant: 'read' });
+    // A model change puts back its provider with it; other fields are untouched.
+    const model = changeSnapshot(node, { model: 'gpt-6-luna' });
+    expect(undoChange({ ...withChanges(node, { model: 'gpt-6-luna' }), effort: 'high' }, model)).toMatchObject({ model: null, provider: null, effort: 'high' });
   });
 
   test('helpers at once', () => {
@@ -135,7 +161,8 @@ describe('node settings', () => {
     expect(modelRowValue(models, { provider: null, model: null })).toBe('GPT-5 mini · Included');
     expect(modelRowValue(models, { provider: 'included', model: 'gpt-6-luna' })).toBe('GPT-6 Luna · Included');
     expect(modelRowValue(models, { provider: 'claude-code', model: 'claude-code' })).toBe('Claude Code · Claude Code');
-    expect(modelRowValue(models, { provider: 'x', model: 'unknown-model' })).toBe('unknown-model');
+    expect(modelRowValue(models, { provider: 'x', model: 'unknown-model' })).toBe('unknown-model · x');
+    expect(modelRowValue({ ...models, options: models.options.map((row) => ({ ...row, vendor: undefined })) }, { provider: 'claude-code', model: 'claude-code' })).toBe('Claude Code · claude-code');
     expect(modelDetail(models.options[2]!)).toBe('Claude Code on MacBook Pro');
     expect(modelDetail({ ...models.options[0]!, role: 'step-up', relativeCost: 3 })).toBe('Step-up · 3× credits');
     expect(modelDetail({ provider: 'openai', model: 'gpt-6', label: 'GPT-6', group: 'keys' })).toBe('Your openai key');

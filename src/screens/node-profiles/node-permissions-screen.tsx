@@ -1,7 +1,7 @@
 import { View } from 'react-native';
 
 import { permissionsOf, useNodeDirectory, useUpdateNode, type Autonomy, type NodeInfo } from '@/api/node/nodes';
-import { PERMISSION_MODES, useNodePermissionMode, useSetPermissionMode } from '@/api/node/permission-mode';
+import { nodePermissionMode, PERMISSION_MODES, useSetPermissionMode } from '@/api/node/permission-mode';
 import { AppText } from '@/components/app-text';
 import { ActionMenu } from '@/screens/node-create/action-menu';
 import { FormError } from '@/screens/node-create/ui';
@@ -49,7 +49,7 @@ function useSetting(node: NodeInfo) {
 
 function Permissions({ node }: { node: NodeInfo }) {
   const now = permissionsOf(node);
-  const mode = useNodePermissionMode(node);
+  const mode = nodePermissionMode(node);
   const setMode = useSetPermissionMode();
   const work = useSetting(node);
   const files = useSetting(node);
@@ -59,13 +59,16 @@ function Permissions({ node }: { node: NodeInfo }) {
 
   return (
     <View>
-      <GroupTitle title="Agent permissions" />
+      <AppText variant="note" style={{ marginHorizontal: 4, marginTop: space.xs }}>
+        These save as soon as you change them.
+      </AppText>
+      <GroupTitle title="Permission mode" />
       <RowGroup>
         {PERMISSION_MODES.map((option, index) => (
           <ChoiceRow key={option.id} first={index === 0} title={option.title} hint={option.hint} selected={mode === option.id} onPress={() => mode !== option.id && setMode.set(node, option.id)} />
         ))}
       </RowGroup>
-      <GroupNote>How {node.name} treats a tool call and a decision. Review only is the default.</GroupNote>
+      <GroupNote>How this node treats a tool call and a decision. Review only is the default, including for a node that has never chosen. The chat&apos;s model chip changes it too.</GroupNote>
       <FormError text={setMode.error ? `Couldn't save: ${setMode.error.message}` : null} />
 
       <GroupTitle title="Work on your computer" />
@@ -89,22 +92,20 @@ function Permissions({ node }: { node: NodeInfo }) {
       <GroupNote>Requests from other people in a room always wait for you.</GroupNote>
       <FormError text={work.error} />
 
-      <GroupTitle title="Read-only file access" />
+      <View style={{ height: space.xxl }} />
       <RowGroup>
         <View style={{ minHeight: 52, paddingHorizontal: space.lg, paddingVertical: 11, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           <View style={{ flex: 1, gap: 3 }}>
-            <AppText variant="body">Read files on my computer</AppText>
+            <AppText variant="body">Read-only file access</AppText>
             <AppText variant="caption" style={{ lineHeight: 17 }}>
               Read-only, in shared folders and private chats only.
             </AppText>
           </View>
-          <SettingSwitch label="Read files on my computer" value={now.computerFiles} onValueChange={(on) => files.save({ computerFiles: on })} />
+          <SettingSwitch label="Read-only file access" value={now.computerFiles} onValueChange={(on) => files.save({ computerFiles: on })} />
         </View>
       </RowGroup>
       <GroupNote>
-        {now.computerFiles
-          ? `${node.name} may look at files inside the folders your paired computer shares with Ensemble, in chats with just you. It never reads keys, secrets or .git. The computer must allow it: run “ensemble browse on” there.`
-          : 'Off by default.'}
+        {`Off by default. When on, ${node.name} may look at files on your paired computer: read-only, and only inside the folders that computer shares with Ensemble, in chats with just you. It never reads keys, secrets or .git. The computer must allow it: run “ensemble browse on” there.`}
       </GroupNote>
       <FormError text={files.error} />
 
@@ -113,7 +114,7 @@ function Permissions({ node }: { node: NodeInfo }) {
         <ChoiceRow
           first
           title="Ask me first"
-          hint="You approve every message it sends for you."
+          hint="You approve every message it sends for you in a room with other people."
           selected={now.sharedRooms === 'ask'}
           busy={rooms.busy({ sharedRooms: 'ask' })}
           onPress={() => now.sharedRooms !== 'ask' && rooms.save({ sharedRooms: 'ask' })}
@@ -148,7 +149,7 @@ function Permissions({ node }: { node: NodeInfo }) {
       </RowGroup>
       <FormError text={create.error} />
 
-      <GroupTitle title="Helpers at once" />
+      <View style={{ height: space.xxl }} />
       <RowGroup>
         <ActionMenu
           stretch
@@ -164,7 +165,7 @@ function Permissions({ node }: { node: NodeInfo }) {
               })),
             },
           ]}>
-          <ProfileRow first label="Helpers" value={helperLabel(now.helpers)} busy={helpers.busy({ helpers: now.helpers })} chevron />
+          <ProfileRow first label="Helpers at once" value={helperLabel(now.helpers)} busy={helpers.busy({ helpers: now.helpers })} chevron />
         </ActionMenu>
       </RowGroup>
       <GroupNote>Temporary helpers it may have working at the same time. Your account allows twice this in all.</GroupNote>

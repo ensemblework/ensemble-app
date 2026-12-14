@@ -125,9 +125,9 @@ const directory: NodeDirectory = {
 const models: NodeModels = {
   default: 'gpt-5-mini',
   options: [
-    { provider: 'included', model: 'gpt-5-mini', label: 'GPT-5 mini', group: 'included', default: true },
-    { provider: 'included', model: 'gpt-6-luna', label: 'GPT-6 Luna (2026-09-22)', group: 'included', default: false },
-    { provider: 'claude-code', model: 'claude-code', label: 'Claude Code', group: 'plans', computer: 'MacBook Pro', default: false },
+    { provider: 'included', model: 'gpt-5-mini', label: 'GPT-5 mini', group: 'included', default: true, role: 'everyday', relativeCost: 1 },
+    { provider: 'included', model: 'gpt-6-luna', label: 'GPT-6 Luna (2026-09-22)', group: 'included', default: false, role: 'everyday', relativeCost: 2 },
+    { provider: 'claude-code', model: 'claude-code', label: 'Claude Code', group: 'plans', computer: 'MacBook Pro', vendor: 'Claude Code', default: false },
   ],
 };
 

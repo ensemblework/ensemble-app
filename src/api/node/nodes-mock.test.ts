@@ -96,10 +96,11 @@ describe('the chats list follows the store (mock mode)', () => {
 });
 
 describe('node settings (mock store, as the server does them)', () => {
-  test('autonomy merges; the hub drops permissionMode until it keeps it', async () => {
+  test('autonomy merges key by key, the permission mode included; a bad mode is refused', async () => {
     await mockNodeStore.updateNode('n1', { autonomy: { sharedRooms: 'auto' } });
     const node = await mockNodeStore.updateNode('n1', { autonomy: { computerFiles: true, permissionMode: 'ask' } });
-    expect(node.autonomy).toEqual({ sharedRooms: 'auto', computerFiles: true });
+    expect(node.autonomy).toEqual({ sharedRooms: 'auto', computerFiles: true, permissionMode: 'ask' });
+    await expect(mockNodeStore.updateNode('n1', { autonomy: { permissionMode: 'sometimes' } })).rejects.toThrow('Choose ask, review or unattended.');
   });
 
   test('pause and resume', async () => {

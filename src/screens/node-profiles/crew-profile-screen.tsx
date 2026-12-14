@@ -12,6 +12,7 @@ import { FormError } from '@/screens/node-create/ui';
 
 import { useCrewActions } from './crew-actions';
 import { crewNodes, crewSubtitle } from './crew-view';
+import { countLabel, nodeCount } from './node-settings-view';
 import { GroupNote, ProfileError, ProfileGone, ProfileHeader, ProfileLoading, ProfileRow, RowGroup, useHeaderInset } from './profile-ui';
 
 /** A crew in the bootstrap, when this id is one. */
@@ -64,7 +65,7 @@ export function CrewProfileScreen({ roomId }: { roomId: string }) {
                   onPress={mine ? () => router.push({ pathname: '/node/crew/[roomId]/edit', params }) : undefined}
                   accessibilityHint="Opens Edit crew"
                 />
-                <ProfileRow icon="group" label="Members" value={String(nodes.length)} onPress={() => router.push({ pathname: '/node/crew/[roomId]/members', params })} />
+                <ProfileRow icon="group" label="Members" value={nodeCount(nodes.length)} onPress={() => router.push({ pathname: '/node/crew/[roomId]/members', params })} />
                 {mine ? (
                   <ActionMenu
                     stretch
@@ -91,10 +92,10 @@ export function CrewProfileScreen({ roomId }: { roomId: string }) {
                 <ProfileRow
                   icon="routine"
                   label="Routines"
-                  value={routines.data ? String(routines.data.filter((row) => row.roomId === roomId).length) : undefined}
+                  value={countLabel(routines.data?.filter((row) => row.roomId === roomId).length)}
                   onPress={() => router.push({ pathname: '/node/crew/[roomId]/routines', params })}
                 />
-                <ProfileRow icon="pin" label="Pinned messages" value={pinned === undefined ? undefined : String(pinned)} onPress={() => router.push({ pathname: '/node/crew/[roomId]/pinned', params })} />
+                <ProfileRow icon="pin" label="Pinned messages" value={countLabel(pinned)} onPress={() => router.push({ pathname: '/node/crew/[roomId]/pinned', params })} />
               </RowGroup>
               <FormError text={answers.error ? `Couldn't change how the crew answers: ${answers.error.message}` : null} />
             </View>

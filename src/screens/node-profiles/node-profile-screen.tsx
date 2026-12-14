@@ -6,7 +6,7 @@ import { useNodeCaptures } from '@/api/node/captures';
 import { useExportCrew } from '@/api/node/crews';
 import { memoryGroups, useNodeMemories } from '@/api/node/memory';
 import { thinkingOf, useDeleteNode, useNodeDirectory, useNodeRoutines, useUpdateNode, type NodeInfo, type ThinkingLevel } from '@/api/node/nodes';
-import { permissionModeTitle, useNodePermissionMode } from '@/api/node/permission-mode';
+import { nodePermissionMode, permissionModeTitle } from '@/api/node/permission-mode';
 import { AgentGlyph, modelEngine } from '@/components/agent-logo';
 import { readableContent } from '@/components/readable-column';
 import { colors, space } from '@/theme';
@@ -17,6 +17,7 @@ import { FaceSlot, FormError } from '@/screens/node-create/ui';
 
 import { confirmAction, showError } from './confirm';
 import { firstLine, nodeRoutineCount } from './crew-view';
+import { countLabel } from './node-settings-view';
 import { directChatOf } from './pins';
 import { GroupNote, ProfileError, ProfileGone, ProfileHeader, ProfileLoading, ProfileRow, RowGroup, useHeaderInset } from './profile-ui';
 
@@ -27,8 +28,6 @@ export const THINKING: { level: ThinkingLevel; label: string; value: string }[] 
   { level: 'high', label: 'High', value: 'High' },
 ];
 
-/** A count for a row, or nothing while it loads or when it failed (the row still opens). */
-const countOf = (rows: readonly unknown[] | undefined) => (rows ? String(rows.length) : undefined);
 
 /**
  * Node profile: the node's settings, the same nine rows in the same order,
@@ -64,7 +63,7 @@ function NodeSettings({ node }: { node: NodeInfo }) {
   const models = useModelChoices();
   const memories = useNodeMemories(node.id);
   const captures = useNodeCaptures(node.id);
-  const mode = useNodePermissionMode(node);
+  const mode = nodePermissionMode(node);
   // One mutation per row, so only the row being saved shows it is busy.
   const thinking = useUpdateNode({ optimistic: true });
   const pause = useUpdateNode();
@@ -89,14 +88,14 @@ function NodeSettings({ node }: { node: NodeInfo }) {
     );
 
   const exportChat = () => {
-    if (!chatId) return showError("Couldn't export", new Error(`${node.name} has no chat to export yet.`));
+    if (!chatId) return;
     exporter.mutate({ roomId: chatId, title: node.name }, { onError: (failure) => showError("Couldn't export", failure) });
   };
 
   const deleteNode = async () => {
     const ok = await confirmAction({
       title: `Delete ${node.name}?`,
-      message: 'Its direct chat and memory go with it, and crews it is in lose it. This cannot be undone.',
+      message: 'Its direct chat and memory go too. This cannot be undone.',
       action: 'Delete node',
       destructive: true,
     });
@@ -157,22 +156,22 @@ function NodeSettings({ node }: { node: NodeInfo }) {
             first
             icon="routine"
             label="Routines"
-            value={routines.data ? String(nodeRoutineCount(routines.data, node.id)) : undefined}
+            value={countLabel(routines.data ? nodeRoutineCount(routines.data, node.id) : undefined)}
             onPress={() => router.push({ pathname: '/node/node-profile/[nodeId]/routines', params })}
           />
-          <ProfileRow icon="photo" label="Captures" value={countOf(captures.data)} onPress={() => router.push({ pathname: '/node/node-profile/[nodeId]/captures', params })} />
-          <ProfileRow icon="memory" label="Memory" value={countOf(memories.data ? memoryGroups(memories.data).live : undefined)} onPress={() => router.push({ pathname: '/node/node-profile/[nodeId]/memory', params })} />
-          <ProfileRow icon="pin" label="Pinned messages" value={pinned === undefined ? undefined : String(pinned)} onPress={() => router.push({ pathname: '/node/node-profile/[nodeId]/pinned', params })} />
+          <ProfileRow icon="photo" label="Captures" value={countLabel(captures.data?.length)} onPress={() => router.push({ pathname: '/node/node-profile/[nodeId]/captures', params })} />
+          <ProfileRow icon="memory" label="Memory" value={countLabel(memories.data ? memoryGroups(memories.data).live.length : undefined)} onPress={() => router.push({ pathname: '/node/node-profile/[nodeId]/memory', params })} />
+          {chatId ? <ProfileRow icon="pin" label="Pinned messages" value={countLabel(pinned)} onPress={() => router.push({ pathname: '/node/node-profile/[nodeId]/pinned', params })} /> : null}
         </RowGroup>
         <View>
           <RowGroup>
             <ProfileRow first icon={paused ? 'run' : 'pause'} label={paused ? 'Resume' : 'Pause'} busy={pause.isPending} onPress={togglePause} />
-            <ProfileRow icon="download" label="Export chat" busy={exporter.isPending} onPress={exportChat} accessibilityHint="Saves the chat as Markdown through the share sheet" />
+            {chatId ? <ProfileRow icon="download" label="Export chat" busy={exporter.isPending} onPress={exportChat} accessibilityHint="Saves the chat as Markdown through the share sheet" /> : null}
           </RowGroup>
           <GroupNote>
             {paused
-              ? `${node.name} is paused: it is not doing anything. A message from you, here or anywhere you mention it, wakes it again.`
-              : `Pause stops everything ${node.name} is doing, including its work on your computer, and it tells you what it stopped.`}
+              ? `Paused: ${node.name} is not doing anything. A message from you, here or anywhere you mention it, wakes it again.`
+              : 'Pause stops everything it is doing, including its work on your computer, and it tells you what it stopped.'}
           </GroupNote>
         </View>
         <RowGroup>

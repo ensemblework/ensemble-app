@@ -122,7 +122,7 @@ export function useExportCrew() {
             idempotent: true,
           });
         } catch {
-          throw new Error("Couldn't export this crew. Check the connection and try again.");
+          throw new Error("Couldn't export this chat. Check the connection and try again.");
         }
       }
       await Sharing.shareAsync(file.uri, { mimeType: 'text/markdown', UTI: 'net.daringfireball.markdown', dialogTitle: 'Export as Markdown' });

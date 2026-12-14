@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { usePreventRemove } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { KeyboardAwareScrollView, KeyboardStickyView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,6 +14,7 @@ import { ModelField } from '@/screens/node-create/model-field';
 import { InstructionsField, NodeBasicsFields } from '@/screens/node-create/node-fields';
 import { Field, FormError, PrimaryButton, SheetTitle } from '@/screens/node-create/ui';
 
+import { confirmDiscard } from './confirm';
 import { formOf, nodeChanges, type NodeForm } from './node-changes';
 import { ProfileError, ProfileGone, ProfileLoading } from './profile-ui';
 
@@ -24,7 +26,7 @@ import { ProfileError, ProfileGone, ProfileLoading } from './profile-ui';
 export function NodeEditScreen({ nodeId, focus }: { nodeId: string; focus?: string }) {
   const directory = useNodeDirectory();
   const node = directory.data?.nodes.find((row) => row.id === nodeId);
-  const close = () => goBackOr({ pathname: '/node/node-profile/[nodeId]', params: { nodeId } });
+  const close = useCallback(() => goBackOr({ pathname: '/node/node-profile/[nodeId]', params: { nodeId } }), [nodeId]);
 
   if (!node) {
     return (
@@ -59,6 +61,16 @@ function EditForm({ node, others, focusInstructions, onDone }: { node: NodeInfo;
   };
   const changes = nodeChanges(node, form);
   const dirty = Object.keys(changes).length > 0;
+  const [saved, setSaved] = useState(false);
+
+  // Changes not saved: closing (the close button, a swipe down, Back) asks first.
+  usePreventRemove(dirty && !saved, ({ repeat }) => {
+    void confirmDiscard('Discard your changes?', 'What you changed here is not saved.').then((discard) => discard && repeat());
+  });
+  // Saved: close once the guard is off.
+  useEffect(() => {
+    if (saved) onDone();
+  }, [saved, onDone]);
 
   const save = () => {
     setError(null);
@@ -67,7 +79,7 @@ function EditForm({ node, others, focusInstructions, onDone }: { node: NodeInfo;
     update.mutate(
       { id: node.id, changes },
       {
-        onSuccess: onDone,
+        onSuccess: () => setSaved(true),
         onError: (failure) => {
           const look = failure instanceof ApiError ? lookRefusal(failure.status, failure.message) : null;
           const field = failure instanceof ApiError ? refusedField(failure.status, failure.message) : null;

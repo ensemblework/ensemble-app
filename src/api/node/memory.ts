@@ -15,8 +15,8 @@ import { mockNodeStore } from './nodes-mock';
  * not edited, pinned or archived (`memoryEditable`).
  */
 
-/** The most characters one memory holds (the server's `MEMORY_CHARS`). */
-export const MEMORY_CHARS = 500;
+/** The most characters one memory holds (the hub's `MEMORY_CHARS` in `apps/hub-api/src/node/memory.ts`). */
+export const MEMORY_CHARS = 2000;
 
 export const MemorySchema = z
   .object({

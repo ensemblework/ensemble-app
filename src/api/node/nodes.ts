@@ -62,7 +62,7 @@ export type Autonomy = {
   createNodes?: 'ask' | 'auto';
   /** Helpers working at once: 4 when unset, 0 is no limit. */
   helpers?: number;
-  /** The agent permission mode (`permission-mode.ts`), once the hub keeps it. */
+  /** The agent permission mode (`permission-mode.ts`): ask, review or unattended. */
   permissionMode?: string;
 };
 
@@ -187,7 +187,7 @@ export const NodeDirectorySchema = z
     nodes: z.array(NodeSchema),
     rooms: z.array(RoomSchema),
     models: ModelsSchema.optional(),
-    limits: z.object({ crewNodes: z.number() }).loose().optional(),
+    limits: z.object({ crewNodes: z.number(), pins: z.number().optional() }).loose().optional(),
     templates: z
       .object({ nodes: z.array(NodeTemplateSchema).default([]), crews: z.array(CrewTemplateSchema).default([]) })
       .loose()
@@ -277,8 +277,12 @@ export function useNodeRoutines() {
 
 const RoutineReplySchema = z.object({ routine: RoutineSchema }).loose();
 
-/** A new routine as the phone makes one: it runs on a schedule and reports where `roomId` says (its node's chat when left out). */
-export type NewRoutineInput = { title: string; nodeId: string; roomId?: string; instruction: string; cron: string };
+/**
+ * A new routine as the phone makes one: it runs on a schedule in `timezone`
+ * (the phone's, as the web sends the browser's) and reports where `roomId`
+ * says (its node's chat when left out).
+ */
+export type NewRoutineInput = { title: string; nodeId: string; roomId?: string; instruction: string; cron: string; timezone?: string };
 
 /** Make a routine (`POST /api/node/routines`). The server fills in the time zone from the person's settings. */
 export function useCreateRoutine() {
@@ -370,29 +374,72 @@ function patchCachedNode(client: QueryClient, node: NodeInfo) {
   );
 }
 
-/** A node with changes applied as the server applies them (a model goes with its provider; autonomy merges). */
+const asRecord = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
+
+/** A node with changes applied as the server applies them (a model goes with its provider; autonomy merges key by key). */
 export function withChanges<T extends { autonomy?: unknown; provider?: string | null; model?: string | null }>(node: T, changes: NodeChanges): T {
   const { provider, model, autonomy, ...rest } = changes;
   return {
     ...node,
     ...rest,
     ...(model !== undefined ? { model, provider: model ? (provider ?? 'included') : null } : {}),
-    ...(autonomy ? { autonomy: { ...readAutonomy(node.autonomy), ...autonomy } } : {}),
+    ...(autonomy ? { autonomy: { ...asRecord(node.autonomy), ...autonomy } } : {}),
   };
 }
 
-type NodeList = { nodes: { id: string; autonomy?: unknown; provider?: string | null; model?: string | null }[] };
+/** The node fields a change sets (a model also sets its provider), without `autonomy`, whose keys are kept apart. */
+function changedFields(changes: NodeChanges): string[] {
+  const fields = Object.keys(changes).filter((key) => key !== 'autonomy');
+  if ('model' in changes && !fields.includes('provider')) fields.push('provider');
+  return fields;
+}
 
-/** Show a change before the server answers: every cached list of nodes (the bootstrap, and the mock directory). */
+type Before = { fields: Record<string, unknown>; autonomy: Record<string, unknown> | null };
+
+/**
+ * What a change will overwrite on a node: the value of each field it sets, and
+ * of each autonomy key it sets (`undefined` when there was none).
+ */
+export function changeSnapshot(node: Record<string, unknown>, changes: NodeChanges): Before {
+  const fields = Object.fromEntries(changedFields(changes).map((field) => [field, node[field]]));
+  const autonomy = changes.autonomy ? Object.fromEntries(Object.keys(changes.autonomy).map((key) => [key, asRecord(node.autonomy)[key]])) : null;
+  return { fields, autonomy };
+}
+
+/** Put back only what one failed change set, leaving every other field and autonomy key as it is now. */
+export function undoChange<T extends Record<string, unknown>>(node: T, before: Before): T {
+  const next: Record<string, unknown> = { ...node, ...before.fields };
+  if (before.autonomy) {
+    const autonomy = { ...asRecord(node.autonomy) };
+    for (const [key, value] of Object.entries(before.autonomy)) {
+      if (value === undefined) delete autonomy[key];
+      else autonomy[key] = value;
+    }
+    next.autonomy = autonomy;
+  }
+  return next as T;
+}
+
+type NodeList = { nodes: ({ id: string; autonomy?: unknown; provider?: string | null; model?: string | null } & Record<string, unknown>)[] };
+
+/**
+ * Show a change before the server answers, in every cached list of nodes (the
+ * bootstrap, and the mock directory). The undo puts back only the fields this
+ * change set, so another setting saved meanwhile, and data fetched since, stay.
+ */
 async function showChanges(client: QueryClient, id: string, changes: NodeChanges) {
   const keys = [nodeKeys.bootstrap(), nodeCreateKeys.mockDirectory()];
   await Promise.all(keys.map((queryKey) => client.cancelQueries({ queryKey })));
-  const before = keys.map((queryKey) => [queryKey, client.getQueryData(queryKey)] as const);
+  const undo: (() => void)[] = [];
   for (const queryKey of keys) {
+    const node = client.getQueryData<NodeList>(queryKey)?.nodes.find((row) => row.id === id);
+    if (!node) continue;
+    const before = changeSnapshot(node, changes);
     client.setQueryData<NodeList>(queryKey, (old) => (old ? { ...old, nodes: old.nodes.map((row) => (row.id === id ? withChanges(row, changes) : row)) } : old));
+    undo.push(() => client.setQueryData<NodeList>(queryKey, (old) => (old ? { ...old, nodes: old.nodes.map((row) => (row.id === id ? undoChange(row, before) : row)) } : old)));
   }
   return () => {
-    for (const [queryKey, data] of before) client.setQueryData(queryKey, data);
+    for (const run of undo) run();
   };
 }
 

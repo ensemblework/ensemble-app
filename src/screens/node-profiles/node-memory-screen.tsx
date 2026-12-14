@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { usePreventRemove } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, View } from 'react-native';
 
 import { MEMORY_CHARS, memoryEditable, memoryGroups, memoryMarkers, useAddMemory, useChangeMemory, useNodeMemories, type MemoryChange, type NodeMemory } from '@/api/node/memory';
@@ -10,7 +11,7 @@ import { ActionMenu, type MenuItem } from '@/screens/node-create/action-menu';
 import { TextField } from '@/screens/node-create/ui';
 import { colors, radius, space } from '@/theme';
 
-import { confirmAction, showError } from './confirm';
+import { confirmAction, confirmDiscard, showError } from './confirm';
 import { GroupNote, ProfileError, ProfilePage, RowGroup } from './profile-ui';
 
 /**
@@ -18,7 +19,8 @@ import { GroupNote, ProfileError, ProfilePage, RowGroup } from './profile-ui';
  * the web lists it. Add one at the top; the list is pinned first, then newest.
  * ••• on a memory edits its words, pins or unpins it, archives it or deletes it
  * (asks first). Archived ones fold away under the list, where they can be
- * restored. A server without memory scopes offers Delete only.
+ * restored. A server without memory scopes offers Delete only. Leaving with
+ * words typed and not saved (a new memory, or one being edited) asks first.
  */
 export function NodeMemoryScreen({ nodeId }: { nodeId: string }) {
   const directory = useNodeDirectory();
@@ -26,6 +28,20 @@ export function NodeMemoryScreen({ nodeId }: { nodeId: string }) {
   const add = useAddMemory(nodeId);
   const [text, setText] = useState('');
   const [archivedOpen, setArchivedOpen] = useState(false);
+  // Memories being edited with words not saved yet.
+  const [unsaved, setUnsaved] = useState<ReadonlySet<string>>(new Set());
+  const onUnsaved = useCallback((id: string, dirty: boolean) => {
+    setUnsaved((current) => {
+      if (current.has(id) === dirty) return current;
+      const next = new Set(current);
+      if (dirty) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }, []);
+  usePreventRemove(text.trim().length > 0 || unsaved.size > 0, ({ repeat }) => {
+    void confirmDiscard('Discard what you typed?', 'It is not saved yet.').then((discard) => discard && repeat());
+  });
   const name = directory.data?.nodes.find((row) => row.id === nodeId)?.name ?? 'This node';
   const { live, archived } = memoryGroups(memories.data ?? []);
   const words = text.trim();
@@ -38,7 +54,7 @@ export function NodeMemoryScreen({ nodeId }: { nodeId: string }) {
   return (
     <ProfilePage title="Memory" refreshControl={<RefreshControl refreshing={memories.isRefetching} onRefresh={() => void memories.refetch()} tintColor={colors.mu} />}>
       <AppText variant="note" style={{ marginHorizontal: 4, marginTop: space.xs, marginBottom: space.lg }}>
-        {`What ${name} remembers between chats.`}
+        {`What ${name} remembers between chats. Pinned ones first.`}
       </AppText>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: space.lg }}>
         <View style={{ flex: 1 }}>
@@ -55,7 +71,7 @@ export function NodeMemoryScreen({ nodeId }: { nodeId: string }) {
           {live.length ? (
             <RowGroup>
               {live.map((memory, index) => (
-                <MemoryRow key={memory.id} nodeId={nodeId} memory={memory} first={index === 0} />
+                <MemoryRow key={memory.id} nodeId={nodeId} memory={memory} first={index === 0} onUnsaved={onUnsaved} />
               ))}
             </RowGroup>
           ) : (
@@ -81,7 +97,7 @@ export function NodeMemoryScreen({ nodeId }: { nodeId: string }) {
                 <View style={{ marginTop: space.sm }}>
                   <RowGroup>
                     {archived.map((memory, index) => (
-                      <MemoryRow key={memory.id} nodeId={nodeId} memory={memory} first={index === 0} />
+                      <MemoryRow key={memory.id} nodeId={nodeId} memory={memory} first={index === 0} onUnsaved={onUnsaved} />
                     ))}
                   </RowGroup>
                   <GroupNote>Kept, but not given to the node.</GroupNote>
@@ -95,13 +111,18 @@ export function NodeMemoryScreen({ nodeId }: { nodeId: string }) {
   );
 }
 
-function MemoryRow({ nodeId, memory, first }: { nodeId: string; memory: NodeMemory; first: boolean }) {
+function MemoryRow({ nodeId, memory, first, onUnsaved }: { nodeId: string; memory: NodeMemory; first: boolean; onUnsaved: (id: string, dirty: boolean) => void }) {
   const change = useChangeMemory(nodeId);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(memory.content);
   const editable = memoryEditable(memory);
   const markers = memoryMarkers(memory);
   const words = draft.trim();
+  const dirty = editing && words !== memory.content.trim();
+  useEffect(() => {
+    onUnsaved(memory.id, dirty);
+    return () => onUnsaved(memory.id, false);
+  }, [onUnsaved, memory.id, dirty]);
 
   const run = (next: MemoryChange, done?: () => void) =>
     change.mutate({ memoryId: memory.id, change: next }, { onSuccess: done, onError: (failure) => showError("Couldn't change it", failure) });

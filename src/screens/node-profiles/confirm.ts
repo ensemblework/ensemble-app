@@ -43,3 +43,8 @@ export function showNotice(title: string, message: string) {
   }
   Alert.alert(title, message);
 }
+
+/** Leave a form with something typed in it? Resolves true to discard it. */
+export function confirmDiscard(title: string, message = 'What you typed here is not saved.'): Promise<boolean> {
+  return confirmAction({ title, message, action: 'Discard', destructive: true });
+}

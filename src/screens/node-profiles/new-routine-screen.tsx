@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { usePreventRemove } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { KeyboardAwareScrollView, KeyboardStickyView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,18 +13,19 @@ import { colors, radius, space } from '@/theme';
 import { goBackOr } from '@/utils/go-back';
 import { haptics } from '@/utils/haptics';
 
-import { crewNodes, isLeadMember } from './crew-view';
+import { confirmDiscard } from './confirm';
 import { ProfileGone, ProfileLoading } from './profile-ui';
-import { HOURS, hourLabel, REPEATS, scheduleCron, scheduleLabel, type Repeat } from './routine-schedule';
+import { deviceTimeZone, HOURS, hourLabel, REPEATS, scheduleCron, scheduleLabel, type Repeat } from './routine-schedule';
 
 /**
- * New routine, a sheet over Routines: a name, what to do, and when (every
- * day, weekdays, every Monday or every hour, at an hour). It runs as the
- * node (a crew's lead, for a crew) and reports in its chat or the crew's.
- * Routines that start on a change in Ensemble or a webhook are made on the
- * web; the phone lists, runs and deletes them all.
+ * New routine, a sheet over a node's Routines: a name, what to do, and when
+ * (every day, weekdays, every Monday or every hour, at an hour, in this
+ * phone's time zone, which is sent as the web sends the browser's). It runs
+ * as the node and reports in its chat. Routines that start on a change in
+ * Ensemble or a webhook are made on the web; the phone lists, runs and
+ * deletes them all. Closing with something typed asks first.
  */
-export function NewRoutineScreen({ nodeId, roomId }: { nodeId?: string; roomId?: string }) {
+export function NewRoutineScreen({ nodeId }: { nodeId: string }) {
   const insets = useSafeAreaInsets();
   const directory = useNodeDirectory();
   const create = useCreateRoutine();
@@ -31,21 +33,30 @@ export function NewRoutineScreen({ nodeId, roomId }: { nodeId?: string; roomId?:
   const [instruction, setInstruction] = useState('');
   const [repeat, setRepeat] = useState<Repeat>('daily');
   const [hour, setHour] = useState(9);
-  const crew = roomId ? directory.data?.rooms.find((row) => row.id === roomId && row.kind === 'crew') : undefined;
-  const lead = crew ? (crewNodes(crew).find((member) => isLeadMember(crew, member)) ?? crewNodes(crew)[0])?.node : undefined;
-  const node = crew ? lead : directory.data?.nodes.find((row) => row.id === nodeId);
-  const close = () =>
-    goBackOr(crew ? { pathname: '/node/crew/[roomId]/routines', params: { roomId: crew.id } } : nodeId ? { pathname: '/node/node-profile/[nodeId]/routines', params: { nodeId } } : '/node');
+  const [done, setDone] = useState(false);
+  const zone = deviceTimeZone();
+  const node = directory.data?.nodes.find((row) => row.id === nodeId);
+  const close = () => goBackOr({ pathname: '/node/node-profile/[nodeId]/routines', params: { nodeId } });
   const ready = title.trim().length > 0 && instruction.trim().length > 0;
+  const typed = title.trim().length > 0 || instruction.trim().length > 0;
+
+  // Something typed and not made: closing (the close button, a swipe down, Back) asks first.
+  usePreventRemove(typed && !done, ({ repeat: leave }) => {
+    void confirmDiscard('Discard this routine?').then((discard) => discard && leave());
+  });
+  // Made: close once the guard is off.
+  useEffect(() => {
+    if (done) goBackOr({ pathname: '/node/node-profile/[nodeId]/routines', params: { nodeId } });
+  }, [done, nodeId]);
 
   const save = () => {
     if (!node || !ready) return;
     create.mutate(
-      { title: title.trim(), instruction: instruction.trim(), nodeId: node.id, cron: scheduleCron(repeat, hour), ...(crew ? { roomId: crew.id } : {}) },
+      { title: title.trim(), instruction: instruction.trim(), nodeId: node.id, cron: scheduleCron(repeat, hour), timezone: zone },
       {
         onSuccess: () => {
           haptics.success();
-          close();
+          setDone(true);
         },
       },
     );
@@ -55,7 +66,7 @@ export function NewRoutineScreen({ nodeId, roomId }: { nodeId?: string; roomId?:
     return (
       <View style={{ flex: 1, backgroundColor: colors.bg, padding: space.screen, gap: 16 }}>
         <SheetTitle title="New routine" size="medium" onClose={close} />
-        {directory.isPending ? <ProfileLoading /> : <ProfileGone title={crew ? 'This crew has no nodes' : 'This node is gone'} body={crew ? 'Add a node to the crew first.' : 'It may have been deleted.'} />}
+        {directory.isPending ? <ProfileLoading /> : <ProfileGone title="This node is gone" body="It may have been deleted." />}
       </View>
     );
   }
@@ -67,10 +78,10 @@ export function NewRoutineScreen({ nodeId, roomId }: { nodeId?: string; roomId?:
         <Field label="Name">
           <TextField accessibilityLabel="Name" value={title} onChangeText={setTitle} placeholder="Morning papers" maxLength={120} returnKeyType="next" />
         </Field>
-        <Field label="What to do" hint={crew ? `${node.name}, the crew's lead, does this and reports in ${crew.title ?? 'the crew'}.` : `${node.name} does this and reports in its chat.`}>
+        <Field label="What to do" hint={`${node.name} does this and reports in its chat.`}>
           <TextField accessibilityLabel="What to do" value={instruction} onChangeText={setInstruction} placeholder="Find new papers on my reading topics and list the three best." multiline minHeight={110} maxLength={4000} />
         </Field>
-        <Field label="When" hint="In your time zone, from your Ensemble settings.">
+        <Field label="When" hint={`In ${zone}, this phone's time zone.`}>
           <View style={{ borderRadius: radius.md, borderCurve: 'continuous', borderWidth: 1, borderColor: colors.line, backgroundColor: colors.s1, overflow: 'hidden' }}>
             <ActionMenu stretch label={`Repeat, ${REPEATS.find((row) => row.id === repeat)!.label}`} groups={[{ key: 'repeat', items: REPEATS.map((row) => ({ key: row.id, label: row.label, checked: row.id === repeat, onPress: () => setRepeat(row.id) })) }]}>
               <MenuField label="Repeat" value={REPEATS.find((row) => row.id === repeat)!.label} />
