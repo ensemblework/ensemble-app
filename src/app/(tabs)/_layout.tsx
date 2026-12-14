@@ -16,9 +16,10 @@ import { haptics } from '@/utils/haptics';
  *
  * The Agents tab uses Ensemble's own mark as a template image, tinted like
  * the system icons (`assets/images/agents-tab.png`, from
- * `scripts/export-agents-tab-icon.mjs`). The Node tab uses the coral spark
- * face, exported to `assets/images/node-tab.png`. The amber attention dot
- * stays a badge, not part of the icon.
+ * `scripts/export-agents-tab-icon.mjs`). The Node tab is Lucide's Network
+ * (Nodes, the place, as on Hub and the Node website), a template image too
+ * (`assets/images/node-tab.png`, from `scripts/export-node-tab-icon.mjs`).
+ * The amber attention dot stays a badge, not part of the icon.
  */
 /** A soft selection tick when a tab is pressed, as the system pickers do. */
 const TAB_LISTENERS = { tabPress: () => haptics.select() };
@@ -58,7 +59,7 @@ export default function TabsLayout() {
 
         <NativeTabs.Trigger name="node">
           <NativeTabs.Trigger.Label>Node</NativeTabs.Trigger.Label>
-          <NativeTabs.Trigger.Icon src={require('../../../assets/images/node-tab.png')} renderingMode="original" />
+          <NativeTabs.Trigger.Icon src={require('../../../assets/images/node-tab.png')} renderingMode="template" />
           {nodeWaiting ? <NativeTabs.Trigger.Badge /> : null}
         </NativeTabs.Trigger>
 

@@ -2,11 +2,12 @@ import { Stack, useRouter } from 'expo-router';
 import { ScrollView, View } from 'react-native';
 
 import { useNodeBootstrap } from '@/api/node/bootstrap';
+import { AgentGlyph, modelEngine } from '@/components/agent-logo';
 import { thinkingOf, useDeleteNode, useNodeDirectory, useNodeRoutines, useUpdateNode, type ThinkingLevel } from '@/api/node/nodes';
 import { colors, space } from '@/theme';
 import { ActionMenu } from '@/screens/node-create/action-menu';
 import { modelMenuGroups, useModelChoices } from '@/screens/node-create/model-field';
-import { modelValue } from '@/screens/node-create/models';
+import { defaultOption, modelValue } from '@/screens/node-create/models';
 import { FaceSlot, FormError } from '@/screens/node-create/ui';
 
 import { confirmAction, showError } from './confirm';
@@ -96,13 +97,13 @@ export function NodeProfileScreen({ nodeId }: { nodeId: string }) {
             />
             <View style={{ gap: 12 }}>
               <RowGroup>
-                <ProfileRow first icon="clock" label="Routines" value={routines.isError ? undefined : routines.data ? String(nodeRoutineCount(routines.data, node.id)) : undefined} busy={routines.isPending} />
+                <ProfileRow first icon="routine" label="Routines" value={routines.isError ? undefined : routines.data ? String(nodeRoutineCount(routines.data, node.id)) : undefined} busy={routines.isPending} />
                 <ProfileRow icon="document" label="Instructions" value={firstLine(node.charter) || 'None yet'} onPress={() => edit('instructions')} accessibilityHint="Opens Edit" />
                 <ActionMenu
                   stretch
                   label={`Model, ${modelValue(models, { provider: node.provider ?? null, model: node.model ?? null })}`}
                   groups={modelMenuGroups(models, { provider: node.provider ?? null, model: node.model ?? null }, (pick) => update.mutate({ id: node.id, changes: pick }))}>
-                  <ProfileRow icon="model" label="Model" value={modelValue(models, { provider: node.provider ?? null, model: node.model ?? null })} busy={update.isPending} chevron />
+                  <ProfileRow icon="ensemble" leading={<AgentGlyph engine={modelEngine(node.model ?? defaultOption(models)?.model, node.model ? node.provider : defaultOption(models)?.provider)} size={18} color={colors.mu} />} label="Model" value={modelValue(models, { provider: node.provider ?? null, model: node.model ?? null })} busy={update.isPending} chevron />
                 </ActionMenu>
                 <ActionMenu
                   stretch

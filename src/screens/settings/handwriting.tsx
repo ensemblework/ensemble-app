@@ -200,7 +200,7 @@ export function HandwritingSettingsScreen() {
                       onPress={() => router.push('/settings/teach-handwriting')}
                       accessibilityHint="Write each letter in its box with your Pencil"
                     />
-                    <SettingRow icon="sparkle" label={running ? 'Learning…' : 'Learn now'} onPress={running || learn.isPending || !profile ? undefined : learnNow} busy={learn.isPending} />
+                    <SettingRow icon="sync" label={running ? 'Learning…' : 'Learn now'} onPress={running || learn.isPending || !profile ? undefined : learnNow} busy={learn.isPending} />
                   </RowGroup>
                   <Note>{profile ? learningLine(view.learning) : 'Teach your handwriting first: then Ensemble also learns from your notes each week.'}</Note>
 

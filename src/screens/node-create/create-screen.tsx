@@ -15,8 +15,8 @@ import { PillSwitch, SheetTitle } from './ui';
 type Kind = 'node' | 'crew';
 
 const KINDS = [
-  { value: 'node', label: 'Node', icon: 'sparkle' },
-  { value: 'crew', label: 'Crew', icon: 'group' },
+  { value: 'node', label: 'Node' },
+  { value: 'crew', label: 'Crew' },
 ] as const;
 
 /**

@@ -8,6 +8,8 @@ import { colors } from '@/theme';
 
 type Props = {
   icon: IconName;
+  /** Drawn instead of the icon, 16 pt (a model's vendor logo). */
+  leading?: ReactNode;
   label: string;
   value?: string;
   tag?: string;
@@ -16,11 +18,11 @@ type Props = {
 };
 
 /** A page property: icon, label, then a value or a single tag. */
-export function PropertyRow({ icon, label, value, tag, tagTone = 'blue', trailing }: Props) {
+export function PropertyRow({ icon, leading, label, value, tag, tagTone = 'blue', trailing }: Props) {
   return (
     <View style={{ minHeight: 38, flexDirection: 'row', alignItems: 'center', gap: 9 }}>
       <View style={{ width: 120, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <Icon name={icon} size={16} color={colors.mu2} />
+        {leading ?? <Icon name={icon} size={16} color={colors.mu2} />}
         <AppText variant="property" style={{ color: colors.mu }} numberOfLines={1}>
           {label}
         </AppText>

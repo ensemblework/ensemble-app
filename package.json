@@ -48,6 +48,7 @@
     "fflate": "^0.8.4",
     "fractional-indexing": "3.2.0",
     "lucide-react": "^1.89.0",
+    "lucide-react-native": "^1.91.0",
     "marked": "^18.4.0",
     "pdfjs-dist": "6.4.299",
     "perfect-freehand": "1.2.0",
@@ -126,6 +127,7 @@
           "<rootDir>/.claude/"
         ],
         "moduleNameMapper": {
+          "^lucide-react-native/icons/(.*)$": "<rootDir>/node_modules/lucide-react-native/dist/cjs/icons/$1.js",
           "^marked$": "<rootDir>/node_modules/marked/lib/marked.umd.js",
           "^expo-sqlite/kv-store$": "<rootDir>/scripts/jest-kv-store.cjs",
           "\\.css$": "<rootDir>/scripts/jest-style-stub.cjs"
@@ -149,6 +151,7 @@
           "<rootDir>/.claude/"
         ],
         "moduleNameMapper": {
+          "^lucide-react-native/icons/(.*)$": "<rootDir>/node_modules/lucide-react-native/dist/cjs/icons/$1.js",
           "^@/dom/page-editor/ink-icons$": "<rootDir>/scripts/jest-ink-icons.cjs",
           "^marked$": "<rootDir>/node_modules/marked/lib/marked.umd.js",
           "\\.css$": "<rootDir>/scripts/jest-style-stub.cjs"

@@ -57,10 +57,10 @@ export function SettingsScreen() {
         note: 'Advanced. Adds a Terminal tab to agent threads. Off by default.',
         noteFor: 'terminal',
         rows: [
-          { key: 'assistant', icon: 'model', label: 'Assistant', value: settings ? assistantModelLabel(settings.assistant) : undefined, onPress: () => openWeb(WEB.assistant), hint: 'Opens on the web', external: true },
+          { key: 'assistant', icon: 'ensemble', label: 'Assistant', value: settings ? assistantModelLabel(settings.assistant) : undefined, onPress: () => openWeb(WEB.assistant), hint: 'Opens on the web', external: true },
           {
             key: 'agents',
-            icon: 'sparkle',
+            icon: 'ensemble',
             label: 'Agents',
             value: settings ? (settings.orchestration.runWithoutAsking ? 'Run without asking' : 'Ask before run') : undefined,
             onPress: () => router.push('/settings/agents'),

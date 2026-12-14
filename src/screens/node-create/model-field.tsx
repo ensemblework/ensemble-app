@@ -1,12 +1,13 @@
 import { View } from 'react-native';
 
 import { useNodeDirectory, useNodeModels, type NodeModels } from '@/api/node/nodes';
+import { AgentGlyph, modelEngine } from '@/components/agent-logo';
 import { AppText } from '@/components/app-text';
 import { Icon } from '@/components/icon';
 import { colors, radius, space } from '@/theme';
 
 import { ActionMenu, type MenuGroup } from './action-menu';
-import { modelFieldLabel, modelGroups, optionLabel, type ModelPick } from './models';
+import { defaultOption, modelFieldLabel, modelGroups, optionLabel, type ModelPick } from './models';
 
 /** The models to offer: the full list once it loads, else the bootstrap's included models. */
 export function useModelChoices(): NodeModels | undefined {
@@ -42,7 +43,7 @@ export function modelMenuGroups(models: NodeModels | undefined, pick: ModelPick,
   ];
 }
 
-/** The Chat model field (`.fi4 .in` with a sparkle and a chevron), opening the model menu. */
+/** The Chat model field (the model's vendor logo, its name and a chevron), opening the model menu. */
 export function ModelField({ value, onChange }: { value: ModelPick; onChange: (pick: ModelPick) => void }) {
   const models = useModelChoices();
   const text = modelFieldLabel(models, value);
@@ -61,7 +62,7 @@ export function ModelField({ value, onChange }: { value: ModelPick; onChange: (p
           alignItems: 'center',
           gap: 10,
         }}>
-        <Icon name="model" size={18} />
+        <AgentGlyph engine={modelEngine(value.model ?? defaultOption(models)?.model, value.model ? value.provider : defaultOption(models)?.provider)} size={16} />
         <AppText variant="body" numberOfLines={1} style={{ flex: 1, fontWeight: '500' }}>
           {text}
         </AppText>

@@ -37,7 +37,7 @@ const KIND_ICON: Record<ToolKind, IconName> = {
   edit: 'pencil',
   command: 'terminal',
   plan: 'checklist',
-  agent: 'sparkle',
+  agent: 'ensemble',
   image: 'photo',
   save: 'download',
   other: 'wrench',
@@ -346,8 +346,8 @@ const LABEL_MAX = 32;
 export type TraceLabel = {
   /** The row's words. */
   text: string;
-  /** The icon before them. */
-  icon: IconName;
+  /** The icon before them; `dot` is thinking's 6 pt muted dot (no brain, no clock). */
+  icon: IconName | 'dot';
   /** Something is still running: a spinner instead of the icon. */
   running: boolean;
   /** Tool calls that failed, said after the words. */
@@ -369,14 +369,14 @@ export function traceLabel(steps: readonly TraceStep[], options: { live?: boolea
       const words = describeTool(running.name, running.input, running.summary, true);
       return { text: words.title, icon: words.icon, running: true, failed };
     }
-    if (!last || last.type === 'thought') return { text: 'Thinking', icon: 'thought', running: true, failed };
+    if (!last || last.type === 'thought') return { text: 'Thinking', icon: 'dot', running: true, failed };
   }
   if (options.durationMs != null && options.durationMs > 0) return { text: `Worked for ${durationWords(options.durationMs)}`, icon: 'tools', running: false, failed };
   if (!tools.length) {
     const thought = steps.filter((step): step is Extract<TraceStep, { type: 'thought' }> => step.type === 'thought');
     const ms = thought.reduce((sum, step) => sum + (step.ms ?? 0), 0);
-    if (ms >= 1000) return { text: `Thought for ${durationWords(ms)}`, icon: 'thought', running: false, failed };
-    return { text: thought.length ? 'Thought it through' : 'Notes', icon: thought.length ? 'thought' : 'info', running: false, failed };
+    if (ms >= 1000) return { text: `Thought for ${durationWords(ms)}`, icon: 'dot', running: false, failed };
+    return { text: thought.length ? 'Thought it through' : 'Notes', icon: thought.length ? 'dot' : 'info', running: false, failed };
   }
   // Each kind, the most used first (ties: the first used first).
   const kinds = new Map<ToolKind, { count: number; names: string[]; paths: Set<string> }>();

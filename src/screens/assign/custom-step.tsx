@@ -23,7 +23,7 @@ import { Chips, CloseButton, Field, FooterButtons, SelectRow, SwitchRow, TextFie
 
 export type CustomMode = { kind: 'custom' } | { kind: 'new' } | { kind: 'edit'; profileId: string };
 
-const MODE_ICON: Record<string, IconName> = { ask: 'help', review: 'person', unattended: 'sparkle' };
+const MODE_ICON: Record<string, IconName> = { ask: 'help', review: 'person', unattended: 'run' };
 
 type Props = {
   data: AssignData;

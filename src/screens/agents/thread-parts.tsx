@@ -233,7 +233,7 @@ export function AskCard({ view, agent, onAnswer }: { view: AskView; agent: strin
     return (
       <View style={{ padding: 16, gap: 10, borderRadius: radius.ask, backgroundColor: colors.stepsBg, borderWidth: 1, borderColor: colors.amberLine, borderCurve: 'continuous' }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <Icon name="computer" size={16} color={colors.amber} />
+          <Icon name="ask" size={16} color={colors.mu} />
           <AppText variant="callout" style={{ flex: 1, color: colors.tx, fontWeight: '600' }}>{`${agent} needs you on ${view.approveOn}`}</AppText>
         </View>
         <AppText variant="code" selectable>
@@ -268,7 +268,7 @@ export function AskCard({ view, agent, onAnswer }: { view: AskView; agent: strin
   return (
     <View style={{ padding: 16, gap: 12, borderRadius: radius.ask, backgroundColor: colors.stepsBg, borderWidth: 1, borderColor: colors.amberLine, boxShadow: `0 0 0 4px ${colors.amberGlow}`, borderCurve: 'continuous' }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <Icon name="help" size={16} color={colors.amber} />
+        <Icon name="ask" size={16} color={colors.mu} />
         <AppText variant="callout" style={{ flex: 1, color: colors.tx, fontWeight: '600' }}>{`${agent} asks`}</AppText>
       </View>
       <AppText variant="body" selectable>

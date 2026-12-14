@@ -39,7 +39,13 @@ export function TraceRow({ label, onPress, hint }: Props) {
       hitSlop={6}
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 34, alignSelf: 'flex-start', maxWidth: '100%', opacity: pressed ? 0.55 : 1 })}>
       <View style={{ width: 18, alignItems: 'center' }}>
-        {label.running ? <ActivityIndicator size="small" color={colors.mu} /> : <Icon name={label.icon} size={17} color={colors.mu} />}
+        {label.running ? (
+          <ActivityIndicator size="small" color={colors.mu} />
+        ) : label.icon === 'dot' ? (
+          <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: colors.mu }} />
+        ) : (
+          <Icon name={label.icon} size={15} color={colors.mu} />
+        )}
       </View>
       <AppText variant="stepRow" numberOfLines={1} style={{ flexShrink: 1 }}>
         {label.text}

@@ -64,7 +64,7 @@ export function CrewProfileScreen({ roomId }: { roomId: string }) {
               editLabel={`Edit ${room.title ?? 'crew'}`}
             />
             <RowGroup>
-              <ProfileRow first icon="clock" label="Routines" value={routines.isError ? undefined : routines.data ? `${crewRoutinesOn(routines.data, room.id)} on` : undefined} busy={routines.isPending} />
+              <ProfileRow first icon="routine" label="Routines" value={routines.isError ? undefined : routines.data ? `${crewRoutinesOn(routines.data, room.id)} on` : undefined} busy={routines.isPending} />
               <ProfileRow icon="group" label="Members" value={String(nodes.length)} onPress={() => router.push({ pathname: '/node/crew/[roomId]/members', params: { roomId } })} />
             </RowGroup>
             <PinnedRow roomId={room.id} />

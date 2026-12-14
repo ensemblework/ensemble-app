@@ -29,7 +29,7 @@ export function MeetingProperties({ meeting }: { meeting: Meeting }) {
   return (
     <View>
       <PropertyRow icon="calendar" label="When" value={meetingWhenLabel(session.startedAt)} />
-      <PropertyRow icon="sparkle" label="Status" tag={`● ${meetingStatusLabel(session.status)}`} tagTone={session.status === 'ended' ? 'green' : 'blue'} />
+      <PropertyRow icon="status" label="Status" tag={`● ${meetingStatusLabel(session.status)}`} tagTone={session.status === 'ended' ? 'green' : 'blue'} />
       <PropertyRow
         icon="group"
         label="People"

@@ -25,7 +25,7 @@ export function StepsSummary({ count, detail, current }: Props) {
         borderCurve: 'continuous',
       }}>
       <View style={{ height: 46, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-        <Icon name="lines" size={17} color={colors.mu} />
+        <Icon name="steps" size={17} color={colors.mu} />
         <AppText variant="rowPreview" style={{ color: colors.tx2 }}>{`${count} ${noun}`}</AppText>
         <AppText variant="caption" numberOfLines={1} style={{ flex: 1 }}>
           {detail}

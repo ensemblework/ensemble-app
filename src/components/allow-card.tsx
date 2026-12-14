@@ -29,7 +29,7 @@ export function AllowCard({ title, command, cwd, onAllow, onDeny, onAllowSession
         borderCurve: 'continuous',
       }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <Icon name="bolt" size={16} color={colors.amber} />
+        <Icon name="ask" size={16} color={colors.mu} />
         <AppText variant="callout" style={{ color: colors.tx, fontWeight: '600', flex: 1 }}>
           {title}
         </AppText>

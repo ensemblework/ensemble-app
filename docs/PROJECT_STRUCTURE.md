@@ -86,7 +86,7 @@ ensemble-app/
 | A component only one screen uses | Next to that screen: `src/screens/<name>/<part>.tsx` |
 | A component two screens use | `src/components/<name>.tsx` (or a folder with `index.tsx`) |
 | A colour, radius, size or font | `src/theme/tokens.ts` / `typography.ts` |
-| A new icon | Add it to the map in `src/components/icon.tsx` (SF Symbol + Material name) |
+| A new icon | Add it to the map in `src/components/icon.tsx` (the Lucide icon from its own module, plus an SF Symbol and a Material name for native menus) |
 | A call to the API | `src/api/hub/<area>.ts` or `src/api/node/<area>.ts`: schema, fetcher, keys, hook (see the `ensemble-app-api` skill) |
 | A live event that should refresh a screen | Your area's map in `src/api/events/<area>.ts` |
 | Data to build a screen before the API is wired | `src/mocks/<area>.ts` |

@@ -60,7 +60,7 @@ export function MoreScreen() {
         <View style={{ paddingHorizontal: space.screen, paddingTop: space.xl }}>
           <Card style={{ overflow: 'hidden' }}>
             <MoreRow href="/more/runs" icon="run" title="Runs" subtitle={runsLine} />
-            <MoreRow href="/more/routines" icon="clock" title="Routines" subtitle={routinesLine} divider />
+            <MoreRow href="/more/routines" icon="routine" title="Routines" subtitle={routinesLine} divider />
             <MoreRow href="/more/metrics" icon="metrics" title="Metrics" subtitle="Agent limits and usage" divider />
             <MoreRow href="/more/files" icon="files" title="Files" subtitle={filesLine} divider />
           </Card>

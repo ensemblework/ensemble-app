@@ -45,6 +45,25 @@ export function agentMarkKey(engine: string | null | undefined): MarkKey | 'ense
   return ENGINE_MARK[engine.toLowerCase()] ?? null;
 }
 
+/**
+ * The engine whose logo stands for a chat model, as the web's `modelBrand` (apps/node-web/lib/model-brand.ts): the
+ * model's own name first ("gpt-6.1" is OpenAI's whoever runs it), then its provider. Ensemble's knot when neither says.
+ */
+export function modelEngine(model: string | null | undefined, provider?: string | null): string {
+  const name = (model ?? '').toLowerCase().split('::').at(-1)?.split('/').at(-1) ?? '';
+  if (/claude|haiku|sonnet|opus/.test(name)) return 'claude';
+  if (/^(gpt-|chatgpt|o[1-9](?:-|$)|codex)/.test(name)) return 'openai';
+  if (/grok/.test(name)) return 'grok';
+  if (/gemini|gemma/.test(name)) return 'gemini';
+  if (/qwen|qwq/.test(name)) return 'qwen-code';
+  if (/kimi|moonshot/.test(name)) return 'kimi-code';
+  if (/mistral|mixtral|codestral|devstral|ministral/.test(name)) return 'mistral-vibe';
+  const key = (provider ?? '').toLowerCase();
+  if (key === 'google') return 'gemini';
+  if (key === 'xai') return 'grok';
+  return agentMarkKey(key) ? key : 'ensemble';
+}
+
 type Status = 'needs-you' | 'working' | 'done';
 const STATUS_COLOR: Record<Status, string> = { 'needs-you': colors.amber, working: colors.blue, done: colors.purple };
 const STATUS_WORD: Record<Status, string> = { 'needs-you': 'needs you', working: 'working', done: 'done' };
@@ -55,7 +74,7 @@ type Props = {
   size: number;
   /** Small dot at the bottom right: amber = needs you, blue = working, purple = done. */
   status?: Status;
-  /** `routine` draws a clock instead of an agent (a routine's change waiting for Apply). */
+  /** `routine` draws the routine mark (Repeat) instead of an agent (a routine's change waiting for Apply). */
   kind?: 'agent' | 'routine';
   /** Spoken name; leave out where the row already says which agent it is. */
   accessibilityLabel?: string;
@@ -109,7 +128,7 @@ export function AgentLogo({ engine, size, status, kind = 'agent', accessibilityL
           justifyContent: 'center',
           overflow: 'hidden',
         }}>
-        {kind === 'routine' ? <Icon name="clock" size={size * 0.45} color={colors.tx} /> : <AgentGlyph engine={engine} size={glyph} />}
+        {kind === 'routine' ? <Icon name="routine" size={size * 0.45} color={colors.tx} /> : <AgentGlyph engine={engine} size={glyph} />}
       </View>
       {status ? (
         <View
