@@ -93,6 +93,8 @@ export function useNodeCards() {
     ...nodeCardsQuery(),
     enabled: config.useMocks || signedIn,
     refetchInterval: config.useMocks ? false : 30_000,
+    // Opening Needs me always reads the cards again: an ask is listed there the moment it is asked.
+    staleTime: config.useMocks ? Infinity : 0,
   });
 }
 

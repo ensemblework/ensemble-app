@@ -17,6 +17,7 @@ import { todayNeedsMeEvents } from './events/today-needs-me';
 import type { AreaEvents, EventMap } from './events/types';
 import { isBoardFrameEvent, noticeBoardFrame, noticeBoardLive, noticeDrawings, resumeDrawings } from './hub/drawing-notices';
 import { applyNodeStreamEvent, forgetStatuses } from './node/frames';
+import { rereadOpenCards } from './node/reread-cards';
 import { PRESENCE_CLIENT } from './presence';
 import type { StreamEvent } from './stream-reconnect';
 
@@ -64,8 +65,12 @@ export function applyLiveEvent(client: QueryClient, event: string, data: unknown
   if (event === 'whiteboard.live') noticeBoardLive(data);
   // Pointers, strokes in progress and who is on a board reach only the screens watching it: nothing to refetch.
   if (isBoardFrameEvent(event)) return noticeBoardFrame(event, data);
+  // Needs me changed (an ask asked or answered anywhere): the chats' matching open cards are read again too (src/api/node/reread-cards.ts).
+  if (event === 'node.needs') rereadOpenCards(client, isNeedsFrame(data) ? data.id : null);
   for (const queryKey of queriesForEvent(event)) void client.invalidateQueries({ queryKey });
 }
+
+const isNeedsFrame = (data: unknown): data is { id: string } => typeof data === 'object' && data !== null && typeof (data as { id?: unknown }).id === 'string';
 
 function onStreamEvent(client: QueryClient, event: StreamEvent) {
   let data: unknown;
@@ -79,10 +84,16 @@ function onStreamEvent(client: QueryClient, event: StreamEvent) {
   applyLiveEvent(client, event.event || 'message', data);
 }
 
+/** Whether this launch has opened the streams before: later openings refetch once open (`resumed`). */
+let streamsOpened = false;
+/** Streams that open within this long of each other refetch once. */
+const RESYNC_MS = 1000;
+
 /**
  * Hub and Node streams while the app is signed in and in the foreground.
- * Coming back to the foreground refetches active queries and opens the
- * streams again. Needs me also polls: `useShell` and `usePendingDecisions`.
+ * Coming back to the foreground opens the streams again, and they refetch the
+ * active queries once both are open (events sent meanwhile are not replayed).
+ * Needs me also polls: `useShell` and `usePendingDecisions`.
  */
 export function useLiveEvents() {
   const signedIn = useAuth((s) => s.status === 'signed-in');
@@ -92,7 +103,7 @@ export function useLiveEvents() {
     let remove = () => {};
     let disposed = false;
     // The query client starts a timer. Load it here so importing this module from a test does not.
-    void import('./query-client').then(({ queryClient }) => {
+    void import('./query-client').then(() => {
       if (disposed) return;
       // Read the state again: it may have changed while the import loaded.
       let wasActive = AppState.currentState !== 'background';
@@ -105,8 +116,8 @@ export function useLiveEvents() {
         if (on === wasActive) return;
         wasActive = on;
         if (Platform.OS !== 'web') focusManager.setFocused(on);
+        // Coming back, the streams open again and refetch once both are open (`resumed`): nothing is read twice.
         setActive(on);
-        if (on && !config.useMocks) void queryClient.invalidateQueries({ refetchType: 'active' });
       });
       remove = () => sub.remove();
     });
@@ -117,14 +128,27 @@ export function useLiveEvents() {
   }, []);
 
   useEffect(() => {
+    // Signed out: the next sign-in's first streams are a fresh start, not a return.
+    if (!signedIn) streamsOpened = false;
     if (config.useMocks || !signedIn || !active) return;
     const controller = new AbortController();
+    // Opened again as the app comes back: what happened while the streams were shut (an ask asked or answered) is read
+    // once they are open, so nothing sent between the foreground refetch and the new streams is lost.
+    const resumed = streamsOpened;
+    streamsOpened = true;
     // Loaded on connect so tests of the map do not pull the streaming parser.
     void Promise.all([import('./sse'), import('./query-client')]).then(([{ openEventStream }, { queryClient }]) => {
       if (controller.signal.aborted) return;
+      // Both streams opening (again) within a moment of each other refetch once; a fetch already running is kept.
+      let timer: ReturnType<typeof setTimeout> | null = null;
       const refetch = () => {
-        void queryClient.invalidateQueries({ refetchType: 'active' });
+        if (timer) return;
+        timer = setTimeout(() => {
+          timer = null;
+          void queryClient.invalidateQueries({ refetchType: 'active' }, { cancelRefetch: false });
+        }, RESYNC_MS);
       };
+      controller.signal.addEventListener('abort', () => timer && clearTimeout(timer), { once: true });
       const onEvent = (event: StreamEvent) => onStreamEvent(queryClient, event);
       void openEventStream({
         path: async () => {
@@ -137,6 +161,7 @@ export function useLiveEvents() {
           resumeDrawings();
           refetch();
         },
+        resumed,
         signal: controller.signal,
       });
       // What nodes were doing may have changed while the stream was shut: each opening forgets it.
@@ -148,6 +173,7 @@ export function useLiveEvents() {
           forgetStatuses(queryClient);
           refetch();
         },
+        resumed,
         signal: controller.signal,
       });
     });

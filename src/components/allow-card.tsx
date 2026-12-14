@@ -1,4 +1,4 @@
-import { Pressable, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
 import { Icon } from '@/components/icon';
@@ -14,23 +14,27 @@ type Props = {
   onAllowSession?: () => void;
 };
 
-/** The decision card when an agent wants to run a command. Amber marks "needs you". */
+/** The decision card when an agent wants to run a command (DESIGN_SPEC §5.2): a surface and a hairline; only "Needs you" is amber. */
 export function AllowCard({ title, command, cwd, onAllow, onDeny, onAllowSession }: Props) {
   return (
     <View
       style={{
-        backgroundColor: colors.stepsBg,
-        borderRadius: radius.ask,
-        borderWidth: 1,
-        borderColor: colors.amberLine,
-        boxShadow: `0 0 0 4px ${colors.amberGlow}`,
+        backgroundColor: colors.s1,
+        borderRadius: radius.lg,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: colors.line,
         padding: 16,
         gap: 12,
         borderCurve: 'continuous',
       }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <Icon name="ask" size={16} color={colors.mu} />
-        <AppText variant="callout" style={{ color: colors.tx, fontWeight: '600', flex: 1 }}>
+      <View style={{ gap: 4 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Icon name="ask" size={14} color={colors.mu} />
+          <AppText variant="meta" style={{ color: colors.amber, fontWeight: '600' }}>
+            Needs you
+          </AppText>
+        </View>
+        <AppText variant="callout" style={{ color: colors.tx, fontWeight: '600' }}>
           {title}
         </AppText>
       </View>

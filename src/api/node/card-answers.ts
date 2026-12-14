@@ -265,3 +265,20 @@ export function withLocalAnswer(data: Record<string, unknown>, local: LocalAnswe
   return { ...data, ...local };
 }
 
+
+/** A secret's save older than this is stuck, and the card waits on its owner again (hub-api node/node-secrets.ts `SAVE_STALE_MS`). */
+const SECRET_SAVE_STALE_MS = 30_000;
+
+/**
+ * Whether a card waits on its owner, as Ensemble's Needs me counts it (hub-api node/needs-me.ts `cardWaits`,
+ * node/routes.ts `pendingApprovals`; Ensemble Node's `waitsOnOwner`): pending, a sign-in its computer works on or
+ * whose site asks for a code, a secret whose save is stuck. A card being carried out (applying, saving, running) no
+ * longer waits: Ensemble works on the answer.
+ */
+export function waitsOnOwner(data: Record<string, unknown>, now = Date.now()): boolean {
+  const status = text(data.status) || 'pending';
+  if (status === 'pending') return true;
+  if (data.type === 'login') return status === 'working' || status === 'needs_code';
+  if (data.type === 'secret' && status === 'saving') return typeof data.savingAt === 'string' && now - Date.parse(data.savingAt) > SECRET_SAVE_STALE_MS;
+  return false;
+}

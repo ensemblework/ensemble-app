@@ -9,6 +9,7 @@ import { mockSettle } from './approvals-mock';
 import { useLocalAnswers } from './approvals-decide';
 import { nodeKeys } from './bootstrap';
 import { upsertMessage, type MessagePage } from './messages-cache';
+import { fetchMessage } from './reread-cards';
 import { NodeMessageSchema, settledStatus, type NodeMessage } from './messages-schema';
 
 /**
@@ -103,10 +104,15 @@ const SettledSchema = z.object({ message: NodeMessageSchema }).loose();
  * and the Node tab's dot). Answered elsewhere first (409), the room is read
  * again to show how.
  */
+/** A two-answer card's answer on its way (`useSettleApproval`). */
+export const settleKey = ['settle-card'] as const;
+
 export function useSettleApproval(roomId: string) {
   const client = useQueryClient();
   const key = nodeKeys.messages(roomId);
   return useMutation<NodeMessage, Error, { message: NodeMessage; decision: 'approve' | 'discard' }>({
+    // The questions strip keeps a card answered in it while this is on its way (`settleKey`).
+    mutationKey: settleKey,
     mutationFn: async ({ message, decision }) => {
       if (config.useMocks) return mockSettle(message, decision);
       return postSettle(message.id, decision);
@@ -118,8 +124,13 @@ export function useSettleApproval(roomId: string) {
       client.setQueryData<MessagePage>(key, (page) => upsertMessage(page, message) ?? page);
     },
     onError: (error, { message }) => {
-      if (error instanceof ApiError && error.status === 409) void client.invalidateQueries({ queryKey: key });
-      else useLocalAnswers.getState().clear(message.id);
+      // Answered elsewhere meanwhile: the card is read again and shows that answer, not this phone's guess.
+      if (error instanceof ApiError && error.status === 409) {
+        void fetchMessage(message.id)
+          .then((fresh) => client.setQueryData<MessagePage>(key, (page) => upsertMessage(page, fresh) ?? page))
+          .catch(() => client.invalidateQueries({ queryKey: key }))
+          .finally(() => useLocalAnswers.getState().clear(message.id));
+      } else useLocalAnswers.getState().clear(message.id);
     },
     onSettled: () => {
       void client.invalidateQueries({ queryKey: nodeKeys.activity() });

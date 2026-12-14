@@ -231,8 +231,8 @@ export function turnFileText(jobId: string, path: string): Promise<string | null
 
 /**
  * The thread is open on the phone (`usePresence` renews it every 15 s): what
- * its agent asks meanwhile waits here a minute before it goes to Needs me;
- * closed, those asks go there after a short grace. `{ open, client }`: this
+ * its agent asks meanwhile is in Needs me at once and holds its alert a minute;
+ * closed, those asks alert after a short grace. `{ open, client }`: this
  * launch's mark only, in order (`sendWatch`). Best effort.
  */
 export function watchThread(threadId: string, open: boolean, now = false): void {

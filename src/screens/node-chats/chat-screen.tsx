@@ -8,11 +8,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { nodeCardsQuery, nodeCardUrl } from '@/api/hub/decisions-node';
 import { DEFAULT_REACTIONS, faceOf, useNodeBootstrap, type NodeRoom } from '@/api/node/bootstrap';
-import { useLocalAnswers, withLocalAnswer } from '@/api/node/approvals-decide';
+import { useLocalAnswers, waitsOnOwner, withLocalAnswer } from '@/api/node/approvals-decide';
 import { newClientId } from '@/api/node/messages-cache';
 import { useWatchRoom } from '@/api/node/presence';
 import { fileRecordFrom } from '@/api/node/messages-files';
-import { approvalState, messagePreview, messageTools, reactionsOf, turnOf, type ChatMessage, type MessageFile, type MessageTool, type ReplyTo } from '@/api/node/messages-schema';
+import { messagePreview, messageTools, reactionsOf, turnOf, type ChatMessage, type MessageFile, type MessageTool, type ReplyTo } from '@/api/node/messages-schema';
 import {
   retryInput,
   useDeleteMessage,
@@ -43,6 +43,8 @@ import { colors, radius, size, space } from '@/theme';
 import { haptics } from '@/utils/haptics';
 
 import { useActionSheet } from './action-sheet';
+import { AskStrip } from './ask-strip';
+import { waitingAsks } from './ask-strip-model';
 import { AttachmentRow, useAttachments } from './attachments';
 import { crewSubtitle } from './chat-list';
 import { FOLLOW_WITHIN, indexOfMessage, newestFirst, showsJump } from './chat-scroll';
@@ -104,7 +106,7 @@ export function ChatScreen({ roomId }: { roomId: string }) {
   const reactionSet = useMemo(() => (limits?.reactions?.length ? limits.reactions : [...DEFAULT_REACTIONS]), [limits]);
 
   const messages = useRoomMessages(roomId);
-  // While this chat is in front and the app is active, what its nodes ask waits here a minute before Needs me.
+  // While this chat is in front and the app is active, what its nodes ask holds its urgent alert a minute (it is in Needs me at once).
   useWatchRoom(roomId);
   const send = useSendMessage(roomId);
   const markRead = useMarkRead(roomId);
@@ -124,6 +126,9 @@ export function ChatScreen({ roomId }: { roomId: string }) {
   const list = messages.data?.messages;
   // The messages laid out. Replies still streaming are added by the list itself, so a new word re-renders only that.
   const messageItems = useMemo(() => buildTimeline(list ?? [], [], nodes, meId), [list, nodes, meId]);
+  // The questions waiting for me here: the strip above the composer takes the chat to each.
+  const answeredHere = useLocalAnswers((s) => s.byCard);
+  const asks = useMemo(() => waitingAsks(messageItems, meId, answeredHere), [messageItems, meId, answeredHere]);
 
   const insets = useSafeAreaInsets();
   const client = useQueryClient();
@@ -354,6 +359,7 @@ export function ChatScreen({ roomId }: { roomId: string }) {
                 Verify your email in Ensemble to talk to nodes.
               </AppText>
             ) : null}
+            <AskStrip asks={asks} nodes={nodes} roomId={roomId} meId={meId} />
             {replyTo ? <ReplyChip title={`Replying to ${replyTo.who}`} excerpt={replyTo.excerpt} onClose={() => setReplyTo(null)} /> : null}
             {attachments.items.length ? <AttachmentRow items={attachments.items} onRemove={attachments.remove} onRetry={attachments.retry} /> : null}
             <ChatComposer
@@ -434,7 +440,8 @@ function ChatList({
     // A card answered (here or anywhere) frees the node waiting on it, before the server says it works again.
     const cardOpen = (cardId: string) => {
       const card = cards.get(cardId);
-      return !card || approvalState({ kind: card.kind, data: withLocalAnswer(card.data, localAnswers[cardId]) }) === 'pending';
+      // Waiting as Ensemble's Needs me counts it: a card being carried out frees the node.
+      return !card || waitsOnOwner(withLocalAnswer(card.data, localAnswers[cardId]));
     };
     return newestFirst(messageItems, liveItems(drafts, statuses, nodes, cardOpen));
   }, [messageItems, drafts, statuses, nodes, cards, localAnswers]);
