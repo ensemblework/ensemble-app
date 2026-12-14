@@ -9,6 +9,7 @@ import { mockSettle } from './approvals-mock';
 import { useLocalAnswers } from './approvals-decide';
 import { nodeKeys } from './bootstrap';
 import { upsertMessage, type MessagePage } from './messages-cache';
+import { fetchMessage } from './reread-cards';
 import { NodeMessageSchema, settledStatus, type NodeMessage } from './messages-schema';
 
 /**
@@ -118,8 +119,13 @@ export function useSettleApproval(roomId: string) {
       client.setQueryData<MessagePage>(key, (page) => upsertMessage(page, message) ?? page);
     },
     onError: (error, { message }) => {
-      if (error instanceof ApiError && error.status === 409) void client.invalidateQueries({ queryKey: key });
-      else useLocalAnswers.getState().clear(message.id);
+      // Answered elsewhere meanwhile: the card is read again and shows that answer, not this phone's guess.
+      if (error instanceof ApiError && error.status === 409) {
+        void fetchMessage(message.id)
+          .then((fresh) => client.setQueryData<MessagePage>(key, (page) => upsertMessage(page, fresh) ?? page))
+          .catch(() => client.invalidateQueries({ queryKey: key }))
+          .finally(() => useLocalAnswers.getState().clear(message.id));
+      } else useLocalAnswers.getState().clear(message.id);
     },
     onSettled: () => {
       void client.invalidateQueries({ queryKey: nodeKeys.activity() });

@@ -8,11 +8,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { nodeCardsQuery, nodeCardUrl } from '@/api/hub/decisions-node';
 import { DEFAULT_REACTIONS, faceOf, useNodeBootstrap, type NodeRoom } from '@/api/node/bootstrap';
-import { useLocalAnswers, withLocalAnswer } from '@/api/node/approvals-decide';
+import { useLocalAnswers, waitsOnOwner, withLocalAnswer } from '@/api/node/approvals-decide';
 import { newClientId } from '@/api/node/messages-cache';
 import { useWatchRoom } from '@/api/node/presence';
 import { fileRecordFrom } from '@/api/node/messages-files';
-import { approvalState, messagePreview, messageTools, reactionsOf, turnOf, type ChatMessage, type MessageFile, type MessageTool, type ReplyTo } from '@/api/node/messages-schema';
+import { messagePreview, messageTools, reactionsOf, turnOf, type ChatMessage, type MessageFile, type MessageTool, type ReplyTo } from '@/api/node/messages-schema';
 import {
   retryInput,
   useDeleteMessage,
@@ -359,7 +359,7 @@ export function ChatScreen({ roomId }: { roomId: string }) {
                 Verify your email in Ensemble to talk to nodes.
               </AppText>
             ) : null}
-            <AskStrip asks={asks} nodes={nodes} />
+            <AskStrip asks={asks} nodes={nodes} roomId={roomId} meId={meId} />
             {replyTo ? <ReplyChip title={`Replying to ${replyTo.who}`} excerpt={replyTo.excerpt} onClose={() => setReplyTo(null)} /> : null}
             {attachments.items.length ? <AttachmentRow items={attachments.items} onRemove={attachments.remove} onRetry={attachments.retry} /> : null}
             <ChatComposer
@@ -440,7 +440,8 @@ function ChatList({
     // A card answered (here or anywhere) frees the node waiting on it, before the server says it works again.
     const cardOpen = (cardId: string) => {
       const card = cards.get(cardId);
-      return !card || approvalState({ kind: card.kind, data: withLocalAnswer(card.data, localAnswers[cardId]) }) === 'pending';
+      // Waiting as Ensemble's Needs me counts it: a card being carried out frees the node.
+      return !card || waitsOnOwner(withLocalAnswer(card.data, localAnswers[cardId]));
     };
     return newestFirst(messageItems, liveItems(drafts, statuses, nodes, cardOpen));
   }, [messageItems, drafts, statuses, nodes, cards, localAnswers]);

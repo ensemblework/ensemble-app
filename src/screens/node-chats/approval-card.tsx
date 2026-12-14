@@ -24,7 +24,7 @@ import {
 import { approvalState, type ChatMessage } from '@/api/node/messages-schema';
 import { AppText } from '@/components/app-text';
 import { Icon, type IconName } from '@/components/icon';
-import { ErrorText, ReplyBox } from '@/screens/needs-me/cards';
+import { AskAnswers, ErrorText, ReplyBox } from '@/screens/needs-me/cards';
 import { useDrafts } from '@/screens/needs-me/drafts';
 import { PillButton } from '@/screens/needs-me/pill-button';
 import { colors, radius, space } from '@/theme';
@@ -101,8 +101,9 @@ function StateMark({ state }: { state: CardProps['state'] }) {
   const allowed = state === 'allowed';
   const pending = state === 'pending';
   return (
-    <View style={{ width: 22, height: 22, borderRadius: radius.capsule, marginTop: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: allowed ? colors.green : pending ? colors.amber : colors.s3 }}>
-      <Icon name={allowed ? 'check' : pending ? 'clock' : 'close'} size={13} color={allowed || pending ? colors.bg : colors.tx2} />
+    // Waiting: the ask's own mark, muted (DESIGN_SPEC §3.2, §5.2); only "Needs you" is amber.
+    <View style={{ width: 22, height: 22, borderRadius: radius.capsule, marginTop: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: allowed ? colors.green : pending ? 'transparent' : colors.s3 }}>
+      <Icon name={allowed ? 'check' : pending ? 'ask' : 'close'} size={pending ? 16 : 13} color={allowed ? colors.bg : pending ? colors.mu : colors.tx2} />
     </View>
   );
 }
@@ -234,20 +235,13 @@ function ComputerCard({ message, state, node, mine }: CardProps) {
         {answerable ? (
           <>
             <NeedsYou />
-            <Buttons>
-              {choices.map(({ option, label }, at) => (
-                <PillButton
-                  key={option}
-                  size="sm"
-                  tone={at === 0 ? 'light' : 'dark'}
-                  label={label}
-                  accessibilityLabel={`${label}: ${message.body}`}
-                  disabled={sending}
-                  onPress={() => send(computerDecision(option), computerAnswered(option))}
-                />
-              ))}
-              <PillButton size="sm" label="Don't allow" accessibilityLabel={`Don't allow: ${message.body}`} disabled={sending} onPress={() => send(computerDecision(null), computerAnswered(null))} />
-            </Buttons>
+            {/* The same answers, words and order as its Needs me card (needs-me/cards.tsx `ComputerButtons`). */}
+            <AskAnswers
+              disabled={sending}
+              primary={choices[0] ? { label: choices[0].label, accessibilityLabel: `${choices[0].label}: ${message.body}`, onPress: () => send(computerDecision(choices[0]!.option), computerAnswered(choices[0]!.option)) } : { label: "Don't allow", accessibilityLabel: `Don't allow: ${message.body}`, onPress: () => send(computerDecision(null), computerAnswered(null)) }}
+              secondary={choices[0] ? { label: "Don't allow", accessibilityLabel: `Don't allow: ${message.body}`, onPress: () => send(computerDecision(null), computerAnswered(null)) } : null}
+              extras={choices.slice(1).map(({ option, label }) => ({ label, accessibilityLabel: `${label}: ${message.body}`, onPress: () => send(computerDecision(option), computerAnswered(option)) }))}
+            />
             <Hint>{`@${handle} waits for your answer, then goes on by itself.`}</Hint>
             <ErrorText error={error} />
           </>
@@ -363,10 +357,12 @@ function RunDecisionCard({ message, state, node, mine }: CardProps) {
                 </Pressable>
               </View>
             ) : (
-              <Buttons>
-                <PillButton size="sm" tone="light" label="Allow once" accessibilityLabel={`Allow once: ${command ?? title}`} disabled={sending} onPress={() => answer({ allow: true })} />
-                <PillButton size="sm" label="Don't allow" accessibilityLabel={`Don't allow: ${command ?? title}`} disabled={sending} onPress={() => answer({ allow: false })} />
-              </Buttons>
+              // The same answers, words and order as its Needs me card (needs-me/cards.tsx `ApprovalButtons`).
+              <AskAnswers
+                disabled={sending}
+                primary={{ label: 'Allow once', accessibilityLabel: `Allow once: ${command ?? title}`, onPress: () => answer({ allow: true }) }}
+                secondary={{ label: "Don't allow", accessibilityLabel: `Don't allow: ${command ?? title}`, onPress: () => answer({ allow: false }) }}
+              />
             )}
             {view.kind === 'on-computer' ? null : <Hint>The run waits for your answer, then goes on by itself.</Hint>}
             <ErrorText error={error} />

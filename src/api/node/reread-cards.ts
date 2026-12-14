@@ -5,7 +5,8 @@ import { apiFetch } from '../client';
 import { config } from '../config';
 import { nodeKeys } from './bootstrap';
 import { upsertMessage, type MessagePage } from './messages-cache';
-import { approvalState, NodeMessageSchema, type NodeMessage } from './messages-schema';
+import { waitsOnOwner } from './card-answers';
+import { NodeMessageSchema, type NodeMessage } from './messages-schema';
 
 const OneMessageSchema = z.object({ message: NodeMessageSchema }).loose();
 
@@ -22,7 +23,7 @@ export function openCardsAbout(pages: Iterable<MessagePage | undefined>, ids: Re
   const open = new Map<string, NodeMessage>();
   for (const page of pages) {
     for (const row of page?.messages ?? []) {
-      if (row.kind !== 'approval' || row.local || approvalState(row) !== 'pending') continue;
+      if (row.kind !== 'approval' || row.local || !waitsOnOwner(row.data)) continue;
       const decisionId = typeof row.data.decisionId === 'string' ? row.data.decisionId : null;
       if (ids === 'all' || ids.has(row.id) || (decisionId !== null && ids.has(decisionId))) open.set(row.id, row);
     }
@@ -32,7 +33,7 @@ export function openCardsAbout(pages: Iterable<MessagePage | undefined>, ids: Re
 
 /** A card read again replaces the chat's copy, unless that copy was answered meanwhile and the read is older. */
 export function keepNewer(cached: NodeMessage | undefined, fetched: NodeMessage): boolean {
-  return !(cached && approvalState(cached) !== 'pending' && approvalState(fetched) === 'pending');
+  return !(cached && !waitsOnOwner(cached.data) && waitsOnOwner(fetched.data));
 }
 
 let timer: ReturnType<typeof setTimeout> | null = null;

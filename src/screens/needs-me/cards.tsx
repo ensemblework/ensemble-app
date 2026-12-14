@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
-import { AccessibilityInfo, Pressable, TextInput, View } from 'react-native';
+import { AccessibilityInfo, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { applyArea, applyError, applySummary, type ApplyItem } from '@/api/hub/decisions-apply-view';
 import { agentKindOf, type DecisionView } from '@/api/hub/decisions-view';
@@ -27,7 +27,8 @@ import type { Answer } from './use-answer';
  * face) and opens its chat in the app.
  */
 
-function CardShell({ children, amber = true }: { children: ReactNode; amber?: boolean }) {
+/** A Needs me card: a surface and a hairline, as an ask's card in its chat (DESIGN_SPEC §5.2); never a coloured edge. */
+function CardShell({ children }: { children: ReactNode; amber?: boolean }) {
   return (
     <View
       style={{
@@ -37,8 +38,8 @@ function CardShell({ children, amber = true }: { children: ReactNode; amber?: bo
         borderRadius: radius.needsCard,
         borderCurve: 'continuous',
         backgroundColor: colors.stepsBg,
-        borderWidth: 1,
-        borderColor: amber ? colors.amberEdge : colors.line,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: colors.line,
       }}>
       {children}
     </View>
@@ -135,7 +136,29 @@ export function metaLine(parts: readonly (string | null | undefined)[]): string 
   return parts.filter(Boolean).join(' · ');
 }
 
-/** Deny / Allow, and "Allow for this session" when the request may be allowed for its session. */
+/** One answer of an ask: its words, what it sends, and what VoiceOver reads. */
+export type AskAnswer = { label: string; onPress: () => void; accessibilityLabel: string };
+
+/**
+ * The answers of an ask, the same on its card in a Node chat and in Needs me (DESIGN_SPEC §5.2): one row,
+ * right-aligned, wrapping on a narrow card. Left to right: the quiet extras ("Only this mission", "Allow for this
+ * session"), the secondary ("Don't allow"), and the primary, the allow the card leads with.
+ */
+export function AskAnswers({ primary, secondary, extras = [], disabled, size = 'md' }: { primary: AskAnswer; secondary?: AskAnswer | null; extras?: readonly AskAnswer[]; disabled?: boolean; size?: 'md' | 'lg' }) {
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center', gap: space.sm, marginTop: 13, opacity: disabled ? 0.6 : 1 }} pointerEvents={disabled ? 'none' : 'auto'}>
+      {extras.map((extra) => (
+        <Pressable key={extra.label} accessibilityRole="button" accessibilityLabel={extra.accessibilityLabel} hitSlop={8} onPress={extra.onPress} style={{ minHeight: 36, paddingHorizontal: space.sm, justifyContent: 'center' }}>
+          <AppText variant={size === 'lg' ? 'rowPreview' : 'meta'}>{extra.label}</AppText>
+        </Pressable>
+      ))}
+      {secondary ? <PillButton size={size} label={secondary.label} accessibilityLabel={secondary.accessibilityLabel} onPress={secondary.onPress} /> : null}
+      <PillButton size={size} tone="light" label={primary.label} accessibilityLabel={primary.accessibilityLabel} onPress={primary.onPress} />
+    </View>
+  );
+}
+
+/** Don't allow / Allow once, and "Allow for this session" when the request may be allowed for its session (the chat card's words). */
 export function ApprovalButtons({ view, onAnswer, size = 'md' }: { view: DecisionView; onAnswer: (input: Answer) => void; size?: 'md' | 'lg' }) {
   if (view.computerAsk) return <ComputerButtons view={view} onAnswer={onAnswer} size={size} />;
   if (view.onComputer) {
@@ -148,71 +171,31 @@ export function ApprovalButtons({ view, onAnswer, size = 'md' }: { view: Decisio
       </View>
     );
   }
-  const yes = view.yesNo ? 'Yes' : view.allowLabel;
-  const no = view.yesNo ? 'No' : 'Deny';
+  const yes = view.yesNo ? 'Yes' : view.allowLabel === 'Allow' ? 'Allow once' : view.allowLabel;
+  const no = view.yesNo ? 'No' : "Don't allow";
   return (
-    <>
-      <View style={{ flexDirection: 'row', gap: space.sm, marginTop: 13 }}>
-        <PillButton grow size={size} label={no} accessibilityLabel={`${no}: ${view.headline}`} onPress={() => onAnswer({ decision: 'deny', scope: 'once' })} />
-        <PillButton grow size={size} tone="light" label={yes} accessibilityLabel={`${yes}: ${view.headline}`} onPress={() => onAnswer({ decision: 'allow', scope: view.allowScope })} />
-      </View>
-      {view.sessionAllow ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Allow for this session: ${view.headline}`}
-          hitSlop={10}
-          onPress={() => onAnswer({ decision: 'allow', scope: 'session' })}
-          style={{ alignItems: 'center', justifyContent: 'center', paddingTop: size === 'lg' ? 14 : 11, minHeight: 36 }}>
-          <AppText variant={size === 'lg' ? 'rowPreview' : 'meta'}>Allow for this session</AppText>
-        </Pressable>
-      ) : null}
-    </>
+    <AskAnswers
+      size={size}
+      primary={{ label: yes, accessibilityLabel: `${yes}: ${view.headline}`, onPress: () => onAnswer({ decision: 'allow', scope: view.allowScope }) }}
+      secondary={{ label: no, accessibilityLabel: `${no}: ${view.headline}`, onPress: () => onAnswer({ decision: 'deny', scope: 'once' }) }}
+      extras={view.sessionAllow ? [{ label: 'Allow for this session', accessibilityLabel: `Allow for this session: ${view.headline}`, onPress: () => onAnswer({ decision: 'allow', scope: 'session' }) }] : []}
+    />
   );
 }
 
-/**
- * A node's computer question: Don't allow, and its lasting answer (Ensemble
- * Node's first, "Allow in this folder from now on", stacked above Don't allow
- * when it is too long to share the row); its other answers ("Only this
- * mission", "Just once") under them, as "Allow for this session" is for a
- * command. Each allow sends its option as the reason.
- */
+/** A node's computer question: its lasting answer first (Ensemble Node's), Don't allow, and its other answers quiet. Each allow sends its option as the reason. */
 function ComputerButtons({ view, onAnswer, size }: { view: DecisionView; onAnswer: (input: Answer) => void; size: 'md' | 'lg' }) {
   const [first, ...others] = view.computerAsk?.choices ?? [];
   const allow = (option: string) => onAnswer({ decision: 'allow', scope: 'once', reason: option });
-  // "Allow in this folder from now on" does not fit half a card: the two buttons stack, the lasting answer on top.
-  const stacked = (first?.label.length ?? 0) > 18;
-  const deny = <PillButton grow={!stacked} size={size} label="Don't allow" accessibilityLabel={`Don't allow: ${view.ask}`} onPress={() => onAnswer({ decision: 'deny', scope: 'once' })} />;
-  const lasting = first ? <PillButton grow={!stacked} size={size} tone="light" label={first.label} accessibilityLabel={`${first.label}: ${view.ask}`} onPress={() => allow(first.option)} /> : null;
+  const deny = { label: "Don't allow", accessibilityLabel: `Don't allow: ${view.ask}`, onPress: () => onAnswer({ decision: 'deny', scope: 'once' }) };
+  if (!first) return <AskAnswers size={size} primary={deny} />;
   return (
-    <>
-      {stacked ? (
-        <View style={{ gap: space.sm, marginTop: 13 }}>
-          {lasting}
-          {deny}
-        </View>
-      ) : (
-        <View style={{ flexDirection: 'row', gap: space.sm, marginTop: 13 }}>
-          {deny}
-          {lasting}
-        </View>
-      )}
-      {others.length ? (
-        <View style={{ flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', columnGap: space.xl, paddingTop: size === 'lg' ? 8 : 4 }}>
-          {others.map((choice) => (
-            <Pressable
-              key={choice.option}
-              accessibilityRole="button"
-              accessibilityLabel={`${choice.label}: ${view.ask}`}
-              hitSlop={8}
-              onPress={() => allow(choice.option)}
-              style={{ alignItems: 'center', justifyContent: 'center', minHeight: 36 }}>
-              <AppText variant={size === 'lg' ? 'rowPreview' : 'meta'}>{choice.label}</AppText>
-            </Pressable>
-          ))}
-        </View>
-      ) : null}
-    </>
+    <AskAnswers
+      size={size}
+      primary={{ label: first.label, accessibilityLabel: `${first.label}: ${view.ask}`, onPress: () => allow(first.option) }}
+      secondary={deny}
+      extras={others.map((choice) => ({ label: choice.label, accessibilityLabel: `${choice.label}: ${view.ask}`, onPress: () => allow(choice.option) }))}
+    />
   );
 }
 

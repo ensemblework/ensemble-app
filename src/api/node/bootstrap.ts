@@ -145,6 +145,15 @@ export function waitingRooms(activity: Pick<NodeActivity, 'approvals' | 'runs'> 
  * and the Node tab's dot. Server: `GET /api/node/activity`. Refreshed by
  * `node.needs` and Node messages, and polled every minute.
  */
+/** The activity feed itself (the same query as `useNodeWaiting`): what waits on me, for a chat's questions strip. */
+export function useNodeActivity() {
+  return useQuery({
+    queryKey: nodeKeys.activity(),
+    queryFn: ({ signal }) => (config.useMocks ? Promise.resolve(mockActivityNow()) : apiFetch('/api/node/activity', { schema: ActivitySchema, signal })),
+    refetchInterval: 60_000,
+  });
+}
+
 export function useNodeWaiting() {
   return useQuery({
     queryKey: nodeKeys.activity(),
