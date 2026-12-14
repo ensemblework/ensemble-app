@@ -86,16 +86,22 @@ test('the strip also lists questions not loaded here, and a run\'s question Need
     decision('d9', 'job-9'), // no card here: an entry
     decision('d10', 'job-10'), // not a run of this chat
   ];
-  const entries = stripEntries({ loaded, loadedIds: new Set(loaded.map((row) => row.id)), activity, decisions, roomId: 'r', meId: 'me', local: {} });
+  const entries = stripEntries({ loaded, loadedCards: loaded, activity, decisions, roomId: 'r', meId: 'me', local: {} });
   expect(entries.cards.map((row) => row.id)).toEqual(['old', 'c5', 'c7']);
   expect(entries.decisions.map((row) => row.id)).toEqual(['d9']);
   expect(entries.stale).toEqual(['c5']);
-  expect(stripEntries({ loaded, loadedIds: new Set(), activity: undefined, decisions: undefined, roomId: 'r', meId: 'me', local: {} }).stale).toEqual([]);
+  expect(stripEntries({ loaded, loadedCards: [], activity: undefined, decisions: undefined, roomId: 'r', meId: 'me', local: {} }).stale).toEqual([]);
 });
 
 test('a copy loaded here, settled or not, is the truth over a stale activity row; one answered here is not listed', () => {
   // The feed still lists "old" and "mine" as pending; the chat has "old" answered, and "mine" was answered on this phone.
   const activity = { approvals: [{ ...card(2, { type: 'tools', status: 'pending' }), id: 'old' }, { ...card(3, { type: 'tools', status: 'pending' }), id: 'mine' }], runs: [] };
-  const entries = stripEntries({ loaded: [], loadedIds: new Set(['old']), activity, decisions: [], roomId: 'r', meId: 'me', local: { mine: { status: 'applying', answeredAt: at(4) } } });
+  const entries = stripEntries({ loaded: [], loadedCards: [{ ...card(2, { type: 'tools', status: 'applied' }), id: 'old' }], activity, decisions: [], roomId: 'r', meId: 'me', local: { mine: { status: 'applying', answeredAt: at(4) } } });
   expect(entries.cards).toEqual([]);
+});
+
+test('a run\'s question whose card here is already answered is no entry of its own', () => {
+  const answered = card(4, { type: 'run_decision', status: 'answered', decisionId: 'd4', jobId: 'job-4' });
+  const entries = stripEntries({ loaded: [], loadedCards: [answered], activity: { approvals: [], runs: [run('job-4')] }, decisions: [decision('d4', 'job-4')], roomId: 'r', meId: 'me', local: {} });
+  expect(entries.decisions).toEqual([]);
 });

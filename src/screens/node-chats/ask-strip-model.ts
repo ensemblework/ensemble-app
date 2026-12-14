@@ -22,13 +22,14 @@ export function waitingAsks(items: readonly TimelineItem[], meId: string, local:
 
 /**
  * What the strip lists for one chat, as Ensemble's Needs me does: the questions loaded here and, from the activity feed,
- * those not loaded (a copy loaded here, `loadedIds`, settled or not, is the truth over the feed); a run's question that
+ * those not loaded (a copy loaded here, `loadedCards`, settled or not, is the truth over the feed); a run's question that
  * Needs me lists (`decisions`, pending) with no card here and not held for a plan's lead; and loaded cards the feed no
  * longer lists (answered elsewhere, their update missed), to read again.
  */
 export function stripEntries(input: {
   loaded: readonly ChatMessage[];
-  loadedIds: ReadonlySet<string>;
+  /** Every message loaded in this chat, waiting or not. */
+  loadedCards: readonly ChatMessage[];
   activity: NodeActivity | undefined;
   decisions: readonly Decision[] | undefined;
   roomId: string;
@@ -36,14 +37,16 @@ export function stripEntries(input: {
   local: Readonly<Record<string, LocalAnswer>>;
   now?: number;
 }): { cards: ChatMessage[]; decisions: Decision[]; stale: string[] } {
+  const loadedIds = new Set(input.loadedCards.map((row) => row.id));
   const extra: ChatMessage[] = [];
   for (const row of input.activity?.approvals ?? []) {
-    if (row.roomId !== input.roomId || input.loadedIds.has(row.id)) continue;
+    if (row.roomId !== input.roomId || loadedIds.has(row.id)) continue;
     const parsed = NodeMessageSchema.safeParse(row);
     if (parsed.success && waitingCard(parsed.data, input.meId, input.local)) extra.push(parsed.data);
   }
   const cards = [...input.loaded, ...extra].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
-  const carded = new Set([...input.loaded, ...(input.activity?.approvals ?? [])].map((row) => decisionOf(row.data)).filter(Boolean));
+  // A decision with any card here, answered or not, is that card's: never an entry of its own.
+  const carded = new Set([...input.loadedCards, ...input.loaded, ...(input.activity?.approvals ?? [])].map((row) => decisionOf(row.data)).filter(Boolean));
   const jobsHere = new Set((input.activity?.runs ?? []).filter((run) => run.roomId === input.roomId && run.jobId).map((run) => run.jobId));
   const now = input.now ?? Date.now();
   const decisions = (input.decisions ?? []).filter((row) => {
