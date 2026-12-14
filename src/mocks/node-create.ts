@@ -1,3 +1,5 @@
+import type { NodeCapture } from '@/api/node/captures';
+import type { NodeMemory } from '@/api/node/memory';
 import type { NodeDirectory, NodeInfo, NodeModels, NodeRoutine, NodeTemplate } from '@/api/node/nodes';
 
 /**
@@ -38,6 +40,7 @@ const nodes: NodeInfo[] = [
     'researcher',
     { shape: 'bloom', color: '#E8A3B5', eyes: 'dot' },
     'Investigates questions from primary sources and writes the findings into Ensemble.\n- Cite the publisher page for every paper.\n- Report in a few lines: what you found, what is still open.',
+    'gpt-6-luna',
   ),
   node('n2', 'steam-buy', 'steam-buy', 'steam-buy', { shape: 'spark', color: '#E07A5F', eyes: 'dot' }, 'You watch Steam prices and say when a game on the list is on sale.'),
 ];
@@ -128,10 +131,31 @@ const models: NodeModels = {
   ],
 };
 
-/** `GET /api/node/routines`: two for Researcher, none for the crew. */
+/** `GET /api/node/routines`: two for Researcher, one for the crew (its lead's). */
 const routines: NodeRoutine[] = [
-  { id: 'rt1', title: 'Morning papers', nodeId: 'n1', roomId: 'r1', status: 'active' },
-  { id: 'rt2', title: 'Weekly reading list', nodeId: 'n1', roomId: 'r1', status: 'paused' },
+  { id: 'rt1', title: 'Morning papers', nodeId: 'n1', roomId: 'r1', status: 'active', trigger: 'schedule', when: 'Every day at 08:00', nextRunAt: '2026-12-16T08:00:00.000Z', lastRunAt: '2026-12-15T08:00:00.000Z' },
+  { id: 'rt2', title: 'Weekly reading list', nodeId: 'n1', roomId: 'r1', status: 'paused', trigger: 'schedule', when: 'Mondays at 09:00', nextRunAt: null, lastRunAt: null },
+  { id: 'rt3', title: 'Stand-up summary', nodeId: 'n6', roomId: 'r3', status: 'active', trigger: 'schedule', when: 'Weekdays at 09:30', nextRunAt: '2026-12-16T09:30:00.000Z', lastRunAt: null },
 ];
 
-export const mockNodeCreate = { directory, models, routines } satisfies Record<string, unknown>;
+/** `GET /api/node/nodes/:id/memory`: Researcher's, a pinned one first, one about the person, one archived. */
+const memories: Record<string, NodeMemory[]> = {
+  n1: [
+    { id: 'mem1', content: 'Cite the publisher page for every paper, never a preprint mirror.', createdAt: '2026-12-10T09:00:00.000Z', scope: 'node', pinned: true, archived: false, supersededById: null },
+    { id: 'mem2', content: 'Akash writes in British English and prefers short reports.', createdAt: '2026-12-12T09:00:00.000Z', scope: 'owner', ownerWide: true, pinned: false, archived: false, supersededById: null },
+    { id: 'mem3', content: 'The reading list lives on the page “Papers to read”.', createdAt: '2026-12-13T09:00:00.000Z', scope: 'node', key: 'reading-list', pinned: false, archived: false, supersededById: null },
+    { id: 'mem4', content: 'Use arXiv for drafts.', createdAt: '2026-11-02T09:00:00.000Z', scope: 'node', pinned: false, archived: true, supersededById: null },
+  ],
+};
+
+/** `GET /api/node/evidence?nodeId=`: Researcher's, oldest first as the server lists them. */
+const captures: Record<string, NodeCapture[]> = {
+  n1: [
+    { id: 'ev1', kind: 'screenshot', name: 'publisher-page.png', mime: 'image/png', size: 182_000, createdAt: '2026-12-12T10:02:00.000Z' },
+    { id: 'ev2', kind: 'video', name: 'search-walkthrough.mp4', mime: 'video/mp4', size: 2_400_000, createdAt: '2026-12-13T11:20:00.000Z', durationMs: 42_000 },
+    { id: 'ev3', kind: 'screenshot', name: 'results-table.png', mime: 'image/png', size: 96_000, createdAt: '2026-12-14T09:15:00.000Z' },
+    { id: 'ev4', kind: 'screenshot', name: 'sign-in.png', mime: 'image/png', size: 0, createdAt: '2026-12-15T08:05:00.000Z', held: true, holdReason: 'It may show a sign-in.' },
+  ],
+};
+
+export const mockNodeCreate = { directory, models, routines, memories, captures } satisfies Record<string, unknown>;

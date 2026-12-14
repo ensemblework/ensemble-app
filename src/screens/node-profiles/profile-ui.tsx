@@ -1,13 +1,16 @@
-import type { ReactNode } from 'react';
-import { ActivityIndicator, Pressable, View } from 'react-native';
+import { Stack } from 'expo-router';
+import type { ReactElement, ReactNode } from 'react';
+import { ActivityIndicator, Pressable, View, type RefreshControlProps } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
 import { AppText } from '@/components/app-text';
 import { ErrorState } from '@/components/error-state';
-import { GlassSurface } from '@/components/glass-surface';
 import { useHeaderOverlap } from '@/components/header-overlap';
 import { Icon, type IconName } from '@/components/icon';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
-import { colors, radius, size, space } from '@/theme';
+import { readableContent } from '@/components/readable-column';
+import { colors, radius, space } from '@/theme';
+import { haptics } from '@/utils/haptics';
 
 /**
  * Pieces of the node and crew profiles (`.editp`, `.sblock`, `.prow` in the
@@ -56,28 +59,53 @@ export function RowGroup({ children }: { children: ReactNode }) {
   return <View style={{ borderRadius: radius.xl, borderCurve: 'continuous', borderWidth: 1, borderColor: colors.line, backgroundColor: colors.s1, overflow: 'hidden' }}>{children}</View>;
 }
 
+/** Where a row's text starts: the hairline above a row starts there, as in iPhone Settings. */
+const TEXT_INSET = space.lg + 22 + 12;
+
+type RowProps = {
+  icon?: IconName;
+  /** Drawn instead of the icon (a model's vendor mark), 22 pt wide. */
+  leading?: ReactNode;
+  label: string;
+  value?: string;
+  onPress?: () => void;
+  first?: boolean;
+  busy?: boolean;
+  accessibilityHint?: string;
+  /** A row inside a menu: the menu handles the touch, the row shows the chevron. */
+  chevron?: boolean;
+  /** Delete: red, no chevron. */
+  tone?: 'danger';
+};
+
 /**
  * One row (`.prow`): icon, label, value and a chevron when it opens
  * something. A row with no action shows its value and no chevron; a row
- * inside a menu passes `chevron` (the menu handles the touch).
+ * inside a menu passes `chevron` (the menu handles the touch). An action row
+ * (Pause, Export chat, Delete) passes `onPress` and no value: it shows no chevron.
  */
-export function ProfileRow({ icon, leading, label, value, onPress, first, busy, accessibilityHint, chevron }: { icon: IconName; leading?: ReactNode; label: string; value?: string; onPress?: () => void; first?: boolean; busy?: boolean; accessibilityHint?: string; chevron?: boolean }) {
+export function ProfileRow({ icon, leading, label, value, onPress, first, busy, accessibilityHint, chevron, tone }: RowProps) {
+  const danger = tone === 'danger';
+  const showChevron = chevron ?? (Boolean(onPress) && value !== undefined && !danger);
   const body = (
-    <View style={{ minHeight: 52, paddingHorizontal: space.lg, flexDirection: 'row', alignItems: 'center', gap: 12, borderTopWidth: first ? 0 : 1, borderTopColor: colors.line }}>
-      <View style={{ width: 22, alignItems: 'center' }}>
-        {leading ?? <Icon name={icon} size={20} color={colors.mu} />}
-      </View>
-      <AppText variant="body" style={{ flexShrink: 0 }}>
+    <View style={{ minHeight: 52, paddingHorizontal: space.lg, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+      {first ? null : <View style={{ position: 'absolute', top: 0, left: leading || icon ? TEXT_INSET : space.lg, right: 0, height: 1, backgroundColor: colors.line }} />}
+      {leading || icon ? <View style={{ width: 22, alignItems: 'center' }}>{leading ?? (icon ? <Icon name={icon} size={20} color={danger ? colors.red : colors.mu} /> : null)}</View> : null}
+      <AppText variant="body" style={{ flexShrink: 0, color: danger ? colors.red : colors.tx }}>
         {label}
       </AppText>
-      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4, minWidth: 0 }}>
+      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 6, minWidth: 0 }}>
         {busy ? <ActivityIndicator size="small" color={colors.mu} /> : null}
         {value ? (
           <AppText variant="callout" numberOfLines={1} style={{ color: colors.mu, flexShrink: 1, textAlign: 'right' }}>
             {value}
           </AppText>
         ) : null}
-        {(chevron ?? Boolean(onPress)) ? <Icon name="chevronRight" size={14} color={colors.mu} /> : null}
+        {showChevron ? (
+          <View style={{ flexShrink: 0 }}>
+            <Icon name="chevronRight" size={14} color={colors.mu2} />
+          </View>
+        ) : null}
       </View>
     </View>
   );
@@ -89,18 +117,87 @@ export function ProfileRow({ icon, leading, label, value, onPress, first, busy, 
     );
   }
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={value ? `${label}, ${value}` : label} accessibilityHint={accessibilityHint} onPress={onPress} style={({ pressed }) => ({ backgroundColor: pressed ? colors.s2 : 'transparent' })}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={value ? `${label}, ${value}` : label}
+      accessibilityHint={accessibilityHint}
+      accessibilityState={{ busy: Boolean(busy) }}
+      onPress={onPress}
+      style={({ pressed }) => ({ backgroundColor: pressed ? colors.s2 : 'transparent' })}>
       {body}
     </Pressable>
   );
 }
 
-/** The ••• look of a header menu button: a 44 pt glass circle, drawn without its own touch handling (the menu handles it). */
-export function MoreButtonFace() {
+/** A group's title on a settings page, in sentence case (no uppercase labels in Node). */
+export function GroupTitle({ title }: { title: string }) {
   return (
-    <GlassSurface style={{ width: size.iconButton, height: size.iconButton, borderRadius: size.iconButton / 2, alignItems: 'center', justifyContent: 'center' }}>
-      <Icon name="more" size={20} />
-    </GlassSurface>
+    <AppText variant="itemTitle" accessibilityRole="header" style={{ color: colors.tx2, marginTop: space.xxl, marginBottom: space.sm, marginHorizontal: 4 }}>
+      {title}
+    </AppText>
+  );
+}
+
+/** A line under a group, saying what it does. */
+export function GroupNote({ children }: { children: ReactNode }) {
+  return (
+    <AppText variant="caption" style={{ color: colors.mu, lineHeight: 18, marginTop: space.sm, marginHorizontal: 4 }}>
+      {children}
+    </AppText>
+  );
+}
+
+/**
+ * One choice in a list of choices: its name, a line on what it does, and a
+ * tick when chosen (as iPhone Settings). The whole row is the target.
+ */
+export function ChoiceRow({ title, hint, selected, onPress, first, busy }: { title: string; hint?: string; selected: boolean; onPress: () => void; first?: boolean; busy?: boolean }) {
+  return (
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityLabel={hint ? `${title}. ${hint}` : title}
+      accessibilityState={{ selected, checked: selected, busy: Boolean(busy) }}
+      onPress={() => {
+        if (!selected) haptics.select();
+        onPress();
+      }}
+      style={({ pressed }) => ({ backgroundColor: pressed ? colors.s2 : 'transparent' })}>
+      {first ? null : <View style={{ height: 1, marginLeft: space.lg, backgroundColor: colors.line }} />}
+      <View style={{ minHeight: 52, paddingHorizontal: space.lg, paddingVertical: 11, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <View style={{ flex: 1, gap: 3 }}>
+          <AppText variant="body">{title}</AppText>
+          {hint ? (
+            <AppText variant="caption" style={{ lineHeight: 17 }}>
+              {hint}
+            </AppText>
+          ) : null}
+        </View>
+        <View style={{ width: 20, alignItems: 'center' }}>{busy ? <ActivityIndicator size="small" color={colors.mu} /> : selected ? <Icon name="check" size={17} color={colors.tx} /> : null}</View>
+      </View>
+    </Pressable>
+  );
+}
+
+/**
+ * A page pushed from a profile (Model, Permissions, Routines, Captures,
+ * Memory, Pinned messages): the native header with its title and back
+ * button, then the content in a readable column.
+ */
+export function ProfilePage({ title, children, refreshControl }: { title: string; children: ReactNode; refreshControl?: ReactElement<RefreshControlProps> }) {
+  const headerInset = useHeaderInset();
+  return (
+    <>
+      <Stack.Screen options={{ headerTitle: title }} />
+      <KeyboardAwareScrollView
+        contentInsetAdjustmentBehavior="automatic"
+        keyboardShouldPersistTaps="handled"
+        bottomOffset={24}
+        refreshControl={refreshControl}
+        style={{ flex: 1, backgroundColor: colors.bg }}
+        contentContainerStyle={[readableContent, { paddingHorizontal: space.screen, paddingTop: space.sm + headerInset, paddingBottom: 120 }]}>
+        {children}
+      </KeyboardAwareScrollView>
+    </>
   );
 }
 

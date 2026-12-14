@@ -57,7 +57,7 @@ describe('crew member changes (mock store, as the server does them)', () => {
     const directory = mockNodeStore.directory();
     expect(directory.nodes.some((node) => node.id === 'n1')).toBe(false);
     expect(directory.rooms.some((room) => room.id === 'r1')).toBe(false);
-    expect(mockNodeStore.routines()).toHaveLength(0);
+    expect(mockNodeStore.routines().some((row) => row.nodeId === 'n1')).toBe(false);
   });
 
   test('the fixtures are not changed by actions', async () => {
@@ -92,5 +92,39 @@ describe('the chats list follows the store (mock mode)', () => {
   test('a renamed crew shows its new name', async () => {
     await mockNodeStore.updateCrew('r3', { title: 'Core team' });
     expect(mockNodeStore.withChanges(mockBootstrap).rooms.find((row) => row.id === 'r3')?.title).toBe('Core team');
+  });
+});
+
+describe('node settings (mock store, as the server does them)', () => {
+  test('autonomy merges; the hub drops permissionMode until it keeps it', async () => {
+    await mockNodeStore.updateNode('n1', { autonomy: { sharedRooms: 'auto' } });
+    const node = await mockNodeStore.updateNode('n1', { autonomy: { computerFiles: true, permissionMode: 'ask' } });
+    expect(node.autonomy).toEqual({ sharedRooms: 'auto', computerFiles: true });
+  });
+
+  test('pause and resume', async () => {
+    expect((await mockNodeStore.updateNode('n1', { status: 'paused' })).status).toBe('paused');
+    expect((await mockNodeStore.updateNode('n1', { status: 'active' })).status).toBe('active');
+  });
+
+  test('routines: make, turn off, delete', async () => {
+    const made = await mockNodeStore.createRoutine({ title: 'Check prices', nodeId: 'n2', instruction: 'Check the list.', cron: '0 7 * * 1-5' });
+    expect(made).toMatchObject({ roomId: 'r2', status: 'active', when: 'Weekdays at 07:00' });
+    await mockNodeStore.updateRoutine(made.id, { status: 'paused' });
+    expect(mockNodeStore.routines().find((row) => row.id === made.id)?.status).toBe('paused');
+    await mockNodeStore.deleteRoutine(made.id);
+    expect(mockNodeStore.routines().some((row) => row.id === made.id)).toBe(false);
+  });
+
+  test('memory: add, pin, archive, delete; pinned first, archived last', async () => {
+    await mockNodeStore.addMemory('n1', 'Prefer short reports.');
+    expect(mockNodeStore.memories('n1')[0]!.content).toBe('Cite the publisher page for every paper, never a preprint mirror.');
+    const added = mockNodeStore.memories('n1').find((row) => row.content === 'Prefer short reports.')!;
+    await mockNodeStore.changeMemory('n1', added.id, { archived: true });
+    const after = mockNodeStore.memories('n1');
+    expect(after.slice(-2).map((row) => row.id)).toContain(added.id);
+    expect(after.slice(-2).every((row) => row.archived)).toBe(true);
+    await mockNodeStore.changeMemory('n1', added.id, 'delete');
+    expect(mockNodeStore.memories('n1').some((row) => row.id === added.id)).toBe(false);
   });
 });
