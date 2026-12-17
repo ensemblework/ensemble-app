@@ -90,7 +90,7 @@ test('a bar too short for everything puts Redo, then Undo, in More', () => {
   expect(menu[0]!.items.map((item) => item.label)).toEqual(['Undo', 'Redo']);
 });
 
-test("More drawing options are in the web's order: Minimise, Move to, Eraser, Draw with finger, Pencil types text here, Background, Hide", () => {
+test("More drawing options are in the web's order: Minimise, Move to, Eraser, Pencil only, Pencil types text here, Background, Hide", () => {
   const layout = barLayout({ room: 700, vertical: false, draw: false, eraserModes: 2 });
   const moves = (['Top', 'Bottom', 'Left', 'Right'] as const).map((title) => ({ title, label: `Move to the ${title.toLowerCase()}`, icon: 'dockTop' as const, checked: title === 'Top', onPress: noop }));
   const chosen: string[] = [];
@@ -103,7 +103,7 @@ test("More drawing options are in the web's order: Minimise, Move to, Eraser, Dr
     layout,
     moves,
     erase: { mode: 'stroke', onChange: (mode) => chosen.push(mode) },
-    fingerDraws: { on: false, onChange: noop },
+    pencilOnly: { on: true, onChange: noop },
     pencilTypes: { on: true, onChange: noop },
     onBackground: noop,
   });
@@ -111,7 +111,7 @@ test("More drawing options are in the web's order: Minimise, Move to, Eraser, Dr
     ['', ['Minimise']],
     ['Move to', ['Top ✓', 'Bottom', 'Left', 'Right']],
     ['Eraser', ['Erase whole strokes ✓', 'Erase parts of strokes']],
-    ['', ['Draw with finger', 'Pencil types text here ✓']],
+    ['', ['Pencil only ✓', 'Pencil types text here ✓']],
     ['', ['Background']],
     ['', ['Hide drawing tools on this device']],
   ]);
@@ -119,8 +119,8 @@ test("More drawing options are in the web's order: Minimise, Move to, Eraser, Dr
   expect(chosen).toEqual(['parts']);
   menu.at(-1)!.items[0]!.onPress();
   expect(hide).toHaveBeenCalledTimes(1);
-  // Before a pen is seen: no Draw with finger or Pencil types text here; one eraser way: no Eraser section.
-  const plain = barMenu({ ...handlers, state: { ...state, penSeen: false }, mode: 'pen', layout, fingerDraws: { on: false, onChange: noop } });
+  // Before a pen is seen: no Pencil only or Pencil types text here; one eraser way: no Eraser section.
+  const plain = barMenu({ ...handlers, state: { ...state, penSeen: false }, mode: 'pen', layout, pencilOnly: { on: true, onChange: noop } });
   expect(plain.map((group) => group.items.map((item) => item.label))).toEqual([['Minimise'], ['Hide drawing tools on this device']]);
 });
 
@@ -199,4 +199,18 @@ test("a tool a pen's own button holds shows in hand while held", async () => {
   await render(<PageInkRow state={{ ...state, tool: 'pen', drawingTool: 'pen', heldTool: 'eraser' }} mode="pen" layout={barLayout({ room: 700, vertical: false, draw: false })} paletteOpen={false} onPalette={noop} onCommand={noop} onDone={noop} onMinimise={noop} onHide={noop} />);
   expect(screen.getByRole('radio', { name: 'Eraser' })).toBeSelected();
   expect(screen.getByRole('radio', { name: 'Pen' })).not.toBeSelected();
+});
+
+test('Pencil only is a switch in the bar once a pen was seen, and goes to More before Done does', () => {
+  const wide = barLayout({ room: 1000, vertical: false, draw: true, eraserModes: 2, pencilSwitch: true });
+  expect(wide).toMatchObject({ pencilOnly: true, done: 'words' });
+  expect(barLayout({ room: 1000, vertical: false, draw: true, eraserModes: 2 }).pencilOnly).toBe(false);
+  // A phone's row: Done folds to a tick, then the switch goes to More, before Done goes there.
+  const phone = barLayout({ room: 375, vertical: false, draw: true, pencilSwitch: true });
+  expect(phone.length).toBeLessThanOrEqual(375);
+  if (!phone.pencilOnly) expect(phone.done).not.toBe('words');
+  const menu = barMenu({ ...handlers, state: { ...state, penSeen: true }, mode: 'draw', layout: { ...phone, pencilOnly: false }, pencilOnly: { on: false, onChange: noop } });
+  expect(menu.flatMap((group) => group.items.map((item) => item.label))).toContain('Pencil only');
+  const inBar = barMenu({ ...handlers, state: { ...state, penSeen: true }, mode: 'draw', layout: wide, pencilOnly: { on: true, onChange: noop } });
+  expect(inBar.flatMap((group) => group.items.map((item) => item.label))).not.toContain('Pencil only');
 });

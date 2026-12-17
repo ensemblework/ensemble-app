@@ -3,7 +3,9 @@ import type { RefObject } from 'react';
 import { AppState } from 'react-native';
 
 import type { PageEditorHandle, PageInkLoad, PageInkState } from '@/dom/page-editor/commands';
-import { setDeviceDrawingTools } from '@/stores/drawing-tools';
+import { setDeviceDrawingTools, useDeviceDrawingTools } from '@/stores/drawing-tools';
+
+import { PALM_AFTER_PEN_MS } from '@/dom/ink-host/pen-input';
 
 import { INK_RESEND_MS, INK_SEND_TRIES, inkFrameId, inkModeFor, inkParts, inkTargetFor, usePageInk, wholeInkOnReady } from './use-page-ink';
 
@@ -86,7 +88,10 @@ beforeEach(() => {
   mockFake.listeners.clear();
   mockSnackbar.length = 0;
 });
-afterEach(() => jest.useRealTimers());
+afterEach(() => {
+  jest.useRealTimers();
+  useDeviceDrawingTools.setState({ pencilOnly: true, penSeen: false });
+});
 
 const props = (editor: ReturnType<typeof handle>, extra: Partial<Parameters<typeof usePageInk>[0]> = {}) => ({ target: { kind: 'page' as const, id: 'p-1' }, editable: true, hasEditor: true, scope: 'acct', editor: editor.ref, ...extra });
 
@@ -127,7 +132,7 @@ test('ready before the web view registered its handle: the ink is sent again unt
   const editor = handle();
   setLoaded([stroke('a'), stroke('gone', true)]);
   const { result } = await renderHook(() => usePageInk(props(editor)));
-  expect(result.current.ink).toEqual({ frameId: 'page:p-1:0', mode: 'pen', pencilTypes: false, eraseMode: 'stroke', writes: true, paper: 'none' });
+  expect(result.current.ink).toEqual({ frameId: 'page:p-1:0', mode: 'pen', pencilTypes: false, pencilOnly: true, penSeen: false, eraseMode: 'stroke', writes: true, paper: 'none' });
   // onReady arrives first: the send goes nowhere (no handle yet).
   await act(async () => result.current.onEditorReady('e1'));
   expect(editor.loads()).toEqual([]);
@@ -327,4 +332,29 @@ test("the page's background: read from its sync, given to the editor, and chosen
   // A read-only page shows the paper and offers no choice.
   await rerender(props(editor, { editable: false }));
   expect([result.current.ink?.paper, result.current.setBackground]).toEqual(['ruled-narrow', null]);
+});
+
+test('Pencil only: once a pen was used, the page scrolls under a finger in Draw too, and holds still just after a stroke', async () => {
+  const editor = handle();
+  const { result } = await renderHook(() => usePageInk(props(editor)));
+  const state: PageInkState = { mode: 'pen', tool: 'pen', drawingTool: 'pen', styles: { pen: { color: '#1e1e1e', width: 0.5 }, highlighter: { color: '#ffd43b', width: 2.5 } }, penSeen: false, canUndo: false, canRedo: false, selection: 0, lost: 0 };
+  expect(result.current.scrollable).toBe(true);
+  // No pen yet: Draw is for a finger, so the page holds still.
+  await act(async () => result.current.setDraw(true));
+  expect(result.current.scrollable).toBe(false);
+  // A pen draws: remembered on this device, and the finger scrolls again.
+  await act(async () => result.current.onInkState({ ...state, penSeen: true }));
+  expect(useDeviceDrawingTools.getState().penSeen).toBe(true);
+  expect(result.current.ink).toMatchObject({ pencilOnly: true, penSeen: true });
+  expect(result.current.scrollable).toBe(true);
+  // A stroke in progress, and the moment after it, hold the page still against the hand that held the pen.
+  await act(async () => result.current.onInkBusy(true));
+  expect(result.current.scrollable).toBe(false);
+  await act(async () => result.current.onInkBusy(false));
+  expect(result.current.scrollable).toBe(false);
+  await act(async () => jest.advanceTimersByTime(PALM_AFTER_PEN_MS));
+  expect(result.current.scrollable).toBe(true);
+  // Pencil only off: a finger draws in Draw again.
+  await act(async () => useDeviceDrawingTools.getState().setPencilOnly(false));
+  expect(result.current.scrollable).toBe(false);
 });

@@ -9,6 +9,7 @@ import { colors } from '@/theme/tokens';
 import { paperStyle } from '@/vendor/draw/paper';
 import type { DrawingBackground } from '@/vendor/shared/drawing-backgrounds';
 
+import { useInkGuard } from '../ink-host/use-ink-guard';
 import { ERASER_MODES, type InkElementJson, type InkEraserMode, type InkModeName, type PageInkCommand, type PageInkState } from '../page-editor/commands';
 import { inkVars } from '../page-editor/theme-vars';
 import { blockUnder, clearedBackdrop, fitScale, readPicture, type Picture } from './picture';
@@ -33,6 +34,10 @@ export type DiagramCanvasProps = {
   mode: InkModeName;
   /** The eraser's way, this device's (kept natively): whole strokes, or the parts of strokes under it. */
   eraseMode?: InkEraserMode;
+  /** Pencil only, this device's choice (kept natively, on by default): once a pen was used here, a finger scrolls, even in Draw. */
+  pencilOnly?: boolean;
+  /** A pen was used on this device before (kept natively): a new web view knows it from the first touch. */
+  penSeen?: boolean;
   command: { seq: number; command: DiagramInkCommand } | null;
   onInk?: (changed: InkElementJson[], input: 'pen' | 'pointer') => void;
   onInkState?: (state: PageInkState) => void;
@@ -50,7 +55,7 @@ export type DiagramCanvasProps = {
 /** Room around the picture, in CSS pixels. */
 const MARGIN = 16;
 
-export default function DiagramCanvas({ svg, ink, mode, eraseMode = 'stroke', paper = 'none', command, onInk, onInkState, onInkBusy, onInkMode, onUnreadable, insetTop = 0 }: DiagramCanvasProps) {
+export default function DiagramCanvas({ svg, ink, mode, eraseMode = 'stroke', pencilOnly, penSeen, paper = 'none', command, onInk, onInkState, onInkBusy, onInkMode, onUnreadable, insetTop = 0 }: DiagramCanvasProps) {
   const picture = useMemo(() => readPicture(svg), [svg]);
   const cleared = useMemo(() => clearedBackdrop(svg), [svg]);
   const latest = useRef({ onUnreadable });
@@ -84,7 +89,7 @@ export default function DiagramCanvas({ svg, ink, mode, eraseMode = 'stroke', pa
         <div style={{ position: 'absolute', left: 0, top: 0, width: picture.w, height: picture.h, transform: `scale(${scale})`, transformOrigin: '0 0' }}>
           {/* The hub's own SVG (its labels escaped there), shown as markup so the ink can sit in its coordinates. */}
           <div aria-hidden style={{ width: picture.w, height: picture.h }} dangerouslySetInnerHTML={{ __html: papered ? papered.svg : svg }} />
-          {ink && scroller ? <DiagramInk frameId={ink.frameId} elements={ink.elements} eraseMode={eraseMode} picture={picture} scale={scale} scroller={scroller} command={command} onInk={onInk} onInkState={onInkState} onInkBusy={onInkBusy} /> : null}
+          {ink && scroller ? <DiagramInk frameId={ink.frameId} elements={ink.elements} eraseMode={eraseMode} mode={mode as InkMode} pencilOnly={pencilOnly} penSeen={penSeen} picture={picture} scale={scale} scroller={scroller} command={command} onInk={onInk} onInkState={onInkState} onInkBusy={onInkBusy} /> : null}
         </div>
       </div>
     </div>
@@ -104,6 +109,9 @@ function DiagramInk({
   frameId,
   elements: given,
   eraseMode,
+  mode,
+  pencilOnly,
+  penSeen,
   picture,
   scale,
   scroller,
@@ -115,6 +123,9 @@ function DiagramInk({
   frameId: string;
   elements: InkElementJson[];
   eraseMode: InkEraserMode;
+  mode: InkMode;
+  pencilOnly?: boolean;
+  penSeen?: boolean;
   picture: Picture;
   scale: number;
   scroller: HTMLDivElement;
@@ -124,6 +135,7 @@ function DiagramInk({
   onInkBusy?: DiagramCanvasProps['onInkBusy'];
 }) {
   const ink = useInk();
+  useInkGuard({ mode, pencilOnly, penSeen });
   const busy = useInkBusy();
   const lost = useLostInk(frameId);
   const { setEraseMode } = ink;

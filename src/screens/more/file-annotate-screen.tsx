@@ -15,7 +15,7 @@ import { useHeaderOverlap } from '@/components/header-overlap';
 import type { InkModeName, PageInkState } from '@/dom/page-editor/commands';
 import FileAnnotate, { type FileAnnotateHandle } from '@/dom/file-annotate/file-annotate';
 import { base64Parts } from '@/dom/file-annotate/file-pages';
-import { useDeviceDrawingTools, useDeviceDrawingToolsOn } from '@/stores/drawing-tools';
+import { noteDevicePen, useDeviceDrawingTools, useDeviceDrawingToolsOn, useDevicePen } from '@/stores/drawing-tools';
 import { colors, radius, space } from '@/theme';
 
 import { InkBar } from '../pages/ink-bar';
@@ -98,6 +98,12 @@ function Annotation({ file, kind }: { file: FileRecord; kind: 'pdf' | 'image' | 
   // Drawing tools hidden on this device (from the bar's menu, say): the marks still show, and nothing draws.
   const tools = useDeviceDrawingToolsOn();
   const eraseMode = useDeviceDrawingTools((device) => device.eraseMode);
+  // Pencil only, and whether a pen was ever used on this device (a pen seen on a page counts here too).
+  const { pencilOnly, penSeen } = useDevicePen();
+  const onInkState = useCallback((next: PageInkState) => {
+    noteDevicePen(next.penSeen);
+    setInkState(next);
+  }, []);
   const inkOn = drawings && pageCount <= FILE_INK_PAGES_MAX;
   const mode: InkModeName = inkOn && tools ? (draw ? 'draw' : 'pen') : 'off';
 
@@ -161,6 +167,8 @@ function Annotation({ file, kind }: { file: FileRecord; kind: 'pdf' | 'image' | 
           mediaType={file.mediaType}
           mode={mode}
           eraseMode={eraseMode}
+          pencilOnly={pencilOnly}
+          penSeen={penSeen}
           inkPagesMax={FILE_INK_PAGES_MAX}
           onReady={onReady}
           onOpened={onOpened}
@@ -168,7 +176,7 @@ function Annotation({ file, kind }: { file: FileRecord; kind: 'pdf' | 'image' | 
           onPageNear={fileInk.pageNear}
           onPageShown={setShownPage}
           onInk={fileInk.ink}
-          onInkState={setInkState}
+          onInkState={onInkState}
           onInkMode={onInkMode}
           dom={DOM}
         />

@@ -29,7 +29,7 @@ import { useAboveTabBar } from '@/components/tab-bar-inset';
 import { thumbnailWait } from '@/dom/whiteboard/canvas-merge';
 import type { LiveUpdate } from '@/dom/whiteboard/live-ink';
 import WhiteboardCanvas, { type PhoneTool, type WhiteboardCanvasHandle } from '@/dom/whiteboard/whiteboard-canvas';
-import { useDeviceDrawingTools } from '@/stores/drawing-tools';
+import { noteDevicePen, useDeviceDrawingTools } from '@/stores/drawing-tools';
 import { colors, radius, space } from '@/theme';
 import { DRAWING_BACKGROUND_LABELS, type DrawingBackground } from '@/vendor/shared/drawing-backgrounds';
 import { goBackOr } from '@/utils/go-back';
@@ -109,7 +109,7 @@ function HeaderTitle({ title, status, drawing, onPress }: { title: string; statu
  * A whiteboard (the web's /whiteboard/:id): Excalidraw in a DOM component (src/dom/whiteboard), the board's
  * ink kept by its `DrawingSync` on the phone (outbox, sending, `drawing.changed` catch-up). On an iPad (a pane
  * 600 pt wide or more) it is the whole editor, Apple Pencil included; on a phone it is the board to look at,
- * with Draw and Erase for a finger. Pictures already on a board show; placing new ones stays on the web.
+ * with Draw and Erase for a finger, until a pen (a Galaxy's S Pen) is used on this device: then the whole editor. Pictures already on a board show; placing new ones stays on the web.
  */
 export function WhiteboardScreen({ whiteboardId }: { whiteboardId: string }) {
   const client = useQueryClient();
@@ -131,8 +131,11 @@ export function WhiteboardScreen({ whiteboardId }: { whiteboardId: string }) {
   });
   const headerHeight = useHeaderOverlap();
   const bottom = useAboveTabBar(space.md);
-  const phone = usePaneWidth() < PHONE_BOARD_WIDTH;
   const penUsed = useWhiteboardPen((state) => state.used);
+  // A phone with a pen (a Galaxy's S Pen) gets the whole editor, as an iPad does: Pencil only and the eraser's circle
+  // there too. A pen seen anywhere on this device counts.
+  const devicePen = useDeviceDrawingTools((device) => device.penSeen);
+  const phone = usePaneWidth() < PHONE_BOARD_WIDTH && !penUsed && !devicePen;
   const setPenUsed = useWhiteboardPen((state) => state.setUsed);
   const [tool, setTool] = useState<PhoneTool>('look');
   // The eraser this device uses on whiteboards (the web's Object and Pixel), remembered here.
@@ -284,7 +287,13 @@ export function WhiteboardScreen({ whiteboardId }: { whiteboardId: string }) {
     [],
   );
 
-  const onPen = useCallback(() => setPenUsed(), [setPenUsed]);
+  const onPen = useCallback(() => {
+    setPenUsed();
+    noteDevicePen(true);
+  }, [setPenUsed]);
+  // Pencil only, this device's (the pen bar's switch on pages; Excalidraw's own pen mode switch here sets it too).
+  const pencilOnly = useDeviceDrawingTools((device) => device.pencilOnly);
+  const setPencilOnly = useDeviceDrawingTools((device) => device.setPencilOnly);
   const onPictureRefused = useCallback(() => {
     haptics.warning();
     showPagesSnackbar("A pasted picture isn't added here. Use Add picture at the top.");
@@ -577,6 +586,8 @@ export function WhiteboardScreen({ whiteboardId }: { whiteboardId: string }) {
               paper={snapshot.background}
               eraser={boardEraser}
               onEraser={onEraser}
+              pencilOnly={pencilOnly}
+              onPencilOnly={setPencilOnly}
               onReady={onReady}
               onSettle={onSettle}
               onBackground={onBackground}

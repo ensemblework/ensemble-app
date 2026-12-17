@@ -331,6 +331,7 @@ const ICONS = {
   dockLeft: { lu: PanelLeft, sf: 'rectangle.lefthalf.inset.filled', md: 'border-left' },
   dockRight: { lu: PanelRight, sf: 'rectangle.righthalf.inset.filled', md: 'border-right' },
   fingerDraw: { lu: Pointer, sf: 'hand.point.up.left', md: 'touch-app' },
+  pencilOnly: { lu: Pen, sf: 'applepencil', md: 'create' },
   pencilTypes: { lu: Type, sf: 'textformat', md: 'text-fields' },
   eraserParts: { lu: Eraser, sf: 'eraser.line.dashed', md: 'format-color-reset' },
 } as const satisfies Record<string, { lu: LucideIcon | ComponentType<GlyphProps>; fill?: true; sf: SFSymbol; md: MaterialName }>;

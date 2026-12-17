@@ -20,6 +20,7 @@ import type { DrawingBackground } from '@/vendor/shared/drawing-backgrounds';
 import { PIXEL_ERASER, PIXEL_ERASER_RADIUS, PixelErasure, type Point, type SceneElement } from '@/vendor/whiteboard/pixel-eraser';
 
 import { changedHere, isBusy, mergeRemote, missingPictures, settleHeld, SETTLE_MS } from './canvas-merge';
+import { attachPalmGuard } from '../ink-host/pen-input';
 import { EraserChoice, type EraserKind } from './eraser-choice';
 import { pictureFrame } from './picture-frame';
 import {
@@ -95,6 +96,13 @@ export type WhiteboardCanvasProps = {
    */
   eraser?: EraserKind;
   onEraser?: (kind: EraserKind) => void | Promise<void>;
+  /**
+   * Pencil only, this device's choice (on by default): once a pen was used here, a finger moves the board and only the
+   * pen draws (Excalidraw's pen mode). Not on a phone, where the tool row says what a finger does.
+   */
+  pencilOnly?: boolean;
+  /** Excalidraw's own pen mode switch was used: this device's Pencil only follows it. */
+  onPencilOnly?: (on: boolean) => void | Promise<void>;
   /** The scene shown for this key; called again after the web view was reloaded (native sends what it has). */
   onReady?: (sceneKey: string) => void | Promise<void>;
   /** Elements the person changed since the last settle, and what they drew with. */
@@ -343,7 +351,7 @@ function pressShortcut(frame: HTMLElement | null, key: 'z', shift: boolean) {
 }
 
 export default function WhiteboardCanvas(props: WhiteboardCanvasProps) {
-  const { sceneKey, elements, background, readOnly, phone, tool, penFirst, eraser = 'object', ref } = props;
+  const { sceneKey, elements, background, readOnly, phone, tool, penFirst, eraser = 'object', pencilOnly = true, ref } = props;
   const paper = props.paper ?? 'none';
   // Read by the change handler: with a pattern the canvas stays clear, whatever colour the menu gives it.
   const papered = useRef(paper !== 'none');
@@ -403,8 +411,10 @@ export default function WhiteboardCanvas(props: WhiteboardCanvasProps) {
   useEffect(() => {
     eraserKind.current = eraser;
   }, [eraser]);
-  /** The circle under a pen or finger while the pixel eraser runs (they have no pointer on screen). */
+  /** The circle under a pen or finger while either eraser runs (they have no pointer on screen). */
   const rubDot = useRef<HTMLDivElement>(null);
+  /** Pen mode as last set or seen, so Excalidraw's own switch is told apart from this device's choice. */
+  const penModeSeen = useRef<boolean | null>(null);
 
   const initialData = useMemo(() => {
     const scene = measured(restoreAsGiven(liveOnly(shown.elements)));
@@ -416,7 +426,7 @@ export default function WhiteboardCanvas(props: WhiteboardCanvasProps) {
         viewBackgroundColor: canvasColour(background, paper !== 'none'),
         theme: 'dark' as const,
         ...(drawing && !readOnly
-          ? { penMode: penFirst, penDetected: penFirst, activeTool: { type: tool === 'erase' ? ('eraser' as const) : ('freedraw' as const), customType: null, locked: true, lastActiveTool: null, fromSelection: false } }
+          ? { penMode: penFirst && pencilOnly, penDetected: penFirst, activeTool: { type: tool === 'erase' ? ('eraser' as const) : ('freedraw' as const), customType: null, locked: true, lastActiveTool: null, fromSelection: false } }
           : {}),
       },
     };
@@ -771,6 +781,73 @@ export default function WhiteboardCanvas(props: WhiteboardCanvasProps) {
     return () => node.removeEventListener('pointerdown', onDown, true);
   }, [api, readOnly, phone, tool]);
 
+  // Palm rejection, as on every drawing surface (src/dom/ink-host/pen-input.ts): a palm, or a hand resting while the
+  // pen writes, reaches neither Excalidraw nor the board.
+  useEffect(() => (readOnly ? undefined : attachPalmGuard(window)), [readOnly]);
+
+  // Pencil only: Excalidraw's pen mode (a finger pans, only a pen draws) follows this device's choice once a pen was
+  // seen. Not on a phone, where the tool row says what a finger does.
+  useEffect(() => {
+    if (!api || phone || readOnly) return;
+    const state = api.getAppState();
+    if (!state.penDetected) return;
+    penModeSeen.current = pencilOnly;
+    if (state.penMode !== pencilOnly) api.updateScene({ appState: { penMode: pencilOnly }, captureUpdate: CaptureUpdateAction.NEVER });
+  }, [api, phone, readOnly, pencilOnly]);
+
+  // Excalidraw's object eraser draws a trail like a stroke and removes what it crossed when the pen lifts: the trail
+  // is hidden (whiteboard.css) and a circle shows under the pen or finger instead, while what it will take fades.
+  useEffect(() => {
+    const node = frame.current;
+    if (!api || !node || readOnly) return;
+    let pointer: number | null = null;
+    const place = (event: PointerEvent) => {
+      const dot = rubDot.current;
+      if (!dot) return;
+      const box = node.getBoundingClientRect();
+      dot.style.display = 'block';
+      dot.style.transform = `translate(${event.clientX - box.left}px, ${event.clientY - box.top}px)`;
+    };
+    const hide = () => {
+      pointer = null;
+      if (rubDot.current && !rubbing.current) rubDot.current.style.display = 'none';
+    };
+    const erasing = () => api.getAppState().activeTool.type === 'eraser';
+    const onDown = (event: PointerEvent) => {
+      if (event.pointerType === 'mouse' || !erasing()) return;
+      pointer = event.pointerId;
+      place(event);
+    };
+    const onMove = (event: PointerEvent) => {
+      if (event.pointerType === 'mouse' || !erasing()) return;
+      // A pen hovering over the board (iPad Pro) shows where it would erase before it touches.
+      if (event.pointerId === pointer || (event.pointerType === 'pen' && pointer === null)) place(event);
+    };
+    const onUp = (event: PointerEvent) => {
+      if (event.pointerId !== pointer && event.pointerType !== 'pen') return;
+      // A pen that lifts stays over the board: its circle stays until it leaves.
+      if (event.pointerType === 'pen' && event.type === 'pointerup') {
+        pointer = null;
+        return;
+      }
+      hide();
+    };
+    const capture = { capture: true } as const;
+    node.addEventListener('pointerdown', onDown, capture);
+    node.addEventListener('pointermove', onMove, capture);
+    node.addEventListener('pointerup', onUp, capture);
+    node.addEventListener('pointercancel', onUp, capture);
+    node.addEventListener('pointerleave', hide, capture);
+    return () => {
+      node.removeEventListener('pointerdown', onDown, capture);
+      node.removeEventListener('pointermove', onMove, capture);
+      node.removeEventListener('pointerup', onUp, capture);
+      node.removeEventListener('pointercancel', onUp, capture);
+      node.removeEventListener('pointerleave', hide, capture);
+      hide();
+    };
+  }, [api, readOnly]);
+
   // This person's pointer, while it is shared: at most every POINTER_REPORT_MS, with the latest position.
   const pointerOut = useRef<{ timer: ReturnType<typeof setTimeout> | null; pending: LivePointer | null }>({ timer: null, pending: null });
   const reportPointer = (pointer: LivePointer) => {
@@ -876,6 +953,14 @@ export default function WhiteboardCanvas(props: WhiteboardCanvasProps) {
     if (appState.penDetected && !penReported.current) {
       penReported.current = true;
       void callbacks.current.onPen?.();
+      // Excalidraw turns pen mode on when it first sees a pen: with Pencil only off, a finger keeps drawing.
+      const wanted = phone ? appState.penMode : (callbacks.current.pencilOnly ?? true);
+      penModeSeen.current = wanted;
+      if (!phone && !readOnly && appState.penMode !== wanted) requestAnimationFrame(() => excalidraw.updateScene({ appState: { penMode: wanted }, captureUpdate: CaptureUpdateAction.NEVER }));
+    } else if (!phone && !readOnly && appState.penDetected && penModeSeen.current !== null && appState.penMode !== penModeSeen.current) {
+      // Excalidraw's own pen mode switch: this device's Pencil only follows it.
+      penModeSeen.current = appState.penMode;
+      void callbacks.current.onPencilOnly?.(appState.penMode);
     }
     if (appState.viewBackgroundColor !== canvasColour(lastBackground.current, papered.current) && appState.viewBackgroundColor !== 'transparent') {
       lastBackground.current = appState.viewBackgroundColor;
@@ -916,7 +1001,12 @@ export default function WhiteboardCanvas(props: WhiteboardCanvasProps) {
 
   const style: CSSProperties = IS_DOM ? { position: 'fixed', inset: 0 } : { position: 'absolute', inset: 0 };
   return (
-    <div ref={holdFrame} className={`wb-canvas${phone ? ' wb-phone' : ''}${readOnly ? ' wb-read-only' : ''}`} style={style} data-pixel-eraser={pixelEraser || undefined}>
+    <div
+      ref={holdFrame}
+      className={`wb-canvas${phone ? ' wb-phone' : ''}${readOnly ? ' wb-read-only' : ''}`}
+      style={style}
+      data-pixel-eraser={pixelEraser || undefined}
+      data-object-eraser={inHandTool.type === 'eraser' || undefined}>
       {paper === 'none' ? null : <BoardPaper kind={paper} colour={background ?? '#ffffff'} view={view} />}
       <Excalidraw
         key={shown.key}

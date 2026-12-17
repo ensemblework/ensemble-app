@@ -28,6 +28,15 @@ type DrawingToolsState = {
   /** The whiteboard's eraser (the web's two): Excalidraw's own, which removes whole objects, or the pixel eraser. */
   boardEraser: 'object' | 'pixel';
   setBoardEraser: (kind: 'object' | 'pixel') => void;
+  /**
+   * Pencil only (on by default): once a pen has been used on this device, only the pen draws, in Draw too, and a
+   * finger scrolls and taps. Off, a finger draws as well while Draw is on (on a phone's board, Draw always takes it).
+   */
+  pencilOnly: boolean;
+  setPencilOnly: (on: boolean) => void;
+  /** A pen (Apple Pencil, a stylus) has drawn on this device: Pencil only applies, and its switch shows. */
+  penSeen: boolean;
+  markPenSeen: () => void;
 };
 
 export const useDeviceDrawingTools = create<DrawingToolsState>()(
@@ -41,6 +50,10 @@ export const useDeviceDrawingTools = create<DrawingToolsState>()(
       setEraseMode: (eraseMode) => set({ eraseMode }),
       boardEraser: 'object',
       setBoardEraser: (boardEraser) => set({ boardEraser }),
+      pencilOnly: true,
+      setPencilOnly: (pencilOnly) => set({ pencilOnly }),
+      penSeen: false,
+      markPenSeen: () => set((state) => (state.penSeen ? state : { penSeen: true })),
     }),
     {
       name: 'ensemble.drawing-tools',
@@ -68,4 +81,19 @@ export function useDrawingTools(): boolean {
   const drawings = useModuleOn('drawings');
   const device = useDeviceDrawingToolsOn();
   return drawings && device;
+}
+
+/**
+ * This device's pen as an ink surface needs it: Pencil only and whether a pen was seen here, and the call that
+ * remembers a pen the surface reports (`state.penSeen`).
+ */
+export function useDevicePen(): { pencilOnly: boolean; penSeen: boolean } {
+  const pencilOnly = useDeviceDrawingTools((state) => state.pencilOnly);
+  const penSeen = useDeviceDrawingTools((state) => state.penSeen);
+  return { pencilOnly, penSeen };
+}
+
+/** A surface reported a pen: remembered on this device from now on. */
+export function noteDevicePen(seen: boolean | undefined): void {
+  if (seen) useDeviceDrawingTools.getState().markPenSeen();
 }

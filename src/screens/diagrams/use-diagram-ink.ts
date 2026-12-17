@@ -3,7 +3,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import type { StoredElement } from '@/api/hub/drawing';
 import type { DrawingSync, SaveStatus } from '@/api/hub/drawing-sync';
 import { useModuleOn } from '@/api/hub/shell';
-import { useDeviceDrawingToolsOn } from '@/stores/drawing-tools';
+import { noteDevicePen, useDeviceDrawingToolsOn } from '@/stores/drawing-tools';
 import type { DrawingBackground } from '@/vendor/shared/drawing-backgrounds';
 import type { DiagramInkCommand } from '@/dom/diagram/diagram-canvas';
 import type { InkElementJson, InkModeName, PageInkCommand, PageInkState } from '@/dom/page-editor/commands';
@@ -73,7 +73,10 @@ export function useDiagramInk({ diagramId, scope }: { diagramId: string; scope: 
     },
     [sync],
   );
-  const onInkState = useCallback((next: PageInkState) => setState(next), []);
+  const onInkState = useCallback((next: PageInkState) => {
+    noteDevicePen(next.penSeen);
+    setState(next);
+  }, []);
   const onInkBusy = useCallback((next: boolean) => setBusy(next), []);
   const onInkMode = useCallback((next: InkModeName) => setDraw(next === 'draw'), [setDraw]);
   const commandRow = useCallback((next: PageInkCommand) => send(next), [send]);
