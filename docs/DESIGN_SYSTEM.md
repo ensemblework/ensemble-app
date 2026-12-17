@@ -176,6 +176,10 @@ Today is a glance, so each part carries a small, soft mark of colour (`src/scree
 - **Focus now** (`focus.tsx`, `focus-model.ts`): each row's place in a ring (red when overdue, blue when due today), the title, and its due day and priority as tags (overdue red, due today blue, high purple, others grey).
 - **Your week**: the bars are green (today solid, earlier days soft), with the streak as a green tag.
 
+### Pages' kinds
+
+The Pages tab tells its four kinds apart by a soft colour each (`src/screens/pages/kinds.tsx`): pages blue (`blueSoft`), boards purple (`purpleSoft`), projects green (`greenTint`), whiteboards teal (`teal`, `tealSoft`). The colour marks the kind's tile (an icon in a tinted circle, the count, the name; the chosen tile takes the wash and a faint edge in its colour, `blueEdge` and its siblings), the New button under the tiles, board and project icons in the lists, and the row open beside the list. Page icons stay grey, so a long tree stays calm. Never amber or orange.
+
 ## Copy
 
 - Short, plain sentences; British spelling, as in the design docs ("colour", "favourites").

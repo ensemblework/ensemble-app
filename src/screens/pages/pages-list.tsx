@@ -1,6 +1,6 @@
 import { Stack } from 'expo-router';
 import { useMemo, useState, type ReactNode } from 'react';
-import { RefreshControl, ScrollView, TextInput, View } from 'react-native';
+import { RefreshControl, ScrollView, View } from 'react-native';
 
 import { ENSEMBLE_BOARD_TITLE, useBoards, type Board } from '@/api/hub/boards';
 import { usePageDirectory, type DirectoryPage } from '@/api/hub/pages';
@@ -10,29 +10,29 @@ import { useWhiteboards, useWhiteboardsOn, whiteboardTitle, type Whiteboard } fr
 import { AppText } from '@/components/app-text';
 import { ErrorState } from '@/components/error-state';
 import { GlassButton } from '@/components/glass-button';
-import { Icon } from '@/components/icon';
 import { LoadingRows } from '@/components/loading-skeleton';
-import { SegmentedControl } from '@/components/segmented-control';
 import { closeOpenDetail, TabRootHeader, useDetailNav } from '@/components/split-view';
-import { colors, radius, space, type } from '@/theme';
+import { colors, space } from '@/theme';
 import { useDeviceDrawingToolsOn } from '@/stores/drawing-tools';
 import { haptics } from '@/utils/haptics';
 
 import { useFavourites } from './favourites';
+import { KINDS, KindTiles, NewKindButton, SearchField, type Kind } from './kinds';
 import { boardHref, openDetailGoes, pageHref, projectHref, whiteboardHref } from './links';
 import { MenuSheet } from './menu-sheet';
 import { PagesSnackbar } from './pages-snackbar';
 import { useStructureActions } from './structure-actions';
-import { AddRow, Muted, PageNodes, PageRow, SectionLabel, TreeRow, type PageRowHandlers } from './structure-rows';
+import { Muted, PageNodes, PageRow, SectionLabel, TreeRow, type PageRowHandlers } from './structure-rows';
 import { usePagesView, useTreeOpen } from './tree-open';
 import { WhiteboardRow } from './whiteboard-row';
 
-const TABS = ['Pages', 'Boards', 'Projects'] as const;
-/** With the space's `drawings` module on (a preview module), a fourth switch. */
-const TABS_WITH_WHITEBOARDS = [...TABS, 'Whiteboards'] as const;
+const TABS: readonly Kind[] = ['pages', 'boards', 'projects'];
+/** With the space's `drawings` module on (a preview module), a fourth kind. */
+const TABS_WITH_WHITEBOARDS: readonly Kind[] = [...TABS, 'whiteboards'];
 
 /**
- * Pages & Boards (design/05-pages-and-boards/01-pages-list.png), with the structure the web's
+ * Pages & Boards (design/05-pages-and-boards/01-pages-list.png, with the owner's tablet redesign: the four
+ * kinds as tiles with their counts, a search field, and a New button in the kind's colour), with the structure the web's
  * Pages, Boards, Projects and Whiteboards have: favourites (pages, boards and projects, kept on the
  * phone), the page tree (pages on a board under their board, the Ensemble board first, then pages of
  * their own, each under the page it sits in), the boards, the projects, and the whiteboards with their
@@ -53,65 +53,70 @@ export function PagesListScreen() {
   const setTab = usePagesView((state) => state.setTab);
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
-  // On an iPad, deleting what is open beside the list (or a page it sits inside) closes it.
   const directory = usePageDirectory();
+  const boards = useBoards();
+  const projects = useProjects();
+  const whiteboards = useWhiteboards(false, { enabled: whiteboardsShown });
+  const sort = usePagesView((state) => state.sort);
+  const pageTotal = useMemo(() => (directory.data ? buildPageTree(directory.data, sort).total : undefined), [directory.data, sort]);
+  // On an iPad, deleting what is open beside the list (or a page it sits inside) closes it.
   const actions = useStructureActions({
     onLeaving: (id) => {
       const parentOf = (pageId: string) => directory.data?.find((page) => page.id === pageId)?.parentId;
       closeOpenDetail('pages', (openPath) => openDetailGoes(openPath, id, parentOf));
     },
   });
-
-  function chooseTab(next: number) {
-    if (next === tab) return;
-    haptics.select();
-    setTab(next);
-  }
+  const kind = tabs[tab];
+  // Each tile's count is what its list shows: pages in the tree, boards with the Ensemble board, active projects.
+  const counts = {
+    pages: pageTotal,
+    boards: boards.data ? boards.data.length + 1 : undefined,
+    projects: projects.data?.filter((project) => project.status === 'active').length,
+    whiteboards: whiteboards.data?.length,
+  };
+  // New opens the name sheet for the kind on show, with no menu in between.
+  const make: Record<Kind, () => void> = { pages: () => actions.newPage(null), boards: actions.newBoard, projects: actions.newProject, whiteboards: actions.newWhiteboard };
+  const searchLabel = whiteboardsOn ? 'Search pages, boards, projects and whiteboards' : 'Search pages, boards and projects';
 
   const header = (
     <View style={{ paddingHorizontal: space.screen, gap: space.lg }}>
       <AppText variant="largeTitle" accessibilityRole="header">
         Pages
       </AppText>
-      {searching ? (
-        <View style={{ height: 40, flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.md, borderRadius: radius.sm, borderCurve: 'continuous', backgroundColor: colors.s1, borderWidth: 1, borderColor: colors.line }}>
-          <Icon name="search" size={16} color={colors.mu2} />
-          <TextInput
-            autoFocus
-            value={query}
-            onChangeText={setQuery}
-            placeholder={whiteboardsOn ? 'Search pages, boards, projects and whiteboards' : 'Search pages, boards and projects'}
-            placeholderTextColor={colors.mu2}
-            returnKeyType="search"
-            clearButtonMode="while-editing"
-            accessibilityLabel={whiteboardsOn ? 'Search pages, boards, projects and whiteboards' : 'Search pages, boards and projects'}
-            style={[type.treeRow, { flex: 1, paddingVertical: 0 }]}
-          />
-        </View>
-      ) : (
-        <SegmentedControl values={tabs} selectedIndex={tab} onChange={chooseTab} />
+      <SearchField
+        searching={searching}
+        query={query}
+        placeholder={searchLabel}
+        onStart={() => setSearching(true)}
+        onChange={setQuery}
+        onCancel={() => {
+          setSearching(false);
+          setQuery('');
+        }}
+      />
+      {searching ? null : (
+        <>
+          <KindTiles kinds={tabs} selected={kind} counts={counts} onChange={(next) => setTab(tabs.indexOf(next))} />
+          <NewKindButton kind={kind} onPress={make[kind]} />
+        </>
       )}
     </View>
   );
 
   return (
     <>
-      <TabRootHeader
-        right={() => (
-          <View style={{ flexDirection: 'row', gap: 10 }}>
-            <GlassButton
-              icon={searching ? 'close' : 'search'}
-              label={searching ? 'Close search' : 'Search'}
-              onPress={() => {
-                setSearching((open) => !open);
-                setQuery('');
-              }}
-            />
-            <GlassButton icon="add" label={whiteboardsOn ? 'New page, board, project or whiteboard' : 'New page, board or project'} onPress={actions.newMenu} />
-          </View>
-        )}
-      />
-      {searching ? <SearchResults query={query} header={header} actions={actions} whiteboardsOn={whiteboardsOn} /> : tab === 0 ? <PagesTab header={header} actions={actions} /> : tab === 1 ? <BoardsTab header={header} actions={actions} /> : tab === 2 ? <ProjectsTab header={header} actions={actions} /> : <WhiteboardsTab header={header} actions={actions} />}
+      <TabRootHeader right={() => <GlassButton icon="add" label={whiteboardsOn ? 'New page, board, project or whiteboard' : 'New page, board or project'} onPress={actions.newMenu} />} />
+      {searching ? (
+        <SearchResults query={query} header={header} actions={actions} whiteboardsOn={whiteboardsOn} />
+      ) : kind === 'pages' ? (
+        <PagesTab header={header} actions={actions} />
+      ) : kind === 'boards' ? (
+        <BoardsTab header={header} actions={actions} />
+      ) : kind === 'projects' ? (
+        <ProjectsTab header={header} actions={actions} />
+      ) : (
+        <WhiteboardsTab header={header} actions={actions} />
+      )}
       <PagesSnackbar />
       {actions.element}
     </>
@@ -197,10 +202,9 @@ function PagesTab({ header, actions }: { header: ReactNode; actions: Actions }) 
             count={tree.total}
             action={{ label: PAGE_SORTS.find((each) => each.id === sort)?.label ?? 'Sort', icon: 'chevronUpDown', accessibilityLabel: 'Sort pages', onPress: () => setSorting(true) }}
           />
-          {tree.total === 0 ? <Muted>No pages yet. Make one below, or with +.</Muted> : null}
+          {tree.total === 0 ? <Muted>No pages yet. Make one with New page.</Muted> : null}
           <BoardGroups tree={tree} expanded={expanded} toggle={toggle} actions={actions} handlers={handlers} boards={boards.data} />
           <PageNodes nodes={tree.independent} depth={0} expanded={expanded} onToggle={toggle} handlers={handlers} />
-          <AddRow label="New page" onPress={() => actions.newPage(null)} />
         </>
       )}
       <MenuSheet
@@ -228,6 +232,8 @@ function BoardGroups({ tree, expanded, toggle, actions, handlers, boards }: { tr
       <View key={key}>
         <TreeRow
           icon="board"
+          tone={KINDS.boards}
+          tinted
           title={group.board.title}
           count={group.count}
           depth={0}
@@ -263,10 +269,10 @@ function Favourites({ pages, boards, projects, actions, handlers }: { pages: Dir
     <>
       <SectionLabel title="Favourites" />
       {boardRows.map((row) => (
-        <TreeRow key={`b:${row.id}`} icon="board" title={row.title} depth={0} twisty="none" chevron selected={nav.isOpen(boardHref(row.id))} onPress={() => nav.open(boardHref(row.id))} onLongPress={() => actions.boardMenu(row.id, row.board)} />
+        <TreeRow key={`b:${row.id}`} icon="board" tone={KINDS.boards} tinted title={row.title} depth={0} twisty="none" chevron selected={nav.isOpen(boardHref(row.id))} onPress={() => nav.open(boardHref(row.id))} onLongPress={() => actions.boardMenu(row.id, row.board)} />
       ))}
       {projectRows.map((project) => (
-        <TreeRow key={`p:${project.id}`} icon="project" title={project.name} depth={0} twisty="none" chevron dimmed={project.status === 'done'} selected={nav.isOpen(projectHref(project.id))} onPress={() => nav.open(projectHref(project.id))} onLongPress={() => actions.projectMenu(project)} />
+        <TreeRow key={`p:${project.id}`} icon="project" tone={KINDS.projects} tinted title={project.name} depth={0} twisty="none" chevron dimmed={project.status === 'done'} selected={nav.isOpen(projectHref(project.id))} onPress={() => nav.open(projectHref(project.id))} onLongPress={() => actions.projectMenu(project)} />
       ))}
       {pageRows.map((page) => (
         <PageRow key={page.id} page={page} depth={0} handlers={{ ...handlers, isFavourite: () => false }} />
@@ -293,6 +299,8 @@ function BoardsTab({ header, actions }: { header: ReactNode; actions: Actions })
       <SectionLabel title="Boards" count={boards.data ? boards.data.length + 1 : undefined} />
       <TreeRow
         icon="board"
+          tone={KINDS.boards}
+          tinted
         title={ENSEMBLE_BOARD_TITLE}
         subtitle="Your tasks, by status"
         count={directory.data ? counts.get(ENSEMBLE_BOARD_ID) : undefined}
@@ -314,6 +322,8 @@ function BoardsTab({ header, actions }: { header: ReactNode; actions: Actions })
           <TreeRow
             key={board.id}
             icon="board"
+          tone={KINDS.boards}
+          tinted
             title={board.title}
             subtitle={board.columns.map((column) => column.name).join(' · ')}
             count={board.pageCount}
@@ -329,7 +339,6 @@ function BoardsTab({ header, actions }: { header: ReactNode; actions: Actions })
         ))
       )}
       {boards.isSuccess && boards.data.length === 0 ? <Muted>Make a board for anything you track in columns: reading, hiring, a launch.</Muted> : null}
-      <AddRow label="New board" onPress={actions.newBoard} />
     </List>
   );
 }
@@ -347,6 +356,8 @@ function ProjectsTab({ header, actions }: { header: ReactNode; actions: Actions 
     <TreeRow
       key={project.id}
       icon="project"
+      tone={KINDS.projects}
+      tinted
       title={project.name}
       subtitle={project.summary || plural(project.taskCount, 'task')}
       count={project.taskCount || undefined}
@@ -374,7 +385,6 @@ function ProjectsTab({ header, actions }: { header: ReactNode; actions: Actions 
         <>
           <SectionLabel title="Active" count={active.length} />
           {active.length === 0 ? <Muted>No active projects. A project holds its tasks, deliverables and people.</Muted> : active.map(row)}
-          <AddRow label="New project" onPress={actions.newProject} />
           {done.length ? (
             <>
               <SectionLabel title="Done" count={done.length} action={{ label: showDone ? 'Hide' : 'Show', onPress: () => setShowDone((open) => !open) }} />
@@ -432,7 +442,6 @@ function WhiteboardsTab({ header, actions }: { header: ReactNode; actions: Actio
         <>
           <SectionLabel title="Whiteboards" count={boards.data.length} />
           {boards.data.length === 0 ? <Muted>Sketch, plan and write by hand. A whiteboard saves as you draw, here and on the web.</Muted> : boards.data.map(row)}
-          <AddRow label="New whiteboard" onPress={actions.newWhiteboard} />
           <SectionLabel title="Archived" action={{ label: showArchived ? 'Hide' : 'Show', onPress: () => setShowArchived((open) => !open) }} />
           {showArchived ? (
             archived.isPending ? (
@@ -492,6 +501,8 @@ function SearchResults({ query, header, actions, whiteboardsOn }: { query: strin
               <TreeRow
                 key={`b:${hit.id}`}
                 icon="board"
+          tone={KINDS.boards}
+          tinted
                 title={hit.title}
                 subtitle="Board"
                 depth={0}
@@ -505,6 +516,8 @@ function SearchResults({ query, header, actions, whiteboardsOn }: { query: strin
               <TreeRow
                 key={`p:${hit.id}`}
                 icon="project"
+      tone={KINDS.projects}
+      tinted
                 title={hit.title}
                 subtitle={hit.summary || 'Project'}
                 depth={0}

@@ -57,7 +57,7 @@ export function WhiteboardRow({ board, selected = false, onPress, onLongPress }:
         paddingVertical: 7,
         borderRadius: radius.sm,
         borderCurve: 'continuous',
-        backgroundColor: selected ? colors.s2 : pressed ? colors.s1 : 'transparent',
+        backgroundColor: selected ? colors.tealSoft : pressed ? colors.s1 : 'transparent',
         opacity: board.archivedAt ? 0.7 : 1,
       })}>
       <View

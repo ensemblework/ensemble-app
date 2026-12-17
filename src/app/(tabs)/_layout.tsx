@@ -6,6 +6,7 @@ import { useShell } from '@/api/hub/shell';
 import { useNodeWaiting } from '@/api/node/bootstrap';
 import { useAdaptive } from '@/components/adaptive';
 import { PreviewInsets } from '@/components/preview-insets';
+import { useTabBarAside } from '@/components/top-tab-bar';
 import { colors } from '@/theme';
 import { haptics } from '@/utils/haptics';
 
@@ -37,6 +38,9 @@ export default function TabsLayout() {
   const [hidden, setHidden] = useState(false);
   // iPad: the bar stays. It sits at the top there, beside the list and its detail, as in Apple's iPad apps.
   const { split } = useAdaptive();
+  // Except where the tab's open detail needs the top row the bar floats in (Pages: a page with the list put away,
+  // which is its full screen, or a page inside a board whose back button would sit under the bar).
+  const aside = useTabBarAside((state) => (segments[0] === '(tabs)' ? (state.tabs[segments[1] ?? ''] ?? false) : false));
   if (segments[0] === '(tabs)') {
     const deeper = segments.length > 2 && !(segments[1] === 'pages' && ['board', 'folder', 'project'].includes(segments[2]!));
     if (deeper !== hidden) setHidden(deeper);
@@ -45,7 +49,7 @@ export default function TabsLayout() {
   return (
     // Web preview only: its floating tab bar keeps the top of each tab clear, as iPadOS's does (src/components/preview-insets.tsx).
     <PreviewInsets tabBar>
-      <NativeTabs tintColor={colors.tx} backgroundColor={colors.bg} badgeBackgroundColor={colors.amber} minimizeBehavior="never" hidden={hidden && !split} screenListeners={TAB_LISTENERS}>
+      <NativeTabs tintColor={colors.tx} backgroundColor={colors.bg} badgeBackgroundColor={colors.amber} minimizeBehavior="never" hidden={split ? aside : hidden} screenListeners={TAB_LISTENERS}>
         <NativeTabs.Trigger name="today">
           <NativeTabs.Trigger.Label>Today</NativeTabs.Trigger.Label>
           <NativeTabs.Trigger.Icon sf="sun.max" md="wb_sunny" />

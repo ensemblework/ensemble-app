@@ -10,8 +10,11 @@ import { colors, radius, space } from '@/theme';
 import { haptics } from '@/utils/haptics';
 
 import { pageIcon } from './format';
+import { KINDS, type KindTone } from './kinds';
 
 const ROW = 44;
+/** Beside a detail on a tablet the list has the height to breathe: roomier rows. */
+const ROW_SIDEBAR = 48;
 const INDENT = 22;
 
 export type Twisty = 'open' | 'closed' | 'none';
@@ -38,6 +41,10 @@ type TreeRowProps = {
   dimmed?: boolean;
   /** On an iPad: what this row opens is open beside the list. */
   selected?: boolean;
+  /** Its kind's soft colour (pages blue, boards purple, projects green): the icon when `tinted`, and the open row's wash. */
+  tone?: KindTone;
+  /** Draw the icon in the tone's colour (boards and projects; pages keep grey icons so a long tree stays calm). */
+  tinted?: boolean;
 };
 
 /**
@@ -45,11 +52,13 @@ type TreeRowProps = {
  * pages), then the icon and title, which open it. Holding the row opens its menu. Long titles
  * stay on one line, cut at the end.
  */
-export function TreeRow({ icon, title, subtitle, hint, count, countLabel = 'pages inside', depth, twisty, onToggle, onPress, onLongPress, starred, chevron, dimmed, selected = false }: TreeRowProps) {
+export function TreeRow({ icon, title, subtitle, hint, count, countLabel = 'pages inside', depth, twisty, onToggle, onPress, onLongPress, starred, chevron, dimmed, selected = false, tone, tinted = false }: TreeRowProps) {
   // In the list beside a detail (iPad) a row opens beside it rather than pushing, so it has no chevron.
   const inSidebar = useInSidebar();
+  const height = inSidebar ? ROW_SIDEBAR : ROW;
+  const iconColor = (tinted || selected) && tone ? tone.color : colors.mu;
   return (
-    <View style={{ minHeight: ROW, flexDirection: 'row', alignItems: 'center', paddingLeft: 4 + depth * INDENT, opacity: dimmed ? 0.55 : 1 }}>
+    <View style={{ minHeight: height, flexDirection: 'row', alignItems: 'center', paddingLeft: 4 + depth * INDENT, opacity: dimmed ? 0.55 : 1 }}>
       {/* The twisty and the row are separate buttons: one shows the pages inside, the other opens it.
           The twisty is a full row high and 32 pt wide (44 pt with its slop), its chevron where the mockup draws it. */}
       <Pressable
@@ -64,7 +73,7 @@ export function TreeRow({ icon, title, subtitle, hint, count, countLabel = 'page
           onToggle?.();
         }}
         hitSlop={{ left: 8, right: 4 }}
-        style={({ pressed }) => ({ width: 32, height: ROW, marginLeft: -8, marginRight: 1, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm, backgroundColor: pressed ? colors.s1 : 'transparent' })}>
+        style={({ pressed }) => ({ width: 32, height, marginLeft: -8, marginRight: 1, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm, backgroundColor: pressed ? colors.s1 : 'transparent' })}>
         {twisty === 'none' ? null : <Icon name={twisty === 'open' ? 'chevronDown' : 'chevronRight'} size={13} color={colors.mu2} />}
       </Pressable>
       <Pressable
@@ -86,20 +95,23 @@ export function TreeRow({ icon, title, subtitle, hint, count, countLabel = 'page
         delayLongPress={380}
         style={({ pressed }) => ({
           flex: 1,
-          minHeight: ROW,
+          minHeight: height,
           flexDirection: 'row',
           alignItems: 'center',
           gap: 9,
-          paddingRight: 4,
+          paddingRight: inSidebar ? space.sm : 4,
+          paddingLeft: inSidebar ? space.xxs : 0,
           borderRadius: radius.sm,
-          backgroundColor: selected ? colors.s2 : pressed ? colors.s1 : 'transparent',
+          borderCurve: 'continuous',
+          backgroundColor: selected ? (tone?.wash ?? colors.s2) : pressed ? colors.s1 : 'transparent',
+          transform: [{ scale: pressed ? 0.985 : 1 }],
         })}>
         <View style={{ width: 24, alignItems: 'center' }}>
-          <Icon name={icon} size={19} color={colors.mu} />
+          <Icon name={icon} size={19} color={iconColor} />
         </View>
         <View style={{ flex: 1, paddingVertical: subtitle ? 6 : 0 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-            <AppText variant="treeRow" numberOfLines={1} style={{ flexShrink: 1 }}>
+            <AppText variant="treeRow" numberOfLines={1} style={{ flexShrink: 1, fontWeight: selected ? '600' : undefined }}>
               {title}
             </AppText>
             {starred ? <Icon name="starFill" size={11} color={colors.mu2} /> : null}
@@ -196,6 +208,7 @@ export type PageRowHandlers = {
 export function PageRow({ page, depth, count, twisty = 'none', onToggle, subtitle, handlers }: { page: DirectoryPage; depth: number; count?: number; twisty?: Twisty; onToggle?: () => void; subtitle?: string; handlers: PageRowHandlers }) {
   return (
     <TreeRow
+      tone={KINDS.pages}
       icon={pageIcon(page) ?? 'document'}
       title={page.title || 'Untitled'}
       subtitle={subtitle}

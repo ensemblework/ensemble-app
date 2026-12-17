@@ -1,4 +1,5 @@
 import { Platform } from 'react-native';
+import { create } from 'zustand';
 
 import { useAdaptive } from '@/components/adaptive';
 import { space } from '@/theme';
@@ -43,7 +44,29 @@ export function tabBarCrowdsColumn(onTop: boolean, split: boolean, window: numbe
   return column - COLUMN_PADDING + CLEARANCE > barLeft;
 }
 
-const ON_TOP = tabBarOnTop(process.env.EXPO_OS ?? Platform.OS, Platform.Version);
+/** The detail's back button at its top left: the arrow and a short title, about this wide (pt). */
+const BACK_BUTTON_WIDTH = 120;
+
+/**
+ * True when the floating tab bar should step aside for an open detail (a tab that opts in: Pages). Two cases:
+ * - the list is put away (`mode` none) while a detail is open: the detail has the whole window, its own
+ *   buttons need the top row (a page's Insert, Draw, Share and More reach under the bar in portrait), and it
+ *   reads as full screen. Bringing the list back brings the bar back.
+ * - a screen deeper than the first detail (a page inside a board, folder or project) draws the native back
+ *   button at the pane's left edge, under the bar when the list is docked beside it (`paneLeft` is the list's width).
+ * `depth` counts the Stack's screens (1 is the tab's own, empty, screen).
+ */
+export function tabBarCrowdsDetail(onTop: boolean, split: boolean, window: number, paneLeft: number, depth: number, mode: 'docked' | 'over' | 'none'): boolean {
+  if (!onTop || !split || depth <= 1) return false;
+  if (mode === 'none') return true;
+  if (mode === 'over' || depth <= 2) return false;
+  const barLeft = (window - TOP_TAB_BAR_WIDTH) / 2;
+  return paneLeft + COLUMN_PADDING + BACK_BUTTON_WIDTH + CLEARANCE > barLeft;
+}
+
+export const TAB_BAR_ON_TOP_HERE = tabBarOnTop(process.env.EXPO_OS ?? Platform.OS, Platform.Version);
+
+const ON_TOP = TAB_BAR_ON_TOP_HERE;
 
 /**
  * True when the list column's top row has room only on its left (the avatar
@@ -53,4 +76,15 @@ const ON_TOP = tabBarOnTop(process.env.EXPO_OS ?? Platform.OS, Platform.Version)
 export function useTabBarCrowdsColumn(): boolean {
   const { split, width, sidebar } = useAdaptive();
   return tabBarCrowdsColumn(ON_TOP, split, width, sidebar);
+}
+
+/**
+ * Tabs whose open detail has asked the floating tab bar to step aside (`tabBarCrowdsDetail`), written by the
+ * tab's `SplitView` and read by the tabs' layout, which hides the bar while the tab on show is one of them.
+ */
+export const useTabBarAside = create<{ tabs: Partial<Record<string, boolean>> }>(() => ({ tabs: {} }));
+
+export function setTabBarAside(tab: string, aside: boolean) {
+  if ((useTabBarAside.getState().tabs[tab] ?? false) === aside) return;
+  useTabBarAside.setState((state) => ({ tabs: { ...state.tabs, [tab]: aside } }));
 }
