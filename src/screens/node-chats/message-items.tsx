@@ -1,5 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Animated, Easing, Pressable, View } from 'react-native';
+import Reanimated, { FadeIn, FadeInDown, LinearTransition } from 'react-native-reanimated';
 
 import { useReadsNext } from '@/api/node/messages';
 import type { NodeLiveMessage } from '@/api/node/frames';
@@ -423,7 +424,13 @@ function StepsRow({ tools, onPress, live = false }: { tools: readonly MessageToo
         borderRadius: radius.xs,
         backgroundColor: pressed ? colors.s2 : 'transparent',
       })}>
-      <AppText variant="caption" style={{ fontSize: 13, color: colors.mu }} numberOfLines={1}>
+      {/* While the reply is being written its steps tick by under a small spinner. */}
+      {live ? (
+        <Reanimated.View entering={FadeIn.duration(180)}>
+          <ActivityIndicator size="small" color={colors.mu} style={{ transform: [{ scale: 0.75 }] }} />
+        </Reanimated.View>
+      ) : null}
+      <AppText variant="caption" style={{ fontSize: 13, color: live ? colors.tx2 : colors.mu }} numberOfLines={1}>
         {words.text}
       </AppText>
       {words.failed ? (
@@ -538,7 +545,7 @@ function DraftMessage({ draft, node, waiting }: { draft: NodeLiveMessage; node: 
   const tools: MessageTool[] = useMemo(() => draft.tools.map((tool) => ({ id: tool.id, name: tool.name, state: tool.state, summary: tool.summary ?? null })), [draft.tools]);
   const writing = draft.endedAt === undefined && !waiting;
   return (
-    <View style={{ marginTop: chat.crew ? 0 : 14 }}>
+    <Reanimated.View entering={FadeIn.duration(200)} style={{ marginTop: chat.crew ? 0 : 14 }}>
       {chat.crew ? <NameLine node={node} time="now" /> : null}
       {tools.length ? <StepsRow tools={tools} live={writing} onPress={() => chat.onOpenTrace(null, tools, writing, draft.id)} /> : null}
       {draft.text ? (
@@ -546,7 +553,7 @@ function DraftMessage({ draft, node, waiting }: { draft: NodeLiveMessage; node: 
           <MarkdownView source={withMentions(draft.text, chat.nodesByHandle)} variant="chat" gap={8} onLink={chat.onLink} renderLink={renderLink} streaming={writing} />
         </View>
       ) : null}
-    </View>
+    </Reanimated.View>
   );
 }
 
@@ -589,26 +596,42 @@ function ActivityLine({ node, text, since, waiting, cardId, reconnecting }: { no
       )}
     </>
   );
-  const style = { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 8, minHeight: 32, marginTop: 12, paddingHorizontal: 2 };
-  if (amber && cardId) {
-    return (
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${name} is waiting for your answer`}
-        accessibilityHint="Shows the question"
-        onPress={() => {
-          haptics.tap();
-          chat.onShowMessage(cardId);
-        }}
-        style={style}>
-        {body}
-      </Pressable>
-    );
-  }
+  // A status capsule, as a live agent's line in Claude Duet: it fades up when the node starts and grows with its words.
+  const style = {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    alignSelf: 'flex-start' as const,
+    maxWidth: '100%' as const,
+    gap: 8,
+    minHeight: 36,
+    paddingLeft: 4,
+    paddingRight: 14,
+    borderRadius: radius.capsule,
+    borderCurve: 'continuous' as const,
+    borderWidth: 1,
+    borderColor: amber ? colors.amberLine : colors.line,
+    backgroundColor: amber ? colors.amberGlow : colors.s1,
+  };
   return (
-    <View style={style} accessible accessibilityRole="text" accessibilityLiveRegion="polite" accessibilityLabel={amber ? `${name} is waiting for your answer` : `${name}: ${text}`}>
-      {body}
-    </View>
+    <Reanimated.View entering={FadeInDown.duration(260)} layout={LinearTransition.duration(200)} style={{ marginTop: 12, alignItems: 'flex-start' }}>
+      {amber && cardId ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${name} is waiting for your answer`}
+          accessibilityHint="Shows the question"
+          onPress={() => {
+            haptics.tap();
+            chat.onShowMessage(cardId);
+          }}
+          style={({ pressed }) => [style, { backgroundColor: pressed ? colors.s2 : style.backgroundColor, transform: [{ scale: pressed ? 0.98 : 1 }] }]}>
+          {body}
+        </Pressable>
+      ) : (
+        <View style={style} accessible accessibilityRole="text" accessibilityLiveRegion="polite" accessibilityLabel={amber ? `${name} is waiting for your answer` : `${name}: ${text}`}>
+          {body}
+        </View>
+      )}
+    </Reanimated.View>
   );
 }
 
@@ -640,9 +663,12 @@ function Pulse({ text }: { text: string }) {
   const shown = useHeldText(text, 1500);
   return (
     <Animated.View style={{ opacity, flexShrink: 1 }}>
-      <AppText variant="caption" style={{ fontSize: 13, color: colors.mu }} numberOfLines={1}>
-        {shown}
-      </AppText>
+      {/* Each new phrase fades up in place of the last one. */}
+      <Reanimated.View key={shown} entering={reduce ? undefined : FadeInDown.duration(220)}>
+        <AppText variant="caption" style={{ fontSize: 13, color: colors.tx2 }} numberOfLines={1}>
+          {shown}
+        </AppText>
+      </Reanimated.View>
     </Animated.View>
   );
 }

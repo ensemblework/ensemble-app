@@ -105,7 +105,8 @@ function FilterPill({ label, count, selected, onPress }: { label: string; count?
       accessibilityLabel={count ? `${label}, ${count}` : label}
       onPress={onPress}
       hitSlop={{ top: 6, bottom: 6 }}
-      style={{
+      style={({ pressed }) => ({
+        transform: [{ scale: pressed ? 0.95 : 1 }],
         height: 32,
         paddingHorizontal: 13,
         borderRadius: radius.md,
@@ -115,7 +116,7 @@ function FilterPill({ label, count, selected, onPress }: { label: string; count?
         flexDirection: 'row',
         alignItems: 'center',
         gap: 6,
-      }}>
+      })}>
       <AppText variant="filterLabel" style={{ color: selected ? colors.buttonLightText : colors.tx2 }}>
         {label}
       </AppText>
@@ -160,11 +161,12 @@ function ChatRow({ row, busy }: { row: ChatRowModel; busy: boolean }) {
         marginHorizontal: selected ? -6 : 0,
         borderRadius: radius.md,
         borderCurve: 'continuous',
-        backgroundColor: selected ? colors.s2 : 'transparent',
-        opacity: pressed ? 0.7 : 1,
+        backgroundColor: selected ? colors.s2 : pressed ? colors.s1 : 'transparent',
+        // A press sinks the row a little, as a list row in Claude Duet does.
+        transform: [{ scale: pressed ? 0.985 : 1 }],
       })}>
       <View>
-        {row.kind === 'crew' ? <MemberCluster members={row.members} size={ROW_CLUSTER} faceSize={ROW_CLUSTER_FACE} label={`${row.title} crew`} /> : <ChatFace appearance={row.face} size={ROW_FACE} />}
+        {row.kind === 'crew' ? <MemberCluster members={row.members} size={ROW_CLUSTER} faceSize={ROW_CLUSTER_FACE} label={`${row.title} crew`} /> : <ChatFace appearance={row.face} size={ROW_FACE} state={busy ? 'working' : undefined} animated={busy} />}
         {needs ? (
           <View style={{ position: 'absolute', right: -4, top: -4, width: 19, height: 19, borderRadius: radius.capsule, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}>
             <Badge dot tone="amber" />
@@ -177,7 +179,7 @@ function ChatRow({ row, busy }: { row: ChatRowModel; busy: boolean }) {
         </AppText>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 3 }}>
           {row.locked && !busy ? <Icon name="lock" size={12} color={colors.mu} /> : null}
-          <AppText variant="rowPreview" numberOfLines={1} style={{ flex: 1, color: row.empty && !busy ? colors.mu2 : colors.mu }}>
+          <AppText variant="rowPreview" numberOfLines={1} style={{ flex: 1, color: busy ? colors.tx2 : row.empty ? colors.mu2 : row.unread ? colors.tx2 : colors.mu }}>
             {busy ? 'Working…' : row.preview}
           </AppText>
         </View>

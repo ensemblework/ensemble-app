@@ -4,6 +4,7 @@ import { router, Stack, useLocalSearchParams, useNavigation } from 'expo-router'
 import { useIsFocused } from 'expo-router/react-navigation';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from 'react';
 import { ActivityIndicator, Alert, FlatList, Linking, Pressable, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent, type TextInput } from 'react-native';
+import Reanimated, { FadeInDown, FadeOut, ZoomIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { config } from '@/api/config';
@@ -497,6 +498,18 @@ function ChatList({
   }, [messageItems, drafts, statuses, nodes, cards, localAnswers, reconnecting]);
   const [showJump, setShowJump] = useState(false);
   const jumpShown = useRef(false);
+  // Rows on screen when the chat opened stay still; a message sent or arriving after that rises into place.
+  const [known] = useState(() => new Set(items.map(keyOf)));
+  const renderItem = useCallback(({ item, index }: { item: TimelineItem; index: number }) => {
+    const fresh = index < ARRIVES_WITHIN && RISES.has(item.type) && !known.has(item.key);
+    known.add(item.key);
+    if (!fresh) return <TimelineRow item={item} />;
+    return (
+      <Reanimated.View entering={item.type === 'own' ? FadeInDown.springify().damping(18).stiffness(180) : FadeInDown.duration(260)}>
+        <TimelineRow item={item} />
+      </Reanimated.View>
+    );
+  }, [known]);
 
   // Scroll to the message asked for. One not loaded yet is looked for a few pages back.
   const focused = useRef<string | null>(null);
@@ -577,7 +590,7 @@ function ChatList({
         inverted
         data={items}
         keyExtractor={keyOf}
-        renderItem={renderRow}
+        renderItem={renderItem}
         // Keeps what you read still while rows arrive or grow below it, and follows the newest words near the bottom.
         maintainVisibleContentPosition={process.env.EXPO_OS === 'web' ? undefined : { minIndexForVisible: 0, autoscrollToTopThreshold: FOLLOW_WITHIN }}
         onScrollToIndexFailed={onScrollToIndexFailed}
@@ -600,19 +613,21 @@ function ChatList({
         ListFooterComponent={loadingOlder ? <ActivityIndicator color={colors.mu} style={{ paddingVertical: space.md }} /> : undefined}
       />
       {showJump ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Jump to the latest message"
-          hitSlop={4}
-          onPress={() => {
-            haptics.tap();
-            listRef.current?.scrollToOffset({ offset: 0, animated: true });
-          }}
-          style={{ position: 'absolute', bottom: 6, alignSelf: 'center', width: size.iconButton, height: size.iconButton, alignItems: 'center', justifyContent: 'center' }}>
-          <GlassSurface fill="glass" interactive style={{ width: 38, height: 38, borderRadius: radius.capsule, alignItems: 'center', justifyContent: 'center' }}>
-            <Icon name="scrollDown" size={18} />
-          </GlassSurface>
-        </Pressable>
+        <Reanimated.View entering={ZoomIn.springify().damping(16)} exiting={FadeOut.duration(140)} style={{ position: 'absolute', bottom: 6, alignSelf: 'center' }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Jump to the latest message"
+            hitSlop={4}
+            onPress={() => {
+              haptics.tap();
+              listRef.current?.scrollToOffset({ offset: 0, animated: true });
+            }}
+            style={({ pressed }) => ({ width: size.iconButton, height: size.iconButton, alignItems: 'center', justifyContent: 'center', transform: [{ scale: pressed ? 0.92 : 1 }] })}>
+            <GlassSurface fill="glass" interactive style={{ width: 38, height: 38, borderRadius: radius.capsule, alignItems: 'center', justifyContent: 'center' }}>
+              <Icon name="scrollDown" size={18} />
+            </GlassSurface>
+          </Pressable>
+        </Reanimated.View>
       ) : null}
     </View>
   );
@@ -625,7 +640,11 @@ const MODAL_SWAP_MS = 350;
 const FOCUS_AFTER_MS = 350;
 
 const keyOf = (item: TimelineItem) => item.key;
-const renderRow = ({ item }: { item: TimelineItem }) => <TimelineRow item={item} />;
+
+/** Rows that rise into place when they arrive while the chat is open (a node's reply grows in its draft instead). */
+const RISES: ReadonlySet<TimelineItem['type']> = new Set(['own', 'approval', 'files', 'failed', 'system']);
+/** Only the newest rows rise: an older page loaded at the top comes in still. */
+const ARRIVES_WITHIN = 3;
 
 /**
  * The composer (DESIGN_SPEC §7): Send in the chat tint, Stop (ink, a square) while a node here works and the
@@ -710,30 +729,34 @@ function EmptyChat({ room, node, role, top, disabled, onPick }: { room: NodeRoom
         {crew ? 'Your team, in one conversation.' : (role ?? '')}
       </AppText>
       <View style={{ marginTop: 22, gap: 9, alignItems: 'center', alignSelf: 'stretch' }}>
-        {suggestions.map((suggestion) => (
-          <Pressable
-            key={suggestion}
-            accessibilityRole="button"
-            accessibilityHint="Sends this message"
-            disabled={disabled}
-            onPress={() => onPick(suggestion)}
-            style={({ pressed }) => ({
-              maxWidth: 320,
-              minHeight: 38,
-              paddingHorizontal: 18,
-              paddingVertical: 9,
-              borderRadius: radius.pin,
-              borderCurve: 'continuous',
-              borderWidth: 1,
-              borderColor: colors.line,
-              backgroundColor: pressed ? colors.s2 : colors.s1,
-              opacity: disabled ? 0.5 : 1,
-              justifyContent: 'center',
-            })}>
-            <AppText variant="property" style={{ color: colors.tx2, textAlign: 'center' }}>
-              {suggestion}
-            </AppText>
-          </Pressable>
+        {suggestions.map((suggestion, index) => (
+          <Reanimated.View key={suggestion} entering={FadeInDown.delay(120 + index * 60).duration(280)} style={{ alignSelf: 'center', maxWidth: 320 }}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityHint="Sends this message"
+              disabled={disabled}
+              onPress={() => {
+                haptics.tap();
+                onPick(suggestion);
+              }}
+              style={({ pressed }) => ({
+                transform: [{ scale: pressed ? 0.97 : 1 }],
+                minHeight: 38,
+                paddingHorizontal: 18,
+                paddingVertical: 9,
+                borderRadius: radius.pin,
+                borderCurve: 'continuous',
+                borderWidth: 1,
+                borderColor: colors.line,
+                backgroundColor: pressed ? colors.s2 : colors.s1,
+                opacity: disabled ? 0.5 : 1,
+                justifyContent: 'center',
+              })}>
+              <AppText variant="property" style={{ color: colors.tx2, textAlign: 'center' }}>
+                {suggestion}
+              </AppText>
+            </Pressable>
+          </Reanimated.View>
         ))}
       </View>
     </ScrollView>
