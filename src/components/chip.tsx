@@ -1,4 +1,4 @@
-import { Pressable } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
 import { colors, radius, space } from '@/theme';
@@ -10,11 +10,13 @@ type Props = {
   count?: number;
   selected?: boolean;
   tone?: 'default' | 'danger';
+  /** A small coloured dot in front, so a row of chips reads at a glance (Today's glance). */
+  dot?: string;
   onPress?: () => void;
 };
 
 /** Pill chip: Today glance chips and the All / Unread / Groups filters. */
-export function Chip({ label, count, selected, tone = 'default', onPress }: Props) {
+export function Chip({ label, count, selected, tone = 'default', dot, onPress }: Props) {
   const textColor = selected ? '#000' : tone === 'danger' ? colors.red : colors.tx2;
   return (
     <Pressable
@@ -40,6 +42,7 @@ export function Chip({ label, count, selected, tone = 'default', onPress }: Prop
         borderWidth: 1,
         borderColor: tone === 'danger' && !selected ? 'rgba(240,113,107,0.25)' : colors.line,
       }}>
+      {dot ? <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: dot, marginRight: 2 }} /> : null}
       {count !== undefined ? (
         <AppText variant="headline" style={{ color: selected ? '#000' : tone === 'danger' ? colors.red : colors.tx, fontVariant: ['tabular-nums'] }}>
           {count}

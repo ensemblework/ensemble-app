@@ -27,7 +27,10 @@ import { MenuSheet } from '@/screens/pages/menu-sheet';
 import { colors, radius, size, space } from '@/theme';
 import { haptics } from '@/utils/haptics';
 
+import { BriefCard } from './brief';
+import { FocusCard } from './focus';
 import { AgentsAtWorkSection, RemindersSection, TriageSection, YourWeekSection } from './sections';
+import { PIN_TONES, TONES } from './tones';
 
 /**
  * Today: the morning glance. Built from design/01-today/01-today.png
@@ -95,11 +98,14 @@ export function TodayScreen() {
         style={{ backgroundColor: colors.bg }}
         contentContainerStyle={[readableContent, { paddingBottom: 120 }, wide ? { maxWidth: TWO_COLUMNS } : null]}
         refreshControl={<RefreshControl {...pull} />}>
-        <View style={{ paddingHorizontal: space.screen, gap: 2 }}>
-          <AppText variant="largeTitle">{greeting()}</AppText>
-          <AppText variant="callout" style={{ color: colors.mu }}>
-            {new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}
-          </AppText>
+        <View style={{ paddingHorizontal: space.screen, gap: space.xxs }}>
+          <AppText variant="largeTitle">{greeting().text}</AppText>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+            <Icon name={greeting().icon} size={15} color={colors.mu} />
+            <AppText variant="callout" style={{ color: colors.mu }}>
+              {new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}
+            </AppText>
+          </View>
         </View>
 
         {loading ? <TodayLoading /> : null}
@@ -152,10 +158,10 @@ function TodayBody({ view, waiting, briefLoading, onPin }: { view: TodayView; wa
     <>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm, paddingHorizontal: space.screen, paddingTop: space.xl }}>
         {/* As on the web's glance: the task counts open the board, the agents count opens Runs. */}
-        <Chip count={view.glance.open} label="open" onPress={openBoard} />
-        <Chip count={view.glance.dueToday} label="due today" onPress={openBoard} />
-        <Chip count={view.glance.overdue} label="overdue" tone="danger" onPress={openBoard} />
-        <Chip count={view.glance.agents} label="agents" onPress={() => openInTab('/more/runs', () => router.push('/more/runs', { withAnchor: true }))} />
+        <Chip count={view.glance.open} label="open" dot={colors.blue} onPress={openBoard} />
+        <Chip count={view.glance.dueToday} label="due today" dot={colors.purple} onPress={openBoard} />
+        <Chip count={view.glance.overdue} label="overdue" dot={colors.red} tone={view.glance.overdue > 0 ? 'danger' : 'default'} onPress={openBoard} />
+        <Chip count={view.glance.agents} label="agents" dot={colors.green} onPress={() => openInTab('/more/runs', () => router.push('/more/runs', { withAnchor: true }))} />
       </ScrollView>
 
       {waiting > 0 ? (
@@ -174,11 +180,13 @@ function TodayBody({ view, waiting, briefLoading, onPin }: { view: TodayView; wa
               gap: space.md,
               borderRadius: radius.xl,
               borderCurve: 'continuous',
-              backgroundColor: colors.s1,
+              backgroundColor: colors.amberGlow,
               borderWidth: 1,
               borderColor: colors.amberLine,
             }}>
-            <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: colors.amber }} />
+            <View style={{ width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.amberSoft }}>
+              <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: colors.amber }} />
+            </View>
             <View style={{ flex: 1 }}>
               <AppText variant="headline">{waiting} waiting on you</AppText>
               <AppText variant="callout" style={{ color: colors.mu }}>
@@ -190,68 +198,50 @@ function TodayBody({ view, waiting, briefLoading, onPin }: { view: TodayView; wa
         </Link>
       ) : null}
 
-      <SectionHeader title="Pinned" action="Pin to Today" onActionPress={onPin} />
+      <SectionHeader title="Pinned" icon="pin" iconColor={colors.purple} action="Pin to Today" onActionPress={onPin} />
       {view.pinned.length > 0 ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.md, paddingHorizontal: space.screen, paddingTop: space.md }}>
-          {view.pinned.map((item) => (
-            <GlanceCard key={item.id} icon={item.icon} title={item.title} onPress={() => openTask(item.id)} />
+          {view.pinned.map((item, index) => (
+            <GlanceCard key={item.id} icon={item.icon ?? 'checkbox'} accent={TONES[PIN_TONES[index % PIN_TONES.length]!]} title={item.title} onPress={() => openTask(item.id)} />
           ))}
         </ScrollView>
       ) : (
-        <AppText variant="callout" style={{ color: colors.mu, paddingHorizontal: space.screen, paddingTop: space.md }}>
-          Nothing pinned.
-        </AppText>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Pin a task to Today"
+          onPress={() => {
+            haptics.tap();
+            onPin();
+          }}
+          style={({ pressed }) => ({
+            marginHorizontal: space.screen,
+            marginTop: space.md,
+            minHeight: 56,
+            paddingHorizontal: space.lg,
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: space.md,
+            borderRadius: radius.pin,
+            borderCurve: 'continuous',
+            borderWidth: 1,
+            borderStyle: 'dashed',
+            borderColor: colors.glassLine,
+            backgroundColor: pressed ? colors.s1 : 'transparent',
+          })}>
+          <View style={{ width: 30, height: 30, borderRadius: radius.iconBox, alignItems: 'center', justifyContent: 'center', backgroundColor: TONES.purple.wash }}>
+            <Icon name="add" size={16} color={TONES.purple.color} />
+          </View>
+          <AppText variant="callout" style={{ color: colors.mu, flex: 1 }}>
+            Nothing pinned. Pin a task to keep it here.
+          </AppText>
+        </Pressable>
       )}
 
-      <SectionHeader title="Morning brief" action={view.brief.time} />
-      <View style={{ marginHorizontal: space.screen, marginTop: space.md, padding: space.lg, gap: space.sm, borderRadius: radius.xl, borderCurve: 'continuous', backgroundColor: colors.s1 }}>
-        {briefLoading ? (
-          <>
-            <LoadingSkeleton height={14} />
-            <LoadingSkeleton height={14} width="70%" />
-          </>
-        ) : (
-          <AppText variant="callout" selectable style={{ lineHeight: 22, color: view.brief.text ? colors.tx : colors.mu }}>
-            {view.brief.text ? view.brief.text : 'No brief yet.'}
-          </AppText>
-        )}
-      </View>
+      <SectionHeader title="Morning brief" icon="sunrise" iconColor={colors.blue} action={view.brief.time} />
+      <BriefCard text={view.brief.text} loading={briefLoading} />
 
-      <SectionHeader title="Focus now" action={view.focus.length > 0 ? `Next ${view.focus.length}` : undefined} />
-      <View style={{ marginHorizontal: space.screen, marginTop: space.md, borderRadius: radius.xl, borderCurve: 'continuous', backgroundColor: colors.s1, overflow: 'hidden' }}>
-        {view.focus.length > 0 ? (
-          view.focus.map((item, index) => (
-            <Pressable
-              key={item.id}
-              accessibilityRole="button"
-              accessibilityLabel={item.meta ? `${item.title}, ${item.meta}` : item.title}
-              accessibilityHint="Opens the task's page"
-              onPress={() => {
-                haptics.tap();
-                openTask(item.id);
-              }}
-              style={({ pressed }) => ({
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: space.md,
-                padding: space.lg,
-                borderTopWidth: index === 0 ? 0 : 1,
-                borderTopColor: colors.line,
-                backgroundColor: pressed ? colors.s2 : 'transparent',
-              })}>
-              <Icon name="circle" size={22} color={colors.mu2} />
-              <View style={{ flex: 1 }}>
-                <AppText variant="body">{item.title}</AppText>
-                {item.meta ? <AppText variant="meta">{item.meta}</AppText> : null}
-              </View>
-            </Pressable>
-          ))
-        ) : (
-          <AppText variant="callout" style={{ color: colors.mu, padding: space.lg }}>
-            Nothing in focus.
-          </AppText>
-        )}
-      </View>
+      <SectionHeader title="Focus now" icon="target" iconColor={colors.green} action={view.focus.length > 0 ? `Next ${view.focus.length}` : undefined} />
+      <FocusCard focus={view.focus} onOpen={openTask} />
     </>
   );
 }
@@ -278,7 +268,7 @@ function TodayLoading() {
 /** Today's two columns on a wide iPad window, each a little under the readable width. */
 const TWO_COLUMNS = size.readable * 2 - space.screen * 4;
 
-function greeting() {
+function greeting(): { text: string; icon: 'sunrise' | 'sun' | 'moon' } {
   const hour = new Date().getHours();
-  return hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  return hour < 12 ? { text: 'Good morning', icon: 'sunrise' } : hour < 18 ? { text: 'Good afternoon', icon: 'sun' } : { text: 'Good evening', icon: 'moon' };
 }
