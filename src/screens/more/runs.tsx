@@ -1,6 +1,6 @@
 import { FlashList } from '@shopify/flash-list';
 import { router, Stack } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, View } from 'react-native';
 
 import { useRoutines } from '@/api/hub/routines';
@@ -19,7 +19,9 @@ import { colors, space } from '@/theme';
 import { haptics } from '@/utils/haptics';
 
 import { RUN_STATE_LABEL, RunStatusMark } from './run-status';
-import { FilterPills, ScreenTitle, SearchField, SectionLabel, StateBlock } from './ui';
+import { FoldHeader } from './fold-section';
+import { daySummary } from './more-model';
+import { FilterPills, ScreenTitle, SearchField, StateBlock } from './ui';
 
 const FILTERS: { value: RunFilter; label: string }[] = [
   { value: 'all', label: 'All' },
@@ -28,7 +30,7 @@ const FILTERS: { value: RunFilter; label: string }[] = [
   { value: 'cloud', label: 'Cloud' },
 ];
 
-type Item = { type: 'header'; key: string; title: string } | { type: 'row'; key: string; row: RunRow };
+type Item = { type: 'header'; key: string; title: string; count: number; open: boolean; summary: string } | { type: 'row'; key: string; row: RunRow };
 
 /**
  * Runs, from design/06-more/02-runs.png: every agent run, newest first, by
@@ -44,6 +46,16 @@ export function RunsScreen() {
   const [filter, setFilter] = useState<RunFilter>('all');
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
+  // Day groups fold with a tap on their label, for this visit (days move on, so they are not kept).
+  const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set());
+  const toggleDay = useCallback((title: string) => {
+    setFolded((current) => {
+      const next = new Set(current);
+      if (next.has(title)) next.delete(title);
+      else next.add(title);
+      return next;
+    });
+  }, []);
 
   const items = useMemo<Item[]>(() => {
     if (!runs.data) return [];
@@ -55,11 +67,16 @@ export function RunsScreen() {
       .map((run) => runRow(run));
     const routineRows = (routines.data?.routines ?? []).map(routineRow).filter((row): row is RunRow => row !== null);
     const shown = [...rows, ...routineRows].filter((row) => matchesFilter(row, filter, query));
-    return groupByDay(shown).flatMap((group) => [
-      { type: 'header' as const, key: `h-${group.title}`, title: group.title },
-      ...group.rows.map((row) => ({ type: 'row' as const, key: row.key, row })),
-    ]);
-  }, [runs.data, routines.data, filter, query]);
+    // A search shows every match, folded days included.
+    const searchingNow = query.trim().length > 0;
+    return groupByDay(shown).flatMap((group) => {
+      const open = searchingNow || !folded.has(group.title);
+      return [
+        { type: 'header' as const, key: `h-${group.title}`, title: group.title, count: group.rows.length, open, summary: daySummary(group.rows) },
+        ...(open ? group.rows.map((row) => ({ type: 'row' as const, key: row.key, row })) : []),
+      ];
+    });
+  }, [runs.data, routines.data, filter, query, folded]);
 
   const pull = usePullRefresh(() => Promise.allSettled([runs.refetch(), routines.refetch()]));
 
@@ -109,7 +126,7 @@ export function RunsScreen() {
         renderItem={({ item }) =>
           item.type === 'header' ? (
             <View style={{ paddingHorizontal: space.screen }}>
-              <SectionLabel title={item.title} style={{ marginBottom: 2 }} />
+              <FoldHeader title={item.title} open={item.open} onToggle={() => toggleDay(item.title)} note={String(item.count)} summary={item.summary} style={{ marginTop: space.md }} />
             </View>
           ) : (
             <RunRowView row={item.row} />

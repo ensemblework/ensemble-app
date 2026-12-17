@@ -176,6 +176,12 @@ Today is a glance, so each part carries a small, soft mark of colour (`src/scree
 - **Focus now** (`focus.tsx`, `focus-model.ts`): each row's place in a ring (red when overdue, blue when due today), the title, and its due day and priority as tags (overdue red, due today blue, high purple, others grey).
 - **Your week**: the bars are green (today solid, earlier days soft), with the streak as a green tag.
 
+### More's accents
+
+More uses Today's soft colours (`src/screens/today/tones.ts`), so the two tabs feel like one app. Each row's icon sits in a tinted well (Runs and Files blue, Routines and Weekly recap purple, Metrics and Whiteboards green), three glance tiles sit under the title (a soft dot each; Running gets a blue wash while something runs), and the Runs row ends in one small tag for what needs a look first: amber for waiting on you (amber stays "Needs you" only), red for stopped today, blue for running. Routine cards get a purple routine mark and a dot before the last run line.
+
+Sections fold (`fold-section.tsx`): the label row is the button (44 pt at least), with the section's line icon in its colour, the title, a count on the right and a chevron that turns as it opens. A folded section shows a one-line summary under its label, and the body fades in and out (no motion with Reduce Motion). More's sections and Files' groups stay as they were left on this device (`fold-store.ts`); Runs' days fold for the visit only. A search always shows every match.
+
 ## Copy
 
 - Short, plain sentences; British spelling, as in the design docs ("colour", "favourites").
