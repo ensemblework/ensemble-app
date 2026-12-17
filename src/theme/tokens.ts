@@ -118,6 +118,11 @@ export const colors = {
   greenRing: 'rgba(76,195,138,0.16)',
   /** Agents: the dimmed screen behind a picker sheet (`.dim`). */
   dim: 'rgba(0,0,0,0.62)',
+  /** Agents: the soft glow a thread arrives with (one you started, or one an agent started), in the working blue. */
+  arrivalGlow: 'rgba(106,167,255,0.10)',
+  /** Agents: a thread's live chip above the composer (working, waiting on you). */
+  liveChip: 'rgba(106,167,255,0.12)',
+  liveChipLine: 'rgba(106,167,255,0.28)',
   /** Agents: the drawn image stack in a finished thread (the mockup's three tinted cards). */
   stackBlue: '#1f2b40',
   stackPurple: '#2b1f40',

@@ -2,6 +2,7 @@ import { FlashList } from '@shopify/flash-list';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Pressable, RefreshControl, TextInput, View } from 'react-native';
+import Animated, { FadeInUp } from 'react-native-reanimated';
 
 import { ApiError } from '@/api/client';
 import { useDecide, usePendingDecisions } from '@/api/hub/decisions';
@@ -16,7 +17,7 @@ import { GlassButton } from '@/components/glass-button';
 import { Icon } from '@/components/icon';
 import { ListRow } from '@/components/list-row';
 import { LoadingRows } from '@/components/loading-skeleton';
-import { closeOpenDetail, hrefPath, TabRootHeader, useInSidebar, useOpenDetail, useSidebarSelection } from '@/components/split-view';
+import { closeOpenDetail, hrefPath, TabRootHeader, useColumnActionsInTitle, useInSidebar, useOpenDetail, useSidebarSelection } from '@/components/split-view';
 import { useAboveTabBar } from '@/components/tab-bar-inset';
 import { useSheetState } from '@/components/use-sheet-state';
 import { colors, radius, size, space, type } from '@/theme';
@@ -24,6 +25,7 @@ import { haptics } from '@/utils/haptics';
 
 import { AgentMark } from './agent-mark';
 import { chosenComputer, useComputerChoice } from './computer-store';
+import { useFreshThreads } from './fresh-threads';
 import { BinRow, FilterPills, GroupHeader, ShowMoreRow, ThreadRow, UndoBar, type HomeView } from './home-rows';
 import { PickerSheet } from './picker-sheet';
 import { usePinnedThreads } from './pinned-threads';
@@ -104,6 +106,13 @@ export function AgentsHomeScreen() {
   useEffect(() => {
     if (threads.data) startSeen(threads.data);
   }, [threads.data, startSeen]);
+  // A thread that appears after that (yours, or one an agent started) arrives with a slide and a glow.
+  const noteFresh = useFreshThreads((s) => s.note);
+  useEffect(() => {
+    if (threads.data) noteFresh(threads.data.map((thread) => thread.id));
+  }, [threads.data, noteFresh]);
+  // iPad: where the floating tab bar takes the list's top row, search and + sit beside the title.
+  const actionsInTitle = useColumnActionsInTitle();
   useEffect(() => () => {
     if (undoTimer.current) clearTimeout(undoTimer.current);
   }, []);
@@ -269,23 +278,27 @@ export function AgentsHomeScreen() {
       ]
     : [];
 
+  const headerActions = () => (
+    <View style={{ flexDirection: 'row', gap: 10 }}>
+      <GlassButton
+        icon="search"
+        label={searching ? 'Close search' : 'Search threads'}
+        selected={searching}
+        onPress={() => {
+          setSearching((on) => !on);
+          setQuery('');
+        }}
+      />
+      <GlassButton icon="add" label="New thread" onPress={() => router.push('/new-thread')} />
+    </View>
+  );
+  const capsule = (
+    <ComputerCapsule name={computer?.name ?? (devices.isError ? 'No computer' : devices.isPending ? 'Computers' : 'Pair a computer')} online={computer?.online ?? false} onPress={() => setPicking(true)} />
+  );
+
   return (
     <>
-      <TabRootHeader
-        right={() => (
-          <View style={{ flexDirection: 'row', gap: 10 }}>
-            <GlassButton
-              icon="search"
-              label={searching ? 'Close search' : 'Search threads'}
-              onPress={() => {
-                setSearching((on) => !on);
-                setQuery('');
-              }}
-            />
-            <GlassButton icon="add" label="New thread" onPress={() => router.push('/new-thread')} />
-          </View>
-        )}
-      />
+      <TabRootHeader actionsInTitle right={headerActions} />
       <FlashList
         data={items}
         keyExtractor={(item) => item.key}
@@ -301,10 +314,14 @@ export function AgentsHomeScreen() {
               <AppText variant="largeTitle" accessibilityRole="header">
                 Agents
               </AppText>
-              <ComputerCapsule name={computer?.name ?? (devices.isError ? 'No computer' : devices.isPending ? 'Computers' : 'Pair a computer')} online={computer?.online ?? false} onPress={() => setPicking(true)} />
+              {actionsInTitle ? headerActions() : capsule}
             </View>
+            {/* Under the title when search and + took its place: the computer's whole name fits there too. */}
+            {actionsInTitle ? <View style={{ flexDirection: 'row' }}>{capsule}</View> : null}
             {searching ? (
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, height: 44, paddingHorizontal: space.lg, borderRadius: radius.capsule, backgroundColor: colors.s1, borderWidth: 1, borderColor: colors.line }}>
+              <Animated.View
+                entering={FadeInUp.duration(220)}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, height: 44, paddingHorizontal: space.lg, borderRadius: radius.capsule, backgroundColor: colors.s1, borderWidth: 1, borderColor: colors.line }}>
                 <Icon name="search" size={16} color={colors.mu} />
                 <TextInput
                   autoFocus
@@ -316,7 +333,7 @@ export function AgentsHomeScreen() {
                   returnKeyType="search"
                   style={[type.body, { flex: 1 }]}
                 />
-              </View>
+              </Animated.View>
             ) : null}
             <FilterPills selected={view} counts={{ working: counts.working, unread: counts.unread, bin: counts.bin }} onPick={setView} />
             {loading ? <LoadingRows /> : null}
