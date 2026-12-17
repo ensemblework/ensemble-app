@@ -147,6 +147,20 @@ export const colors = {
   menuScrim: 'rgba(0,0,0,0.35)',
   /** Floating search card over the chats (`.glasscard`). */
   searchCard: 'rgba(30,30,33,0.96)',
+
+  /**
+   * Today's accents: soft washes of the status colours behind an icon well, a tag or a bar, so each
+   * section reads at a glance without loud colour. Never amber or orange (those stay Needs you and send/stop).
+   */
+  blueSoft: 'rgba(106,167,255,0.14)',
+  purpleSoft: 'rgba(167,139,250,0.14)',
+  greenTint: 'rgba(76,195,138,0.14)',
+  /** Today: the brief's lead line and section rules, a faint blue edge. */
+  blueLine: 'rgba(106,167,255,0.45)',
+  /** Today: Your week's bars before today (today's bar is solid green). */
+  greenBar: 'rgba(76,195,138,0.32)',
+  /** Today: the Needs you banner's soft wash and its dot's halo. */
+  amberSoft: 'rgba(245,165,36,0.16)',
 } as const;
 
 /** Corner radii used across the mockups. */

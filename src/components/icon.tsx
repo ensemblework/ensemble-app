@@ -57,6 +57,7 @@ import Highlighter from 'lucide-react-native/icons/highlighter';
 import Image from 'lucide-react-native/icons/image';
 import IndentDecrease from 'lucide-react-native/icons/indent-decrease';
 import IndentIncrease from 'lucide-react-native/icons/indent-increase';
+import Inbox from 'lucide-react-native/icons/inbox';
 import Info from 'lucide-react-native/icons/info';
 import Italic from 'lucide-react-native/icons/italic';
 import KeyboardOff from 'lucide-react-native/icons/keyboard-off';
@@ -114,6 +115,8 @@ import SquarePen from 'lucide-react-native/icons/square-pen';
 import SquareTerminal from 'lucide-react-native/icons/square-terminal';
 import Star from 'lucide-react-native/icons/star';
 import Strikethrough from 'lucide-react-native/icons/strikethrough';
+import Sun from 'lucide-react-native/icons/sun';
+import Sunrise from 'lucide-react-native/icons/sunrise';
 import Table from 'lucide-react-native/icons/table';
 import Tag from 'lucide-react-native/icons/tag';
 import Target from 'lucide-react-native/icons/target';
@@ -215,6 +218,10 @@ const ICONS = {
 
   // today-needs-me
   filter: { lu: ListFilter, sf: 'line.3.horizontal.decrease', md: 'filter-list' }, // Needs me header; also Files (more-settings) and Board (pages) headers
+  sunrise: { lu: Sunrise, sf: 'sunrise', md: 'wb-twilight' }, // Today: the morning greeting and the Morning brief
+  sun: { lu: Sun, sf: 'sun.max', md: 'wb-sunny' }, // Today: the afternoon greeting
+  moon: { lu: Moon, sf: 'moon', md: 'dark-mode' }, // Today: the evening greeting
+  inbox: { lu: Inbox, sf: 'tray', md: 'inbox' }, // Today: Triage, proposals waiting for the board
 
   // agents
   pullRequest: { lu: GitPullRequest, sf: 'arrow.triangle.pull', md: 'call-merge' }, // thread Changes card, View PR pill; also the page GitHub property (pages)

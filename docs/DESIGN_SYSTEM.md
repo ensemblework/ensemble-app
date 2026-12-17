@@ -77,8 +77,8 @@ Built (in `src/components/`):
 | `AgentLogo`, `AgentGlyph` | `agent-logo.tsx` | A coding agent's real logo (Claude, OpenAI for Codex, Cursor, Copilot, Gemini, Grok, OpenCode, Qwen, Kimi, Mistral, Google for Antigravity, Ensemble), white on a dark disc as the web masks them, with the status dot; letters for an agent with no mark. The marks are copied from the web app (`agent-logo-marks.ts`, generated). Use it instead of `Avatar`'s agent monograms |
 | `CopyButton`, `useCopy` | `copy-button.tsx` | Copy with a light tap and "Copied" for a moment (code blocks, tables, a reply) |
 | `Badge` | `badge.tsx` | Amber count / dot (Needs you) or orange (unread) |
-| `Chip` | `chip.tsx` | Glance chips and filter pills |
-| `SectionHeader` | `section-header.tsx` | Uppercase label + right link |
+| `Chip` | `chip.tsx` | Glance chips and filter pills. `dot` puts a small coloured dot in front (Today's glance) |
+| `SectionHeader` | `section-header.tsx` | Uppercase label + right link. `icon` and `iconColor` add a small line icon before the label (Today's sections) |
 | `Composer` | `composer.tsx` | Capsule composer: + / text / mic / send or stop. Optional controlled `value`, `canSendEmpty` (attachments ready) and `idleIcon` (`send` draws the dimmed arrow). `variant="node"` is a Node chat's (DESIGN_SPEC §7): one pill holding `header` (the reply quote, attachment tiles) over the row, 36 pt buttons, Send in the chat `tint`, Stop in ink with a square, 15 / 22 text up to six lines; with `accessory` (the model chip) the words take the first line and +, the chip and Send sit under them |
 | `LinkList` | `link-list.tsx` | Grouped navigation rows |
 | `NodeFace` | `node-face.tsx` | Skia port of the web face. Nine picker shapes (including gumdrop), eight named colours plus any `#RRGGBB`, eyes dot / happy / sleepy, and the legacy fallbacks (`puff`, `capsule`, `line`, `wide`, `star`, `soft`). States: idle, thinking, working, error, sleeping. `size` is the whole frame: the body fills about 0.56 of it (the web face's camera), where the mockups' placeholder blobs fill about 0.88. `MemberCluster` compensates; a list row or header may need a larger `size` to match a mockup. |
@@ -97,7 +97,7 @@ Built (in `src/components/`):
 | `FileChangesCard` | `file-changes-card.tsx` | What a node's turn edited, created or deleted on your computer (`kind: files`): "3 files changed", "+12 −4" when the computer counts, the computer; each file with its mark (`fileEdited`, `fileCreated`, `fileDeleted`), name, folder, New or Deleted and its counts, six at first. View only. Pure parts tested |
 | `LinkChip` | `link-chip.tsx` | Inline link |
 | `DatePill` | `date-pill.tsx` | Day marker between messages |
-| `GlanceCard` | `glance-card.tsx` | Pinned tile with a line icon |
+| `GlanceCard` | `glance-card.tsx` | Pinned tile with a line icon. `accent` sets the icon in a soft tinted well (Today, which gives a task without an icon the `checkbox` icon) |
 | `BoardCard` | `board-card.tsx` | One card, at most one tag (none when the item has no label). Footer is an avatar, a status line and a date, or a plain caption. Pressed, it lightens. `lifted` is the copy that follows the finger while a card is dragged; `accessibilityActions` carry the board's Move actions for VoiceOver |
 | `PropertyRow` | `property-row.tsx` | Page property: icon, label, value or one tag |
 | `Tag` | `tag.tsx` | The single tag used by board cards and properties. Purple, blue or green; never amber |
@@ -137,7 +137,7 @@ One family everywhere: **Lucide** (`lucide-react-native`), the set Ensemble Hub 
 | Glass header buttons | 22 |
 | Empty and error states | 28 |
 
-Idle icons are `mu` (the `Icon` default), active ones `tx`. Green and red only on state marks (a copied tick, a failed step). Icons are never gold or amber; the needs-you dot is a dot, not an icon. Only Stop and a favourite's star are filled.
+Idle icons are `mu` (the `Icon` default), active ones `tx`. Green and red only on state marks (a copied tick, a failed step), and on Today ("Today's accents" below). Icons are never gold or amber; the needs-you dot is a dot, not an icon. Only Stop and a favourite's star are filled.
 
 Brand marks are not icons: a node is its face (`NodeFace`), Ensemble's own agent work and the assistant are Ensemble's knot (`Icon name="ensemble"` where a row takes an icon name, else `AgentGlyph engine="ensemble"`), a model or coding agent is its vendor's logo (`AgentGlyph`, `modelEngine` for a chat model). No sparkles, robots, brains, wands or lightning. The concept-to-icon table is DESIGN_SPEC §3.2 (ensemblework/ensemble-node `private/ui-overhaul`); the ones the app uses most: Send `send` (ArrowUp), Stop `stop` (Square, filled), Attach `add` (Plus), attached file `paperclip`, ask `ask` (ShieldCheck), error `error` (CircleAlert), warning `alert` (TriangleAlert), Retry `retry` (RefreshCw), a reply's steps `steps` (ListTree), a tool `wrench`, a command `terminal` (SquareTerminal), a computer `computer` (Monitor), file edited / created / deleted `fileEdited` / `fileCreated` / `fileDeleted`, open elsewhere `openExternal` (ArrowUpRight), thinking level `thinking` (Gauge), Routines `routine` (Repeat), Unpin `unpin` (PinOff), Nodes `network`. Thinking in a trace is a 6 pt muted dot, not an icon.
 
@@ -167,6 +167,14 @@ Put a component in `src/components/` only when two screens use it. A piece used 
 10. **No emoji in the app's own UI.** Page icons, pinned tiles, list rows, headings and empty states use a monochrome line icon from `Icon`, or no icon, as the mockups now show. That includes emoji icons the API sends (a page icon, a pinned card). Emoji typed in a Node chat message, and message reactions, still render: that is the person's content, not the app's chrome.
 
 Colour rules: orange is only for send and stop in Agents; a Node chat's colour is its chat tint; amber is only for "Needs you".
+
+### Today's accents
+
+Today is a glance, so each part carries a small, soft mark of colour (`src/screens/today/tones.ts`): a line icon before each section label, icons in tinted wells (`blueSoft`, `purpleSoft`, `greenTint`, `redSoft`), a dot on each glance chip, and tags on Focus rows. Blue, purple, green and red only, never amber or orange (the Needs you banner keeps its amber dot on an `amberGlow` wash). Colour never stands alone: every mark sits beside words that say the same thing.
+
+- **Morning brief** (`brief.tsx`, `brief-model.ts`): the brief routine's Markdown, set as a lead (the next action, with a faint blue edge, brighter text) and short sections. A heading, or a line that is only bold words, starts a section; its title gets an icon and colour from its words (focus blue, meetings purple, waiting or blocked red, deadlines green, others in turn), and its bullets take that colour. Bold words are brighter, inline code sits on a chip, links are blue and open in the in-app browser. A first heading that only names the brief is dropped. A long brief shows its first seven blocks, then Show full brief.
+- **Focus now** (`focus.tsx`, `focus-model.ts`): each row's place in a ring (red when overdue, blue when due today), the title, and its due day and priority as tags (overdue red, due today blue, high purple, others grey).
+- **Your week**: the bars are green (today solid, earlier days soft), with the streak as a green tag.
 
 ## Copy
 
