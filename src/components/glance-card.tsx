@@ -1,4 +1,4 @@
-import { Pressable } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
 import { Icon, type IconName } from '@/components/icon';
@@ -9,11 +9,13 @@ type Props = {
   /** Line icon. Pinned tiles never use emoji. Without one, the title sits at the bottom. */
   icon?: IconName;
   title: string;
+  /** The icon in a soft tinted well (Today's pinned tiles), instead of a bare grey icon. */
+  accent?: { color: string; wash: string };
   onPress?: () => void;
 };
 
 /** A pinned tile on Today. */
-export function GlanceCard({ icon, title, onPress }: Props) {
+export function GlanceCard({ icon, title, accent, onPress }: Props) {
   return (
     <Pressable
       accessibilityRole={onPress ? 'button' : undefined}
@@ -31,7 +33,13 @@ export function GlanceCard({ icon, title, onPress }: Props) {
         justifyContent: icon ? 'space-between' : 'flex-end',
         borderCurve: 'continuous',
       }}>
-      {icon ? <Icon name={icon} size={20} color={colors.tx2} /> : null}
+      {icon && accent ? (
+        <View style={{ width: 30, height: 30, borderRadius: radius.iconBox, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center', backgroundColor: accent.wash }}>
+          <Icon name={icon} size={17} color={accent.color} />
+        </View>
+      ) : icon ? (
+        <Icon name={icon} size={20} color={colors.tx2} />
+      ) : null}
       <AppText variant="chipTitle" numberOfLines={2}>
         {title}
       </AppText>

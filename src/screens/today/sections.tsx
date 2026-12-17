@@ -17,6 +17,8 @@ import { PillButton } from '@/screens/needs-me/pill-button';
 import { colors, radius, space } from '@/theme';
 import { haptics } from '@/utils/haptics';
 
+import { TONES, type Tone } from './tones';
+
 /**
  * Today below the fold (design/01-today/02-today-full-scroll.png, v5-today-full-scroll.html):
  * Triage, Reminders, Agents at work, Your week.
@@ -64,23 +66,31 @@ export function TriageSection({ triage }: { triage: TodayView['triage'] }) {
 
   return (
     <>
-      <SectionHeader title="Triage" action={left > 0 ? `${left} proposed` : undefined} />
+      <SectionHeader title="Triage" icon="inbox" iconColor={colors.purple} action={left > 0 ? `${left} proposed` : undefined} />
       <View style={[card, { paddingVertical: 14, paddingHorizontal: space.lg }]}>
         {next ? (
           <>
-            <AppText variant="cardTitle">{next.title}</AppText>
-            <AppText variant="caption" style={{ marginTop: 2 }}>
-              {next.by}
-            </AppText>
-            <View style={{ flexDirection: 'row', gap: space.sm, marginTop: space.md }}>
+            <View style={{ flexDirection: 'row', gap: space.md }}>
+              <Well icon="inbox" tone="purple" />
+              <View style={{ flex: 1 }}>
+                <AppText variant="cardTitle">{next.title}</AppText>
+                <AppText variant="caption" style={{ marginTop: 2 }}>
+                  {next.by}
+                </AppText>
+              </View>
+            </View>
+            <View style={{ flexDirection: 'row', gap: space.sm, marginTop: space.md, paddingLeft: WELL + space.md }}>
               <PillButton size="sm" tone="light" label="Add to board" accessibilityLabel={`Add ${next.title} to the board`} onPress={() => act(next.id, 'add')} />
               <PillButton size="sm" label="Later" accessibilityLabel={`Put ${next.title} off until tomorrow`} onPress={() => act(next.id, 'later')} />
             </View>
           </>
         ) : (
-          <AppText variant="callout" style={{ color: colors.mu }}>
-            {left > 0 ? 'More proposals are on your board.' : 'No proposals waiting.'}
-          </AppText>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+            <Well icon="check" tone="green" />
+            <AppText variant="callout" style={{ color: colors.mu, flex: 1 }}>
+              {left > 0 ? 'More proposals are on your board.' : 'No proposals waiting.'}
+            </AppText>
+          </View>
         )}
         <ErrorText error={failed} />
       </View>
@@ -91,7 +101,7 @@ export function TriageSection({ triage }: { triage: TodayView['triage'] }) {
 export function RemindersSection({ reminders }: { reminders: TodayView['reminders'] }) {
   return (
     <>
-      <SectionHeader title="Reminders" action={reminders.count > 0 ? String(reminders.count) : undefined} />
+      <SectionHeader title="Reminders" icon="clock" iconColor={colors.blue} action={reminders.count > 0 ? String(reminders.count) : undefined} />
       <View style={[card, { paddingVertical: space.xxs, paddingHorizontal: space.lg }]}>
         {reminders.items.length > 0 ? (
           reminders.items.map((reminder, index) => (
@@ -100,21 +110,24 @@ export function RemindersSection({ reminders }: { reminders: TodayView['reminder
               accessible
               accessibilityLabel={`${reminder.title}, ${reminder.when}`}
               style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 52, paddingVertical: space.xs, borderTopWidth: index === 0 ? 0 : 1, borderTopColor: colors.line }}>
-              <Icon name="clock" size={19} color={colors.mu} />
+              <Well icon="clock" tone={reminderTone(reminder.when)} />
               <View style={{ flex: 1 }}>
                 <AppText variant="cardTitle" style={{ fontWeight: '500' }}>
                   {reminder.title}
                 </AppText>
-                <AppText variant="caption" style={{ marginTop: 1 }}>
+                <AppText variant="caption" style={{ marginTop: 1, color: reminderTone(reminder.when) === 'red' ? colors.red : colors.mu }}>
                   {reminder.when}
                 </AppText>
               </View>
             </View>
           ))
         ) : (
-          <AppText variant="callout" style={{ color: colors.mu, paddingVertical: space.md }}>
-            No reminders.
-          </AppText>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.md }}>
+            <Well icon="check" tone="green" />
+            <AppText variant="callout" style={{ color: colors.mu, flex: 1 }}>
+              No reminders.
+            </AppText>
+          </View>
         )}
       </View>
     </>
@@ -128,7 +141,7 @@ export function AgentsAtWorkSection({ waiting }: { waiting: number }) {
   const glance = work.data;
   return (
     <>
-      <SectionHeader title="Agents at work" action="Runs" chevron onActionPress={() => openInTab('/more/runs', () => router.push('/more/runs', { withAnchor: true }))} />
+      <SectionHeader title="Agents at work" icon="run" iconColor={colors.green} action="Runs" chevron onActionPress={() => openInTab('/more/runs', () => router.push('/more/runs', { withAnchor: true }))} />
       <View style={[card, { paddingVertical: 14, paddingHorizontal: space.lg }]}>
         {work.isPending ? (
           <View style={{ gap: space.md }}>
@@ -150,9 +163,9 @@ export function AgentsAtWorkSection({ waiting }: { waiting: number }) {
         ) : (
           <>
             <View style={{ flexDirection: 'row', gap: 10 }}>
-              <Stat value={glance?.running ?? 0} label="Running" />
-              <Stat value={glance?.queued ?? 0} label="Queued" />
-              <Stat value={waiting} label="Need you" amber={waiting > 0} />
+              <Stat value={glance?.running ?? 0} label="Running" dot={colors.green} />
+              <Stat value={glance?.queued ?? 0} label="Queued" dot={colors.blue} />
+              <Stat value={waiting} label="Need you" dot={waiting > 0 ? colors.amber : colors.mu2} amber={waiting > 0} />
             </View>
             {glance && glance.agents.length > 0 ? (
               <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 14 }}>
@@ -175,15 +188,37 @@ export function AgentsAtWorkSection({ waiting }: { waiting: number }) {
   );
 }
 
-function Stat({ value, label, amber }: { value: number; label: string; amber?: boolean }) {
+function Stat({ value, label, dot, amber }: { value: number; label: string; dot: string; amber?: boolean }) {
   return (
-    <View style={{ flex: 1 }} accessible accessibilityLabel={`${value} ${label.toLowerCase()}`}>
+    <View
+      style={{ flex: 1, paddingVertical: 10, paddingHorizontal: space.md, borderRadius: radius.sm, borderCurve: 'continuous', backgroundColor: amber ? colors.amberGlow : colors.s2 }}
+      accessible
+      accessibilityLabel={`${value} ${label.toLowerCase()}`}>
       <AppText variant="title" style={{ color: amber ? colors.amber : colors.tx, fontVariant: ['tabular-nums'] }}>
         {value}
       </AppText>
-      <AppText variant="caption">{label}</AppText>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+        <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: dot }} />
+        <AppText variant="caption">{label}</AppText>
+      </View>
     </View>
   );
+}
+
+const WELL = 32;
+
+/** A small line icon in a soft tinted square: Triage, Reminders and the empty states. */
+function Well({ icon, tone }: { icon: 'inbox' | 'clock' | 'check'; tone: Tone }) {
+  return (
+    <View style={{ width: WELL, height: WELL, borderRadius: radius.iconBox, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center', backgroundColor: TONES[tone].wash }}>
+      <Icon name={icon} size={16} color={TONES[tone].color} />
+    </View>
+  );
+}
+
+/** Overdue reminders in red, paused ones grey, the rest blue. */
+function reminderTone(when: string): Tone {
+  return /^overdue/i.test(when) ? 'red' : /^paused/i.test(when) ? 'neutral' : 'blue';
 }
 
 const BAR_AREA = 64;
@@ -195,16 +230,11 @@ export function YourWeekSection({ week, tall = false }: { week: TodayView['week'
   const router = useRouter();
   const area = tall ? BAR_AREA_TALL : BAR_AREA;
   const most = Math.max(1, ...week.days.map((day) => day.finished));
-  const summary = [
-    week.finished > 0 ? `${week.finished} ${week.finished === 1 ? 'task' : 'tasks'} finished` : 'Nothing finished this week yet',
-    week.streak > 0 ? `${week.streak}-day streak` : null,
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  const finishedLine = week.finished > 0 ? `${week.finished} ${week.finished === 1 ? 'task' : 'tasks'} finished` : 'Nothing finished this week yet';
   const spoken = week.days.map((day) => `${day.today ? 'today' : weekdayName(day.date)} ${day.finished}`).join(', ');
   return (
     <>
-      <SectionHeader title="Your week" action="Recap" chevron onActionPress={() => openInTab('/more/recap', () => router.push('/more/recap', { withAnchor: true }))} />
+      <SectionHeader title="Your week" icon="metrics" iconColor={colors.green} action="Recap" chevron onActionPress={() => openInTab('/more/recap', () => router.push('/more/recap', { withAnchor: true }))} />
       <View style={[card, { paddingVertical: 14, paddingHorizontal: space.lg }]}>
         <View accessible accessibilityLabel={`Tasks finished each day: ${spoken}`} style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.sm, height: area, paddingHorizontal: space.xxs }}>
           {week.days.map((day) => (
@@ -217,21 +247,31 @@ export function YourWeekSection({ week, tall = false }: { week: TodayView['week'
                 borderTopRightRadius: radius.xs,
                 borderBottomLeftRadius: radius.xs / 2,
                 borderBottomRightRadius: radius.xs / 2,
-                backgroundColor: day.today ? colors.tx : colors.s3,
+                backgroundColor: day.today ? colors.green : day.finished > 0 ? colors.greenBar : colors.s3,
               }}
             />
           ))}
         </View>
         <View style={{ flexDirection: 'row', gap: space.sm, paddingTop: space.xs, paddingHorizontal: space.xxs }} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
           {week.days.map((day) => (
-            <AppText key={day.date} variant="time" style={{ flex: 1, textAlign: 'center' }}>
+            <AppText key={day.date} variant="time" style={[{ flex: 1, textAlign: 'center' }, day.today ? { color: colors.green, fontWeight: '600' } : null]}>
               {day.day}
             </AppText>
           ))}
         </View>
-        <AppText variant="meta" style={{ marginTop: 10 }}>
-          {summary}
-        </AppText>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: 10 }}>
+          <AppText variant="meta" style={{ flexShrink: 1 }}>
+            {finishedLine}
+          </AppText>
+          {week.streak > 0 ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, height: 22, paddingHorizontal: 8, borderRadius: radius.tag, backgroundColor: colors.greenTint }}>
+              <Icon name="check" size={11} color={colors.green} />
+              <AppText variant="badge" style={{ color: colors.green, fontSize: 11.5 }}>
+                {week.streak}-day streak
+              </AppText>
+            </View>
+          ) : null}
+        </View>
       </View>
     </>
   );

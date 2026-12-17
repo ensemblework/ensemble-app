@@ -1,7 +1,7 @@
 import { Pressable, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
-import { Icon } from '@/components/icon';
+import { Icon, type IconName } from '@/components/icon';
 import { withHaptic } from '@/components/haptic-press';
 import { colors, space } from '@/theme';
 
@@ -14,15 +14,21 @@ type Props = {
   chevron?: boolean;
   /** Amber title for the "Needs you" group only. */
   tone?: 'default' | 'amber';
+  /** A small line icon before the title, in a soft colour (Today's sections). Never amber or orange. */
+  icon?: IconName;
+  iconColor?: string;
 };
 
 /** Uppercase section label with an optional muted link on the right. */
-export function SectionHeader({ title, action, onActionPress, chevron, tone = 'default' }: Props) {
+export function SectionHeader({ title, action, onActionPress, chevron, tone = 'default', icon, iconColor }: Props) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.screen, paddingTop: space.xl }}>
-      <AppText variant="section" accessibilityRole="header" style={tone === 'amber' ? { color: colors.amber } : null}>
-        {title}
-      </AppText>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+        {icon ? <Icon name={icon} size={14} color={iconColor ?? colors.mu} /> : null}
+        <AppText variant="section" accessibilityRole="header" style={tone === 'amber' ? { color: colors.amber } : null}>
+          {title}
+        </AppText>
+      </View>
       {action ? (
         <Pressable
           onPress={withHaptic(onActionPress)}
