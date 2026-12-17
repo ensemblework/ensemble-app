@@ -39,6 +39,7 @@ import { RenameSheet } from './rename-sheet';
 import { useSeenThreads } from './seen-threads';
 import { AgentReply, ArtifactsRow, AskCard, ChangesRow, CiLine, MyMessage, NoteLine, type AskAnswer } from './thread-parts';
 import { changesTurn, chatItems, pullRequestUrl, type ChatItem } from './thread-model';
+import { ThreadActivity } from './thread-activity';
 import { AgentTraceSheet, ChangesSheet, TerminalSheet } from './thread-sheets';
 
 type TraceItem = Extract<ChatItem, { type: 'trace' }>;
@@ -262,6 +263,7 @@ export function ThreadScreen() {
         ) : null}
         {detail ? (
           <Animated.View style={[{ paddingHorizontal: readableInset(paneWidth, 14), paddingTop: space.xs, gap: space.xs }, composerPad]}>
+            <ThreadActivity threadId={threadId} agent={agent} live={live} asking={asking} startedAt={last?.startedAt} />
             {attached ? (
               <AppText variant="caption" style={{ paddingHorizontal: space.sm }}>{`${attached} ${attached === 1 ? 'image goes' : 'images go'} with your next message.`}</AppText>
             ) : null}

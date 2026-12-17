@@ -8,6 +8,8 @@ import { haptics } from '@/utils/haptics';
 import { relativeTime } from '@/utils/relative-time';
 
 import { AgentMark } from './agent-mark';
+import { useIsFresh } from './fresh-threads';
+import { Arrival, LiveDot } from './live-motion';
 import { binWords, rowStatus, rowSubtitle, type HomeFilter } from './thread-model';
 
 /**
@@ -37,50 +39,56 @@ export function ThreadRow({
 }) {
   const subtitle = rowSubtitle(thread, withPlace);
   const time = relativeTime(thread.updatedAt);
+  // A thread that just appeared (one you started, or one its agent started under it) slides in with a glow.
+  const fresh = useIsFresh(thread.id);
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={[thread.title, unread ? 'unread' : null, subtitle, time].filter(Boolean).join(', ')}
-      accessibilityHint="Opens the thread. Long press for more"
-      accessibilityState={{ selected }}
-      accessibilityActions={[{ name: 'longpress', label: 'Thread actions' }]}
-      onAccessibilityAction={onLongPress}
-      onPress={onPress}
-      delayLongPress={350}
-      onLongPress={() => {
-        haptics.lift();
-        onLongPress();
-      }}
-      style={({ pressed }) => ({
-        minHeight: child ? 56 : size.listRow,
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: child ? 12 : 14,
-        paddingLeft: (child ? 36 : 4) + (selected ? space.sm : 0),
-        paddingRight: 4 + (selected ? space.sm : 0),
-        marginHorizontal: selected ? -space.sm : 0,
-        borderRadius: radius.md,
-        borderCurve: 'continuous',
-        backgroundColor: selected ? colors.s2 : 'transparent',
-        opacity: pressed ? 0.6 : 1,
-      })}>
-      {child ? <View style={{ position: 'absolute', left: 22, top: 0, bottom: '50%', width: 10, borderLeftWidth: 1.5, borderBottomWidth: 1.5, borderBottomLeftRadius: 8, borderColor: colors.s3 }} /> : null}
-      <AgentMark engine={thread.last?.engine} size={child ? 34 : 50} status={rowStatus(thread.last?.status)} />
-      <View style={{ flex: 1, gap: 2 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <AppText variant={child ? 'headline' : 'rowTitle'} numberOfLines={1} style={{ flex: 1 }}>
-            {thread.title}
-          </AppText>
-          {unread ? <View accessibilityElementsHidden style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: colors.tx }} /> : null}
-          <AppText variant="caption" color="mu2">
-            {time}
+    <Arrival fresh={fresh}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={[thread.title, unread ? 'unread' : null, subtitle, time].filter(Boolean).join(', ')}
+        accessibilityHint="Opens the thread. Long press for more"
+        accessibilityState={{ selected }}
+        accessibilityActions={[{ name: 'longpress', label: 'Thread actions' }]}
+        onAccessibilityAction={onLongPress}
+        onPress={onPress}
+        delayLongPress={350}
+        onLongPress={() => {
+          haptics.lift();
+          onLongPress();
+        }}
+        // The row's highlight reaches a little past the text on both sides, pressed or open beside the list.
+        style={({ pressed }) => ({
+          minHeight: child ? 56 : size.listRow,
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: child ? 12 : 14,
+          paddingLeft: (child ? 36 : 4) + space.sm,
+          paddingRight: 4 + space.sm,
+          marginHorizontal: -space.sm,
+          borderRadius: radius.md,
+          borderCurve: 'continuous',
+          backgroundColor: selected ? colors.s2 : pressed ? colors.s1 : 'transparent',
+        })}>
+        {child ? (
+          <View style={{ position: 'absolute', left: 22 + space.sm, top: 0, bottom: '50%', width: 10, borderLeftWidth: 1.5, borderBottomWidth: 1.5, borderBottomLeftRadius: 8, borderColor: colors.s3 }} />
+        ) : null}
+        <AgentMark engine={thread.last?.engine} size={child ? 34 : 50} status={rowStatus(thread.last?.status)} />
+        <View style={{ flex: 1, gap: 2 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <AppText variant={child ? 'headline' : 'rowTitle'} numberOfLines={1} style={{ flex: 1 }}>
+              {thread.title}
+            </AppText>
+            {unread ? <View accessibilityElementsHidden style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: colors.tx }} /> : null}
+            <AppText variant="caption" color="mu2">
+              {time}
+            </AppText>
+          </View>
+          <AppText variant="rowPreview" numberOfLines={1} style={{ color: colors.mu }}>
+            {subtitle}
           </AppText>
         </View>
-        <AppText variant="rowPreview" numberOfLines={1} style={{ color: colors.mu }}>
-          {subtitle}
-        </AppText>
-      </View>
-    </Pressable>
+      </Pressable>
+    </Arrival>
   );
 }
 
@@ -199,6 +207,8 @@ export function FilterPills({ selected, counts, onPick }: { selected: HomeView; 
               alignItems: 'center',
               gap: 6,
             }}>
+            {/* Working pulses while any agent works, so the count reads as live. */}
+            {filter.key === 'working' && count ? <LiveDot /> : null}
             <AppText variant="filterLabel" style={{ color: on ? colors.buttonLightText : colors.tx2 }}>
               {filter.label}
             </AppText>

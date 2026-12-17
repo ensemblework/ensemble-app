@@ -1,7 +1,7 @@
 import { router, Stack, useNavigation, type Href } from 'expo-router';
 import { StackActions, useNavigationState } from 'expo-router/react-navigation';
-import { createContext, createElement, use, useCallback, useEffect, useMemo, useRef, type ComponentProps, type ComponentRef, type ReactNode } from 'react';
-import { AccessibilityInfo, BackHandler, Dimensions, Pressable, View } from 'react-native';
+import { createContext, createElement, use, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type ComponentRef, type ReactNode } from 'react';
+import { AccessibilityInfo, Animated, BackHandler, Dimensions, Easing, PanResponder, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { create } from 'zustand';
 
@@ -11,7 +11,9 @@ import { AppText } from '@/components/app-text';
 import { GlassButton } from '@/components/glass-button';
 import { accountHeaderLeft, tabStackOptions } from '@/components/tab-stack-options';
 import { hrefPath, openAction, openDetailPath, splitTabOf, stackDepth, tabStack, type SplitTab, type StackStateLike, type TabsStateLike } from '@/components/split-paths';
-import { colors, space } from '@/theme';
+import { useTabBarCrowdsColumn } from '@/components/top-tab-bar';
+import { colors, size, space } from '@/theme';
+import { haptics } from '@/utils/haptics';
 
 /**
  * iPad and tablet list + detail, in the style of Mail and Notes on iPad
@@ -29,9 +31,24 @@ import { colors, space } from '@/theme';
 
 export { hrefPath, type SplitTab } from '@/components/split-paths';
 
-/** What the list beside a detail needs: how to open a row, and which row is open. */
-type SidebarValue = { open: (href: Href) => void; selected: string | null };
+/**
+ * What the list beside a detail needs: how to open a row, which row is open,
+ * and whether it can be put away now (a detail is open beside it), with the
+ * call that does it.
+ */
+type SidebarValue = { open: (href: Href) => void; selected: string | null; collapsible: boolean; collapse: () => void };
 const SidebarContext = createContext<SidebarValue | null>(null);
+
+/** How long the list takes to slide in or out (ms), about the system sidebar's pace. */
+const SLIDE_MS = 280;
+const SLIDE_EASING = Easing.bezier(0.2, 0.8, 0.2, 1);
+/** The web preview has no native driver; there the slide runs in JavaScript. */
+const NATIVE_DRIVER = process.env.EXPO_OS !== 'web';
+/** The strip at the detail's left edge where a swipe to the right brings the list back (pt). */
+const EDGE_STRIP = 18;
+/** How far a swipe goes (pt), or how fast (pt/ms), before it shows or hides the list on release. */
+const SWIPE_DISTANCE = 64;
+const SWIPE_VELOCITY = 0.35;
 
 /** The width the Stack's screens get: the window, less the list when it is docked beside them. */
 type PaneValue = { width: number; split: boolean; tab: SplitTab };
@@ -110,9 +127,77 @@ export function SplitView({ tab, root, sidebar, overlays = NO_OVERLAYS, children
     [navigation, tab, root],
   );
 
-  const sidebarValue = useMemo(() => ({ open, selected }), [open, selected]);
+  // The list can go only while a detail is open beside it: on its own it is the whole tab.
+  const collapsible = depth > 1 && mode !== 'none';
+  const collapse = useCallback(() => useSidebarStore.getState().toggle(tab, layout.wide), [tab, layout.wide]);
+  const sidebarValue = useMemo(() => ({ open, selected, collapsible, collapse }), [open, selected, collapsible, collapse]);
   const pane = useMemo(() => ({ width: layout.width - (mode === 'docked' ? layout.sidebar : 0), split: layout.split, tab }), [layout.width, layout.sidebar, layout.split, mode, tab]);
   const closeOver = useCallback(() => useSidebarStore.getState().closeNarrow(tab), [tab]);
+
+  // The list slides in and out, and the detail widens with it, instead of jumping (Notes and Mail).
+  // `shown` is how far in the list is (0 put away, 1 in); `dock` how much room the detail leaves it.
+  // (React Native's own Animated: the list's slide runs on the native side, the detail's margin follows in step.)
+  const reduceMotion = useReduceMotion();
+  const [shown] = useState(() => new Animated.Value(mode === 'none' ? 0 : 1));
+  const [dock] = useState(() => new Animated.Value(mode === 'docked' ? layout.sidebar : 0));
+  const [width] = useState(() => new Animated.Value(layout.sidebar));
+  const widthNow = useRef(layout.sidebar);
+  useEffect(() => {
+    // A rotation or a resized window moves straight to the new size; only showing and hiding slide.
+    const resized = widthNow.current !== layout.sidebar;
+    widthNow.current = layout.sidebar;
+    width.setValue(layout.sidebar);
+    const toShown = mode === 'none' ? 0 : 1;
+    const toDock = mode === 'docked' ? layout.sidebar : 0;
+    if (resized || reduceMotion) {
+      shown.setValue(toShown);
+      dock.setValue(toDock);
+      return;
+    }
+    const slide = Animated.parallel([
+      Animated.timing(shown, { toValue: toShown, duration: SLIDE_MS, easing: SLIDE_EASING, useNativeDriver: NATIVE_DRIVER }),
+      Animated.timing(dock, { toValue: toDock, duration: SLIDE_MS, easing: SLIDE_EASING, useNativeDriver: false }),
+    ]);
+    slide.start();
+    return () => slide.stop();
+  }, [mode, layout.sidebar, reduceMotion, shown, dock, width]);
+  const sidebarStyle = useMemo(
+    () => ({ transform: [{ translateX: Animated.multiply(Animated.add(shown, -1), width) }], opacity: shown.interpolate({ inputRange: [0, 0.25, 1], outputRange: [0, 1, 1] }) }),
+    [shown, width],
+  );
+  const detailStyle = useMemo(() => ({ marginLeft: dock }), [dock]);
+  const scrimStyle = useMemo(() => ({ opacity: shown }), [shown]);
+
+  // Swipe from the detail's left edge to bring the list back, and swipe the list to the left to put it away.
+  // The list follows the finger; on release it settles in or out (the store decides, the effect above slides).
+  const sidebarWidth = layout.sidebar;
+  const swipes = useMemo(() => {
+    const follow = (dx: number, from: 0 | 1) => shown.setValue(Math.min(1, Math.max(0, from + dx / sidebarWidth)));
+    const back = (to: 0 | 1) => Animated.timing(shown, { toValue: to, duration: SLIDE_MS / 2, easing: SLIDE_EASING, useNativeDriver: NATIVE_DRIVER }).start();
+    const settle = (from: 0 | 1, dx: number, vx: number) => {
+      const goes = from === 0 ? dx > SWIPE_DISTANCE || vx > SWIPE_VELOCITY : dx < -SWIPE_DISTANCE || vx < -SWIPE_VELOCITY;
+      if (goes) {
+        haptics.select();
+        collapse();
+      } else back(from);
+    };
+    const sideways = (dx: number, dy: number) => Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.5;
+    return {
+      reveal: PanResponder.create({
+        onMoveShouldSetPanResponder: (_, g) => sideways(g.dx, g.dy) && g.dx > 0,
+        onPanResponderMove: (_, g) => follow(Math.max(0, g.dx), 0),
+        onPanResponderRelease: (_, g) => settle(0, g.dx, g.vx),
+        onPanResponderTerminate: () => back(0),
+      }),
+      dismiss: PanResponder.create({
+        onMoveShouldSetPanResponder: (_, g) => sideways(g.dx, g.dy) && g.dx < 0,
+        onPanResponderMove: (_, g) => follow(Math.min(0, g.dx), 1),
+        onPanResponderRelease: (_, g) => settle(1, g.dx, g.vx),
+        onPanResponderTerminate: () => back(1),
+      }),
+    };
+  }, [collapse, shown, sidebarWidth]);
+  const insets = useSafeAreaInsets();
 
   // Back to nothing open (Back, a delete): the list docks again, and is no longer "over" when a detail next opens.
   useEffect(() => {
@@ -134,31 +219,55 @@ export function SplitView({ tab, root, sidebar, overlays = NO_OVERLAYS, children
   }, [mode, closeOver]);
 
   // At split width the list stays mounted, docked, over the detail or put away beside it, so its scroll
-  // place, filters and search survive; it is always the first child, so it never remounts.
+  // place, filters and search survive; it always has the same place among the children, so it never remounts.
+  // The list is always drawn over the left edge and slides; the detail's left margin makes room for it
+  // while it is docked, so both move together.
   return (
     <View style={{ flex: 1, flexDirection: 'row', backgroundColor: colors.bg }}>
+      <PaneContext value={pane}>
+        <Animated.View style={[{ flex: 1 }, layout.split ? detailStyle : null]}>{children}</Animated.View>
+      </PaneContext>
+      {layout.split && mode === 'none' && depth > 1 ? (
+        // Below the detail's top bar, so its buttons stay pressable; the strip is narrower than the screen padding.
+        <View
+          {...swipes.reveal.panHandlers}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={{ position: 'absolute', left: 0, top: insets.top + size.iconButton + space.lg, bottom: 0, width: EDGE_STRIP, zIndex: 1 }}
+        />
+      ) : null}
+      {layout.split && !layout.wide && depth > 1 ? (
+        // In portrait the list comes over the detail: the dimming fades with it, also while a swipe moves it.
+        <Animated.View pointerEvents={mode === 'over' ? 'auto' : 'none'} style={[{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, zIndex: 1 }, scrimStyle]}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Hide the list"
+            accessibilityElementsHidden={mode !== 'over'}
+            importantForAccessibility={mode === 'over' ? 'auto' : 'no-hide-descendants'}
+            onPress={closeOver}
+            style={{ flex: 1, backgroundColor: colors.menuScrim }}
+          />
+        </Animated.View>
+      ) : null}
       {layout.split ? (
         <SidebarContext value={sidebarValue}>
-          <View
+          <Animated.View
+            {...(collapsible ? swipes.dismiss.panHandlers : null)}
             accessibilityViewIsModal={mode === 'over'}
             onAccessibilityEscape={mode === 'over' ? closeOver : undefined}
             accessibilityElementsHidden={mode === 'none'}
             importantForAccessibility={mode === 'none' ? 'no-hide-descendants' : 'auto'}
             pointerEvents={mode === 'none' ? 'none' : 'auto'}
             style={[
-              { width: layout.sidebar, backgroundColor: colors.bg, borderRightWidth: 1, borderRightColor: colors.line },
-              mode === 'over' ? { position: 'absolute', top: 0, bottom: 0, left: 0, zIndex: 2, boxShadow: `0 0 40px ${colors.shadow}` } : null,
-              mode === 'none' ? { position: 'absolute', top: 0, bottom: 0, left: 0, opacity: 0, transform: [{ translateX: -layout.sidebar }] } : null,
+              { position: 'absolute', top: 0, bottom: 0, left: 0, zIndex: 2, width: layout.sidebar, backgroundColor: colors.bg, borderRightWidth: 1, borderRightColor: colors.line },
+              mode === 'over' ? { boxShadow: `0 0 40px ${colors.shadow}` } : null,
+              sidebarStyle,
             ]}>
             {mode === 'over' ? <View ref={focusTop} accessible accessibilityRole="header" accessibilityLabel="List" style={{ position: 'absolute', top: 0, left: 0, width: 1, height: 1 }} /> : null}
             {sidebar}
-          </View>
+          </Animated.View>
         </SidebarContext>
       ) : null}
-      <PaneContext value={pane}>
-        <View style={{ flex: 1 }}>{children}</View>
-      </PaneContext>
-      {mode === 'over' ? <Pressable accessibilityRole="button" accessibilityLabel="Hide the list" onPress={closeOver} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: layout.sidebar, zIndex: 1, backgroundColor: colors.menuScrim }} /> : null}
     </View>
   );
 }
@@ -268,17 +377,94 @@ export function usePaneWidth(): number {
  * list's buttons on the right. On a phone (and in a narrow window) they go in
  * the native header, as before; in the column beside a detail they are drawn
  * in the column, above the list, since the native header belongs to the detail.
+ *
+ * In the column, while a detail is open, the button that puts the list away
+ * sits at its top left corner, before the avatar (Notes' and Mail's sidebar
+ * button). Where iPadOS's floating tab bar crosses the column's top row
+ * (`useTabBarCrowdsColumn`: every iPad in portrait, smaller ones in
+ * landscape) the list's own buttons leave that row: in a row of their own
+ * under it, or, with `actionsInTitle`, drawn by the screen beside its large
+ * title (`useColumnActionsInTitle`).
  */
-export function TabRootHeader({ right, avatarSize }: { right?: () => ReactNode; avatarSize?: number }) {
+export function TabRootHeader({ right, avatarSize, actionsInTitle = false }: { right?: () => ReactNode; avatarSize?: number; actionsInTitle?: boolean }) {
   const inSidebar = useInSidebar();
   const insets = useSafeAreaInsets();
+  const crowded = useTabBarCrowdsColumn();
   if (!inSidebar) return <Stack.Screen options={{ headerLeft: avatarSize ? () => createElement(AccountButton, { size: avatarSize }) : accountHeaderLeft, headerRight: right }} />;
+  const below = crowded && right && !actionsInTitle;
   return (
-    <View style={{ paddingTop: insets.top + space.xs, paddingHorizontal: space.lg, paddingBottom: space.xs, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md }}>
-      <AccountButton size={avatarSize} />
-      {right ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>{right()}</View> : null}
+    <View style={{ paddingTop: insets.top + space.xs, paddingHorizontal: space.lg, paddingBottom: space.xs, gap: space.sm }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md, minHeight: size.iconButton }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+          <SidebarCollapseButton />
+          <AccountButton size={avatarSize} />
+        </View>
+        {right && !crowded ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>{right()}</View> : null}
+      </View>
+      {below ? <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 10 }}>{right()}</View> : null}
     </View>
   );
+}
+
+/**
+ * True in the list column when the floating tab bar takes its top row, for a
+ * screen that passes `actionsInTitle` to `TabRootHeader` and draws its
+ * buttons beside its large title instead.
+ */
+export function useColumnActionsInTitle(): boolean {
+  const inSidebar = useInSidebar();
+  const crowded = useTabBarCrowdsColumn();
+  return inSidebar && crowded;
+}
+
+/**
+ * The list column's own button that puts it away while a detail is open
+ * beside it, at the top left corner of the column. Once the list is away the
+ * detail's header shows the button that brings it back (`SidebarToggle`) in
+ * that same corner, so one spot toggles the list both ways. A swipe does the
+ * same.
+ */
+export function SidebarCollapseButton() {
+  const sidebar = use(SidebarContext);
+  if (!sidebar?.collapsible) return null;
+  return (
+    <FadeInView>
+      <GlassButton icon="sidebar" label="Hide the list" onPress={sidebar.collapse} />
+    </FadeInView>
+  );
+}
+
+/** Fades its children in once, as they appear (still under Reduce Motion). */
+function FadeInView({ children }: { children: ReactNode }) {
+  const reduceMotion = useReduceMotion();
+  const [opacity] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    if (reduceMotion) {
+      opacity.setValue(1);
+      return;
+    }
+    const fade = Animated.timing(opacity, { toValue: 1, duration: 180, useNativeDriver: NATIVE_DRIVER });
+    fade.start();
+    return () => fade.stop();
+  }, [opacity, reduceMotion]);
+  return <Animated.View style={{ opacity }}>{children}</Animated.View>;
+}
+
+/** The system's Reduce Motion setting, kept current. */
+function useReduceMotion(): boolean {
+  const [reduce, setReduce] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void AccessibilityInfo.isReduceMotionEnabled().then((on) => {
+      if (live) setReduce(on);
+    });
+    const change = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduce);
+    return () => {
+      live = false;
+      change.remove();
+    };
+  }, []);
+  return reduce;
 }
 
 /** The detail side with nothing open yet, as Mail's "No Message Selected". */
@@ -295,11 +481,17 @@ export function SplitPlaceholder({ title, body }: { title: string; body: string 
   );
 }
 
-/** The detail header's button that hides or shows the list beside it (Notes' and Mail's sidebar button). */
+/**
+ * The detail header's button that brings the list back (Notes' and Mail's
+ * sidebar button). While the list is docked beside the detail it has its own
+ * button in its corner (`SidebarCollapseButton`), so this one steps aside and
+ * there is never more than one.
+ */
 export function SidebarToggle({ tab }: { tab: SplitTab }) {
   const { wide } = useAdaptive();
   const shown = useSidebarStore((state) => (wide ? !state.hidden[tab] : (state.overNarrow[tab] ?? false)));
   const toggle = useSidebarStore((state) => state.toggle);
+  if (shown && wide) return null;
   return <GlassButton icon="sidebar" label={shown ? 'Hide the list' : 'Show the list'} onPress={() => toggle(tab, wide)} />;
 }
 
