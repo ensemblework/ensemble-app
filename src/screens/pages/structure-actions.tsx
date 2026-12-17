@@ -2,7 +2,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Alert } from 'react-native';
 
-import { ApiError } from '@/api/client';
 import { config } from '@/api/config';
 import { ENSEMBLE_BOARD_TITLE, useBoards, useCreateBoard, useDeleteBoard, useRenameBoard, type Board } from '@/api/hub/boards';
 import { useCreateNamedPage, useMovePage, usePutOnBoard, useRenameItem, useTrashItem } from '@/api/hub/folders';
@@ -14,6 +13,7 @@ import { useCreateWhiteboard, useUpdateWhiteboard, useWhiteboardsOn, whiteboardT
 import { useOpenDetail } from '@/components/split-view';
 import { haptics } from '@/utils/haptics';
 
+import { later, reason } from './failure';
 import { useFavourites } from './favourites';
 import { boardHref, folderHref, pageHref, projectHref, whiteboardHref } from './links';
 import { MenuSheet, type MenuItem } from './menu-sheet';
@@ -24,22 +24,13 @@ import { TitleSheet, type TitleRequest } from './title-sheet';
 type Menu = { title: string; items: MenuItem[]; onSelect: (key: string) => void };
 
 /**
- * After a menu item: a second sheet or an alert waits for the menu to fade out first, as iOS
- * presents one modal at a time (one opened while another closes is dropped).
+ * A refused change, said aloud: an alert, once any sheet that was closing has gone (an alert raised
+ * while a sheet fades out is dropped on iOS, which made a refused change look like nothing happened).
  */
-function later(open: () => void) {
-  setTimeout(open, process.env.EXPO_OS === 'ios' ? 380 : 0);
-}
-
-/** Why a change was refused, in the server's words when it gave some. */
-function reason(error: unknown) {
-  return error instanceof ApiError ? error.message : 'Check the connection and try again.';
-}
-
 function failed(title: string) {
   return (error: unknown) => {
     haptics.error();
-    Alert.alert(title, reason(error));
+    later(() => Alert.alert(title, reason(error)));
   };
 }
 
@@ -121,6 +112,7 @@ export function useStructureActions({ onLeaving }: { onLeaving?: (id: string) =>
       placeholder: 'Page title',
       maxLength: 200,
       confirm: 'Create',
+      failure: "Couldn't make the page",
       onSubmit: (title) =>
         createPage
           .mutateAsync({ title, parentId: parent?.id ?? null })
@@ -128,8 +120,7 @@ export function useStructureActions({ onLeaving }: { onLeaving?: (id: string) =>
             haptics.success();
             if (open) openDetail(pageHref({ kind: 'page', id: page.id }));
             else showPagesSnackbar(`“${title}” made.`, { label: 'Open', run: () => openDetail(pageHref({ kind: 'page', id: page.id })) });
-          })
-          .catch(failed("Couldn't make the page")),
+          }),
     });
   }
 
@@ -140,14 +131,14 @@ export function useStructureActions({ onLeaving }: { onLeaving?: (id: string) =>
       placeholder: 'Board name',
       maxLength: 120,
       confirm: 'Create',
+      failure: "Couldn't make the board",
       onSubmit: (title) =>
         createBoard
           .mutateAsync(title)
           .then((board) => {
             haptics.success();
             openDetail(boardHref(board.id));
-          })
-          .catch(failed("Couldn't make the board")),
+          }),
     });
   }
 
@@ -157,14 +148,14 @@ export function useStructureActions({ onLeaving }: { onLeaving?: (id: string) =>
       placeholder: 'Project name',
       maxLength: 200,
       confirm: 'Create',
+      failure: "Couldn't make the project",
       onSubmit: (name) =>
         createProject
           .mutateAsync(name)
           .then((project) => {
             haptics.success();
             openDetail(projectHref(project.id));
-          })
-          .catch(failed("Couldn't make the project")),
+          }),
     });
   }
 
@@ -175,14 +166,14 @@ export function useStructureActions({ onLeaving }: { onLeaving?: (id: string) =>
       placeholder: 'Whiteboard name',
       maxLength: 200,
       confirm: 'Create',
+      failure: "Couldn't make the whiteboard",
       onSubmit: (title) =>
         createWhiteboard
           .mutateAsync(title)
           .then((board) => {
             haptics.success();
             openDetail(whiteboardHref(board.id));
-          })
-          .catch(failed("Couldn't make the whiteboard")),
+          }),
     });
   }
 
@@ -292,11 +283,11 @@ export function useStructureActions({ onLeaving }: { onLeaving?: (id: string) =>
             initial: page.title,
             maxLength: 200,
             confirm: 'Rename',
+            failure: "Couldn't rename it",
             onSubmit: (title) =>
               rename
                 .mutateAsync({ target: { kind: page.kind, id: page.id }, title })
-                .then(() => haptics.success())
-                .catch(failed("Couldn't rename it")),
+                .then(() => haptics.success()),
             }),
           );
         else if (key === 'inside') later(() => newPage(page, { open: false }));
@@ -341,11 +332,11 @@ export function useStructureActions({ onLeaving }: { onLeaving?: (id: string) =>
               initial: board.title,
               maxLength: 120,
               confirm: 'Rename',
+              failure: "Couldn't rename the board",
               onSubmit: (name) =>
                 renameBoard
                   .mutateAsync({ board, title: name })
-                  .then(() => haptics.success())
-                  .catch(failed("Couldn't rename the board")),
+                  .then(() => haptics.success()),
             }),
           );
         else if (key === 'delete' && board)
@@ -376,11 +367,11 @@ export function useStructureActions({ onLeaving }: { onLeaving?: (id: string) =>
       initial: project.name,
       maxLength: 200,
       confirm: 'Rename',
+      failure: "Couldn't rename the project",
       onSubmit: (name) =>
         updateProject
           .mutateAsync({ id: project.id, change: { name } })
-          .then(() => haptics.success())
-          .catch(failed("Couldn't rename the project")),
+          .then(() => haptics.success()),
     });
   }
 
@@ -469,11 +460,11 @@ export function useStructureActions({ onLeaving }: { onLeaving?: (id: string) =>
       initial: board.title,
       maxLength: 200,
       confirm: 'Rename',
+      failure: "Couldn't rename the whiteboard",
       onSubmit: (title) =>
         updateWhiteboard
           .mutateAsync({ id: board.id, change: { title } })
-          .then(() => haptics.success())
-          .catch(failed("Couldn't rename the whiteboard")),
+          .then(() => haptics.success()),
     });
   }
 

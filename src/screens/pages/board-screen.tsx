@@ -125,6 +125,7 @@ export function BoardScreen({ boardId }: { boardId: string }) {
       placeholder: 'Title',
       maxLength: 200,
       confirm: 'Add',
+      failure: "Couldn't add the card",
       onSubmit: (title) =>
         create
           .mutateAsync({ column, title })
@@ -133,10 +134,6 @@ export function BoardScreen({ boardId }: { boardId: string }) {
             const open = { label: 'Open', run: () => router.push(pageHref(card)) };
             if (card.titled) showPagesSnackbar(`“${title}” added to ${column.name}.`, open);
             else showPagesSnackbar(`Added to ${column.name}, but the title didn't save. Open it to name it.`, open);
-          })
-          .catch((error: unknown) => {
-            haptics.error();
-            Alert.alert("Couldn't add the card", error instanceof ApiError ? error.message : 'Check the connection and try again.');
           }),
     });
   }

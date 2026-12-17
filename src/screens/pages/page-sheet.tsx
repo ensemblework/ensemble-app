@@ -72,7 +72,7 @@ export function PageSheet({ visible, title, subtitle, onClose, closeButton = fal
 }
 
 /** A full-width button at the foot of a sheet. */
-export function SheetButton({ label, onPress, primary = false, disabled = false }: { label: string; onPress: () => void; primary?: boolean; disabled?: boolean }) {
+export function SheetButton({ label, onPress, primary = false, disabled = false, leading }: { label: string; onPress: () => void; primary?: boolean; disabled?: boolean; leading?: ReactNode }) {
   return (
     <Pressable
       accessibilityRole="button"
@@ -82,12 +82,15 @@ export function SheetButton({ label, onPress, primary = false, disabled = false 
       style={({ pressed }) => ({
         flex: 1,
         height: 48,
+        flexDirection: 'row',
+        gap: space.sm,
         borderRadius: radius.capsule,
         alignItems: 'center',
         justifyContent: 'center',
         backgroundColor: primary ? colors.buttonLight : pressed ? colors.s3 : colors.s1,
-        opacity: disabled ? 0.5 : pressed && primary ? 0.85 : 1,
+        opacity: disabled && !leading ? 0.5 : pressed && primary ? 0.85 : 1,
       })}>
+      {leading}
       <AppText variant="button" style={{ color: primary ? colors.buttonLightText : colors.tx }}>
         {label}
       </AppText>
