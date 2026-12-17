@@ -1,6 +1,8 @@
 import { useLocalSearchParams } from 'expo-router';
 
+import { ModalFrame } from '@/components/modal-frame';
 import { AssignScreen } from '@/screens/assign';
+import { colors } from '@/theme';
 
 /**
  * Assign to an agent: run profiles first, then the custom options (`src/screens/assign`).
@@ -8,5 +10,9 @@ import { AssignScreen } from '@/screens/assign';
  */
 export default function AssignRoute() {
   const { taskId } = useLocalSearchParams<{ taskId?: string }>();
-  return <AssignScreen taskId={typeof taskId === 'string' ? taskId : ''} />;
+  return (
+    <ModalFrame background={colors.sheet}>
+      <AssignScreen taskId={typeof taskId === 'string' ? taskId : ''} />
+    </ModalFrame>
+  );
 }

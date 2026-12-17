@@ -60,16 +60,17 @@ export function AccountSheet() {
       </View>
       <RowGroup>
         <SettingRow icon="settings" label="Settings" onPress={() => openFromSheet('/settings')} />
-        <SettingRow icon="computer" label="Pair a computer" value={noDevices ? undefined : paired} onPress={() => openFromSheet('/pair-computer')} />
+        <SettingRow icon="computer" accent="blue" label="Pair a computer" value={noDevices ? undefined : paired} onPress={() => openFromSheet('/pair-computer')} />
         <SettingRow
           icon="bell"
+          accent="red"
           label="Notifications"
           value={settings.data ? quietHoursLabel(settings.data.settings.quietHours) : undefined}
           onPress={() => openFromSheet('/settings/notifications')}
         />
       </RowGroup>
       <RowGroup>
-        <SettingRow icon="help" label="Help & feedback" external accessibilityHint="Opens the Ensemble docs" onPress={() => openLink(HELP_URL)} />
+        <SettingRow icon="help" accent="green" label="Help & feedback" external accessibilityHint="Opens the Ensemble docs" onPress={() => openLink(HELP_URL)} />
         <SettingRow icon="signOut" label="Sign out" tone="danger" onPress={() => router.push('/sign-out')} />
       </RowGroup>
     </View>

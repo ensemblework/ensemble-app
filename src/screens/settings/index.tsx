@@ -12,11 +12,11 @@ import { setDeviceDrawingTools, useDeviceDrawingToolsOn } from '@/stores/drawing
 import { usePhoneSettings } from '@/stores/phone-settings';
 import { ScreenTitle, SearchField, SectionLabel } from '@/screens/more/ui';
 import { openWeb, WEB } from '@/screens/more/web';
-import { colors, space } from '@/theme';
+import { colors, space, type Tone } from '@/theme';
 
 import { RowGroup, SettingRow, SettingSwitch } from './rows';
 
-type Row = { key: string; icon: IconName; label: string; value?: string; onPress?: () => void; trailing?: ReactNode; hint?: string; external?: boolean };
+type Row = { key: string; icon: IconName; accent?: Tone; label: string; value?: string; onPress?: () => void; trailing?: ReactNode; hint?: string; external?: boolean };
 
 /**
  * Settings, from design/07-settings/02-settings.png. Opened only from the
@@ -45,11 +45,11 @@ export function SettingsScreen() {
       {
         title: 'Personal',
         rows: [
-          { key: 'account', icon: 'person', label: 'Account', value: shell.data?.user.name, onPress: () => openWeb(WEB.account), hint: 'Opens on the web', external: true },
-          { key: 'appearance', icon: 'appearance', label: 'Appearance', value: settings ? THEME_LABEL[settings.appearance.theme] : undefined, onPress: () => router.push('/settings/appearance') },
-          { key: 'notifications', icon: 'bell', label: 'Notifications', value: settings ? quietHoursLabel(settings.quietHours) : undefined, onPress: () => router.push('/settings/notifications') },
+          { key: 'account', icon: 'person', accent: 'blue', label: 'Account', value: shell.data?.user.name, onPress: () => openWeb(WEB.account), hint: 'Opens on the web', external: true },
+          { key: 'appearance', icon: 'appearance', accent: 'purple', label: 'Appearance', value: settings ? THEME_LABEL[settings.appearance.theme] : undefined, onPress: () => router.push('/settings/appearance') },
+          { key: 'notifications', icon: 'bell', accent: 'red', label: 'Notifications', value: settings ? quietHoursLabel(settings.quietHours) : undefined, onPress: () => router.push('/settings/notifications') },
           // Where a hand is taught with the Pencil (with drawing on in this space and drawing tools shown on this device).
-          ...(drawingsOn && drawingTools ? [{ key: 'handwriting', icon: 'inkPen' as const, label: 'Handwriting', onPress: () => router.push('/settings/handwriting') }] : []),
+          ...(drawingsOn && drawingTools ? [{ key: 'handwriting', icon: 'inkPen' as const, accent: 'green' as const, label: 'Handwriting', onPress: () => router.push('/settings/handwriting') }] : []),
         ],
       },
       {
@@ -68,6 +68,7 @@ export function SettingsScreen() {
           {
             key: 'terminal',
             icon: 'terminal',
+            accent: 'green',
             label: 'Show terminal in threads',
             trailing: <SettingSwitch label="Show terminal in threads" value={terminal} onValueChange={setTerminal} />,
           },
@@ -85,6 +86,7 @@ export function SettingsScreen() {
                 {
                   key: 'drawing-tools',
                   icon: 'draw' as const,
+                  accent: 'purple' as const,
                   // Under "This device"; the switch says it whole to VoiceOver.
                   label: 'Pen and drawing tools',
                   trailing: <SettingSwitch label="Pen and drawing tools on this device" value={drawingTools} onValueChange={setDeviceDrawingTools} />,
@@ -96,9 +98,9 @@ export function SettingsScreen() {
       {
         title: 'Workspace',
         rows: [
-          { key: 'computers', icon: 'computer', label: 'Computers', value: firstComputer, onPress: () => openWeb(WEB.computers), hint: 'Opens Connected computers on the web', external: true },
-          { key: 'connections', icon: 'link', label: 'Connections', value: account.data ? connectionsLabel(account.data.connectors) : undefined, onPress: () => openWeb(WEB.connections), hint: 'Opens on the web', external: true },
-          { key: 'spaces', icon: 'group', label: 'Spaces & sharing', onPress: () => openWeb(WEB.spaces), hint: 'Opens on the web', external: true },
+          { key: 'computers', icon: 'computer', accent: 'blue', label: 'Computers', value: firstComputer, onPress: () => openWeb(WEB.computers), hint: 'Opens Connected computers on the web', external: true },
+          { key: 'connections', icon: 'link', accent: 'green', label: 'Connections', value: account.data ? connectionsLabel(account.data.connectors) : undefined, onPress: () => openWeb(WEB.connections), hint: 'Opens on the web', external: true },
+          { key: 'spaces', icon: 'group', accent: 'purple', label: 'Spaces & sharing', onPress: () => openWeb(WEB.spaces), hint: 'Opens on the web', external: true },
         ],
       },
     ],
@@ -128,6 +130,7 @@ export function SettingsScreen() {
                 <SettingRow
                   key={row.key}
                   icon={row.icon}
+                  accent={row.accent}
                   label={row.label}
                   value={row.value}
                   onPress={row.onPress}

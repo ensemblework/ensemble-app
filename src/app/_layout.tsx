@@ -12,6 +12,7 @@ import { usePendingTurns } from '@/api/node/messages';
 import { queryClient } from '@/api/query-client';
 import { useAuth } from '@/auth/auth-store';
 import { useForgetDataOnSignOut } from '@/auth/sign-out';
+import { modalCardOptions, useModalCard } from '@/components/modal-frame';
 import { noteTouch } from '@/components/popover';
 import { PreviewInsets } from '@/components/preview-insets';
 import { pushOptions, sheetOptions, stackDefaults } from '@/components/tab-stack-options';
@@ -52,6 +53,8 @@ export default function RootLayout() {
   // Android shows the modals full screen, edge to edge: their content starts below the status bar.
   const statusBar = useSafeAreaInsets().top;
   const modalTop = process.env.EXPO_OS === 'android' ? statusBar : 0;
+  // Android tablets: those modals are a centred card instead, as iPadOS's page sheet (src/components/modal-frame.tsx).
+  const modalCard = useModalCard() !== null;
 
   if (status === 'loading') return null;
   // Mock mode starts signed in (src/auth/auth-store.ts) and can sign out and in again.
@@ -87,11 +90,11 @@ export default function RootLayout() {
                   <Stack.Screen name="account" options={sheetOptions} />
                   <Stack.Screen name="sign-out" options={sheetOptions} />
                   {/* Create: a multi-step modal with its own Close. New thread: a tall sheet with its own Close. */}
-                  <Stack.Screen name="create" options={{ presentation: 'modal', contentStyle: { backgroundColor: colors.bg, paddingTop: modalTop } }} />
+                  <Stack.Screen name="create" options={modalCardOptions(modalCard, colors.bg, modalTop)} />
                   {/* A page sheet, not a form sheet: New thread drew empty in a form sheet on the iPhone (react-native-screens resizes a form sheet's first scroll view to the sheet's frame). */}
-                  <Stack.Screen name="new-thread" options={{ presentation: 'modal', contentStyle: { backgroundColor: colors.sheet, paddingTop: modalTop } }} />
+                  <Stack.Screen name="new-thread" options={modalCardOptions(modalCard, colors.sheet, modalTop)} />
                   {/* Assign to an agent (run profiles, then custom): a page sheet with its own Close, like New thread. */}
-                  <Stack.Screen name="assign" options={{ presentation: 'modal', contentStyle: { backgroundColor: colors.sheet, paddingTop: modalTop } }} />
+                  <Stack.Screen name="assign" options={modalCardOptions(modalCard, colors.sheet, modalTop)} />
                   {/* The view-only file sheet draws its own Close and Share. */}
                   <Stack.Screen name="file/[id]" options={{ presentation: 'formSheet', sheetAllowedDetents: [0.92], sheetGrabberVisible: true, contentStyle: { backgroundColor: colors.sheet } }} />
                   {/* A file with pen ink on it (a tablet): pushed full screen, with the native back button. */}
