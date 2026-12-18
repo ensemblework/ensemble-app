@@ -1,0 +1,17 @@
+/* The app's own rules over the ink layer's stylesheet (src/vendor/ink/ink.css), for every surface that draws ink. */
+
+/* The stroke in progress is painted with the rest of the page, not on a layer of its own: on iPad the web view could
+   keep showing that layer in the colour before until the pen lifted. */
+svg.ink-frame.ink-frame-live[data-active] {
+  will-change: auto;
+}
+
+/* The eraser's circle, clear on the app's dark pages and on a white PDF page alike: a light ring (the app's text
+   colour, `--ink`) with a dark edge (the page's background), over a faint disc. The ink layer's own rule is fainter
+   and, without `--ink`, black. */
+path.ink-guide[data-kind='eraser'] {
+  fill: color-mix(in srgb, var(--ink) 16%, transparent);
+  stroke: color-mix(in srgb, var(--ink) 92%, transparent);
+  stroke-width: 1.5px;
+  filter: drop-shadow(0 0 1px var(--bg));
+}

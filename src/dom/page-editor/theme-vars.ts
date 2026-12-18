@@ -45,6 +45,8 @@ export const inkVars: Record<string, string> = {
   '--hover': colors.s2,
   '--line-strong': colors.line,
   '--muted': colors.mu,
+  // The ink layer's own text and guides (the eraser's circle among them): the app's light text on its dark paper.
+  '--ink': colors.tx,
   '--danger': colors.red,
   '--ease': 'cubic-bezier(0.2, 0.8, 0.2, 1)',
 };

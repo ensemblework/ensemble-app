@@ -4,9 +4,10 @@ import { AppState } from 'react-native';
 import type { DrawingTarget, StoredElement } from '@/api/hub/drawing';
 import type { DrawingSync, SaveStatus } from '@/api/hub/drawing-sync';
 import { useModuleOn } from '@/api/hub/shell';
-import { useDeviceDrawingTools, useDeviceDrawingToolsOn } from '@/stores/drawing-tools';
+import { noteDevicePen, useDeviceDrawingTools, useDeviceDrawingToolsOn, useDevicePen } from '@/stores/drawing-tools';
 import type { DrawingBackground } from '@/vendor/shared/drawing-backgrounds';
 import type { PageTarget } from '@/api/hub/pages';
+import { fingerDrawsFor, PALM_AFTER_PEN_MS } from '@/dom/ink-host/pen-input';
 import type { InkElementJson, InkModeName, PageEditorHandle, PageInkCommand, PageInkState } from '@/dom/page-editor/commands';
 import { haptics } from '@/utils/haptics';
 
@@ -83,6 +84,8 @@ export function usePageInk(options: { target: PageTarget; editable: boolean; has
   const tools = useDeviceDrawingToolsOn();
   const pencilTypes = useDeviceDrawingTools((device) => device.pencilTypes);
   const eraseMode = useDeviceDrawingTools((device) => device.eraseMode);
+  // Pencil only, and whether a pen was ever used on this device (a new page's web view knows it from the start).
+  const { pencilOnly, penSeen } = useDevicePen();
   // No editor on the screen (a task with notes only): nothing to show ink in, so nothing is read.
   const syncTarget = useMemo(() => (drawings && hasEditor ? inkTargetFor(target) : null), [drawings, hasEditor, target]);
   const lastInput = useRef<'pen' | 'pointer' | undefined>(undefined);
@@ -191,11 +194,23 @@ export function usePageInk(options: { target: PageTarget; editable: boolean; has
   const [drawFor, setDrawFor] = useState<DrawingSync | null>(null);
   const [state, setState] = useState<PageInkState | null>(null);
   const [busy, setBusy] = useState(false);
+  const busyNow = useRef(false);
+  // Palm rejection on the native side: just after a stroke ends the page does not scroll yet, so the hand that held
+  // the pen does not move it.
+  const [settling, setSettling] = useState(false);
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (settleTimer.current) clearTimeout(settleTimer.current);
+    },
+    [],
+  );
   const onEditorReady = useCallback(
     (instance: string) => {
       if (!wholeInkOnReady(started.current, instance)) return;
       started.current.add(instance);
       // An editor that started afresh holds no stroke in progress (the same one ready again may: it keeps it).
+      busyNow.current = false;
       setBusy(false);
       askWhole();
     },
@@ -213,7 +228,10 @@ export function usePageInk(options: { target: PageTarget; editable: boolean; has
   const mode = inkModeFor(editable, drawing, tools);
   // Leaving the app ends any stroke: nothing is held still after it.
   useEffect(() => {
-    const subscription = AppState.addEventListener('change', () => setBusy(false));
+    const subscription = AppState.addEventListener('change', () => {
+      busyNow.current = false;
+      setBusy(false);
+    });
     return () => subscription.remove();
   }, []);
 
@@ -224,13 +242,29 @@ export function usePageInk(options: { target: PageTarget; editable: boolean; has
     },
     [sync],
   );
-  const onInkState = useCallback((next: PageInkState) => setState(next), []);
-  const onInkBusy = useCallback((next: boolean) => setBusy(next), []);
+  const onInkState = useCallback((next: PageInkState) => {
+    noteDevicePen(next.penSeen);
+    setState(next);
+  }, []);
+  const onInkBusy = useCallback((next: boolean) => {
+    if (busyNow.current && !next) {
+      if (settleTimer.current) clearTimeout(settleTimer.current);
+      setSettling(true);
+      settleTimer.current = setTimeout(() => setSettling(false), PALM_AFTER_PEN_MS);
+    }
+    busyNow.current = next;
+    setBusy(next);
+  }, []);
   const onInkMode = useCallback((next: InkModeName) => setDraw(next === 'draw'), [setDraw]);
   const command = useCallback((next: PageInkCommand) => editor.current?.inkCommand(next), [editor]);
 
   // `writes`: an editable page keeps others' marks on its words as the text changes, also with drawing tools hidden here.
-  const ink = useMemo(() => (active ? { frameId: inkFrameId(target), mode, pencilTypes, eraseMode, writes: editable, paper: background } : null), [active, target, mode, pencilTypes, eraseMode, editable, background]);
+  const ink = useMemo(
+    () => (active ? { frameId: inkFrameId(target), mode, pencilTypes, pencilOnly, penSeen, eraseMode, writes: editable, paper: background } : null),
+    [active, target, mode, pencilTypes, pencilOnly, penSeen, eraseMode, editable, background],
+  );
+  // A finger draws only in Draw, and with Pencil only off once a pen was seen: otherwise it scrolls the page.
+  const fingerDraws = fingerDrawsFor({ pencilOnly, penSeen: penSeen || Boolean(state?.penSeen), draw: mode === 'draw' });
   // The tool row shows once a pen has touched this page, or while Draw is on (never with the device's tools hidden).
   const toolsShown = Boolean(active && editable && tools && state && (state.penSeen || mode === 'draw'));
   const shownStatus: SaveStatus | null = active && loaded ? status : null;
@@ -248,6 +282,8 @@ export function usePageInk(options: { target: PageTarget; editable: boolean; has
     setDraw,
     state,
     busy: active && busy,
+    /** The page scrolls: no stroke in progress or just ended, and a finger isn't drawing (Draw with Pencil only off). */
+    scrollable: !(active && (busy || settling)) && !(active && fingerDraws),
     toolsShown,
     status: shownStatus,
     reason,

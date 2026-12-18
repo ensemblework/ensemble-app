@@ -16,7 +16,7 @@ import { ErrorState } from '@/components/error-state';
 import { GlassButton } from '@/components/glass-button';
 import { useHeaderOverlap } from '@/components/header-overlap';
 import DiagramCanvas from '@/dom/diagram/diagram-canvas';
-import { useDeviceDrawingTools } from '@/stores/drawing-tools';
+import { useDeviceDrawingTools, useDevicePen } from '@/stores/drawing-tools';
 import { colors, space } from '@/theme';
 import { DRAWING_BACKGROUND_LABELS } from '@/vendor/shared/drawing-backgrounds';
 
@@ -84,6 +84,8 @@ export function DiagramScreen({ diagramId }: { diagramId: string }) {
   const [paperSheet, setPaperSheet] = useState(false);
   // The eraser's way is this device's (Settings has none: the bar's eraser options choose it).
   const eraseMode = useDeviceDrawingTools((device) => device.eraseMode);
+  // Pencil only, and whether a pen was ever used on this device.
+  const { pencilOnly, penSeen } = useDevicePen();
 
   // Each side: the safe area (a landscape iPhone's notch), and at least the bar's margin.
   const barMargin = split ? space.lg : INK_ROW_MARGIN;
@@ -167,6 +169,8 @@ export function DiagramScreen({ diagramId }: { diagramId: string }) {
             ink={ink.ink}
             mode={ink.mode}
             eraseMode={eraseMode}
+            pencilOnly={pencilOnly}
+            penSeen={penSeen}
             paper={ink.drawings ? ink.background : 'none'}
             command={ink.command}
             onInk={ink.onInk}
