@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, Switch, TextInput, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ActivityIndicator, Pressable, ScrollView, Switch, TextInput, View } from 'react-native';
 
 import { crumbs, tooOldToBrowse, useBrowse, useMakeFolder, useTrustFolder } from '@/api/hub/folders-browse';
 import { AppText } from '@/components/app-text';
 import { Icon } from '@/components/icon';
+import { SheetModal, useSheetModalInsets } from '@/components/sheet-modal';
 import { colors, radius, space, type } from '@/theme';
 import { haptics } from '@/utils/haptics';
 
@@ -32,12 +32,12 @@ type Props = {
  * used, and one that is not a git repository can become one as it is picked.
  */
 export function FolderBrowserSheet({ visible, onClose, ...rest }: Props) {
-  const insets = useSafeAreaInsets();
+  const insets = useSheetModalInsets();
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+    <SheetModal visible={visible} onRequestClose={onClose} background={colors.sheet}>
       {/* Android shows this full screen, edge to edge: start below the status bar. */}
       <View style={{ flex: 1, backgroundColor: colors.sheet, paddingTop: process.env.EXPO_OS === 'android' ? insets.top : 0, paddingBottom: Math.max(insets.bottom, space.lg) }}>{visible ? <Body {...rest} onClose={onClose} /> : null}</View>
-    </Modal>
+    </SheetModal>
   );
 }
 

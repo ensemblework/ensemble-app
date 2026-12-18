@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, TextInput, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ActivityIndicator, Alert, Pressable, ScrollView, TextInput, View } from 'react-native';
 
 import { MAX_ITEM_LABELS, cleanLabel, labelColor, labelTone, useCreateLabel, type BoardLabelList } from '@/api/hub/labels';
 import { AppText } from '@/components/app-text';
 import { Icon } from '@/components/icon';
+import { SheetModal, useSheetModalInsets } from '@/components/sheet-modal';
 import { Tag } from '@/components/tag';
 import { colors, radius, space, type } from '@/theme';
 import { haptics } from '@/utils/haptics';
@@ -32,7 +32,7 @@ type Row = { name: string; known: boolean };
  * made there with the next free colour. A native page sheet: swipe down or Done closes it.
  */
 export function LabelSheet({ visible, list, loading, failed, onRetry, value, onChange, onClose }: Props) {
-  const insets = useSafeAreaInsets();
+  const insets = useSheetModalInsets();
   const create = useCreateLabel();
   const [draft, setDraft] = useState('');
   // The labels as the taps leave them, taken from the page when the sheet opens: taps before a
@@ -90,7 +90,7 @@ export function LabelSheet({ visible, list, loading, failed, onRetry, value, onC
   }
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={close}>
+    <SheetModal visible={visible} onRequestClose={close} background={colors.sheet}>
       {/* Android shows this full screen, edge to edge: start below the status bar. */}
       <View style={{ flex: 1, backgroundColor: colors.sheet, paddingTop: process.env.EXPO_OS === 'android' ? insets.top : 0 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.screen, paddingTop: space.lg, paddingBottom: space.md }}>
@@ -188,6 +188,6 @@ export function LabelSheet({ visible, list, loading, failed, onRetry, value, onC
           </ScrollView>
         )}
       </View>
-    </Modal>
+    </SheetModal>
   );
 }
