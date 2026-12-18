@@ -11,7 +11,7 @@ import { AppText } from '@/components/app-text';
 import { GlassButton } from '@/components/glass-button';
 import { accountHeaderLeft, tabStackOptions } from '@/components/tab-stack-options';
 import { hrefPath, openAction, openDetailPath, splitTabOf, stackDepth, tabStack, type SplitTab, type StackStateLike, type TabsStateLike } from '@/components/split-paths';
-import { useTabBarCrowdsColumn } from '@/components/top-tab-bar';
+import { setTabBarAside, TAB_BAR_ON_TOP_HERE, tabBarCrowdsDetail, useTabBarCrowdsColumn } from '@/components/top-tab-bar';
 import { colors, size, space } from '@/theme';
 import { haptics } from '@/utils/haptics';
 
@@ -94,11 +94,16 @@ type Props = {
   overlays?: readonly string[];
   /** The tab's Stack. */
   children: ReactNode;
+  /**
+   * On an iPad from iPadOS 18: the floating tab bar steps aside while an open detail needs the top row (the list
+   * put away, which reads as full screen, or a deeper screen's back button beside the docked list). Pages opts in.
+   */
+  clearsTabBar?: boolean;
 };
 
 const NO_OVERLAYS: readonly string[] = [];
 
-export function SplitView({ tab, root, sidebar, overlays = NO_OVERLAYS, children }: Props) {
+export function SplitView({ tab, root, sidebar, overlays = NO_OVERLAYS, clearsTabBar = false, children }: Props) {
   const layout = useAdaptive();
   const navigation = useNavigation();
   const hidden = useSidebarStore((state) => state.hidden[tab] ?? false);
@@ -107,6 +112,11 @@ export function SplitView({ tab, root, sidebar, overlays = NO_OVERLAYS, children
   const depth = useNavigationState((state: TabsStateLike) => detailDepth(state, tab, overlays));
   const selected = useNavigationState((state: TabsStateLike) => openDetailPath(state, tab));
   const mode = listMode(layout.split, layout.wide, depth, hidden, overNarrow);
+  const barAside = clearsTabBar && tabBarCrowdsDetail(TAB_BAR_ON_TOP_HERE, layout.split, layout.width, mode === 'docked' ? layout.sidebar : 0, depth, mode);
+  useEffect(() => {
+    setTabBarAside(tab, barAside);
+  }, [tab, barAside]);
+  useEffect(() => () => setTabBarAside(tab, false), [tab]);
 
   // Decided from the navigation state at the tap, never from the last render: two quick taps open one detail.
   const open = useCallback(

@@ -180,6 +180,9 @@ Today is a glance, so each part carries a small, soft mark of colour (`src/scree
 - **Focus now** (`focus.tsx`, `focus-model.ts`): each row's place in a ring (red when overdue, blue when due today), the title, and its due day and priority as tags (overdue red, due today blue, high purple, others grey).
 - **Your week**: the bars are green (today solid, earlier days soft), with the streak as a green tag.
 
+### Pages' kinds
+
+The Pages tab tells its four kinds apart by a soft colour each (`src/screens/pages/kinds.tsx`): pages blue (`blueSoft`), boards purple (`purpleSoft`), projects green (`greenTint`), whiteboards teal (`teal`, `tealSoft`). The colour marks the kind's tile (an icon in a tinted circle, the count, the name; the chosen tile takes the wash and a faint edge in its colour, `blueEdge` and its siblings), the New button under the tiles, board and project icons in the lists, and the row open beside the list. Page icons stay grey, so a long tree stays calm. Never amber or orange.
 ### More's accents
 
 More uses Today's soft colours (`src/screens/today/tones.ts`), so the two tabs feel like one app. Each row's icon sits in a tinted well (Runs and Files blue, Routines and Weekly recap purple, Metrics and Whiteboards green), three glance tiles sit under the title (a soft dot each; Running gets a blue wash while something runs), and the Runs row ends in one small tag for what needs a look first: amber for waiting on you (amber stays "Needs you" only), red for stopped today, blue for running. Routine cards get a purple routine mark and a dot before the last run line.

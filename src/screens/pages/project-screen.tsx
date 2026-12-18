@@ -52,16 +52,13 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
       placeholder: 'Task title',
       maxLength: 200,
       confirm: 'Add',
+      failure: "Couldn't add the task",
       onSubmit: (title) =>
         createTask
           .mutateAsync(title)
           .then((task) => {
             haptics.success();
             showPagesSnackbar(`“${title}” added.`, { label: 'Open', run: () => router.push(pageHref({ kind: 'task', id: task.id })) });
-          })
-          .catch((error: unknown) => {
-            haptics.error();
-            showPagesSnackbar(error instanceof ApiError ? error.message : "Couldn't add the task.");
           }),
     });
   }

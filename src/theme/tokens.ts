@@ -161,6 +161,14 @@ export const colors = {
   greenBar: 'rgba(76,195,138,0.32)',
   /** Today: the Needs you banner's soft wash and its dot's halo. */
   amberSoft: 'rgba(245,165,36,0.16)',
+  /** Pages: the Whiteboards kind's colour and wash (pages blue, boards purple, projects green). */
+  teal: '#5cc8d6',
+  tealSoft: 'rgba(92,200,214,0.14)',
+  /** Pages: the edge of the selected kind tile, a faint line in its colour. */
+  blueEdge: 'rgba(106,167,255,0.35)',
+  purpleEdge: 'rgba(167,139,250,0.35)',
+  greenEdge: 'rgba(76,195,138,0.35)',
+  tealEdge: 'rgba(92,200,214,0.35)',
 } as const;
 
 /** Corner radii used across the mockups. */
