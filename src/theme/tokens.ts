@@ -250,6 +250,8 @@ export const size = {
   readable: 720,
   /** iPad and tablets: a form on its own (sign-in, a short sheet), about an iPad form sheet's width. */
   form: 540,
+  /** Android tablets: the widest a modal (Create, New thread, Assign) is drawn as a card, like iPadOS's page sheet. */
+  modalCard: 680,
   /** iPad and tablets: the list beside a detail (Mail and Notes style), by window width. */
   sidebar: 320,
   sidebarWide: 360,

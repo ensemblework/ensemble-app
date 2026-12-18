@@ -137,7 +137,7 @@ One family everywhere: **Lucide** (`lucide-react-native`), the set Ensemble Hub 
 | Glass header buttons | 22 |
 | Empty and error states | 28 |
 
-Idle icons are `mu` (the `Icon` default), active ones `tx`. Green and red only on state marks (a copied tick, a failed step), and on Today ("Today's accents" below). Icons are never gold or amber; the needs-you dot is a dot, not an icon. Only Stop and a favourite's star are filled.
+Idle icons are `mu` (the `Icon` default), active ones `tx`. Green and red only on state marks (a copied tick, a failed step), and as soft accents (Today, Settings rows: "Soft accents" below). Icons are never gold or amber; the needs-you dot is a dot, not an icon. Only Stop and a favourite's star are filled.
 
 Brand marks are not icons: a node is its face (`NodeFace`), Ensemble's own agent work and the assistant are Ensemble's knot (`Icon name="ensemble"` where a row takes an icon name, else `AgentGlyph engine="ensemble"`), a model or coding agent is its vendor's logo (`AgentGlyph`, `modelEngine` for a chat model). No sparkles, robots, brains, wands or lightning. The concept-to-icon table is DESIGN_SPEC §3.2 (ensemblework/ensemble-node `private/ui-overhaul`); the ones the app uses most: Send `send` (ArrowUp), Stop `stop` (Square, filled), Attach `add` (Plus), attached file `paperclip`, ask `ask` (ShieldCheck), error `error` (CircleAlert), warning `alert` (TriangleAlert), Retry `retry` (RefreshCw), a reply's steps `steps` (ListTree), a tool `wrench`, a command `terminal` (SquareTerminal), a computer `computer` (Monitor), file edited / created / deleted `fileEdited` / `fileCreated` / `fileDeleted`, open elsewhere `openExternal` (ArrowUpRight), thinking level `thinking` (Gauge), Routines `routine` (Repeat), Unpin `unpin` (PinOff), Nodes `network`. Thinking in a trace is a 6 pt muted dot, not an icon.
 
@@ -168,9 +168,13 @@ Put a component in `src/components/` only when two screens use it. A piece used 
 
 Colour rules: orange is only for send and stop in Agents; a Node chat's colour is its chat tint; amber is only for "Needs you".
 
-### Today's accents
+### Soft accents
 
-Today is a glance, so each part carries a small, soft mark of colour (`src/screens/today/tones.ts`): a line icon before each section label, icons in tinted wells (`blueSoft`, `purpleSoft`, `greenTint`, `redSoft`), a dot on each glance chip, and tags on Focus rows. Blue, purple, green and red only, never amber or orange (the Needs you banner keeps its amber dot on an `amberGlow` wash). Colour never stands alone: every mark sits beside words that say the same thing.
+The app's soft accents are `tones` in `src/theme/tones.ts`: blue, purple, green and red, each a colour for a small icon, dot or label and its wash for the well or pill behind it, plus a grey. Never amber or orange.
+
+- **Settings rows** (`SettingRow`, `src/screens/settings/rows.tsx`: Settings, its pages, the account sheet and Sign out): each icon sits in a 28 pt tinted well, as in iPad and Android settings, coloured by the row's `accent` (grey without one, red for a destructive row); a brand mark gets the same column without a well, and hairlines start at the label.
+
+Today is a glance, so each part carries a small, soft mark of colour (`src/screens/today/tones.ts`, the app's tones with a quieter grey): a line icon before each section label, icons in tinted wells (`blueSoft`, `purpleSoft`, `greenTint`, `redSoft`), a dot on each glance chip, and tags on Focus rows. Blue, purple, green and red only, never amber or orange (the Needs you banner keeps its amber dot on an `amberGlow` wash). Colour never stands alone: every mark sits beside words that say the same thing.
 
 - **Morning brief** (`brief.tsx`, `brief-model.ts`): the brief routine's Markdown, set as a lead (the next action, with a faint blue edge, brighter text) and short sections. A heading, or a line that is only bold words, starts a section; its title gets an icon and colour from its words (focus blue, meetings purple, waiting or blocked red, deadlines green, others in turn), and its bullets take that colour. Bold words are brighter, inline code sits on a chip, links are blue and open in the in-app browser. A first heading that only names the brief is dropped. A long brief shows its first seven blocks, then Show full brief.
 - **Focus now** (`focus.tsx`, `focus-model.ts`): each row's place in a ring (red when overdue, blue when due today), the title, and its due day and priority as tags (overdue red, due today blue, high purple, others grey).
@@ -179,6 +183,11 @@ Today is a glance, so each part carries a small, soft mark of colour (`src/scree
 ### Pages' kinds
 
 The Pages tab tells its four kinds apart by a soft colour each (`src/screens/pages/kinds.tsx`): pages blue (`blueSoft`), boards purple (`purpleSoft`), projects green (`greenTint`), whiteboards teal (`teal`, `tealSoft`). The colour marks the kind's tile (an icon in a tinted circle, the count, the name; the chosen tile takes the wash and a faint edge in its colour, `blueEdge` and its siblings), the New button under the tiles, board and project icons in the lists, and the row open beside the list. Page icons stay grey, so a long tree stays calm. Never amber or orange.
+### More's accents
+
+More uses Today's soft colours (`src/screens/today/tones.ts`), so the two tabs feel like one app. Each row's icon sits in a tinted well (Runs and Files blue, Routines and Weekly recap purple, Metrics and Whiteboards green), three glance tiles sit under the title (a soft dot each; Running gets a blue wash while something runs), and the Runs row ends in one small tag for what needs a look first: amber for waiting on you (amber stays "Needs you" only), red for stopped today, blue for running. Routine cards get a purple routine mark and a dot before the last run line.
+
+Sections fold (`fold-section.tsx`): the label row is the button (44 pt at least), with the section's line icon in its colour, the title, a count on the right and a chevron that turns as it opens. A folded section shows a one-line summary under its label, and the body fades in and out (no motion with Reduce Motion). More's sections and Files' groups stay as they were left on this device (`fold-store.ts`); Runs' days fold for the visit only. A search always shows every match.
 
 ## Copy
 

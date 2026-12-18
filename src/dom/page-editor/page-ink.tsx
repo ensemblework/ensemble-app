@@ -13,6 +13,8 @@ import { lowerInkUndoBase, releaseInkUndo, setInkUndo } from '@/vendor/page-ink/
 import { LayoutPasses, touched, type Dirty } from '@/vendor/page-ink/layout-pass';
 
 import { BLOCK_ID_ATTR, newBlockId, SPACE_ATTR, SPACE_MAX, SPACE_MIN, spaceHeight } from './block-ids';
+import { useInkGuard } from '../ink-host/use-ink-guard';
+
 import { ERASER_MODES, type InkEraserMode, type PageInkCommand, type PageInkState } from './commands';
 import { usePagePaper } from './page-paper';
 import type { PageInkInbox } from './page-ink-inbox';
@@ -45,6 +47,10 @@ export type PageInkHostProps = {
    * then left to Scribble. Otherwise a pen draws and the text under it is locked (the web's `pen-lock.ts`).
    */
   pencilTypes: boolean;
+  /** Pencil only, this device's choice (kept natively, on by default): once a pen was used here, a finger scrolls, even in Draw. */
+  pencilOnly?: boolean;
+  /** A pen was used on this device before (kept natively): a new web view knows it from the first touch. */
+  penSeen?: boolean;
   /**
    * The page can be written (an editable page, whatever the device's drawing tools): marks moved by the person's own
    * text edits are re-anchored and saved, also with the ink only shown (`mode` off), as the web's page host does.
@@ -82,8 +88,9 @@ export function PageInkHost(props: PageInkHostProps) {
   );
 }
 
-function PageInkBody({ frameId, pencilTypes, eraseMode = 'stroke', writes, paper = 'none', editor, wrapper, body, controllerRef, inbox, onInk, onInkState, onInkBusy }: PageInkHostProps) {
+function PageInkBody({ frameId, mode, pencilTypes, pencilOnly, penSeen, eraseMode = 'stroke', writes, paper = 'none', editor, wrapper, body, controllerRef, inbox, onInk, onInkState, onInkBusy }: PageInkHostProps) {
   const ink = useInk();
+  useInkGuard({ mode, pencilOnly, penSeen });
   const { replace, reset, drop, releaseLost, deleteElements, relayout, undo, redo, undoDepth, setTool, toggleTool, setStyle, restyleSelection, deleteSelection, setPencilTypes, setFingerDraws } = ink;
   // The device's choice is native's (the app's key-value store); the layer's own copy follows it.
   useEffect(() => {

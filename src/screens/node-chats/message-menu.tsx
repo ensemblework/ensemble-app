@@ -1,6 +1,6 @@
 import { BlurView } from 'expo-blur';
-import { useState } from 'react';
-import { Dimensions, Modal, Pressable, View } from 'react-native';
+import { useState, type ReactNode } from 'react';
+import { Modal, Pressable, View, useWindowDimensions } from 'react-native';
 
 import { readableInset } from '@/components/adaptive';
 import { AppText } from '@/components/app-text';
@@ -62,7 +62,7 @@ export function MessageMenu({ children, items, onReact, preview, disabled, align
       {menu ? (
         <Modal visible transparent animationType="fade" onRequestClose={close} statusBarTranslucent>
           {/* iPad: the menu stays near the chat's readable column, not the screen's edges. Read only while it is open, not in every bubble. */}
-          <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: readableInset(Dimensions.get('window').width, space.lg), gap: 12 }}>
+          <MenuColumn>
             {process.env.EXPO_OS === 'ios' ? <BlurView tint="systemUltraThinMaterialDark" intensity={60} style={{ position: 'absolute', inset: 0 }} /> : null}
             <Pressable
               accessibilityRole="button"
@@ -122,9 +122,18 @@ export function MessageMenu({ children, items, onReact, preview, disabled, align
                 </Pressable>
               ))}
             </View>
-          </View>
+          </MenuColumn>
         </Modal>
       ) : null}
     </>
   );
+}
+
+/**
+ * The open menu's column: near the chat's readable column on an iPad, not the screen's edges. It reads
+ * the window while the menu is open (not in every bubble), and again when the device turns.
+ */
+function MenuColumn({ children }: { children: ReactNode }) {
+  const { width } = useWindowDimensions();
+  return <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: readableInset(width, space.lg), gap: 12 }}>{children}</View>;
 }

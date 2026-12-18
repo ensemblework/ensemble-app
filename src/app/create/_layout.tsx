@@ -1,5 +1,6 @@
 import { Stack } from 'expo-router';
 
+import { ModalFrame } from '@/components/modal-frame';
 import { colors } from '@/theme';
 
 /**
@@ -8,5 +9,9 @@ import { colors } from '@/theme';
  * there is no navigation bar; swipe back returns to the previous step.
  */
 export default function CreateStack() {
-  return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }} />;
+  return (
+    <ModalFrame background={colors.bg}>
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }} />
+    </ModalFrame>
+  );
 }

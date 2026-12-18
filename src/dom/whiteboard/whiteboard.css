@@ -160,7 +160,8 @@
   background: rgba(106, 167, 255, 0.16);
   color: #f4f4f5;
 }
-/* Where the pixel eraser rubs under a pen or a finger, which have no pointer on screen. */
+/* Where either eraser works under a pen or a finger, which have no pointer on screen: an off-white ring with a dark
+   edge over a faint disc, clear on the dark board and on a white one. */
 .wb-rub-dot {
   position: absolute;
   left: -10px;
@@ -170,10 +171,15 @@
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  border: 1.25px solid #f4f4f5;
-  background: rgba(106, 167, 255, 0.08);
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
+  border: 1.5px solid rgba(244, 244, 245, 0.95);
+  background: rgba(244, 244, 245, 0.16);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.7);
   pointer-events: none;
+}
+/* Excalidraw's object eraser draws its path like a pen stroke: hidden, so the circle above is all that shows while
+   what it will take fades. */
+.wb-canvas[data-object-eraser] .excalidraw .SVGLayer {
+  visibility: hidden;
 }
 
 /* A background pattern (BoardPaper, the web's board-paper.tsx): the board's colour and the pattern under Excalidraw's

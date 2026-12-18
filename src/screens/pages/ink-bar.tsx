@@ -106,10 +106,14 @@ export function InkBar({ context, area: givenArea, shown, state, mode, onCommand
   const eraseMode = useDeviceDrawingTools((device) => device.eraseMode);
   const setEraseMode = useDeviceDrawingTools((device) => device.setEraseMode);
   const eraserModes = state?.eraserModes?.length ?? 1;
+  // Pencil only, this device's (on by default): once a pen was seen, a finger scrolls and only the pen draws.
+  const pencilOnly = useDeviceDrawingTools((device) => device.pencilOnly);
+  const setPencilOnly = useDeviceDrawingTools((device) => device.setPencilOnly);
+  const pencilSwitch = Boolean(state?.penSeen);
   const room = screen ? (vertical ? screen.height - area.top - area.bottom : screen.width - area.left - area.right) : 0;
   const layout = useMemo(
-    () => barLayout({ room, vertical, draw: mode === 'draw', inlineAllowed: !(compactTop && place.edge === 'top'), tool: state ? styledTool(state) : 'pen', eraserModes }),
-    [room, vertical, mode, compactTop, place.edge, state, eraserModes],
+    () => barLayout({ room, vertical, draw: mode === 'draw', inlineAllowed: !(compactTop && place.edge === 'top'), tool: state ? styledTool(state) : 'pen', eraserModes, pencilSwitch }),
+    [room, vertical, mode, compactTop, place.edge, state, eraserModes, pencilSwitch],
   );
 
   const x = useSharedValue(0);
@@ -289,7 +293,7 @@ export function InkBar({ context, area: givenArea, shown, state, mode, onCommand
         paper={paper}
         grip={grip}
         pencilTypes={pencilOffered ? { on: pencilOn, onChange: guard(setPencilOn) } : undefined}
-        fingerDraws={{ on: Boolean(state.fingerDraws), onChange: guard((on: boolean) => onCommand({ type: 'fingerDraws', on })) }}
+        pencilOnly={{ on: pencilOnly, onChange: guard(setPencilOnly) }}
         erase={{ mode: eraseMode, onChange: guard(setEraseMode) }}
         moves={MOVE_ACTIONS.map(({ edge, title, label }) => ({ title, label, icon: DOCK_ICONS[edge], checked: edge === place.edge, onPress: () => moveTo(edge) }))}
       />

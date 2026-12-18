@@ -12,7 +12,8 @@ import { ERASER_MODES, type InkElementJson, type InkEraserMode, type InkModeName
 import { inkVars } from '@/dom/page-editor/theme-vars';
 import { colors } from '@/theme/tokens';
 import { parsePptx, type PptxDeck } from '@/vendor/files/pptx';
-import { InkLayer, useInk, useInkBusy, type InkElement } from '@/vendor/ink';
+import { useInkGuard } from '@/dom/ink-host/use-ink-guard';
+import { InkLayer, useInk, useInkBusy, type InkElement, type InkMode } from '@/vendor/ink';
 
 import { anchorScroll, assembleParts, clampZoom, fitScale, frameKey, pinchScroll, renderDensity, ZOOM_SETTLE_MS, type PageSize } from './file-pages';
 import { SlideView, type Urls } from './slide-view';
@@ -49,6 +50,10 @@ export type FileAnnotateProps = {
   mode: InkModeName;
   /** The eraser's way, this device's (kept natively): whole strokes, or the parts of strokes under it. */
   eraseMode?: InkEraserMode;
+  /** Pencil only, this device's choice (kept natively, on by default): once a pen was used here, a finger scrolls, even in Draw. */
+  pencilOnly?: boolean;
+  /** A pen was used on this device before (kept natively): a new web view knows it from the first touch. */
+  penSeen?: boolean;
   /** The most pages that take ink (the hub's `FILE_PAGES_MAX`): a longer PDF shows, with no ink. */
   inkPagesMax: number;
   /** This web view started (again): native sends the file, then each page's ink as it is asked for. */
@@ -86,8 +91,9 @@ export default function FileAnnotate(props: FileAnnotateProps) {
   );
 }
 
-function FileAnnotateBody({ fileId, kind, mediaType, mode, eraseMode = 'stroke', inkPagesMax, onReady, onOpened, onFailed, onPageNear, onPageShown, onInk, onInkState, onInkBusy, ref }: FileAnnotateProps) {
+function FileAnnotateBody({ fileId, kind, mediaType, mode, eraseMode = 'stroke', pencilOnly, penSeen, inkPagesMax, onReady, onOpened, onFailed, onPageNear, onPageShown, onInk, onInkState, onInkBusy, ref }: FileAnnotateProps) {
   const ink = useInk();
+  useInkGuard({ mode: mode as InkMode, pencilOnly, penSeen });
   const { replace, reset, drop, undo, redo, setTool, toggleTool, setFingerDraws, setStyle, restyleSelection, deleteSelection, setEraseMode } = ink;
   useEffect(() => {
     setEraseMode(eraseMode);
