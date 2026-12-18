@@ -1,5 +1,11 @@
+import { ModalFrame } from '@/components/modal-frame';
 import { NewThreadScreen } from '@/screens/agents/new-thread';
+import { colors } from '@/theme';
 
 export default function NewThreadRoute() {
-  return <NewThreadScreen />;
+  return (
+    <ModalFrame background={colors.sheet}>
+      <NewThreadScreen />
+    </ModalFrame>
+  );
 }
