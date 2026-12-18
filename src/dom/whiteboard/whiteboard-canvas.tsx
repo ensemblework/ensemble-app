@@ -390,6 +390,8 @@ export default function WhiteboardCanvas(props: WhiteboardCanvasProps) {
   const pictureQueue = useRef<string[]>([]);
   const fetching = useRef(0);
   const penReported = useRef(false);
+  /** A phone's pen was passed on from the pointer itself (Excalidraw's own `penDetected` still reports it too). */
+  const penNoted = useRef(false);
   const lastInput = useRef<'pen' | 'pointer'>('pointer');
   const lastBackground = useRef(background);
   /** The scene the canvas was fitted to: each scene opens zoomed out to show all of it, never past 100%. */
@@ -772,6 +774,12 @@ export default function WhiteboardCanvas(props: WhiteboardCanvasProps) {
     let switched = false;
     const onDown = (event: PointerEvent) => {
       lastInput.current = event.pointerType === 'pen' ? 'pen' : 'pointer';
+      // A pen on a phone's board (a Galaxy's S Pen) in Look, where Excalidraw only shows the board and may not see
+      // it: say so at once, so native gives this phone the whole editor, as a pen anywhere else on it does.
+      if (event.pointerType === 'pen' && phone && !penNoted.current) {
+        penNoted.current = true;
+        void callbacks.current.onPen?.();
+      }
       if (event.pointerType !== 'pen' || switched || readOnly || (phone && tool === 'look')) return;
       switched = true;
       const active = api.getAppState().activeTool.type;
