@@ -16,7 +16,9 @@ import { colors, space } from '@/theme';
 import { haptics } from '@/utils/haptics';
 
 import { useOpenFile } from './open-file';
-import { FilterPills, ScreenTitle, SearchField, SectionLabel, StateBlock } from './ui';
+import { FoldBody, FoldHeader } from './fold-section';
+import { useFold } from './fold-store';
+import { FilterPills, ScreenTitle, SearchField, StateBlock } from './ui';
 import { showActionSheet } from './web';
 
 const FILTERS: { value: FileFilter; label: string }[] = [
@@ -48,6 +50,12 @@ export function FilesScreen() {
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<Sort>('newest');
   const pull = usePullRefresh(() => files.refetch());
+  // Each group folds, and stays folded on this device; a search shows every match.
+  const [docsFold, toggleDocs] = useFold('files.documents');
+  const [viewFold, toggleView] = useFold('files.view');
+  const searchingNow = query.trim().length > 0;
+  const docsOpen = docsFold || searchingNow;
+  const viewOpen = viewFold || searchingNow;
 
   const groups = useMemo(() => {
     const shown = (files.data ?? []).filter((file) => matchesFile(file, filter, query));
@@ -106,14 +114,26 @@ export function FilesScreen() {
             </StateBlock>
           ) : (
             <>
-              {groups.documents.length > 0 ? <SectionLabel title="Documents" /> : null}
-              {groups.documents.map((file) => (
-                <FileRow key={file.id} file={file} busy={busyId === file.id} onPress={() => open(file)} />
-              ))}
-              {groups.view.length > 0 ? <SectionLabel title="Code and text · view only" /> : null}
-              {groups.view.map((file) => (
-                <FileRow key={file.id} file={file} viewOnly onPress={() => open(file)} />
-              ))}
+              {groups.documents.length > 0 ? (
+                <>
+                  <FoldHeader title="Documents" icon="files" tone="blue" open={docsOpen} onToggle={toggleDocs} note={String(groups.documents.length)} summary="PDF, Office, sheets and pictures" />
+                  <FoldBody open={docsOpen}>
+                    {groups.documents.map((file) => (
+                      <FileRow key={file.id} file={file} busy={busyId === file.id} onPress={() => open(file)} />
+                    ))}
+                  </FoldBody>
+                </>
+              ) : null}
+              {groups.view.length > 0 ? (
+                <>
+                  <FoldHeader title="Code and text · view only" icon="inlineCode" tone="purple" open={viewOpen} onToggle={toggleView} note={String(groups.view.length)} summary="Markdown, text and code" />
+                  <FoldBody open={viewOpen}>
+                    {groups.view.map((file) => (
+                      <FileRow key={file.id} file={file} viewOnly onPress={() => open(file)} />
+                    ))}
+                  </FoldBody>
+                </>
+              ) : null}
             </>
           )}
         </View>
