@@ -50,7 +50,7 @@ const page: PageDocument = {
       type: 'paragraph',
       content: [
         { type: 'text', text: 'Columns ' },
-        { type: 'text', text: 'scroll', marks: [{ type: 'bold' }, { type: 'highlight', attrs: { color: 'yellow' } }] },
+        { type: 'text', text: 'scroll', marks: [{ type: 'bold' }, { type: 'highlight', attrs: { color: 'green' } }, { type: 'spoiler', attrs: { reveal: 'tap' } }] },
         { type: 'text', text: ' sideways, see ' },
         { type: 'mention', attrs: { id: 'p1', label: 'Mira', kind: 'people', height: null } },
         { type: 'text', text: ' and ' },
@@ -85,7 +85,8 @@ describe('loading a page into the editor', () => {
   test('wraps unknown nodes and marks and keeps unknown attributes', () => {
     const editor = toEditorDoc(page, { isValid });
     const paragraph = editor.content[1]!;
-    expect(paragraph.content![1]!.marks).toEqual([{ type: 'bold' }, { type: OPAQUE_MARK, attrs: { json: { type: 'highlight', attrs: { color: 'yellow' } } } }]);
+    // A highlight is the page's own mark now; a mark from a newer web editor is kept whole.
+    expect(paragraph.content![1]!.marks).toEqual([{ type: 'bold' }, { type: 'highlight', attrs: { color: 'green' } }, { type: OPAQUE_MARK, attrs: { json: { type: 'spoiler', attrs: { reveal: 'tap' } } } }]);
     expect(paragraph.content![5]).toEqual({ type: OPAQUE_INLINE, attrs: { json: { type: 'emoji', attrs: { name: 'rocket' } } } });
     expect(editor.content[2]).toEqual({ type: OPAQUE_BLOCK, attrs: { json: page.content[2] } });
     // An unknown list item cannot sit in a list: the whole list is kept as one block.
@@ -148,7 +149,7 @@ describe('saving from the editor', () => {
   test('without the originals, unknown nodes, marks and attributes still come back', () => {
     const { doc } = load(page);
     const saved = save(doc, new Map());
-    expect(saved.content[1]!.content![1]!.marks).toEqual([{ type: 'bold' }, { type: 'highlight', attrs: { color: 'yellow' } }]);
+    expect(saved.content[1]!.content![1]!.marks).toEqual([{ type: 'bold' }, { type: 'highlight', attrs: { color: 'green' } }, { type: 'spoiler', attrs: { reveal: 'tap' } }]);
     expect(saved.content[1]!.content![5]).toEqual({ type: 'emoji', attrs: { name: 'rocket' } });
     expect(withoutEmptyInk(saved.content[2])).toEqual(page.content[2]);
     expect(withoutEmptyInk(saved.content[4])).toEqual(page.content[4]);

@@ -2,7 +2,8 @@ import type { Editor } from '@tiptap/core';
 import type { ResolvedPos } from '@tiptap/pm/model';
 import type { Transaction } from '@tiptap/pm/state';
 import { BLOCK_ID_ATTR, SPACE_DEFAULT } from './block-ids';
-import type { BlockKind, MarkKind, PageEditorState, SuggestionChoice } from './commands';
+import type { BlockKind, HighlightColor, MarkKind, PageEditorState, SuggestionChoice } from './commands';
+import { hasHighlight, selectionHighlight } from './highlight';
 import type { PageNode } from './page-doc';
 import { spaceAtCaret, spacesAllowed } from './writing-space';
 
@@ -145,6 +146,14 @@ export function toggleMark(editor: Editor, mark: MarkKind): boolean {
   return editor.chain().focus().toggleMark(mark).run();
 }
 
+export function setHighlight(editor: Editor, color: HighlightColor): boolean {
+  return editor.chain().focus().setHighlight(color).run();
+}
+
+export function unsetHighlight(editor: Editor): boolean {
+  return editor.chain().focus().unsetHighlight().run();
+}
+
 /** The list item type the caret is in (`listItem` or `taskItem`), or null. */
 function listItemAt($pos: ResolvedPos): string | null {
   for (let depth = $pos.depth; depth > 0; depth -= 1) {
@@ -249,6 +258,8 @@ export function editorState(editor: Editor, focused: boolean, pending: boolean, 
     focused,
     block: blockKind(selection.$from),
     marks: Object.fromEntries(MARKS.map((mark) => [mark, editor.isActive(mark)])) as PageEditorState['marks'],
+    highlight: selectionHighlight(editor),
+    highlighted: hasHighlight(editor),
     canUndo: can.undo(),
     canRedo: can.redo(),
     canIndent: item ? can.sinkListItem(item) : false,

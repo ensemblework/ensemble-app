@@ -502,6 +502,22 @@
 }
 
 /*
+ * Text highlights (highlight.ts): the page stores a colour name and the tint comes from the app's tokens (the web's
+ * dark tints; the phone's page is always dark). The text keeps the page's ink. No padding, so words (and ink
+ * anchored to them) stay where they are.
+ */
+.ens-page-editor mark.pe-highlight {
+  background: var(--pe-highlight-yellow);
+  color: inherit;
+  border-radius: 2px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.ens-page-editor mark.pe-highlight[data-color='green'] { background: var(--pe-highlight-green); }
+.ens-page-editor mark.pe-highlight[data-color='blue'] { background: var(--pe-highlight-blue); }
+.ens-page-editor mark.pe-highlight[data-color='pink'] { background: var(--pe-highlight-pink); }
+
+/*
  * A writing space (block-ids.ts, writing-space.ts): blank room for the pen, `--space` column widths
  * tall (a `cqw` is a hundredth of the page column). The page is a size container only while it holds
  * a space, so every other page lays out as before. The space the caret is in shows a dashed outline,

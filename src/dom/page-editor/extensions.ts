@@ -10,6 +10,7 @@ import { InkUndo } from '@/vendor/page-ink/ink-undo';
 
 import type { PageMentionTarget, PageSuggestion } from './commands';
 import { BlockIds } from './block-ids';
+import { Highlight } from './highlight';
 import { SoftHistory, SoftHistoryInput } from './soft-history';
 import { pageSuggestions } from './suggestions';
 import { WritingSpace } from './writing-space';
@@ -485,6 +486,7 @@ export function pageExtensions(options: { placeholder?: string; emptyPlaceholder
     pageLink(handlers),
     pageImage(handlers),
     Underline,
+    Highlight,
     NotionColor,
     ToggleBlock,
     AgentBlock,

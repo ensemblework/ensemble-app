@@ -1,6 +1,6 @@
 import { lexer } from 'marked';
 
-import { ensembleHosts, imageSource, isAddress, onlyRecords, recordOf, recordsByBlock, splitHandles, tableAsCsv, tableColumnWidths, type ModelToken } from './markdown-model';
+import { ensembleHosts, imageSource, isAddress, lexMarkdown, onlyRecords, recordOf, recordsByBlock, splitHandles, tableAsCsv, tableColumnWidths, type ModelToken } from './markdown-model';
 
 const HOSTS = ensembleHosts('https://app.ensemblework.com', 'https://api.ensemblework.com');
 const ID = '3f2b9c1e-7a4d-4c2e-9b1a-0d8e6f5a4b21';
@@ -149,4 +149,38 @@ describe('tableColumnWidths', () => {
 
 test('a table copies as CSV: quoted where it must be, every row as wide as the header', () => {
   expect(tableAsCsv(['Name', 'Notes'], [['a', 'plain'], ['b, c', 'say "hi"'], ['d']])).toBe('Name,Notes\na,plain\n"b, c","say ""hi"""\nd,');
+});
+
+describe('page highlights', () => {
+  /** A paragraph's inline tokens as [type, text or colour] pairs. */
+  const inline = (source: string) => {
+    const paragraph = lexMarkdown(source)[0] as { tokens: { type: string; raw: string; color?: string; tokens?: { type: string; raw: string }[] }[] };
+    return paragraph.tokens.map((token) => (token.type === 'highlight' ? ['highlight', token.color, token.tokens!.map((inner) => inner.raw).join('')] : [token.type, token.raw]));
+  };
+
+  test('==words== is a yellow highlight, and keeps the emphasis inside it', () => {
+    expect(inline('A ==key== point')).toEqual([
+      ['text', 'A '],
+      ['highlight', 'yellow', 'key'],
+      ['text', ' point'],
+    ]);
+    const bold = lexMarkdown('==**loud**==')[0] as { tokens: { type: string; tokens: { type: string }[] }[] };
+    expect(bold.tokens[0]!.tokens[0]!.type).toBe('strong');
+  });
+
+  test('<mark> carries its colour; a bare or unknown one is yellow', () => {
+    expect(inline('<mark data-color="green">calm</mark> and <mark>sun</mark> and <mark data-color="teal">sea</mark>')).toEqual([
+      ['highlight', 'green', 'calm'],
+      ['text', ' and '],
+      ['highlight', 'yellow', 'sun'],
+      ['text', ' and '],
+      ['highlight', 'yellow', 'sea'],
+    ]);
+  });
+
+  test('comparisons and equals inside words are not highlights', () => {
+    for (const source of ['x==y and a == b', 'a==b==c', 'version 2==3==', '===not===']) {
+      expect(inline(source).some(([type]) => type === 'highlight')).toBe(false);
+    }
+  });
 });
