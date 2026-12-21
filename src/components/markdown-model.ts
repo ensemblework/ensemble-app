@@ -14,9 +14,10 @@ import { DEFAULT_HIGHLIGHT, highlightColor, type HighlightColor } from '@/dom/pa
 export type HighlightToken = { type: 'highlight'; raw: string; color: HighlightColor; tokens: Token[] };
 
 // As the web's page Markdown (shared-types `page-markdown.ts`): `==` not touching a letter, digit or `=` on either
-// side (so `a==b` and `a == b` stay as they are), and `<mark>` with an optional colour (bare is yellow).
-const EQUALS = /^==([^=\s](?:[^=\n]{0,1000}[^=\s])?)==(?![\p{L}\p{N}=])/u;
-const MARK = /^<mark(?:\s+data-color="([a-z]{1,12})")?>([^\n]{1,1000}?)<\/mark>/;
+// side (so `a==b` and `a == b` stay as they are), and `<mark>` with an optional colour (bare is yellow). No length
+// limit, and linear: `==` stops at the next `=`, `<mark>` at the next `<mark` or `</mark>`.
+const EQUALS = /^==([^=\s](?:[^=\n]*[^=\s])?)==(?![\p{L}\p{N}=])/u;
+const MARK = /^<mark(?:\s+data-color="([a-z]{1,12})")?>((?:(?!<\/?mark[\s>])[^\n])+)<\/mark>/;
 const STARTS = /(?<![\p{L}\p{N}=])==(?!=)|<mark[\s>]/u;
 
 const highlight: TokenizerExtension = {

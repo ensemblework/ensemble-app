@@ -178,6 +178,15 @@ describe('page highlights', () => {
     ]);
   });
 
+  test('a highlight of any length is a highlight, and unclosed markers stay fast', () => {
+    const long = 'Field notes from the north site. '.repeat(160).trim();
+    expect(inline(`==${long}==`)).toEqual([['highlight', 'yellow', long]]);
+    expect(inline(`<mark data-color="pink">${long}</mark>`)).toEqual([['highlight', 'pink', long]]);
+    const started = Date.now();
+    lexMarkdown(`${'<mark>open '.repeat(5000)} and ${'(==a '.repeat(5000)}`);
+    expect(Date.now() - started).toBeLessThan(3000);
+  });
+
   test('comparisons and equals inside words are not highlights', () => {
     for (const source of ['x==y and a == b', 'a==b==c', 'version 2==3==', '===not===']) {
       expect(inline(source).some(([type]) => type === 'highlight')).toBe(false);
