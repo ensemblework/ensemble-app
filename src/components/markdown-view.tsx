@@ -1,5 +1,5 @@
 import * as WebBrowser from 'expo-web-browser';
-import { lexer, type Token, type Tokens } from 'marked';
+import type { Token, Tokens } from 'marked';
 import { createContext, Fragment, useContext, useMemo, type ReactNode } from 'react';
 import { View } from 'react-native';
 
@@ -9,7 +9,7 @@ import { CodeView } from '@/components/code-view';
 import { Icon } from '@/components/icon';
 import { LinkChip } from '@/components/link-chip';
 import { MarkdownImage } from '@/components/markdown-image';
-import { ensembleHosts, imageSource, onlyRecords, recordKey, recordOf, recordsByBlock, splitHandles, type ModelToken } from '@/components/markdown-model';
+import { ensembleHosts, imageSource, lexMarkdown, onlyRecords, recordKey, recordOf, recordsByBlock, splitHandles, type HighlightToken, type ModelToken } from '@/components/markdown-model';
 import { MarkdownTable, type TableCell } from '@/components/markdown-table';
 import { RecordCard, RecordText } from '@/components/record-card';
 import { colors, fonts, type, type TypeVariant } from '@/theme';
@@ -97,7 +97,7 @@ const HOSTS = ensembleHosts(config.webUrl, config.apiUrl);
  * width it is given; only tables and code scroll sideways.
  */
 export function MarkdownView({ source, onLink, renderLink, gap, variant = 'document', recordCards = true, streaming = false }: Props) {
-  const tokens = useMemo(() => lexer(source), [source]);
+  const tokens = useMemo(() => lexMarkdown(source), [source]);
   const cards = useMemo(() => (recordCards && !streaming ? recordsByBlock(tokens as unknown as ModelToken[], HOSTS) : []), [tokens, recordCards, streaming]);
   const context = useMemo<Context>(
     () => ({ variant, style: STYLES[variant], open: onLink ?? openWeb, renderLink, hosts: HOSTS, carded: new Set(cards.flat().map(recordKey)), streaming, muted: false }),
@@ -377,6 +377,14 @@ function TextWithHandles({ text, id }: { text: string; id: string }) {
   );
 }
 
+/** Page highlights (`==words==`, `<mark data-color>`): the page's tints behind the words. */
+const HIGHLIGHTS: Record<HighlightToken['color'], string> = {
+  yellow: colors.highlightYellow,
+  green: colors.highlightGreen,
+  blue: colors.highlightBlue,
+  pink: colors.highlightPink,
+};
+
 /** Inline tokens as nested text, so a sentence wraps as one run. */
 function renderInline(tokens: Token[] | undefined, keyPrefix: string): ReactNode[] {
   if (!tokens) return [];
@@ -399,6 +407,14 @@ function renderInline(tokens: Token[] | undefined, keyPrefix: string): ReactNode
             {renderInline((token as Tokens.Em).tokens, key)}
           </AppText>
         );
+      case 'highlight': {
+        const highlight = token as unknown as HighlightToken;
+        return (
+          <AppText key={key} style={{ backgroundColor: HIGHLIGHTS[highlight.color] }}>
+            {renderInline(highlight.tokens, key)}
+          </AppText>
+        );
+      }
       case 'del':
         return (
           <AppText key={key} style={{ textDecorationLine: 'line-through' }}>

@@ -681,7 +681,13 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
           <View ref={overlayRef} onLayout={onOverlayLayout}>
             <SaveBanner status={state.status} error={state.error} onRetry={retry} onReload={() => void reload()} onKeep={() => void overwrite()} />
             {panel === 'insert' ? <SuggestionList title="Add a block" rows={insertRows({ pages: !isNotes, spaces, inSpace: ui?.inSpace, spaceHasText: ui?.spaceHasText })} onPick={pickInsert} onClose={() => setPanel(null)} /> : null}
-            {panel === 'style' ? <StylePanel ui={ui} onMark={(mark) => command('toggleMark', mark)} onBlock={(block) => command('setBlock', block)} /> : null}
+            {panel === 'style' ? <StylePanel
+                ui={ui}
+                onMark={(mark) => command('toggleMark', mark)}
+                onBlock={(block) => command('setBlock', block)}
+                onHighlight={(color) => command('setHighlight', color)}
+                onRemoveHighlight={() => command('unsetHighlight')}
+              /> : null}
             {showList && list ? <SuggestionList title={list.title} rows={list.rows} status={list.status} onPick={pickSuggestion} onClose={() => setClosedAt(typed?.from ?? null)} /> : null}
             <KeyboardToolbar
               ui={ui}

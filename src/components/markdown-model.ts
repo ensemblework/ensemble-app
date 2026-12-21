@@ -1,8 +1,47 @@
 /**
- * Pure helpers for `MarkdownView`: which links are Ensemble records (shown as
+ * Pure helpers for `MarkdownView`: how it lexes (with page highlights), which links are Ensemble records (shown as
  * cards, never as raw URLs), where an image comes from, and how wide each
  * column of a table should be. No React here, so each piece is unit tested.
  */
+
+import { Marked, type Token, type TokenizerExtension } from 'marked';
+
+import { DEFAULT_HIGHLIGHT, highlightColor, type HighlightColor } from '@/dom/page-editor/commands';
+
+// ---------- Highlights ----------
+
+/** Highlighted words: `==words==` (yellow) or `<mark data-color="green">words</mark>`, as pages write them. */
+export type HighlightToken = { type: 'highlight'; raw: string; color: HighlightColor; tokens: Token[] };
+
+// As the web's page Markdown (shared-types `page-markdown.ts`): `==` not touching a letter, digit or `=` on either
+// side (so `a==b` and `a == b` stay as they are), and `<mark>` with an optional colour (bare is yellow). No length
+// limit, and linear: `==` stops at the next `=`, `<mark>` at the next `<mark` or `</mark>`.
+const EQUALS = /^==([^=\s](?:[^=\n]*[^=\s])?)==(?![\p{L}\p{N}=])/u;
+const MARK = /^<mark(?:\s+data-color="([a-z]{1,12})")?>((?:(?!<\/?mark[\s>])[^\n])+)<\/mark>/;
+const STARTS = /(?<![\p{L}\p{N}=])==(?!=)|<mark[\s>]/u;
+
+const highlight: TokenizerExtension = {
+  name: 'highlight',
+  level: 'inline',
+  start: (src) => src.match(STARTS)?.index,
+  tokenizer(src, tokens) {
+    const mark = MARK.exec(src);
+    if (mark) return { type: 'highlight', raw: mark[0], color: highlightColor(mark[1] ?? DEFAULT_HIGHLIGHT), tokens: this.lexer.inlineTokens(mark[2]!) };
+    const equals = EQUALS.exec(src);
+    if (!equals) return undefined;
+    // Not straight after a letter, digit or `=` (the text before was a token of its own).
+    const before = tokens.at(-1)?.raw.slice(-1) ?? '';
+    if (/[\p{L}\p{N}=]/u.test(before)) return undefined;
+    return { type: 'highlight', raw: equals[0], color: DEFAULT_HIGHLIGHT, tokens: this.lexer.inlineTokens(equals[1]!) };
+  },
+};
+
+const withHighlights = new Marked({ extensions: [highlight] });
+
+/** Markdown as `marked` lexes it, plus page highlights (`HighlightToken`). */
+export function lexMarkdown(source: string): Token[] {
+  return withHighlights.lexer(source);
+}
 
 // ---------- Ensemble records ----------
 

@@ -3,7 +3,7 @@ import { Pressable, ScrollView, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
 import { Icon, type IconName } from '@/components/icon';
-import type { BlockKind, MarkKind, PageEditorState } from '@/dom/page-editor/commands';
+import { HIGHLIGHT_COLORS, HIGHLIGHT_LABELS, type BlockKind, type HighlightColor, type MarkKind, type PageEditorState } from '@/dom/page-editor/commands';
 import { colors, radius, space } from '@/theme';
 import { haptics } from '@/utils/haptics';
 
@@ -12,7 +12,8 @@ import { haptics } from '@/utils/haptics';
  * iPhone): insert (blocks), Aa (text styles), checklist, mention, indent, outdent, undo, redo,
  * and a key to put the keyboard away. Insert and Aa open their panel above the bar, so the
  * keyboard and the caret stay where they are. Text styles live only here: with the keyboard
- * down there is no line being written.
+ * down there is no line being written. Aa also highlights the selection in the web's four colours,
+ * and offers Remove highlight when some of it is highlighted.
  */
 
 export type ToolbarPanel = 'insert' | 'style' | null;
@@ -38,6 +39,13 @@ const STYLES: { key: BlockKind; label: string }[] = [
   { key: 'blockquote', label: 'Quote' },
   { key: 'codeBlock', label: 'Code' },
 ];
+
+const SWATCH: Record<HighlightColor, string> = {
+  yellow: colors.highlightYellow,
+  green: colors.highlightGreen,
+  blue: colors.highlightBlue,
+  pink: colors.highlightPink,
+};
 
 const tap = haptics.select;
 
@@ -99,8 +107,16 @@ function ToolButton({ icon, label, onPress, active = false, disabled = false }: 
   );
 }
 
-/** Aa: marks on the selection, and what the line is. */
-export function StylePanel({ ui, onMark, onBlock }: { ui: PageEditorState | null; onMark: (mark: MarkKind) => void; onBlock: (block: BlockKind) => void }) {
+type StylePanelProps = {
+  ui: PageEditorState | null;
+  onMark: (mark: MarkKind) => void;
+  onBlock: (block: BlockKind) => void;
+  onHighlight: (color: HighlightColor) => void;
+  onRemoveHighlight: () => void;
+};
+
+/** Aa: marks and highlights on the selection, and what the line is. */
+export function StylePanel({ ui, onMark, onBlock, onHighlight, onRemoveHighlight }: StylePanelProps) {
   return (
     <Card>
       <View style={{ flexDirection: 'row', gap: space.xs, padding: space.sm }}>
@@ -130,6 +146,7 @@ export function StylePanel({ ui, onMark, onBlock }: { ui: PageEditorState | null
           );
         })}
       </View>
+      <HighlightRow ui={ui} onHighlight={onHighlight} onRemove={onRemoveHighlight} />
       <ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.xs, paddingHorizontal: space.sm, paddingBottom: space.sm }}>
         {STYLES.map((style) => {
           const on = ui?.block === style.key;
@@ -159,6 +176,54 @@ export function StylePanel({ ui, onMark, onBlock }: { ui: PageEditorState | null
         })}
       </ScrollView>
     </Card>
+  );
+}
+
+/** The web's highlight colours as dots, and Remove highlight (a struck-through dot) when some of the selection has one. */
+function HighlightRow({ ui, onHighlight, onRemove }: { ui: PageEditorState | null; onHighlight: (color: HighlightColor) => void; onRemove: () => void }) {
+  const button = (key: string, label: string, selected: boolean, onPress: () => void, dot: ReactNode) => (
+    <Pressable
+      key={key}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected }}
+      onPress={() => {
+        tap();
+        onPress();
+      }}
+      style={({ pressed }) => ({
+        flex: 1,
+        height: 40,
+        borderRadius: radius.sm,
+        borderCurve: 'continuous',
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: selected || pressed ? colors.s3 : colors.s1,
+      })}>
+      {dot}
+    </Pressable>
+  );
+  const dot = (color: HighlightColor, selected: boolean) => (
+    <View style={{ width: 20, height: 20, borderRadius: radius.capsule, backgroundColor: SWATCH[color], borderWidth: selected ? 2 : 1, borderColor: selected ? colors.tx : colors.line }} />
+  );
+  return (
+    <View style={{ flexDirection: 'row', gap: space.xs, paddingHorizontal: space.sm, paddingBottom: space.sm }}>
+      {HIGHLIGHT_COLORS.map((color) => {
+        const selected = ui?.highlight === color;
+        return button(color, `Highlight ${HIGHLIGHT_LABELS[color].toLowerCase()}`, selected, () => onHighlight(color), dot(color, selected));
+      })}
+      {ui?.highlighted
+        ? button(
+            'remove',
+            'Remove highlight',
+            false,
+            onRemove,
+            <View style={{ width: 20, height: 20, borderRadius: radius.capsule, borderWidth: 1, borderColor: colors.mu, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+              <View style={{ width: 26, height: 1.5, backgroundColor: colors.mu, transform: [{ rotate: '-45deg' }] }} />
+            </View>,
+          )
+        : null}
+    </View>
   );
 }
 

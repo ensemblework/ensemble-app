@@ -18,9 +18,10 @@ for (const name of shared) {
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const { Editor } = require('@tiptap/core') as typeof import('@tiptap/core');
-const { applySuggestion, editorState, indent, insertBlock, outdent, startMention } = require('./editor-commands') as typeof import('./editor-commands');
+const { applySuggestion, editorState, indent, insertBlock, outdent, setHighlight, startMention, unsetHighlight } = require('./editor-commands') as typeof import('./editor-commands');
 const { pageExtensions } = require('./extensions') as typeof import('./extensions');
 const { activeSuggestion } = require('./suggestions') as typeof import('./suggestions');
+const { toPageDoc } = require('./page-doc') as typeof import('./page-doc');
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 function editorWith(content: object, reports: (PageSuggestion | null)[] = []): EditorType {
@@ -132,6 +133,62 @@ describe('the toolbar', () => {
     expect(editor.getJSON().content![0]!.content).toHaveLength(1);
     expect(outdent(editor)).toBe(true);
     expect(editor.getJSON().content![0]!.content).toHaveLength(2);
+    editor.destroy();
+  });
+});
+
+describe('highlights', () => {
+  const highlighted = (text: string, color: unknown) => ({ type: 'text', text, marks: [{ type: 'highlight', attrs: { color } }] });
+  /** The first line's text as the page saves it. */
+  const saved = (editor: EditorType) => toPageDoc(editor.getJSON() as never).content[0]!.content;
+
+  it('keeps a highlight and its colour through the editor, and draws it as a mark', () => {
+    const page = doc({ type: 'paragraph', content: [{ type: 'text', text: 'A ' }, highlighted('key', 'pink'), { type: 'text', text: ' point' }] });
+    const editor = editorWith(page);
+    expect(saved(editor)![1]).toEqual(highlighted('key', 'pink'));
+    const mark = editor.view.dom.querySelector('mark');
+    expect(mark?.className).toBe('pe-highlight');
+    expect(mark?.getAttribute('data-color')).toBe('pink');
+    expect(mark?.textContent).toBe('key');
+    editor.destroy();
+  });
+
+  it('draws an unknown colour as yellow, and reads a pasted <mark>', () => {
+    const editor = editorWith(doc({ type: 'paragraph', content: [highlighted('odd', '#ffff00')] }));
+    expect(editor.view.dom.querySelector('mark')?.getAttribute('data-color')).toBe('yellow');
+    editor.commands.setContent('<p><mark data-color="blue">sky</mark> and <mark>sun</mark></p>');
+    const marks = editor.getJSON().content![0]!.content!.filter((node) => node.marks).map((node) => [node.text, node.marks![0]!.attrs!.color]);
+    expect(marks).toEqual([
+      ['sky', 'blue'],
+      ['sun', 'yellow'],
+    ]);
+    editor.destroy();
+  });
+
+  it('highlights the selection, reports it to the toolbar, and takes it off', () => {
+    const editor = editorWith(doc(paragraph('Revenue grew')));
+    editor.commands.setTextSelection({ from: 1, to: 8 });
+    expect(editorState(editor, true, false)).toMatchObject({ highlight: null, highlighted: false });
+    expect(setHighlight(editor, 'green')).toBe(true);
+    expect(saved(editor)![0]).toEqual(highlighted('Revenue', 'green'));
+    expect(editorState(editor, true, false)).toMatchObject({ highlight: 'green', highlighted: true });
+    // Part highlighted: no one colour over all of it, but Remove highlight has something to do.
+    editor.commands.setTextSelection({ from: 1, to: 13 });
+    expect(editorState(editor, true, false)).toMatchObject({ highlight: null, highlighted: true });
+    expect(unsetHighlight(editor)).toBe(true);
+    expect(saved(editor)).toEqual([{ type: 'text', text: 'Revenue grew' }]);
+    editor.destroy();
+  });
+
+  it('toggles the last colour picked (the shortcut)', () => {
+    const editor = editorWith(doc(paragraph('One two')));
+    editor.commands.setTextSelection({ from: 1, to: 4 });
+    setHighlight(editor, 'blue');
+    editor.commands.setTextSelection({ from: 5, to: 8 });
+    editor.commands.toggleHighlight();
+    expect(saved(editor)![2]).toEqual(highlighted('two', 'blue'));
+    editor.commands.toggleHighlight();
+    expect(saved(editor)![1]).toEqual({ type: 'text', text: ' two' });
     editor.destroy();
   });
 });

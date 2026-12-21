@@ -14,7 +14,7 @@ import type { InkElement, InkMode } from '@/vendor/ink';
 import type { DrawingBackground } from '@/vendor/shared/drawing-backgrounds';
 
 import type { InkElementJson, InkEraserMode, InkModeName, PageEditorHandle, PageEditorState, PageInkState, PageMentionTarget, PageSuggestion } from './commands';
-import { applySuggestion, editorState, indent, insertBlock, insertPageLink, outdent, setBlock, startMention, toggleMark } from './editor-commands';
+import { applySuggestion, editorState, indent, insertBlock, insertPageLink, outdent, setBlock, setHighlight, startMention, toggleMark, unsetHighlight } from './editor-commands';
 import { pageExtensions, type EditorHandlers } from './extensions';
 import { themeVars } from './theme-vars';
 import { rememberOriginals, toEditorDoc, toPageDoc, type Originals, type PageDocument, type PageNode } from './page-doc';
@@ -274,6 +274,8 @@ export default function PageEditor(props: PageEditorProps) {
         insertBlock: (kind) => run((editor) => insertBlock(editor, kind, touched.current))(),
         setBlock: (kind) => run((editor) => setBlock(editor, kind))(),
         toggleMark: (mark) => run((editor) => toggleMark(editor, mark))(),
+        setHighlight: (color) => run((editor) => setHighlight(editor, color))(),
+        unsetHighlight: run((editor) => unsetHighlight(editor)),
         indent: run((editor) => indent(editor)),
         outdent: run((editor) => outdent(editor)),
         startMention: run((editor) => startMention(editor)),

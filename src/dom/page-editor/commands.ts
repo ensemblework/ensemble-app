@@ -24,6 +24,21 @@ export type BlockKind =
 export type MarkKind = 'bold' | 'italic' | 'underline' | 'strike' | 'code';
 
 /**
+ * Text highlights (the web's `highlight` mark, shared-types `page-highlight.ts` in ensemblework/ensemble). A page
+ * stores the colour's name, never a hex value, so each theme draws its own tint.
+ */
+export const HIGHLIGHT_COLORS = ['yellow', 'green', 'blue', 'pink'] as const;
+export type HighlightColor = (typeof HIGHLIGHT_COLORS)[number];
+export const DEFAULT_HIGHLIGHT: HighlightColor = 'yellow';
+export const HIGHLIGHT_LABELS: Record<HighlightColor, string> = { yellow: 'Yellow', green: 'Green', blue: 'Blue', pink: 'Pink' };
+
+/** A stored or typed colour as one of the four; anything else (an old or foreign value) is yellow. */
+export function highlightColor(value: unknown): HighlightColor {
+  const name = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  return (HIGHLIGHT_COLORS as readonly string[]).includes(name) ? (name as HighlightColor) : DEFAULT_HIGHLIGHT;
+}
+
+/**
  * `@` or `/` typed in the page (the web's suggestion menus): what follows it, up to the caret.
  * The phone draws the list natively above the keyboard and sends the pick back with
  * `applySuggestion`. Null when the caret leaves it.
@@ -58,6 +73,10 @@ export interface PageEditorHandle {
   /** Turn the block with the caret into this kind. */
   setBlock(kind: BlockKind): void;
   toggleMark(mark: MarkKind): void;
+  /** Highlight the selection in this colour (Aa → Highlight yellow…). */
+  setHighlight(color: HighlightColor): void;
+  /** Take the highlight off the selection (Aa → Remove highlight). */
+  unsetHighlight(): void;
   /** Move the list item with the caret in (under the item above) or out one level. */
   indent(): void;
   outdent(): void;
@@ -96,6 +115,10 @@ export type PageEditorState = {
   /** `other` inside a table, a quote with several blocks, or a block the phone only shows. */
   block: BlockKind | 'other';
   marks: Record<MarkKind, boolean>;
+  /** The highlight colour over all of the selection; null when none, only some, or several colours. */
+  highlight: HighlightColor | null;
+  /** Some of the selection is highlighted (Remove highlight has something to do). */
+  highlighted: boolean;
   canUndo: boolean;
   canRedo: boolean;
   /** The caret is in a list item that can move in, or out. */

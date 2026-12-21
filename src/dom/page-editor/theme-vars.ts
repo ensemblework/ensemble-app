@@ -22,6 +22,10 @@ export const themeVars = {
   '--pe-ink-orange': colors.inkOrange,
   '--pe-ink-yellow': colors.inkYellow,
   '--pe-ink-pink': colors.inkPink,
+  '--pe-highlight-yellow': colors.highlightYellow,
+  '--pe-highlight-green': colors.highlightGreen,
+  '--pe-highlight-blue': colors.highlightBlue,
+  '--pe-highlight-pink': colors.highlightPink,
   '--pe-radius-xs': `${radius.xs}px`,
   '--pe-radius-sm': `${radius.sm}px`,
 } as CSSProperties;

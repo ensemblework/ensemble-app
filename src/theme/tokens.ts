@@ -99,6 +99,14 @@ export const colors = {
   inkOrange: '#e59a5c',
   inkYellow: '#d9b95c',
   inkPink: '#e58fb6',
+  /**
+   * Text highlights on pages (the web's `--highlight-*` dark tints): page content, drawn behind the page's own
+   * ink in the page editor, and the colour dots of Aa's Highlight buttons.
+   */
+  highlightYellow: 'rgba(236,196,50,0.34)',
+  highlightGreen: 'rgba(70,190,120,0.32)',
+  highlightBlue: 'rgba(70,150,245,0.36)',
+  highlightPink: 'rgba(235,95,170,0.34)',
 
   /** Agents: Changes review diff bands, the unmodified-lines fold and the change bar under a hunk. */
   diffAddBg: 'rgba(76,195,138,0.12)',
