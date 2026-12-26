@@ -3,7 +3,9 @@ import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { earlierRunLabel } from '@/api/hub/assign';
-import { CLOUD_OFFERS, MODES, SERVER } from '@/api/hub/assign-rules';
+import { CLOUD_OFFERS, MODES, SERVER, teamWorks } from '@/api/hub/assign-rules';
+import { useRoles } from '@/api/hub/roles';
+import { teamIsOn, TEAM_OFF } from '@/api/hub/roles-model';
 import { useRepos } from '@/api/hub/code';
 import { canAddProfile, newProfileId, saveProfilePatch, useSaveProfiles, type RunProfile } from '@/api/hub/run-profiles';
 import { AgentLogo } from '@/components/agent-logo';
@@ -19,6 +21,7 @@ import { haptics } from '@/utils/haptics';
 import type { AssignData } from './data';
 import { useCustomForm } from './form-model';
 import { MoreOptions } from './more-options';
+import { TeamField, TeamSheet } from '../agents/team-sheet';
 import { Chips, CloseButton, Field, FooterButtons, SelectRow, SwitchRow, TextField, Tiles } from './parts';
 
 export type CustomMode = { kind: 'custom' } | { kind: 'new' } | { kind: 'edit'; profileId: string };
@@ -52,7 +55,9 @@ export function CustomStep({ data, mode: initialMode, profile, taskId, taskTitle
   const model = useCustomForm(data, { profile, taskId });
   const { form, patch } = model;
   const [name, setName] = useState(initialMode.kind === 'edit' ? profile.name : '');
-  const [picker, setPicker] = useState<'agent' | 'tuning' | 'earlier' | 'shared' | 'starter' | null>(null);
+  const [picker, setPicker] = useState<'agent' | 'tuning' | 'earlier' | 'shared' | 'starter' | 'team' | null>(null);
+  const roles = useRoles();
+  const roleList = roles.data ?? [];
   const [browsing, setBrowsing] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const save = useSaveProfiles();
@@ -305,6 +310,19 @@ export function CustomStep({ data, mode: initialMode, profile, taskId, taskTitle
           </Field>
         ) : null}
 
+        {model.codeRun && !model.cloudPick && roleList.length ? (
+          <Field
+            label="Team"
+            note={
+              teamIsOn(form.team, roleList) && !teamWorks(form, { device: model.device, codeEngine: model.codeEngine })
+                ? 'A team works with your own coding agent on a computer, in a folder chosen under Where it works, and without a pull request. This run goes without it.'
+                : 'The lead plans the task and hands steps to these roles, each in its own thread on the same computer. Only this run; Save keeps it in the profile.'
+            }
+            warn={teamIsOn(form.team, roleList) && !teamWorks(form, { device: model.device, codeEngine: model.codeEngine })}>
+            <TeamField value={form.team ?? TEAM_OFF} roles={roleList} loading={roles.isPending} onPress={() => setPicker('team')} />
+          </Field>
+        ) : null}
+
         <MoreOptions model={model} settings={settings} />
       </ScrollView>
 
@@ -333,6 +351,7 @@ export function CustomStep({ data, mode: initialMode, profile, taskId, taskTitle
         {save.isPending && !savingProfile ? <ActivityIndicator color={colors.mu} /> : null}
       </View>
 
+      <TeamSheet visible={picker === 'team'} value={form.team ?? TEAM_OFF} roles={roleList} scope="new" loading={roles.isPending} onChange={(team) => patch({ team })} onClose={() => setPicker(null)} />
       <ModelPickerSheet
         visible={picker === 'agent'}
         agents={model.agents}

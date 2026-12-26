@@ -497,6 +497,8 @@ export type ThreadTurn = {
   mode: RunMode;
   /** The run profile the thread starts from: its sandbox, internet, git, limits, secrets, apps and instructions. */
   profile: RunProfile;
+  /** The roles the thread works with as a team (the Team row); left out: none. */
+  team?: { on: boolean; roleIds: readonly string[] } | null;
 };
 
 /** The body of `POST /api/agent/assign` for a thread's first message (`taskId` added once the thread exists). */
@@ -525,5 +527,7 @@ export function threadTurnInput(turn: ThreadTurn, instructions: string): Record<
     ...(profile.secrets?.length ? { secrets: profile.secrets } : {}),
     ...(profile.toolsOff?.length ? { toolsOff: profile.toolsOff } : {}),
     ...(profile.instructions.trim() ? { profileInstructions: profile.instructions.trim() } : {}),
+    // Every turn says its team, off included, so the thread reads it back as it was.
+    ...(turn.team ? { team: { on: turn.team.on, roleIds: [...turn.team.roleIds] } } : {}),
   };
 }

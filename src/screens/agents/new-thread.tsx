@@ -11,6 +11,8 @@ import { repoName, useRepos } from '@/api/hub/code';
 import { useDevices } from '@/api/hub/devices';
 import { useSubscriptions } from '@/api/hub/models';
 import { agentOptions, fitChoice, isCodeEngine, modelOf, pickerEngineModel, type AgentChoice } from '@/api/hub/models-view';
+import { useRoles } from '@/api/hub/roles';
+import { teamToSend, type TeamChoice } from '@/api/hub/roles-model';
 import { defaultProfile, profileAgent, quickProfile, useAssignSettings, type RunMode, type RunProfile } from '@/api/hub/run-profiles';
 import type { ThreadImage } from '@/api/hub/threads';
 import { AppText } from '@/components/app-text';
@@ -28,6 +30,8 @@ import { haptics } from '@/utils/haptics';
 import { chosenComputer, useComputerChoice } from './computer-store';
 import { NewThreadFolderSheet } from './new-thread-folder';
 import { useRecentFolders } from './new-thread-recent';
+import { useTeamMemory } from './team-memory';
+import { TeamField, TeamSheet } from './team-sheet';
 
 /**
  * New thread (design/02-agents/05-new-thread-sheet.png), as the web's Code tab starts one: prompt with
@@ -60,6 +64,10 @@ export function NewThreadScreen() {
   const recentByDevice = useRecentFolders((s) => s.byDevice);
   const rememberFolder = useRecentFolders((s) => s.remember);
   const start = useStartCodeThread();
+  const roles = useRoles();
+  const roleList = roles.data ?? [];
+  const lastTeam = useTeamMemory((s) => s.last);
+  const rememberTeam = useTeamMemory((s) => s.remember);
 
   const [prompt, setPrompt] = useState('');
   const [title, setTitle] = useState('');
@@ -69,7 +77,9 @@ export function NewThreadScreen() {
   const [profileId, setProfileId] = useState<string | null>(null);
   const [picked, setPicked] = useState<AgentChoice | null>(null);
   const [mode, setMode] = useState<RunMode | null>(null);
-  const [picker, setPicker] = useState<'folder' | 'agent' | 'tuning' | 'computer' | null>(null);
+  const [picker, setPicker] = useState<'folder' | 'agent' | 'tuning' | 'computer' | 'team' | null>(null);
+  // undefined: not changed here (the team this phone started its last thread with, else the profile's).
+  const [teamPick, setTeamPick] = useState<TeamChoice | undefined>(undefined);
   const [browsing, setBrowsing] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -95,6 +105,10 @@ export function NewThreadScreen() {
   const choice = picked && agents.some((row) => row.id === picked.provider) ? picked : fallbackAgent;
   const chosenModel = modelOf(agents, choice);
   const runMode: RunMode = mode ?? profile?.mode ?? 'review';
+  // The team: picked here, else the profile's when it has one on, else the one this phone used last.
+  const profileTeam = profile?.team?.on && profile.team.roleIds.length ? { on: true, roleIds: [...profile.team.roleIds] } : null;
+  const team: TeamChoice = teamPick ?? profileTeam ?? lastTeam;
+  const teamShown = roleList.length > 0;
 
   const recent = computer ? (recentByDevice[computer.id] ?? []) : [];
   const profileFolder = profile?.place?.kind === 'folder' && profile.deviceId === computer?.id ? (profile.place.path ?? null) : null;
@@ -126,6 +140,8 @@ export function NewThreadScreen() {
     // The profile's agent, mode and folder (its own computer's) take over from earlier picks.
     setPicked(null);
     setMode(null);
+    // A profile with a team brings it; one without leaves the team as it was.
+    if (next.team?.on && next.team.roleIds.length) setTeamPick(undefined);
     if (next.place?.kind === 'folder' && next.deviceId === computer?.id && next.place.path) setFolder(next.place.path);
   }
 
@@ -144,11 +160,13 @@ export function NewThreadScreen() {
         view: pickerEngineModel(chosenModel),
         mode: runMode,
         profile,
+        ...(teamShown ? { team: teamToSend(team, roleList) } : {}),
       },
       {
         onSuccess: ({ threadId }) => {
           haptics.success();
           if (folderPath) rememberFolder(computer.id, folderPath);
+          if (teamShown) rememberTeam(teamToSend(team, roleList));
           const href = { pathname: '/agents/[threadId]', params: { threadId } } as const;
           // On an iPad the new thread replaces the open one beside the list (openInTab).
           openInTab(href, () => {
@@ -325,6 +343,12 @@ export function NewThreadScreen() {
           </Field>
         ) : null}
 
+        {teamShown || roles.isPending ? (
+          <Field label="Team" optional>
+            <TeamField value={team} roles={roleList} loading={roles.isPending} onPress={() => setPicker('team')} />
+          </Field>
+        ) : null}
+
         <Field label="Run mode">
           <SegmentedControl
             variant="solid"
@@ -390,6 +414,7 @@ export function NewThreadScreen() {
       ) : null}
       <ModelPickerSheet visible={picker === 'agent'} agents={agents} value={choice} subtitle={computer ? `On ${computer.name}` : undefined} onPick={(next) => next && setPicked(next)} onClose={() => setPicker(null)} />
       {choice ? <EffortSheet visible={picker === 'tuning'} value={choice} model={chosenModel} subtitle={chosenModel?.label} onChange={setPicked} onClose={() => setPicker(null)} /> : null}
+      <TeamSheet visible={picker === 'team'} value={team} roles={roleList} scope="new" loading={roles.isPending} onChange={setTeamPick} onClose={() => setPicker(null)} />
       <ChoiceSheet visible={picker === 'computer'} title="Computer" onClose={() => setPicker(null)}>
         {(devices.data ?? []).map((row, index) => (
           <ChoiceRow

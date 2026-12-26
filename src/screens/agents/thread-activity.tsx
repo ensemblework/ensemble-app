@@ -20,13 +20,28 @@ import { rowStatus, statusWords } from './thread-model';
  * agent this thread started. A new one slides in with a soft glow, and a tap
  * opens it. Quiet when there is nothing live and nothing started.
  */
-export function ThreadActivity({ threadId, agent, live, asking, startedAt }: { threadId: string; agent: string; live: boolean; asking: boolean; startedAt: string | null | undefined }) {
+export function ThreadActivity({
+  threadId,
+  agent,
+  live,
+  asking,
+  startedAt,
+  hideChildren = false,
+}: {
+  threadId: string;
+  agent: string;
+  live: boolean;
+  asking: boolean;
+  startedAt: string | null | undefined;
+  /** A team's lead: its roles' threads are in the team strip, so no chip of their own here. */
+  hideChildren?: boolean;
+}) {
   const threads = useThreads();
   const noteFresh = useFreshThreads((state) => state.note);
   useEffect(() => {
     if (threads.data) noteFresh(threads.data.map((thread) => thread.id));
   }, [threads.data, noteFresh]);
-  const children = useMemo(() => (threads.data ?? []).filter((thread) => thread.parentId === threadId), [threads.data, threadId]);
+  const children = useMemo(() => (hideChildren ? [] : (threads.data ?? []).filter((thread) => thread.parentId === threadId)), [threads.data, threadId, hideChildren]);
   const state = asking ? 'asking' : live ? 'live' : null;
   if (!state && !children.length) return null;
   return (
