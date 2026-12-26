@@ -151,9 +151,10 @@ function GlanceTile({ value, label, tone, href, live }: { value: number | undefi
       <AppText variant="title" style={{ color: value ? colors.tx : colors.mu, fontVariant: ['tabular-nums'] }} numberOfLines={1}>
         {value === undefined ? '–' : value}
       </AppText>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-        <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: value ? accent.color : colors.mu2 }} />
-        <AppText variant="caption" numberOfLines={1} style={{ flexShrink: 1 }}>
+      {/* A label may take a second line: three tiles share a 320 pt iPad column or an iPhone SE, and large text. */}
+      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 5 }}>
+        <View style={{ width: 6, height: 6, borderRadius: 3, marginTop: 5, backgroundColor: value ? accent.color : colors.mu2 }} />
+        <AppText variant="caption" numberOfLines={2} style={{ flexShrink: 1 }}>
           {label}
         </AppText>
       </View>
