@@ -20,7 +20,16 @@ import { mockAgents } from '@/mocks/agents';
  * and `routes/code-projects.ts` (`GET /api/agent/projects`).
  */
 
-export const AgentProjectSchema = z.object({ id: z.string(), name: z.string(), folder: z.string().nullable().optional(), threads: z.number().optional() }).loose();
+export const AgentProjectSchema = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+    folder: z.string().nullable().optional(),
+    threads: z.number().optional(),
+    /** The team its new threads start with (null: none). */
+    team: z.object({ on: z.boolean(), roleIds: z.array(z.string()) }).loose().nullable().optional(),
+  })
+  .loose();
 export type AgentProject = z.infer<typeof AgentProjectSchema>;
 const ProjectsSchema = z.object({ projects: z.array(AgentProjectSchema) }).loose();
 const DeletedSchema = z.object({ undoEntryId: z.string().nullable().optional() }).loose();
@@ -39,7 +48,7 @@ export function useAgentProjects(enabled: boolean) {
   return useQuery({
     queryKey: threadKeys.projects(),
     enabled,
-    queryFn: ({ signal }) => (config.useMocks ? Promise.resolve(mockAgents.projects) : apiFetch('/api/agent/projects', { schema: ProjectsSchema, signal }).then((r) => r.projects)),
+    queryFn: ({ signal }): Promise<AgentProject[]> => (config.useMocks ? Promise.resolve(mockAgents.projects) : apiFetch('/api/agent/projects', { schema: ProjectsSchema, signal }).then((r) => r.projects)),
     staleTime: 60_000,
   });
 }

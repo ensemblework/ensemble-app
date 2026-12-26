@@ -1,5 +1,5 @@
 import type { Decision } from '@/api/hub/decisions';
-import { followUpSettings, pendingTurn, turnBody, withoutAsk, type ThreadDetail, type ThreadSummary, type TurnFile } from '@/api/hub/threads';
+import { followUpSettings, pendingTurn, turnBody, withChanges, withoutAsk, type ThreadDetail, type ThreadSummary, type TurnFile } from '@/api/hub/threads';
 
 import {
   askCommand,
@@ -284,8 +284,54 @@ describe('follow-up turns', () => {
       ],
       asks: [],
     };
-    expect(followUpSettings(detail)).toEqual({ engine: 'claude-code', model: null, deviceId: 'dev', folder: '/code/app', mode: 'review' });
+    expect(followUpSettings(detail)).toEqual({ engine: 'claude-code', model: null, effort: null, context: null, deviceId: 'dev', folder: '/code/app', mode: 'review', toolsOff: null, team: null });
     expect(turnBody({ engine: 'codex', model: 'gpt', deviceId: 'dev', folder: null, mode: 'ask' }, 'hi')).toEqual({ kind: 'code', engine: 'codex', model: 'gpt', instructions: 'hi', deviceId: 'dev', chat: true, surface: 'code', branchMode: 'as-is', markDone: false, mode: 'ask' });
+  });
+});
+
+describe('follow-up turns with a team', () => {
+  const turn = { id: 'j1', status: 'succeeded', instructions: 'a', summary: null, progress: null, error: null, provider: 'codex', model: 'gpt-5.5', reasoningEffort: 'high', contextTier: 'long_context', deviceId: 'dev', unattended: false, accessMode: 'ask', files: [], results: [], createdAt: '', startedAt: null, finishedAt: null };
+  const place = { deviceId: 'dev', deviceName: null, folder: '/code/app' };
+
+  it('carries the thread’s team, tools off, thinking and context on to the next message', () => {
+    const detail: ThreadDetail = { thread: { id: 't', title: 'T', place, team: { on: true, roleIds: ['r1', 'r2'] }, toolsOff: ['gmail'] }, turns: [turn], asks: [] };
+    const settings = followUpSettings(detail)!;
+    expect(settings).toMatchObject({ engine: 'codex', model: 'gpt-5.5', effort: 'high', context: 'long_context', mode: 'ask', team: { on: true, roleIds: ['r1', 'r2'] }, toolsOff: ['gmail'] });
+    expect(turnBody(settings, 'go on')).toMatchObject({ engine: 'codex', model: 'gpt-5.5', reasoningEffort: 'high', team: { on: true, roleIds: ['r1', 'r2'] }, toolsOff: ['gmail'] });
+  });
+
+  it('sends a team that is off, so the thread keeps it off', () => {
+    const detail: ThreadDetail = { thread: { id: 't', title: 'T', place, team: { on: false, roleIds: ['r1'] } }, turns: [turn], asks: [] };
+    expect(turnBody(followUpSettings(detail)!, 'x')).toMatchObject({ team: { on: false, roleIds: ['r1'] } });
+  });
+
+  it('gives a role’s own thread no team of its own', () => {
+    const detail: ThreadDetail = { thread: { id: 't', title: 'T', place, team: { on: true, roleIds: ['r1'] }, parent: { id: 'lead', title: 'Lead' }, role: { id: 'r1', name: 'Builder' } }, turns: [turn], asks: [] };
+    expect(followUpSettings(detail)!.team).toBeNull();
+    expect(turnBody(followUpSettings(detail)!, 'x')).not.toHaveProperty('team');
+  });
+
+  it('puts the changes made in the composer over the last turn’s settings', () => {
+    const base = followUpSettings({ thread: { id: 't', title: 'T', place }, turns: [turn], asks: [] })!;
+    const next = withChanges(base, { mode: 'unattended', team: { on: true, roleIds: ['r3'] }, effort: undefined });
+    expect(next).toMatchObject({ engine: 'codex', effort: 'high', mode: 'unattended', team: { on: true, roleIds: ['r3'] } });
+    expect(withChanges(base, null)).toBe(base);
+  });
+
+  it('answers a role’s ask in the lead’s thread: it leaves, and the role works on', () => {
+    const ask = { id: 'a1', source: 'ensemble', event: 'question', toolName: null, title: 'Which branch?', cwd: null, canAnswer: true, role: { id: 'r1', name: 'Builder' }, thread: { id: 'c1', title: 'Build' } };
+    const child = { id: 'c1', title: 'Build', role: { id: 'r1', name: 'Builder' }, state: 'needs_you', needsYou: true, question: 'Which branch?', round: 1 };
+    const detail: ThreadDetail = { thread: { id: 't', title: 'T', place }, turns: [turn], asks: [], teamAsks: [ask], children: [child] };
+    const after = withoutAsk(detail, 'a1');
+    expect(after.teamAsks).toEqual([]);
+    expect(after.children![0]).toMatchObject({ state: 'running', needsYou: false });
+  });
+
+  it('shows a role’s ask among the thread’s, named by its role, and a wake as a note', () => {
+    const ask = { id: 'a1', source: 'ensemble', event: 'question', toolName: null, title: 'Which branch?', cwd: null, canAnswer: true, detail: { question: 'Which branch?' }, role: { id: 'r1', name: 'Reviewer' }, thread: { id: 'c1', title: 'Review' } };
+    const items = chatItems({ turns: [{ ...turn, wake: true }], asks: [], teamAsks: [ask] }, null, undefined);
+    expect(items[0]).toMatchObject({ type: 'note' });
+    expect(items.at(-1)).toMatchObject({ type: 'ask', by: 'Reviewer' });
   });
 });
 

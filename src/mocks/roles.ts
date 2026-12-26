@@ -1,0 +1,83 @@
+import type { Role } from '@/api/hub/roles-model';
+
+/**
+ * Mock-mode roles (`EXPO_PUBLIC_USE_MOCKS=1`), as the web's Skills › Roles tab lists a space's roles:
+ * the lead's own role first, then the roles it hands steps to. Names and skills are mock data.
+ */
+export const mockRoles: Role[] = [
+  {
+    id: 'role-lead',
+    name: 'Orchestrator',
+    summary: 'Plans the work and hands each step to the role that fits.',
+    instructions: 'Break the task into steps, hand each to a role, and loop review findings back to the builder until they settle.',
+    skills: [{ id: 'sk-plan', name: 'Planning', kind: 'skill', enabled: true }],
+    agent: 'claude-code',
+    model: 'claude-opus-5-5',
+    effort: 'high',
+    mode: 'prefer',
+    canEdit: true,
+    leads: true,
+    threadsThisWeek: 4,
+  },
+  {
+    id: 'role-builder',
+    name: 'Builder',
+    summary: 'Writes the code for a step and its tests.',
+    instructions: 'Make the change the step asks for, with tests. Keep the diff small.',
+    skills: [
+      { id: 'sk-rn', name: 'React Native', kind: 'skill', enabled: true },
+      { id: 'sk-tests', name: 'Writing tests', kind: 'skill', enabled: true },
+    ],
+    agent: 'codex',
+    model: 'gpt-5.5-codex',
+    effort: 'medium',
+    mode: 'always',
+    canEdit: true,
+    leads: false,
+    threadsThisWeek: 6,
+  },
+  {
+    id: 'role-reviewer',
+    name: 'Reviewer',
+    summary: 'Reviews a change and ranks what it finds.',
+    instructions: 'Read the diff, run the checks, and report findings as Critical, Important or Minor.',
+    skills: [
+      { id: 'sk-review', name: 'Code review', kind: 'skill', enabled: true },
+      { id: 'sk-security', name: 'Security review', kind: 'skill', enabled: true },
+    ],
+    agent: null,
+    model: null,
+    effort: null,
+    mode: 'prefer',
+    canEdit: false,
+    leads: false,
+    threadsThisWeek: 5,
+  },
+  {
+    id: 'role-designer',
+    name: 'Designer',
+    summary: 'Checks screens against the design and the design system.',
+    instructions: 'Compare each changed screen with its mockup and the tokens. Report what differs.',
+    skills: [{ id: 'sk-ui', name: 'UI review', kind: 'skill', enabled: true }],
+    agent: 'claude-code',
+    model: 'claude-sonnet-5-5',
+    effort: null,
+    mode: 'prefer',
+    canEdit: false,
+    leads: false,
+    threadsThisWeek: 1,
+  },
+  {
+    id: 'role-docs',
+    name: 'Docs writer',
+    summary: 'Updates the docs that the change affects.',
+    instructions: 'Find the docs the change touches and update them in plain words.',
+    skills: [],
+    agent: null,
+    model: null,
+    effort: null,
+    mode: 'prefer',
+    canEdit: true,
+    leads: false,
+  },
+];

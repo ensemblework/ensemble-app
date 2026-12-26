@@ -3,15 +3,41 @@ import * as ImagePicker from 'expo-image-picker';
 import { Stack, useIsFocused, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Pressable, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { Alert, Pressable, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import Animated, { interpolate, useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ApiError } from '@/api/client';
 import { usePresence } from '@/api/presence';
-import { isLive, useAnswerAsk, useAttachImages, useSendMessage, useStopTurn, useThread, useTurnFiles, useTurnRun, watchThread, type ChangedFile } from '@/api/hub/threads';
-import { useDeleteThread, useRenameThread } from '@/api/hub/threads-actions';
+import { MODES } from '@/api/hub/assign-rules';
+import { useDevices } from '@/api/hub/devices';
+import { useSubscriptions } from '@/api/hub/models';
+import { agentOptions, fitChoice, modelOf, modelTitle, pickerEngineModel, tuningLabel, type AgentChoice } from '@/api/hub/models-view';
+import { useRoles, useSetProjectTeam } from '@/api/hub/roles';
+import { sameTeam, teamLead, teamToSend, TEAM_OFF, type TeamChoice } from '@/api/hub/roles-model';
+import {
+  followUpSettings,
+  isLive,
+  useAnswerAsk,
+  useAttachImages,
+  useSendMessage,
+  useStopTurn,
+  useThread,
+  useThreads,
+  useTurnFiles,
+  useTurnRun,
+  watchThread,
+  withChanges,
+  type ChangedFile,
+  type RunMode,
+  type TurnSettings,
+} from '@/api/hub/threads';
+import { useAgentProjects, useDeleteThread, useRenameThread } from '@/api/hub/threads-actions';
+import { AgentLogo } from '@/components/agent-logo';
+import { ChoiceRow, ChoiceSheet } from '@/components/choice-sheet';
+import { EffortSheet, hasTuning } from '@/components/effort-picker';
+import { ModelPickerSheet } from '@/components/model-picker';
 import { readableInset } from '@/components/adaptive';
 import { AppText } from '@/components/app-text';
 import { Composer } from '@/components/composer';
@@ -40,6 +66,8 @@ import { useSeenThreads } from './seen-threads';
 import { AgentReply, ArtifactsRow, AskCard, ChangesRow, CiLine, MyMessage, NoteLine, type AskAnswer } from './thread-parts';
 import { changesTurn, chatItems, pullRequestUrl, type ChatItem } from './thread-model';
 import { ThreadActivity } from './thread-activity';
+import { ComposerChip, TeamChip, TeamSheet } from './team-sheet';
+import { leadsTeam, RoleBanner, TeamPanelSheet, TeamStrip } from './thread-team';
 import { AgentTraceSheet, ChangesSheet, TerminalSheet } from './thread-sheets';
 
 type TraceItem = Extract<ChatItem, { type: 'trace' }>;
@@ -85,8 +113,22 @@ export function ThreadScreen() {
   const renaming = useSheetState<true>();
   const [terminal, setTerminal] = useState(false);
   const trace = useSheetState<TraceItem>();
-  const changes = useSheetState<ChangedFile[]>();
+  const changed = useSheetState<ChangedFile[]>();
   const [attached, setAttached] = useState(0);
+  // What the person changed for the next messages here (agent, model, thinking, mode, team); null: as the last turn ran.
+  // Kept with the thread they were made in: another thread opened in the same pane starts from its own last turn.
+  const [changesFor, setChangesFor] = useState<{ threadId: string; value: Partial<TurnSettings> } | null>(null);
+  const changes = changesFor?.threadId === threadId ? changesFor.value : null;
+  const [settingFor, setSettingFor] = useState<{ threadId: string; sheet: 'agent' | 'tuning' | 'mode' | 'team' | 'panel' } | null>(null);
+  const setting = settingFor?.threadId === threadId ? settingFor.sheet : null;
+  const setSetting = (sheet: 'agent' | 'tuning' | 'mode' | 'team' | 'panel' | null) => setSettingFor(sheet ? { threadId, sheet } : null);
+  const roles = useRoles();
+  const roleList = roles.data ?? [];
+  const devices = useDevices();
+  const subscriptions = useSubscriptions(Boolean(detail));
+  const threads = useThreads();
+  const projects = useAgentProjects(Boolean(detail));
+  const setProjectTeam = useSetProjectTeam();
   const listRef = useRef<FlashListRef<ChatItem>>(null);
   // iPad: the conversation and the composer keep a readable width, centred in the pane.
   const paneWidth = usePaneWidth();
@@ -115,6 +157,36 @@ export function ThreadScreen() {
   const prUrl = lastWithPr ? pullRequestUrl(lastWithPr) : null;
   const title = detail?.thread.title ?? 'Thread';
 
+  // The next message's settings: as the last turn ran, with what was changed here over them.
+  const base = detail ? followUpSettings(detail) : null;
+  const next = base ? withChanges(base, changes) : null;
+  // A role's own thread works for its lead's team: it has no team of its own.
+  const child = Boolean(detail?.thread.parent || detail?.thread.role);
+  const teamShown = Boolean(next) && !child && roleList.length > 0;
+  const team: TeamChoice = next?.team ?? TEAM_OFF;
+  const leading = leadsTeam(detail);
+  const project = threads.data?.find((row) => row.id === threadId)?.project ?? null;
+  // The agents on the thread's computer, with their models as it reported them.
+  const deviceId = next?.deviceId ?? null;
+  const planComputer = subscriptions.data?.find((row) => row.id === deviceId) ?? null;
+  const capabilities = devices.data?.find((row) => row.id === deviceId)?.capabilities;
+  const agents = useMemo(() => agentOptions({ computer: planComputer, capabilities, keys: false }), [planComputer, capabilities]);
+  const choice: AgentChoice | null = next
+    ? { provider: next.engine, model: next.model ?? '', effort: next.effort ?? 'default', ...(next.context === 'long_context' ? { context: 'long_context' as const } : {}), ...(next.fast ? { fast: true } : {}) }
+    : null;
+  const chosenModel = modelOf(agents, choice);
+  const modeTitle = MODES.find((row) => row.id === next?.mode)?.title ?? 'Mode';
+
+  function change(patch: Partial<TurnSettings>) {
+    setChangesFor((current) => ({ threadId, value: { ...(current?.threadId === threadId ? current.value : {}), ...patch } }));
+  }
+
+  function pickAgent(picked: AgentChoice) {
+    const model = modelOf(agents, picked);
+    const fitted = fitChoice(picked, model);
+    change({ engine: fitted.provider, model: fitted.model || null, effort: fitted.effort && fitted.effort !== 'default' ? fitted.effort : null, context: fitted.context ?? null, fast: fitted.fast ?? false, view: pickerEngineModel(model) });
+  }
+
   // A long reply leaves the end out of sight: ↓ appears once it is a screen away, as in the Claude app.
   function onScroll(event: NativeSyntheticEvent<NativeScrollEvent>) {
     const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
@@ -125,10 +197,19 @@ export function ThreadScreen() {
   function sendMessage(text: string) {
     if (!detail || !text) return;
     setDraft('');
+    const sentTeam = teamShown ? teamToSend(team, roleList) : undefined;
+    const teamChanged = changes?.team !== undefined;
     send.mutate(
-      { text, detail },
+      { text, detail, changes: { ...(changes ?? {}), ...(sentTeam ? { team: sentTeam } : {}) } },
       {
-        onSuccess: () => setAttached(0),
+        onSuccess: () => {
+          setAttached(0);
+          // A team changed here becomes the one new threads in this project start with, as on the web.
+          const projectTeam = projects.data?.find((row) => row.id === project?.id)?.team ?? null;
+          if (sentTeam && teamChanged && project && !sameTeam(sentTeam, projectTeam)) {
+            setProjectTeam.mutate({ projectId: project.id, team: sentTeam }, { onError: (error) => Alert.alert(`New threads in ${project.name} keep their old team`, error instanceof Error ? error.message : 'Try again.') });
+          }
+        },
         onError: (error) => {
           // The message comes back to the composer, to send again.
           setDraft((current) => current || text);
@@ -242,7 +323,7 @@ export function ThreadScreen() {
                   {`No messages yet. Ask ${agent} below.`}
                 </AppText>
               }
-              renderItem={({ item }) => <ChatRow item={item} agent={agent} onOpenTrace={trace.open} onOpenChanges={changes.open} onAnswer={onAnswer} />}
+              renderItem={({ item }) => <ChatRow item={item} agent={agent} onOpenTrace={trace.open} onOpenChanges={changed.open} onAnswer={onAnswer} />}
             />
             {showJump ? (
               <Pressable
@@ -263,7 +344,24 @@ export function ThreadScreen() {
         ) : null}
         {detail ? (
           <Animated.View style={[{ paddingHorizontal: readableInset(paneWidth, 14), paddingTop: space.xs, gap: space.xs }, composerPad]}>
-            <ThreadActivity threadId={threadId} agent={agent} live={live} asking={asking} startedAt={last?.startedAt} />
+            {child ? <RoleBanner role={detail.thread.role?.name ?? null} parent={detail.thread.parent ?? null} /> : null}
+            {leading ? <TeamStrip threadId={threadId} detail={detail} onOpen={() => setSetting('panel')} /> : null}
+            <ThreadActivity threadId={threadId} agent={agent} live={live} asking={asking} startedAt={last?.startedAt} hideChildren={leading} />
+            {next ? (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: space.xs, paddingHorizontal: space.xxs }}>
+                <ComposerChip
+                  label={`Agent and model, ${choice ? modelTitle(agents, choice) : agent}`}
+                  text={choice ? modelTitle(agents, choice) : agent}
+                  leading={<AgentLogo engine={next.engine} size={18} />}
+                  onPress={() => setSetting('agent')}
+                />
+                {choice && hasTuning(chosenModel) ? (
+                  <ComposerChip label={`Thinking and context, ${tuningLabel(choice, chosenModel) || 'Default'}`} text={tuningLabel(choice, chosenModel) || 'Thinking'} onPress={() => setSetting('tuning')} />
+                ) : null}
+                <ComposerChip label={`Permissions, ${modeTitle}`} text={modeTitle} leading={<Icon name="ask" size={13} color={colors.mu} />} onPress={() => setSetting('mode')} />
+                {teamShown ? <TeamChip value={team} roles={roleList} onPress={() => setSetting('team')} /> : null}
+              </ScrollView>
+            ) : null}
             {attached ? (
               <AppText variant="caption" style={{ paddingHorizontal: space.sm }}>{`${attached} ${attached === 1 ? 'image goes' : 'images go'} with your next message.`}</AppText>
             ) : null}
@@ -307,7 +405,34 @@ export function ThreadScreen() {
         onClose={renaming.close}
       />
       <AgentTraceSheet item={liveTrace} visible={trace.visible} onClose={trace.close} />
-      <ChangesSheet files={changes.value} visible={changes.visible} onClose={changes.close} />
+      <ChangesSheet files={changed.value} visible={changed.visible} onClose={changed.close} />
+      <ModelPickerSheet
+        visible={setting === 'agent'}
+        agents={agents}
+        value={choice}
+        subtitle="For your next messages in this thread"
+        onPick={(picked) => picked && pickAgent(picked)}
+        onClose={() => setSetting(null)}
+      />
+      {choice ? <EffortSheet visible={setting === 'tuning'} value={choice} model={chosenModel} subtitle={chosenModel?.label} onChange={pickAgent} onClose={() => setSetting(null)} /> : null}
+      <ChoiceSheet visible={setting === 'mode'} title="How the agent may act" subtitle="For your next messages in this thread" onClose={() => setSetting(null)}>
+        {MODES.map((row, index) => (
+          <ChoiceRow
+            key={row.id}
+            first={index === 0}
+            title={row.title}
+            detail={row.text}
+            selected={next?.mode === row.id}
+            onPress={() => {
+              haptics.select();
+              change({ mode: row.id as RunMode });
+              setSetting(null);
+            }}
+          />
+        ))}
+      </ChoiceSheet>
+      <TeamSheet visible={setting === 'team'} value={team} roles={roleList} scope="thread" loading={roles.isPending} onChange={(picked) => change({ team: picked })} onClose={() => setSetting(null)} />
+      <TeamPanelSheet visible={setting === 'panel'} detail={detail} leadName={teamLead(detail?.thread.team, roleList)?.name ?? null} onClose={() => setSetting(null)} />
       {showTerminal ? (
         <TerminalSheet
           visible={terminal}
@@ -369,7 +494,7 @@ function ChatRow({
     case 'ci':
       return <CiLine text={item.text} />;
     case 'ask':
-      return <AskCard key={item.view.ask.id} view={item.view} agent={agent} onAnswer={(input) => onAnswer(item.view.ask.id, input)} />;
+      return <AskCard key={item.view.ask.id} view={item.view} agent={item.by ?? agent} onAnswer={(input) => onAnswer(item.view.ask.id, input)} />;
   }
 }
 

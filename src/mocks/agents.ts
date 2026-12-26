@@ -75,6 +75,8 @@ const threads: ThreadSummary[] = [
   { id: 'thread-2', title: "Agent's own cloud", updatedAt: ago(3 * MIN), turns: 1, last: { id: 'job-2', status: 'waiting_approval', engine: 'codex', model: 'gpt-6.1-sol' }, place: HOME },
   { id: 't-peek', title: 'Peek tap feedback', updatedAt: ago(4 * MIN), turns: 2, last: { id: 'j-peek', status: 'running', engine: 'cursor-agent', model: 'auto' }, place: HOME, project: PHONE },
   { id: EXPLAIN_ID, title: 'Explain repository layout', updatedAt: ago(20 * MIN), turns: 1, last: { id: 'j-explain', status: 'succeeded', engine: 'copilot-cli', model: 'mai-code-2' }, place: TRELLIS },
+  { id: 't-board-build', parentId: FINISHED_ID, role: { id: 'role-builder', name: 'Builder' }, title: 'Snap columns one per swipe', updatedAt: ago(62 * MIN), turns: 2, last: { id: 'j-board-build', status: 'succeeded', engine: 'codex', model: 'gpt-5.5-codex' }, place: HOME },
+  { id: 't-board-review', parentId: FINISHED_ID, role: { id: 'role-reviewer', name: 'Reviewer' }, title: 'Review the column snap', updatedAt: ago(61 * MIN), turns: 1, last: { id: 'j-board-review', status: 'succeeded', engine: 'claude-code', model: 'claude-opus-5-5' }, place: HOME },
   { id: FINISHED_ID, title: 'Board columns swipe', updatedAt: ago(60 * MIN), turns: 1, last: { id: 'j-board', status: 'succeeded', engine: 'codex', model: 'gpt-6.1-sol' }, place: HOME, project: PHONE },
   { id: 't-settings', title: 'Settings grouped list', updatedAt: ago(3 * 60 * MIN), turns: 3, last: { id: 'j-settings', status: 'succeeded', engine: 'copilot-cli', model: 'mai-code-2' }, place: HOME, project: PHONE },
   { id: 't-sync', title: 'Retry calendar sync', updatedAt: ago(26 * 60 * MIN), turns: 1, last: { id: 'j-sync', status: 'failed', engine: 'claude-code', model: 'opus' }, place: TRELLIS },
@@ -199,7 +201,22 @@ const BOARD_FILES = [
 ];
 
 const finishedThread: ThreadDetail = {
-  thread: { id: FINISHED_ID, title: 'Board columns', place: HOME },
+  // A thread that led a team (mock roles in src/mocks/roles.ts): its roles' threads, the plan and their reports.
+  thread: { id: FINISHED_ID, title: 'Board columns', place: HOME, team: { on: true, roleIds: ['role-lead', 'role-builder', 'role-reviewer'] }, toolsOff: [] },
+  children: [
+    { id: 't-board-build', title: 'Snap columns one per swipe', role: { id: 'role-builder', name: 'Builder' }, agent: 'codex', model: 'gpt-5.5-codex', state: 'done', lastLine: 'Added useColumnSnap and a test.', round: 2, report: 'Columns snap one per swipe.' },
+    { id: 't-board-review', title: 'Review the column snap', role: { id: 'role-reviewer', name: 'Reviewer' }, agent: 'claude-code', model: 'claude-opus-5-5', state: 'done', lastLine: 'One important finding, fixed in round 2.', round: 1, report: 'Looks good after the fix.' },
+  ],
+  plan: [
+    { title: 'Snap columns one per swipe', roles: ['Builder'], status: 'done' },
+    { title: 'Review the change', roles: ['Reviewer'], status: 'done' },
+    { title: 'Screenshot the board', roles: [], status: 'done' },
+  ],
+  reports: [
+    { childId: 't-board-review', jobId: 'j-board-review', role: 'Reviewer', agent: 'claude-code', model: 'claude-opus-5-5', round: 1, outcome: 'succeeded', text: 'The snap works. The last column overshot on a fast fling; fixed by clamping the target index.', findings: [{ severity: 'important', text: 'Fast fling overshoots the last column', file: 'hooks/useColumnSnap.ts', line: 42 }, { severity: 'minor', text: 'Test name could say what it checks' }], at: ago(61 * MIN) },
+    { childId: 't-board-build', jobId: 'j-board-build', role: 'Builder', agent: 'codex', model: 'gpt-5.5-codex', round: 2, outcome: 'succeeded', text: 'Added `useColumnSnap` and a test. Clamped the target index after review.', findings: [], at: ago(62 * MIN) },
+  ],
+  teamAsks: [],
   turns: [
     turn({
       id: 'j-board',
@@ -401,7 +418,13 @@ function simpleThread(summary: ThreadSummary): ThreadDetail {
   const status = summary.last?.status ?? 'succeeded';
   const done = status === 'succeeded';
   return {
-    thread: { id: summary.id, title: summary.title, place: summary.place },
+    thread: {
+      id: summary.id,
+      title: summary.title,
+      place: summary.place,
+      // A role's thread of a team: its role, and the lead's thread it works for.
+      ...(summary.role ? { role: summary.role, parent: threads.find((row) => row.id === summary.parentId) ? { id: summary.parentId!, title: threads.find((row) => row.id === summary.parentId)!.title } : null } : {}),
+    },
     turns: [
       turn({
         id: summary.last?.id ?? `${summary.id}-turn`,

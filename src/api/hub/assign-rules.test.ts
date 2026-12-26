@@ -193,6 +193,12 @@ describe('Assign: the custom form', () => {
 });
 
 describe('New thread: the first message', () => {
+  it('carries the team picked for the thread', () => {
+    const body = threadTurnInput({ choice: { provider: 'codex', model: '', effort: 'default' }, deviceId: 'dev-home', folder: null, mode: 'review', profile: profile({}), team: { on: true, roleIds: ['role-lead', 'role-builder'] } }, 'Build it');
+    expect(body).toMatchObject({ team: { on: true, roleIds: ['role-lead', 'role-builder'] } });
+    expect(threadTurnInput({ choice: { provider: 'codex', model: '', effort: 'default' }, deviceId: 'dev-home', folder: null, mode: 'review', profile: profile({}) }, 'x')).not.toHaveProperty('team');
+  });
+
   it("sends the web Code tab's turn with the run profile's settings", () => {
     const row = profile({ sandbox: true, network: false, delivery: 'commit', maxMinutes: 30, instructions: ' Keep it short. ', toolsOff: ['google'] });
     const body = threadTurnInput({ choice: { provider: 'claude-code', model: 'claude-opus-5-5', effort: 'high', fast: true }, view: { efforts: ['low', 'medium', 'high'], defaultEffort: 'medium', contexts: [], fast: true }, deviceId: 'dev-home', folder: '/home/a/ensemble', mode: 'ask', profile: row }, 'Fix it');

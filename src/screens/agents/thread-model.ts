@@ -58,6 +58,8 @@ export function folderName(folder: string | null | undefined): string {
  * works when its group does not say (Pinned).
  */
 export function rowSubtitle(thread: ThreadSummary, withPlace = true): string {
+  // A role's thread of a team says which role it works as.
+  if (thread.role) return `${thread.role.name} · ${statusWords(thread.last?.status)}`;
   const where = thread.project?.name ?? folderName(thread.place.folder);
   return withPlace ? `${where} · ${statusWords(thread.last?.status)}` : statusWords(thread.last?.status);
 }
@@ -542,7 +544,8 @@ export type ChatItem =
   /** The files a turn changed, as one row (view only; the diff is for the computer or the web). */
   | { type: 'changes'; key: string; files: ChangedFile[]; added: number; removed: number; prUrl: string | null }
   | { type: 'ci'; key: string; text: string }
-  | { type: 'ask'; key: string; view: AskView };
+  /** `by`: a role of the thread's team asks (answered here as in the role's own thread). */
+  | { type: 'ask'; key: string; view: AskView; by?: string };
 
 /** The latest turn that changed files: the files it left beside its changes are shown after it. */
 export function changesTurn(turns: readonly Turn[]): Turn | null {
@@ -568,14 +571,16 @@ export function changesWords(files: readonly ChangedFile[]): { text: string; add
  * and its answer; how it ended if it did not finish; its changes, the files
  * it left and the checks. The thread's asks come last, above the composer.
  */
-export function chatItems(detail: { turns: readonly Turn[]; asks: readonly Ask[] }, run: Pick<TurnRun, 'steps'> | null | undefined, files: readonly TurnFile[] | undefined): ChatItem[] {
+export function chatItems(detail: { turns: readonly Turn[]; asks: readonly Ask[]; teamAsks?: readonly (Ask & { role: { name: string } })[] }, run: Pick<TurnRun, 'steps'> | null | undefined, files: readonly TurnFile[] | undefined): ChatItem[] {
   const items: ChatItem[] = [];
   const last = detail.turns.at(-1);
   const withFiles = changesTurn(detail.turns);
   for (const turn of detail.turns) {
     const live = isLive(turn.status);
     const latest = turn === last;
-    items.push({ type: 'me', key: `${turn.id}:me`, text: askedText(turn.instructions), pending: turn.id.startsWith('local-') });
+    // A turn Ensemble started for the lead with its roles' reports is not a message you sent.
+    if (turn.wake) items.push({ type: 'note', key: `${turn.id}:wake`, text: "Woken by the team: the roles finished their steps, and the lead goes on with their reports.", tone: 'muted' });
+    else items.push({ type: 'me', key: `${turn.id}:me`, text: askedText(turn.instructions), pending: turn.id.startsWith('local-') });
     const summary = cleanReply(turn.summary ?? '');
     if (latest && live && run?.steps.length) {
       // Working: each run of steps as its row, between the messages written so far.
@@ -617,5 +622,6 @@ export function chatItems(detail: { turns: readonly Turn[]; asks: readonly Ask[]
     }
   }
   for (const ask of detail.asks) if (ask.canAnswer) items.push({ type: 'ask', key: `ask:${ask.id}`, view: askView(ask) });
+  for (const ask of detail.teamAsks ?? []) if (ask.canAnswer) items.push({ type: 'ask', key: `ask:${ask.id}`, view: askView(ask), by: ask.role.name });
   return items;
 }
