@@ -21,7 +21,7 @@ Endpoint details and server changes (S1–S5): [SYSTEM_DESIGN.md](SYSTEM_DESIGN.
 | Sign-in | A 540 pt column, centred | |
 | Menus and pickers the app draws (the + menus, sort and filter, model and computer pickers, Insert a block, Node's message actions) | A popover under the control that opened it, no Cancel (a tap outside closes it) | |
 | The rename card and Node's Search | A form sheet's width, centred | |
-| Create, New thread, Assign | iPad: a page sheet. Android tablet: a card at most 680 dp wide over the dimmed screen, above the keyboard while it is up | |
+| Create, New thread, Assign, and full-screen sheets (Labels, folders, traces) | iPad: a page sheet. Android tablet: a card at most 680 dp wide over the dimmed screen, above the keyboard while it is up | |
 
 ## Today
 

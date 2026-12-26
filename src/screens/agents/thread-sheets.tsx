@@ -1,10 +1,10 @@
 import { useMemo } from 'react';
-import { Modal, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { View } from 'react-native';
 
 import { useTurnRun, type ChangedFile, type Turn } from '@/api/hub/threads';
 import { AppText } from '@/components/app-text';
 import { GlassButton } from '@/components/glass-button';
+import { SheetModal, useSheetModalInsets } from '@/components/sheet-modal';
 import { shortPath, traceRows, type TraceRowView, type TraceStep } from '@/components/trace-model';
 import { TraceSheet } from '@/components/trace-sheet';
 import { colors, space } from '@/theme';
@@ -74,9 +74,9 @@ export function ChangesSheet({ files, visible, onClose }: { files: readonly Chan
  * the thread (opened from its ••• menu).
  */
 export function TerminalSheet({ visible, turn, folder, deviceId, live, onClose }: { visible: boolean; turn: Turn | null; folder: string | null; deviceId: string | null; live: boolean; onClose: () => void }) {
-  const insets = useSafeAreaInsets();
+  const insets = useSheetModalInsets();
   return (
-    <Modal visible={visible && turn !== null} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+    <SheetModal visible={visible && turn !== null} onRequestClose={onClose} background={colors.bg}>
       {/* Android shows this full screen, edge to edge: start below the status bar. */}
       <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: process.env.EXPO_OS === 'android' ? insets.top : 0 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingTop: space.lg, paddingBottom: space.md }}>
@@ -88,6 +88,6 @@ export function TerminalSheet({ visible, turn, folder, deviceId, live, onClose }
         </View>
         {turn ? <TerminalView turn={turn} folder={folder} deviceId={deviceId ?? turn.deviceId} live={live} visible={visible} bottomInset={insets.bottom} /> : null}
       </View>
-    </Modal>
+    </SheetModal>
   );
 }
