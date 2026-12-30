@@ -48,3 +48,46 @@ export function GlassButton({ icon, onPress, label, disabled = false, selected }
     </GlassSurface>
   );
 }
+
+export type GlassGroupItem = Omit<Props, 'disabled'> & { disabled?: boolean };
+
+/**
+ * Two or three of a screen's buttons in one glass capsule, 44 pt tall, each
+ * button a 44 pt square in it (search and New thread on Agents home): one
+ * calm shape at the top right instead of a row of separate circles. Each keeps
+ * its own label, haptic, pressed state and popover anchor.
+ */
+export function GlassButtonGroup({ items }: { items: GlassGroupItem[] }) {
+  return (
+    <GlassSurface interactive style={{ height: size.iconButton, borderRadius: size.iconButton / 2, flexDirection: 'row', paddingHorizontal: 2 }}>
+      {items.map((item) => (
+        <GroupButton key={item.label} {...item} />
+      ))}
+    </GlassSurface>
+  );
+}
+
+function GroupButton({ icon, onPress, label, disabled = false, selected }: GlassGroupItem) {
+  const ref = useRef<ComponentRef<typeof Pressable>>(null);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={disabled || selected !== undefined ? { disabled, ...(selected !== undefined ? { selected } : {}) } : undefined}
+      disabled={disabled}
+      hitSlop={{ top: 6, bottom: 6 }}
+      ref={ref}
+      onPressIn={(event) => {
+        noteTouch(event);
+        ref.current?.measureInWindow((x, y, width, height) => noteAnchor({ x, y, width, height }));
+      }}
+      onPress={() => {
+        haptics.tap();
+        onPress?.();
+      }}
+      android_ripple={roundRipple}
+      style={(state) => [{ width: size.iconButton - 2, height: size.iconButton, alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.35 : 1 }, pressFeedback(state)]}>
+      <Icon name={icon} size={20} color={selected ? colors.blue : colors.tx} />
+    </Pressable>
+  );
+}
