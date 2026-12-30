@@ -1,10 +1,11 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
-import Animated, { Easing, interpolateColor, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import ReanimatedSwipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
+import Animated, { Easing, interpolate, interpolateColor, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 
 import type { ThreadSummary } from '@/api/hub/threads';
 import { AppText } from '@/components/app-text';
-import { Icon } from '@/components/icon';
+import { Icon, type IconName } from '@/components/icon';
 import { colors, radius, space, type } from '@/theme';
 import { haptics } from '@/utils/haptics';
 import { relativeTime } from '@/utils/relative-time';
@@ -110,7 +111,8 @@ export function ThreadRow({
           gap: child ? 10 : 12,
           paddingLeft: child ? 14 + 30 : 14,
           paddingRight: 14,
-          backgroundColor: selected ? colors.s3 : pressed ? colors.s2 : 'transparent',
+          // Opaque, the card's own colour: a swipe slides the row over its actions, which must not show through.
+          backgroundColor: selected ? colors.s3 : pressed ? colors.s2 : colors.s1,
         })}>
         {child ? (
           <View style={{ position: 'absolute', left: 14 + 21, top: 0, bottom: '50%', width: 9, borderLeftWidth: 1.5, borderBottomWidth: 1.5, borderBottomLeftRadius: 8, borderColor: colors.s3 }} />
@@ -132,6 +134,61 @@ export function ThreadRow({
         </View>
       </Pressable>
     </Arrival>
+  );
+}
+
+/** One action under a row, shown by a swipe: Pin from the left, Delete or Stop from the right. */
+export type SwipeAction = { label: string; icon: IconName; tone: 'blue' | 'red' | 'muted'; onPress: () => void };
+
+/** How wide an action is under the row. */
+const ACTION_WIDTH = 84;
+
+/**
+ * A row that swipes, as Mail's and Messages' do. Pull it right for its left
+ * action (Pin), left for its right action (Delete, or Stop while the agent
+ * works). It ticks the moment it has gone far enough to stay open, and the
+ * action's icon grows in as it shows. Tap the action to do it, or swipe back.
+ * The long-press menu still has every action, and VoiceOver uses that.
+ */
+export function SwipeRow({ left, right, children }: { left?: SwipeAction; right?: SwipeAction; children: ReactNode }) {
+  const swipe = useRef<SwipeableMethods>(null);
+  const close = () => swipe.current?.close();
+  return (
+    <ReanimatedSwipeable
+      ref={swipe}
+      friction={1.4}
+      leftThreshold={ACTION_WIDTH * 0.55}
+      rightThreshold={ACTION_WIDTH * 0.55}
+      overshootLeft={false}
+      overshootRight={false}
+      onSwipeableWillOpen={() => haptics.tick()}
+      renderLeftActions={left ? (progress) => <SwipeButton action={left} progress={progress} onDone={close} /> : undefined}
+      renderRightActions={right ? (progress) => <SwipeButton action={right} progress={progress} onDone={close} /> : undefined}>
+      {children}
+    </ReanimatedSwipeable>
+  );
+}
+
+const SWIPE_TONES = { blue: colors.blue, red: colors.red, muted: colors.s3 } as const;
+
+function SwipeButton({ action, progress, onDone }: { action: SwipeAction; progress: SharedValue<number>; onDone: () => void }) {
+  const grow = useAnimatedStyle(() => ({ opacity: interpolate(progress.get(), [0, 0.6, 1], [0, 0.8, 1]), transform: [{ scale: interpolate(progress.get(), [0, 1], [0.6, 1], 'clamp') }] }));
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={action.label}
+      onPress={() => {
+        onDone();
+        action.onPress();
+      }}
+      style={({ pressed }) => ({ width: ACTION_WIDTH, alignItems: 'center', justifyContent: 'center', backgroundColor: SWIPE_TONES[action.tone], opacity: pressed ? 0.75 : 1 })}>
+      <Animated.View style={[{ alignItems: 'center', gap: 4 }, grow]}>
+        <Icon name={action.icon} size={20} color={action.tone === 'muted' ? colors.tx : colors.onTint} />
+        <AppText variant="caption" style={{ color: action.tone === 'muted' ? colors.tx : colors.onTint, fontWeight: '600' }}>
+          {action.label}
+        </AppText>
+      </Animated.View>
+    </Pressable>
   );
 }
 

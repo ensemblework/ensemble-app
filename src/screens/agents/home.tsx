@@ -18,6 +18,7 @@ import { withHaptic } from '@/components/haptic-press';
 import { Icon } from '@/components/icon';
 import { ListRow } from '@/components/list-row';
 import { LoadingRows } from '@/components/loading-skeleton';
+import { refreshFailed } from '@/components/pull-refresh';
 import { closeOpenDetail, hrefPath, TabRootHeader, useColumnActionsInTitle, useInSidebar, useOpenDetail, useSidebarSelection } from '@/components/split-view';
 import { useAboveTabBar } from '@/components/tab-bar-inset';
 import { useSheetState } from '@/components/use-sheet-state';
@@ -27,7 +28,7 @@ import { haptics } from '@/utils/haptics';
 import { AgentMark } from './agent-mark';
 import { chosenComputer, useComputerChoice } from './computer-store';
 import { useFreshThreads } from './fresh-threads';
-import { BinRow, CARD_LINE_INSET, CardCell, FilterPills, GroupHeader, ShowMoreRow, ThreadRow, UndoBar, type CardPos, type HomeView } from './home-rows';
+import { BinRow, CARD_LINE_INSET, CardCell, FilterPills, GroupHeader, ShowMoreRow, SwipeRow, ThreadRow, UndoBar, type CardPos, type HomeView } from './home-rows';
 import { PickerSheet } from './picker-sheet';
 import { usePinnedThreads } from './pinned-threads';
 import { RenameSheet } from './rename-sheet';
@@ -277,8 +278,8 @@ export function AgentsHomeScreen() {
     });
   }
 
-  function onThreadAction(key: string) {
-    const thread = actionsFor;
+  function onThreadAction(key: string, from?: ThreadSummary) {
+    const thread = from ?? actionsFor;
     if (!thread) return;
     if (key === 'open') openDetail(threadHref(thread.id));
     if (key === 'rename') setTimeout(() => renaming.open(thread), MODAL_SWAP_MS);
@@ -293,7 +294,10 @@ export function AgentsHomeScreen() {
 
   function pull() {
     setPulling(true);
-    void Promise.allSettled([threads.refetch(), decisions.refetch(), devices.refetch(), ...(view === 'bin' ? [bin.refetch()] : [])]).finally(() => setPulling(false));
+    haptics.tick();
+    void Promise.allSettled([threads.refetch(), decisions.refetch(), devices.refetch(), ...(view === 'bin' ? [bin.refetch()] : [])])
+      .then((results) => (refreshFailed(results) ? haptics.error() : haptics.select()))
+      .finally(() => setPulling(false));
   }
 
   const loading = view === 'bin' ? bin.isPending : threads.isPending && !threads.data;
@@ -364,8 +368,29 @@ export function AgentsHomeScreen() {
             onCard
           />
         );
-      case 'thread':
+      case 'thread': {
+        const thread = item.thread;
+        const pinned = pinnedIds.includes(thread.id);
+        const working = isLive(thread.last?.status);
         return (
+          <SwipeRow
+            left={{
+              label: pinned ? 'Unpin' : 'Pin',
+              icon: pinned ? 'unpin' : 'pin',
+              tone: 'blue',
+              onPress: () => {
+                haptics.select();
+                togglePin(thread.id);
+              },
+            }}
+            // The web refuses to delete a thread while its agent works: there the swipe stops it instead.
+            right={
+              working && thread.last
+                ? { label: 'Stop', icon: 'stop', tone: 'muted', onPress: () => onThreadAction('stop', thread) }
+                : working
+                  ? undefined
+                  : { label: 'Delete', icon: 'trash', tone: 'red', onPress: () => deleteThread(thread) }
+            }>
           <ThreadRow
             thread={item.thread}
             unread={item.unread}
@@ -375,7 +400,9 @@ export function AgentsHomeScreen() {
             onPress={() => openDetail(threadHref(item.thread.id))}
             onLongPress={() => actions.open(item.thread)}
           />
+          </SwipeRow>
         );
+      }
       case 'more':
         return <ShowMoreRow count={item.count} onPress={() => setExpanded((prev) => new Set(prev).add(item.group))} />;
       case 'bin':
@@ -477,7 +504,7 @@ export function AgentsHomeScreen() {
         onPick={pick}
         onClose={() => setPicking(false)}
       />
-      <PickerSheet visible={actions.visible} title={actionsFor?.title ?? 'Thread'} options={actionOptions} onPick={onThreadAction} onClose={actions.close} />
+      <PickerSheet visible={actions.visible} title={actionsFor?.title ?? 'Thread'} options={actionOptions} onPick={(key) => onThreadAction(key)} onClose={actions.close} />
       <PickerSheet
         visible={moving.visible}
         title="Move to a project"

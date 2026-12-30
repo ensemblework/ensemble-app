@@ -7,6 +7,7 @@ import { useNodeDirectory } from '@/api/node/nodes';
 import { AppText } from '@/components/app-text';
 import { Icon } from '@/components/icon';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
+import { usePullRefresh } from '@/components/pull-refresh';
 import { ActionMenu, type MenuItem } from '@/screens/node-create/action-menu';
 import { TextField } from '@/screens/node-create/ui';
 import { colors, radius, space } from '@/theme';
@@ -51,8 +52,10 @@ export function NodeMemoryScreen({ nodeId }: { nodeId: string }) {
     add.mutate(words, { onSuccess: () => setText(''), onError: (failure) => showError("Couldn't add it", failure) });
   };
 
+  // Pull to refresh: a tick as the pull goes far enough, a softer one when it is in (only the pull spins).
+  const pull = usePullRefresh(() => memories.refetch());
   return (
-    <ProfilePage title="Memory" refreshControl={<RefreshControl refreshing={memories.isRefetching} onRefresh={() => void memories.refetch()} tintColor={colors.mu} />}>
+    <ProfilePage title="Memory" refreshControl={<RefreshControl {...pull} />}>
       <AppText variant="note" style={{ marginHorizontal: 4, marginTop: space.xs, marginBottom: space.lg }}>
         {`What ${name} remembers between chats. Pinned ones first.`}
       </AppText>

@@ -96,6 +96,15 @@ export function ThreadScreen() {
   const last = serverTurns.at(-1);
   const live = isLive(last?.status);
   const run = useTurnRun(live ? last?.runId : null, live && focused);
+  // The agent finishes while you watch: a success tap when it is done, an error buzz when it failed. Once a turn.
+  const watching = useRef<{ id: string; live: boolean } | null>(null);
+  useEffect(() => {
+    const was = watching.current;
+    watching.current = last ? { id: last.id, live } : null;
+    if (!focused || !last || !was || was.id !== last.id || !was.live || live) return;
+    if (last.status === 'succeeded') haptics.success();
+    else if (last.status === 'failed') haptics.error();
+  }, [last, live, focused]);
   const withFiles = changesTurn(serverTurns);
   const files = useTurnFiles(withFiles && !isLive(withFiles.status) ? withFiles.id : null);
   const showTerminal = usePhoneSettings((s) => s.showTerminalInThreads);
@@ -160,6 +169,12 @@ export function ThreadScreen() {
   const engine = last?.provider ?? turns.at(-1)?.provider ?? null;
   const agent = engineLabel(engine);
   const asking = (detail?.asks ?? []).some((ask) => ask.canAnswer);
+  // The agent stops to ask you something while you watch: one warning tap, so you look up.
+  const wasAsking = useRef(asking);
+  useEffect(() => {
+    if (asking && !wasAsking.current && focused) haptics.warning();
+    wasAsking.current = asking;
+  }, [asking, focused]);
   const lastWithPr = [...serverTurns].reverse().find((turn) => pullRequestUrl(turn));
   const prUrl = lastWithPr ? pullRequestUrl(lastWithPr) : null;
   const title = detail?.thread.title ?? 'Thread';
