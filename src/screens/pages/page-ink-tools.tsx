@@ -359,9 +359,10 @@ export function PageInkRow({ state, mode, layout, vertical = false, paletteOpen,
             }}
           />
         ) : null}
+        {/* Sliders, not •••: on an iPad the bar's home is under the header's More, and two ••• there read as one menu twice. */}
         <ActionMenu label="More drawing options" groups={menu}>
           <View style={{ width: w, height: TARGET, alignItems: 'center', justifyContent: 'center' }}>
-            <Icon name="more" size={20} color={colors.tx2} />
+            <Icon name="drawingOptions" size={20} color={colors.tx2} />
           </View>
         </ActionMenu>
       </View>

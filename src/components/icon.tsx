@@ -107,6 +107,7 @@ import Settings from 'lucide-react-native/icons/settings';
 import Share from 'lucide-react-native/icons/share';
 import ShieldCheck from 'lucide-react-native/icons/shield-check';
 import Smartphone from 'lucide-react-native/icons/smartphone';
+import SlidersHorizontal from 'lucide-react-native/icons/sliders-horizontal';
 import SmilePlus from 'lucide-react-native/icons/smile-plus';
 import Square from 'lucide-react-native/icons/square';
 import SquareCheck from 'lucide-react-native/icons/square-check';
@@ -183,6 +184,7 @@ const ICONS = {
   lock: { lu: Lock, sf: 'lock', md: 'lock-outline' },
   mic: { lu: Mic, sf: 'mic', md: 'mic-none' },
   more: { lu: Ellipsis, sf: 'ellipsis', md: 'more-horiz' },
+  drawingOptions: { lu: SlidersHorizontal, sf: 'slider.horizontal.3', md: 'tune' }, // the pen bar's More drawing options: on an iPad it sits under the header's More, so it is not a second •••
   search: { lu: Search, sf: 'magnifyingglass', md: 'search' },
   send: { lu: ArrowUp, sf: 'arrow.up', md: 'arrow-upward' },
   settings: { lu: Settings, sf: 'gearshape', md: 'settings' },
