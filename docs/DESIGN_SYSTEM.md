@@ -58,7 +58,7 @@ Type scale (`type` in `src/theme/typography.ts`, used through `<AppText variant=
 | Area | Follows | Signature pieces |
 | --- | --- | --- |
 | Node and Crew | Grok Bot iPhone app | Floating glass round buttons, floating header capsule (avatar + name + @handle), rounded bubbles (peach for you), file chips, capsule composer with + / mic / orange send, search as a round button in the top bar (the owner moved it from the mockup's floating capsule) |
-| Agents | Cursor (list), Orca (grouped lists, new-thread sheet, glance cards), the web Code tab (projects and folders, Bin), and the Claude and ChatGPT iPhone apps (everything in the chat: replies on the whole canvas, trace rows and the trace sheet) | Minimal rows with the agent's logo + status dot, Allow card, replies on the whole canvas (no bubble) with one short trace row per run of thinking and tool calls ("Worked for 2m 38s ›") |
+| Agents | Cursor (list), Orca (grouped lists, new-thread sheet, glance cards), the web Code tab (projects and folders, Bin), and the Claude and ChatGPT iPhone apps (everything in the chat: replies on the whole canvas, trace rows and the trace sheet) | Rows with the agent's logo + status dot, each group's rows on one raised card (`CardCell`: `s1`, a hairline from the text's edge between rows, Needs you's card edged in amber), search and New thread in one glass capsule (`GlassButtonGroup`), Allow card, replies on the whole canvas (no bubble) with one short trace row per run of thinking and tool calls ("Worked for 2m 38s ›") |
 | Pages & Boards | Notion iOS app | Page tree with monochrome line icons, property rows, one board column per swipe |
 | Today, More, Settings | Ensemble web, laid out for a phone | Glance chips, amber banner, grouped lists |
 
@@ -71,6 +71,7 @@ Built (in `src/components/`):
 | `AppText` | `app-text.tsx` | Text with a type variant |
 | `Icon` | `icon.tsx` | One Lucide icon on every platform ("Icons" below). The map holds every icon the app draws, grouped by area, each with an SF Symbol and a Material name for native menus; add a missing one at the end of your area's group |
 | `GlassSurface` | `glass-surface.tsx` | Liquid glass on iOS 26, blur on older iOS, translucent fill on Android |
+| `GlassButtonGroup` | `glass-button.tsx` | Two or three header buttons in one 44 pt glass capsule (Agents home: search and New thread), each with its own label, haptic and popover anchor |
 | `GlassButton` | `glass-button.tsx` | 44 pt round glass icon button with haptics. Dims while held; on Android it also ripples inside its circle |
 | `Avatar` | `avatar.tsx` | A person: their Ensemble picture (`avatar` id, drawn by `PersonaAvatar`, `persona-avatar.tsx`), else their initials on orange ("AS", Ensemble's rule in `src/utils/person-avatar.ts`); or an agent (`kind="agent"`), which draws the agent's real logo through `AgentLogo` (never letters; `routine` is the routine mark, Repeat). Optional status dot |
 | `AccountButton` | `account-button.tsx` | The signed-in person's avatar at the top left of each tab's own screen (`useMe()`); opens the account sheet. The tab stacks put it there (`tabStackScreenOptions`); a deeper screen has the native back button instead |

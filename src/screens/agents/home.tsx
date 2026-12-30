@@ -13,7 +13,7 @@ import { useAgentProjects, useDeleteThread, useMoveThread, usePurgeThread, useRe
 import { AppText } from '@/components/app-text';
 import { AgentLogo } from '@/components/agent-logo';
 import { ErrorState } from '@/components/error-state';
-import { GlassButton } from '@/components/glass-button';
+import { GlassButtonGroup } from '@/components/glass-button';
 import { withHaptic } from '@/components/haptic-press';
 import { Icon } from '@/components/icon';
 import { ListRow } from '@/components/list-row';
@@ -27,7 +27,7 @@ import { haptics } from '@/utils/haptics';
 import { AgentMark } from './agent-mark';
 import { chosenComputer, useComputerChoice } from './computer-store';
 import { useFreshThreads } from './fresh-threads';
-import { BinRow, FilterPills, GroupHeader, ShowMoreRow, ThreadRow, UndoBar, type HomeView } from './home-rows';
+import { BinRow, CARD_LINE_INSET, CardCell, FilterPills, GroupHeader, ShowMoreRow, ThreadRow, UndoBar, type CardPos, type HomeView } from './home-rows';
 import { PickerSheet } from './picker-sheet';
 import { usePinnedThreads } from './pinned-threads';
 import { RenameSheet } from './rename-sheet';
@@ -49,14 +49,35 @@ import { GROUP_PREVIEW, homeGroups, type NeedsYouItem } from './thread-model';
  * applied from its row, as in Needs me.
  */
 
-type Item =
+/** A row on its group's card: where it sits, and the card's edge (amber for Needs you). */
+type Card = { pos: CardPos; tone: 'amber' | 'muted' };
+
+type Item = (
   | { type: 'section'; key: string; title: string; count: number; tone: 'amber' | 'muted'; detail?: string | null; icon?: 'folder' | 'pin' | 'files' | null; onPress?: () => void }
   | { type: 'need'; key: string; item: NeedsYouItem }
   | { type: 'apply'; key: string; item: ApplyItem }
   | { type: 'thread'; key: string; thread: ThreadSummary; unread: boolean; withPlace: boolean; child: boolean }
   | { type: 'more'; key: string; group: string; count: number }
   | { type: 'bin'; key: string; thread: ThreadSummary }
-  | { type: 'empty'; key: string; text: string };
+  | { type: 'empty'; key: string; text: string }
+) & { card?: Card };
+
+/** The rows that sit on a card. Section headers and the empty line stay on the black. */
+const ON_CARD: ReadonlySet<Item['type']> = new Set(['need', 'apply', 'thread', 'more', 'bin']);
+
+/** Marks each run of card rows (a group) with where each row sits, so the rows draw one card between them. */
+function withCards(list: Item[]): Item[] {
+  return list.map((item, index) => {
+    if (!ON_CARD.has(item.type)) return item;
+    const before = list[index - 1];
+    const after = list[index + 1];
+    const first = !before || !ON_CARD.has(before.type);
+    const last = !after || !ON_CARD.has(after.type);
+    const pos: CardPos = first && last ? 'only' : first ? 'first' : last ? 'last' : 'middle';
+    const tone = item.type === 'need' || item.type === 'apply' ? 'amber' : 'muted';
+    return { ...item, card: { pos, tone } };
+  });
+}
 
 /** How long Undo stays after a delete. */
 const UNDO_MS = 5000;
@@ -157,7 +178,7 @@ export function AgentsHomeScreen() {
       const rows = (bin.data ?? []).filter((thread) => !q || thread.title.toLowerCase().includes(q));
       for (const thread of rows) list.push({ type: 'bin', key: `bin-${thread.id}`, thread });
       if (!rows.length && bin.data) list.push({ type: 'empty', key: 'empty', text: q ? 'Nothing in the Bin matches that.' : 'The Bin is empty. Deleted threads stay here for 7 days.' });
-      return list;
+      return withCards(list);
     }
     const needs = groups.needsYou.length + toApply.length;
     if (needs) {
@@ -189,7 +210,7 @@ export function AgentsHomeScreen() {
             : `No threads yet. Ask an agent below to start one${computer ? ` on ${computer.name}` : ''}.`;
       list.push({ type: 'empty', key: 'empty', text });
     }
-    return list;
+    return withCards(list);
   }, [view, bin.data, query, groups, toApply, expanded, unread, threads.data, computer]);
 
   function openAsk(item: NeedsYouItem) {
@@ -291,18 +312,20 @@ export function AgentsHomeScreen() {
     : [];
 
   const headerActions = () => (
-    <View style={{ flexDirection: 'row', gap: 10 }}>
-      <GlassButton
-        icon="search"
-        label={searching ? 'Close search' : 'Search threads'}
-        selected={searching}
-        onPress={() => {
-          setSearching((on) => !on);
-          setQuery('');
-        }}
-      />
-      <GlassButton icon="add" label="New thread" onPress={() => router.push('/new-thread')} />
-    </View>
+    <GlassButtonGroup
+      items={[
+        {
+          icon: 'search',
+          label: searching ? 'Close search' : 'Search threads',
+          selected: searching,
+          onPress: () => {
+            setSearching((on) => !on);
+            setQuery('');
+          },
+        },
+        { icon: 'add', label: 'New thread', onPress: () => router.push('/new-thread') },
+      ]}
+    />
   );
   const capsule = (
     <ComputerCapsule name={computer?.name ?? (devices.isError ? 'No computer' : devices.isPending ? 'Computers' : 'Pair a computer')} online={computer?.online ?? false} onPress={() => setPicking(true)} />
@@ -318,11 +341,12 @@ export function AgentsHomeScreen() {
             title={item.item.title}
             subtitle={item.item.subtitle}
             subtitleTone="amber"
-            leading={<AgentMark engine={item.item.engine} size={50} status="needs-you" />}
+            leading={<AgentMark engine={item.item.engine} size={44} status="needs-you" />}
             actionLabel={item.item.action}
             actionTone={item.item.action === 'Allow' ? 'light' : 'dark'}
             onAction={() => (item.item.action === 'Allow' ? allow(item.item) : openAsk(item.item))}
             onPress={() => openAsk(item.item)}
+            onCard
           />
         );
       case 'apply':
@@ -331,12 +355,13 @@ export function AgentsHomeScreen() {
             title={item.item.title}
             subtitle={applySummary(item.item)}
             subtitleTone="amber"
-            leading={<AgentLogo engine={null} kind="routine" size={50} status="needs-you" />}
+            leading={<AgentLogo engine={null} kind="routine" size={44} status="needs-you" />}
             actionLabel="Apply"
             actionTone="dark"
             // It leaves the list at once and comes back if Apply fails (useApply).
             onAction={() => apply.mutate(item.item, { onError: (error) => Alert.alert("Couldn't apply it", error.message) })}
             onPress={() => router.push('/needs-me')}
+            onCard
           />
         );
       case 'thread':
@@ -412,7 +437,18 @@ export function AgentsHomeScreen() {
             ) : null}
           </View>
         }
-        renderItem={({ item }) => <RowsFade fade={rowsFade}>{renderRow(item)}</RowsFade>}
+        renderItem={({ item }) => (
+          <RowsFade fade={rowsFade}>
+            {item.card ? (
+              <CardCell pos={item.card.pos} tone={item.card.tone} lineInset={CARD_LINE_INSET}>
+                {/* A Needs you row keeps its own padding: inset it to the card's. */}
+                {item.type === 'need' || item.type === 'apply' ? <View style={{ paddingHorizontal: 10 }}>{renderRow(item)}</View> : renderRow(item)}
+              </CardCell>
+            ) : (
+              renderRow(item)
+            )}
+          </RowsFade>
+        )}
       />
       {/* Just above the tab bar (see useAboveTabBar for why the inset already holds the bar on iOS).
           Not in the column beside a thread on an iPad: the thread has its own composer, and + opens New thread. */}
