@@ -21,6 +21,7 @@ import { EffortField, EffortSheet, hasTuning } from '@/components/effort-picker'
 import { FolderBrowserSheet } from '@/components/folder-browser';
 import { Icon } from '@/components/icon';
 import { ModelField, ModelPickerSheet } from '@/components/model-picker';
+import { pressFeedback } from '@/components/press-feedback';
 import { SegmentedControl } from '@/components/segmented-control';
 import { openInTab } from '@/components/split-view';
 import { colors, radius, space, type } from '@/theme';
@@ -214,7 +215,7 @@ export function NewThreadScreen() {
                   setPicker('computer');
                 }}
                 hitSlop={6}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start' }}>
+                style={(state) => [{ flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start' }, pressFeedback(state)]}>
                 <AppText variant="rowPreview">Start an agent on {computer.name}.</AppText>
                 <Icon name="chevronDown" size={12} color={colors.mu} />
               </Pressable>
@@ -227,7 +228,7 @@ export function NewThreadScreen() {
             accessibilityLabel="Close"
             onPress={() => goBackOr('/agents')}
             hitSlop={8}
-            style={{ width: 36, height: 36, borderRadius: radius.capsule, backgroundColor: colors.s2, borderWidth: 1, borderColor: colors.glassLine, alignItems: 'center', justifyContent: 'center' }}>
+            style={(state) => [{ width: 36, height: 36, borderRadius: radius.capsule, backgroundColor: colors.s2, borderWidth: 1, borderColor: colors.glassLine, alignItems: 'center', justifyContent: 'center' }, pressFeedback(state)]}>
             <Icon name="close" size={16} />
           </Pressable>
         </View>
@@ -257,7 +258,7 @@ export function NewThreadScreen() {
                       haptics.tap();
                       setImages((prev) => prev.filter((row) => row.uri !== image.uri));
                     }}
-                    style={{ position: 'absolute', top: 3, right: 3, width: 18, height: 18, borderRadius: radius.capsule, backgroundColor: colors.dim, alignItems: 'center', justifyContent: 'center' }}>
+                    style={(state) => [{ position: 'absolute', top: 3, right: 3, width: 18, height: 18, borderRadius: radius.capsule, backgroundColor: colors.dim, alignItems: 'center', justifyContent: 'center' }, pressFeedback(state)]}>
                     <Icon name="close" size={10} color={colors.tx} />
                   </Pressable>
                 </View>
@@ -271,7 +272,7 @@ export function NewThreadScreen() {
                     haptics.tap();
                     void addImages();
                   }}
-                  style={{ width: 32, height: 32, borderRadius: radius.capsule, backgroundColor: colors.s2, alignItems: 'center', justifyContent: 'center' }}>
+                  style={(state) => [{ width: 32, height: 32, borderRadius: radius.capsule, backgroundColor: colors.s2, alignItems: 'center', justifyContent: 'center' }, pressFeedback(state)]}>
                   <Icon name="add" size={16} color={colors.tx2} />
                 </Pressable>
               ) : null}
@@ -282,7 +283,7 @@ export function NewThreadScreen() {
                 accessibilityState={{ disabled: !canStart, busy: start.isPending }}
                 disabled={!canStart}
                 onPress={send}
-                style={{ width: 38, height: 38, borderRadius: radius.capsule, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center', opacity: canStart || start.isPending ? 1 : 0.55 }}>
+                style={(state) => [{ width: 38, height: 38, borderRadius: radius.capsule, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center', opacity: canStart || start.isPending ? 1 : 0.55 }, pressFeedback(state)]}>
                 {start.isPending ? <ActivityIndicator color={colors.bg} /> : <Icon name="send" size={18} color={colors.bg} />}
               </Pressable>
             </View>
@@ -300,7 +301,7 @@ export function NewThreadScreen() {
                     accessibilityRole="radio"
                     accessibilityState={{ checked: on }}
                     onPress={() => !on && applyProfile(row)}
-                    style={{ minHeight: 36, justifyContent: 'center', paddingHorizontal: 14, borderRadius: radius.capsule, backgroundColor: on ? colors.segmentOn : colors.s1, borderWidth: 1, borderColor: on ? colors.glassLine : colors.line }}>
+                    style={(state) => [{ minHeight: 36, justifyContent: 'center', paddingHorizontal: 14, borderRadius: radius.capsule, backgroundColor: on ? colors.segmentOn : colors.s1, borderWidth: 1, borderColor: on ? colors.glassLine : colors.line }, pressFeedback(state)]}>
                     <AppText variant="filterLabel" style={{ color: on ? colors.tx : colors.tx2 }}>
                       {row.name}
                     </AppText>
@@ -377,7 +378,7 @@ export function NewThreadScreen() {
           accessibilityState={{ disabled: !canStart, busy: start.isPending }}
           disabled={!canStart}
           onPress={send}
-          style={{ height: 54, borderRadius: radius.capsule, backgroundColor: colors.buttonLight, alignItems: 'center', justifyContent: 'center', opacity: canStart || start.isPending ? 1 : 0.5 }}>
+          style={(state) => [{ height: 54, borderRadius: radius.capsule, backgroundColor: colors.buttonLight, alignItems: 'center', justifyContent: 'center', opacity: canStart || start.isPending ? 1 : 0.5 }, pressFeedback(state)]}>
           <AppText variant="headline" style={{ color: colors.buttonLightText }}>
             {start.isPending ? 'Starting…' : 'Start thread'}
           </AppText>
@@ -468,7 +469,7 @@ function SelectRow({ label, detail, leading, onPress, disabled }: { label: strin
         haptics.tap();
         onPress();
       }}
-      style={{ height: 50, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, borderRadius: radius.field, backgroundColor: colors.s1, borderWidth: 1, borderColor: colors.line, opacity: disabled ? 0.6 : 1 }}>
+      style={(state) => [{ height: 50, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, borderRadius: radius.field, backgroundColor: colors.s1, borderWidth: 1, borderColor: colors.line, opacity: disabled ? 0.6 : 1 }, pressFeedback(state)]}>
       {leading}
       <AppText variant="field" numberOfLines={1} style={{ flexShrink: 1 }}>
         {label}

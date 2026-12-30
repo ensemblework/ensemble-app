@@ -10,6 +10,7 @@ import { AppText } from '@/components/app-text';
 import { Avatar } from '@/components/avatar';
 import { Icon } from '@/components/icon';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
+import { pressFeedback } from '@/components/press-feedback';
 import { SectionHeader } from '@/components/section-header';
 import { openInTab } from '@/components/split-view';
 import { ErrorText } from '@/screens/needs-me/cards';
@@ -155,7 +156,7 @@ export function AgentsAtWorkSection({ waiting }: { waiting: number }) {
               haptics.tap();
               void work.refetch();
             }}
-            style={{ minHeight: 44, justifyContent: 'center' }}>
+            style={(state) => [{ minHeight: 44, justifyContent: 'center' }, pressFeedback(state)]}>
             <AppText variant="callout" style={{ color: colors.mu }}>
               {"Couldn't load your runs. Tap to try again."}
             </AppText>

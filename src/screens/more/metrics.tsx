@@ -10,6 +10,7 @@ import { EmptyState } from '@/components/empty-state';
 import { ErrorState } from '@/components/error-state';
 import { Icon } from '@/components/icon';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
+import { pressFeedback } from '@/components/press-feedback';
 import { usePullRefresh } from '@/components/pull-refresh';
 import { readableContent } from '@/components/readable-column';
 import { colors, radius, space } from '@/theme';
@@ -97,7 +98,7 @@ function PlanCard({ plan, showComputer }: { plan: PlanUsage; showComputer: boole
             haptics.tap();
             openLink(page);
           }}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', minHeight: 32 }}>
+          style={(state) => [{ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', minHeight: 32 }, pressFeedback(state)]}>
           <AppText variant="callout" style={{ color: colors.tx2 }}>
             Usage page
           </AppText>
@@ -157,7 +158,7 @@ function CreditsChart({ days, loading, failed, onRetry }: { days: Parameters<typ
         {loading ? (
           <LoadingSkeleton height={50} />
         ) : failed ? (
-          <Pressable accessibilityRole="button" onPress={onRetry} style={{ height: 50, alignItems: 'center', justifyContent: 'center' }}>
+          <Pressable accessibilityRole="button" onPress={onRetry} style={(state) => [{ height: 50, alignItems: 'center', justifyContent: 'center' }, pressFeedback(state)]}>
             <AppText variant="meta">Couldn&apos;t load credits. Tap to try again.</AppText>
           </Pressable>
         ) : bars.every((bar) => bar.credits === 0) ? (
@@ -175,7 +176,7 @@ function CreditsChart({ days, loading, failed, onRetry }: { days: Parameters<typ
                     setPicked(picked === index ? null : index);
                   }}
                   hitSlop={{ top: 20, bottom: 24 }}
-                  style={{ flex: 1, height: '100%', justifyContent: 'flex-end' }}>
+                  style={(state) => [{ flex: 1, height: '100%', justifyContent: 'flex-end' }, pressFeedback(state)]}>
                   <View
                     style={{
                       height: bar.credits > 0 ? `${Math.max(6, bar.height * 100)}%` : 3,

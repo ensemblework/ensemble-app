@@ -4,7 +4,7 @@ import { Pressable, View } from 'react-native';
 import { AppText } from '@/components/app-text';
 import { Badge } from '@/components/badge';
 import { pressFeedback } from '@/components/press-feedback';
-import { colors, radius, size } from '@/theme';
+import { colors, radius, size, space } from '@/theme';
 import { haptics } from '@/utils/haptics';
 
 type Props = {
@@ -43,7 +43,21 @@ export function ListRow({ title, subtitle, subtitleTone = 'muted', time, badge, 
               }
             : undefined
         }
-        style={(state) => [{ flex: 1, alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: 14 }, pressFeedback(state)]}>
+        // Pressed, the row lights up a little past its text and gives a little, as an Agents thread row and a Chats row do.
+        style={({ pressed }) => ({
+          flex: 1,
+          alignSelf: 'stretch',
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 14,
+          marginLeft: -space.sm,
+          paddingLeft: space.sm,
+          paddingRight: space.xs,
+          borderRadius: radius.md,
+          borderCurve: 'continuous',
+          backgroundColor: pressed ? colors.s1 : 'transparent',
+          transform: [{ scale: pressed ? 0.985 : 1 }],
+        })}>
         {leading}
         <View style={{ flex: 1, gap: 2 }}>
           <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>

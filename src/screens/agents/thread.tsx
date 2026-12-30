@@ -5,7 +5,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
-import Animated, { interpolate, useAnimatedStyle } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeInDown, FadeOut, interpolate, useAnimatedStyle, useReducedMotion, ZoomIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ApiError } from '@/api/client';
@@ -148,6 +148,12 @@ export function ThreadScreen() {
   }, [focused, lastId, live, markSeen, threadId]);
 
   const items = useMemo(() => (detail ? chatItems(detail, run.data, files.data) : []), [detail, run.data, files.data]);
+  // Rows on screen when the thread opened stay still; a message you send and what the agent does after it rise into place.
+  const reduced = useReducedMotion();
+  const [known] = useState(() => new Set<string>());
+  // The rows of the first read are the ones already there: they never rise in.
+  const seeded = known.size > 0 || items.length === 0;
+  if (!seeded) for (const item of items) known.add(item.key);
   // An open sheet follows its row while the turn works (new steps, the running one finishing).
   const shownTrace = trace.value;
   const liveTrace = shownTrace ? ((items.find((item) => item.key === shownTrace.key && item.type === 'trace') as TraceItem | undefined) ?? shownTrace) : null;
@@ -305,7 +311,8 @@ export function ThreadScreen() {
           </View>
         ) : null}
         {detail ? (
-          <View style={{ flex: 1 }}>
+          // The loading rows give way to the thread with a short fade, not a jump.
+          <Animated.View entering={reduced ? undefined : FadeIn.duration(220)} style={{ flex: 1 }}>
             <FlashList
               ref={listRef}
               data={items}
@@ -324,9 +331,16 @@ export function ThreadScreen() {
                   {`No messages yet. Ask ${agent} below.`}
                 </AppText>
               }
-              renderItem={({ item }) => <ChatRow item={item} agent={agent} onOpenTrace={trace.open} onOpenChanges={changed.open} onAnswer={onAnswer} />}
+              renderItem={({ item, index }) => {
+                const row = <ChatRow item={item} agent={agent} onOpenTrace={trace.open} onOpenChanges={changed.open} onAnswer={onAnswer} />;
+                const fresh = !reduced && !known.has(item.key) && index >= items.length - ARRIVES_WITHIN && rises(item);
+                known.add(item.key);
+                if (!fresh) return row;
+                return <Animated.View entering={item.type === 'me' ? FadeInDown.springify().damping(18).stiffness(180) : FadeInDown.duration(260)}>{row}</Animated.View>;
+              }}
             />
             {showJump ? (
+              <Animated.View entering={reduced ? undefined : ZoomIn.springify().damping(16)} exiting={reduced ? undefined : FadeOut.duration(140)} style={{ position: 'absolute', bottom: space.xs, alignSelf: 'center' }}>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Jump to the end"
@@ -335,13 +349,14 @@ export function ThreadScreen() {
                   haptics.tap();
                   listRef.current?.scrollToEnd({ animated: true });
                 }}
-                style={{ position: 'absolute', bottom: space.xs, alignSelf: 'center', width: size.iconButton, height: size.iconButton, alignItems: 'center', justifyContent: 'center' }}>
+                style={({ pressed }) => ({ width: size.iconButton, height: size.iconButton, alignItems: 'center', justifyContent: 'center', transform: [{ scale: pressed ? 0.92 : 1 }] })}>
                 <GlassSurface fill="glass" interactive style={{ width: 38, height: 38, borderRadius: radius.capsule, alignItems: 'center', justifyContent: 'center' }}>
                   <Icon name="scrollDown" size={18} />
                 </GlassSurface>
               </Pressable>
+              </Animated.View>
             ) : null}
-          </View>
+          </Animated.View>
         ) : null}
         {detail ? (
           <Animated.View style={[{ paddingHorizontal: readableInset(paneWidth, 14), paddingTop: space.xs, gap: space.xs }, composerPad]}>
@@ -509,4 +524,18 @@ function ThreadLoading({ top }: { top: number }) {
       <LoadingSkeleton height={120} radius={radius.xl} />
     </View>
   );
+}
+
+/** Only the newest rows rise in: a row further up that turns up later (an older page, a re-read) just shows. */
+const ARRIVES_WITHIN = 4;
+
+/**
+ * The rows that rise in when they arrive: your message while it is sending, a step of the run, a question, a
+ * change, a note. Not a reply's words, which stream in already and are swapped for the whole answer when the turn
+ * ends; nor a saved copy of your message or a finished run's row, which only stand in for rows already shown.
+ */
+function rises(item: ChatItem): boolean {
+  if (item.type === 'me') return item.pending;
+  if (item.type === 'trace') return item.steps !== null;
+  return item.type !== 'reply';
 }

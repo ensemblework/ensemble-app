@@ -1,9 +1,11 @@
+import { useEffect } from 'react';
 import { Pressable, View } from 'react-native';
+import Animated, { Easing, interpolateColor, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import type { ThreadSummary } from '@/api/hub/threads';
 import { AppText } from '@/components/app-text';
 import { Icon } from '@/components/icon';
-import { colors, radius, size, space } from '@/theme';
+import { colors, radius, size, space, type } from '@/theme';
 import { haptics } from '@/utils/haptics';
 import { relativeTime } from '@/utils/relative-time';
 
@@ -68,6 +70,8 @@ export function ThreadRow({
           borderRadius: radius.md,
           borderCurve: 'continuous',
           backgroundColor: selected ? colors.s2 : pressed ? colors.s1 : 'transparent',
+          // A pressed row gives a little, as a Chats row does.
+          transform: [{ scale: pressed ? 0.985 : 1 }],
         })}>
         {child ? (
           <View style={{ position: 'absolute', left: 22 + space.sm, top: 0, bottom: '50%', width: 10, borderLeftWidth: 1.5, borderBottomWidth: 1.5, borderBottomLeftRadius: 8, borderColor: colors.s3 }} />
@@ -130,7 +134,7 @@ export function GroupHeader({ title, count, tone, detail, icon, onPress }: { tit
       accessibilityLabel={onPress ? `${title}, ${count}. Open Needs me` : `${title}${detail ? `, ${detail}` : ''}, ${count}`}
       disabled={!onPress}
       onPress={onPress}
-      style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: space.md, paddingTop: space.xxl, paddingBottom: space.xs, paddingHorizontal: 2 }}>
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: space.md, paddingTop: space.xxl, paddingBottom: space.xs, paddingHorizontal: 2, opacity: pressed ? 0.6 : 1 })}>
       <View style={{ flex: 1, gap: 2 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           {icon ? <Icon name={icon} size={12} color={colors.mu} /> : null}
@@ -182,45 +186,58 @@ const FILTERS: { key: HomeView; label: string }[] = [
 export function FilterPills({ selected, counts, onPick }: { selected: HomeView; counts: Partial<Record<HomeView, number>>; onPick: (view: HomeView) => void }) {
   return (
     <View accessibilityRole="tablist" style={{ flexDirection: 'row', gap: space.sm }}>
-      {FILTERS.map((filter) => {
-        const on = filter.key === selected;
-        const count = counts[filter.key];
-        return (
-          <Pressable
-            key={filter.key}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: on }}
-            accessibilityLabel={count ? `${filter.label}, ${count}` : filter.label}
-            onPress={() => {
-              if (!on) haptics.select();
-              onPick(filter.key);
-            }}
-            hitSlop={{ top: 6, bottom: 6 }}
-            style={{
-              height: 32,
-              paddingHorizontal: 13,
-              borderRadius: radius.md,
-              borderWidth: 1,
-              borderColor: on ? colors.buttonLight : colors.line,
-              backgroundColor: on ? colors.buttonLight : colors.s1,
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 6,
-            }}>
-            {/* Working pulses while any agent works, so the count reads as live. */}
-            {filter.key === 'working' && count ? <LiveDot /> : null}
-            <AppText variant="filterLabel" style={{ color: on ? colors.buttonLightText : colors.tx2 }}>
-              {filter.label}
-            </AppText>
-            {count ? (
-              <AppText variant="filterLabel" style={{ color: on ? colors.buttonLightText : colors.mu2 }}>
-                {count}
-              </AppText>
-            ) : null}
-          </Pressable>
-        );
-      })}
+      {FILTERS.map((filter) => (
+        <FilterPill
+          key={filter.key}
+          label={filter.label}
+          on={filter.key === selected}
+          count={counts[filter.key]}
+          live={filter.key === 'working'}
+          onPress={() => {
+            if (filter.key !== selected) haptics.select();
+            onPick(filter.key);
+          }}
+        />
+      ))}
     </View>
+  );
+}
+
+/** How long a pill takes to light up or go dark (ms). */
+const PILL_MS = 200;
+
+/**
+ * One filter. The chosen one fills light; picking another fades the fill
+ * across rather than switching at once, and a pressed pill gives a little,
+ * as Chats' pills do. Still under Reduce Motion.
+ */
+function FilterPill({ label, on, count, live, onPress }: { label: string; on: boolean; count?: number; live: boolean; onPress: () => void }) {
+  const reduced = useReducedMotion();
+  const progress = useSharedValue(on ? 1 : 0);
+  useEffect(() => {
+    progress.set(reduced ? (on ? 1 : 0) : withTiming(on ? 1 : 0, { duration: PILL_MS, easing: Easing.out(Easing.cubic) }));
+  }, [on, progress, reduced]);
+  const fill = useAnimatedStyle(() => ({
+    backgroundColor: interpolateColor(progress.get(), [0, 1], [colors.s1, colors.buttonLight]),
+    borderColor: interpolateColor(progress.get(), [0, 1], [colors.line, colors.buttonLight]),
+  }));
+  const word = useAnimatedStyle(() => ({ color: interpolateColor(progress.get(), [0, 1], [colors.tx2, colors.buttonLightText]) }));
+  const number = useAnimatedStyle(() => ({ color: interpolateColor(progress.get(), [0, 1], [colors.mu2, colors.buttonLightText]) }));
+  return (
+    <Pressable
+      accessibilityRole="tab"
+      accessibilityState={{ selected: on }}
+      accessibilityLabel={count ? `${label}, ${count}` : label}
+      onPress={onPress}
+      hitSlop={{ top: 6, bottom: 6 }}
+      style={({ pressed }) => ({ transform: [{ scale: pressed && !reduced ? 0.95 : 1 }] })}>
+      <Animated.View style={[{ height: 32, paddingHorizontal: 13, borderRadius: radius.md, borderCurve: 'continuous', borderWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 6 }, fill]}>
+        {/* Working pulses while any agent works, so the count reads as live. */}
+        {live && count ? <LiveDot /> : null}
+        <Animated.Text style={[type.filterLabel, word]}>{label}</Animated.Text>
+        {count ? <Animated.Text style={[type.filterLabel, number]}>{count}</Animated.Text> : null}
+      </Animated.View>
+    </Pressable>
   );
 }
 

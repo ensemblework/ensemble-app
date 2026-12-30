@@ -49,8 +49,16 @@ const opaqueHeader = process.env.EXPO_OS !== 'ios';
  */
 const legacyIOS = process.env.EXPO_OS === 'ios' && Number.parseInt(String(Platform.Version), 10) < 26;
 
+/**
+ * Android: a pushed screen slides in from the right and the one under it
+ * moves aside, as on the iPhone, instead of Material's rise and fade. The
+ * app then moves the same way on both phones. iOS keeps its own push.
+ */
+const androidPush = process.env.EXPO_OS === 'android' ? { animation: 'ios_from_right' as const } : null;
+
 export const tabStackOptions: StackOptions = {
   ...stackDefaults,
+  ...androidPush,
   headerTransparent: !opaqueHeader,
   ...(legacyIOS ? { headerBlurEffect: 'systemChromeMaterialDark' as const } : null),
   ...(opaqueHeader ? { headerStyle: { backgroundColor: colors.bg } } : null),
