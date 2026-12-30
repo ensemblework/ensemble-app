@@ -8,6 +8,7 @@ import { AppText } from '@/components/app-text';
 import { EmptyState } from '@/components/empty-state';
 import { ErrorState } from '@/components/error-state';
 import { GlassButton } from '@/components/glass-button';
+import { headerRightButtons } from '@/components/header-buttons';
 import { LoadingRows } from '@/components/loading-skeleton';
 import { readableContent } from '@/components/readable-column';
 import { colors, space } from '@/theme';
@@ -55,7 +56,7 @@ export function FolderScreen({ pageId }: { pageId: string }) {
     <>
       <Stack.Screen
         options={{
-          headerRight: page
+          ...headerRightButtons(page
             ? () => (
                 <View style={{ flexDirection: 'row', gap: 10 }}>
                   {own ? (
@@ -64,7 +65,7 @@ export function FolderScreen({ pageId }: { pageId: string }) {
                   <GlassButton icon="more" label="More" onPress={() => actions.pageMenu(page, { inFolder: true })} />
                 </View>
               )
-            : undefined,
+            : undefined),
         }}
       />
       <ScrollView

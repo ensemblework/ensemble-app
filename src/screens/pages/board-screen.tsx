@@ -15,6 +15,7 @@ import type { AgentKind } from '@/components/avatar';
 import { BoardCard } from '@/components/board-card';
 import { ErrorState } from '@/components/error-state';
 import { GlassButton } from '@/components/glass-button';
+import { headerRightButtons } from '@/components/header-buttons';
 import { useHeaderOverlap } from '@/components/header-overlap';
 import { Icon } from '@/components/icon';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
@@ -219,12 +220,12 @@ export function BoardScreen({ boardId }: { boardId: string }) {
     <>
       <Stack.Screen
         options={{
-          headerRight: () => (
+          ...headerRightButtons(() => (
             <View style={{ flexDirection: 'row', gap: 10 }}>
               <GlassButton icon="filter" label={label ? `Filtered by ${label}` : 'Filter by label'} onPress={() => setMenu('filter')} />
               <GlassButton icon="add" label={boardId === ENSEMBLE_BOARD_ID ? 'New task' : 'New card'} onPress={newCard} />
             </View>
-          ),
+          )),
         }}
       />
       <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: headerHeight }}>

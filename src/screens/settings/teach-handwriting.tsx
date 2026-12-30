@@ -8,6 +8,7 @@ import { useHandwriting, useHandwritingConsent, useSaveHandwriting } from '@/api
 import { AppText } from '@/components/app-text';
 import { ErrorState } from '@/components/error-state';
 import { GlassButton } from '@/components/glass-button';
+import { headerRightButtons } from '@/components/header-buttons';
 import { useHeaderOverlap } from '@/components/header-overlap';
 import type { InkModeName } from '@/dom/page-editor/commands';
 import TeachBoxes, { type TeachCommand } from '@/dom/handwriting/teach-boxes';
@@ -81,14 +82,14 @@ export function TeachHandwritingScreen() {
     <Stack.Screen
       options={{
         headerTitle: 'Teach my handwriting',
-        headerRight: view
+        ...headerRightButtons(view
           ? () => (
               <View style={{ flexDirection: 'row', gap: space.sm }}>
                 <GlassButton icon="draw" label="Write with a finger" selected={mode === 'draw'} onPress={() => setMode(mode === 'draw' ? 'pen' : 'draw')} />
                 <GlassButton icon="check" label={save.isPending ? 'Saving' : 'Save'} disabled={!state.dirty || save.isPending} onPress={() => send({ type: 'save' })} />
               </View>
             )
-          : undefined,
+          : undefined),
       }}
     />
   );

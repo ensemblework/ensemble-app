@@ -4,6 +4,7 @@ import { Pressable } from 'react-native';
 import { GlassSurface } from '@/components/glass-surface';
 import { Icon, type IconName } from '@/components/icon';
 import { noteAnchor, noteTouch } from '@/components/popover';
+import { pressFeedback, roundRipple } from '@/components/press-feedback';
 import { colors, size } from '@/theme';
 import { haptics } from '@/utils/haptics';
 
@@ -40,7 +41,8 @@ export function GlassButton({ icon, onPress, label, disabled = false, selected }
           haptics.tap();
           onPress?.();
         }}
-        style={{ flex: 1, alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.35 : 1 }}>
+        android_ripple={roundRipple}
+        style={(state) => [{ flex: 1, alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.35 : 1 }, pressFeedback(state)]}>
         <Icon name={icon} size={20} color={selected ? colors.blue : colors.tx} />
       </Pressable>
     </GlassSurface>

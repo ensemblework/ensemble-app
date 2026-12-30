@@ -3,6 +3,7 @@ import { Pressable, View } from 'react-native';
 import { AppText } from '@/components/app-text';
 import { Icon, type IconName } from '@/components/icon';
 import { withHaptic } from '@/components/haptic-press';
+import { pressFeedback } from '@/components/press-feedback';
 import { colors, radius, size } from '@/theme';
 
 type Props = {
@@ -22,17 +23,20 @@ export function GlanceCard({ icon, title, accent, onPress }: Props) {
       accessibilityLabel={title}
       disabled={!onPress}
       onPress={withHaptic(onPress)}
-      style={{
-        width: size.glanceWidth,
-        height: size.glanceHeight,
-        borderRadius: radius.pin,
-        backgroundColor: colors.s1,
-        borderWidth: 1,
-        borderColor: colors.line,
-        padding: 12,
-        justifyContent: icon ? 'space-between' : 'flex-end',
-        borderCurve: 'continuous',
-      }}>
+      style={(state) => [
+        {
+          width: size.glanceWidth,
+          height: size.glanceHeight,
+          borderRadius: radius.pin,
+          backgroundColor: colors.s1,
+          borderWidth: 1,
+          borderColor: colors.line,
+          padding: 12,
+          justifyContent: icon ? 'space-between' : 'flex-end',
+          borderCurve: 'continuous',
+        },
+        pressFeedback(state),
+      ]}>
       {icon && accent ? (
         <View style={{ width: 30, height: 30, borderRadius: radius.iconBox, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center', backgroundColor: accent.wash }}>
           <Icon name={icon} size={17} color={accent.color} />

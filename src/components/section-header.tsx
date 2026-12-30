@@ -3,6 +3,7 @@ import { Pressable, View } from 'react-native';
 import { AppText } from '@/components/app-text';
 import { Icon, type IconName } from '@/components/icon';
 import { withHaptic } from '@/components/haptic-press';
+import { pressFeedback } from '@/components/press-feedback';
 import { colors, space } from '@/theme';
 
 type Props = {
@@ -35,7 +36,7 @@ export function SectionHeader({ title, action, onActionPress, chevron, tone = 'd
           disabled={!onActionPress}
           hitSlop={8}
           accessibilityRole={onActionPress ? 'button' : undefined}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+          style={(state) => [{ flexDirection: 'row', alignItems: 'center', gap: 3 }, pressFeedback(state)]}>
           <AppText variant="meta" style={{ fontSize: 15 }}>
             {action}
           </AppText>

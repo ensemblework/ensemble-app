@@ -3,6 +3,7 @@ import { Pressable, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
 import { Badge } from '@/components/badge';
+import { pressFeedback } from '@/components/press-feedback';
 import { colors, radius, size } from '@/theme';
 import { haptics } from '@/utils/haptics';
 
@@ -42,7 +43,7 @@ export function ListRow({ title, subtitle, subtitleTone = 'muted', time, badge, 
               }
             : undefined
         }
-        style={{ flex: 1, alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+        style={(state) => [{ flex: 1, alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: 14 }, pressFeedback(state)]}>
         {leading}
         <View style={{ flex: 1, gap: 2 }}>
           <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
@@ -71,7 +72,7 @@ export function ListRow({ title, subtitle, subtitleTone = 'muted', time, badge, 
             haptics.tap();
             onAction?.();
           }}
-          style={{ height: 36, paddingHorizontal: 14, borderRadius: radius.capsule, backgroundColor: actionTone === 'light' ? colors.buttonLight : colors.s2, alignItems: 'center', justifyContent: 'center' }}>
+          style={(state) => [{ height: 36, paddingHorizontal: 14, borderRadius: radius.capsule, backgroundColor: actionTone === 'light' ? colors.buttonLight : colors.s2, alignItems: 'center', justifyContent: 'center' }, pressFeedback(state)]}>
           <AppText variant="caption" style={{ color: actionTone === 'light' ? colors.buttonLightText : colors.tx, fontWeight: '600' }}>
             {actionLabel}
           </AppText>

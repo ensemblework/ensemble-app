@@ -50,7 +50,7 @@ export function RunScreen() {
       <Stack.Screen
         options={{
           headerTitle: () =>
-            run ? <HeaderCapsule title={run.title} leading={<Avatar kind="agent" agent={agentKindOf(run.engineName) ?? 'ensemble'} size={30} />} status={state === 'running' ? 'working' : state === 'waiting' ? 'needs-you' : 'idle'} /> : null,
+            run ? <HeaderCapsule title={run.title} rightButtons={0} leading={<Avatar kind="agent" agent={agentKindOf(run.engineName) ?? 'ensemble'} size={30} />} status={state === 'running' ? 'working' : state === 'waiting' ? 'needs-you' : 'idle'} /> : null,
         }}
       />
       {detail.isPending ? (

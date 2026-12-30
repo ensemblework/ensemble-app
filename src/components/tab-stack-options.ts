@@ -1,7 +1,9 @@
 import { Stack } from 'expo-router';
 import { createElement, type ComponentProps } from 'react';
+import { Platform } from 'react-native';
 
 import { AccountButton } from '@/components/account-button';
+import { headerLeftButtons } from '@/components/header-buttons';
 import { colors } from '@/theme';
 
 type StackOptions = NonNullable<Exclude<ComponentProps<typeof Stack>['screenOptions'], (...args: never[]) => unknown>>;
@@ -38,9 +40,19 @@ export const stackDefaults: StackOptions = {
  */
 const opaqueHeader = process.env.EXPO_OS !== 'ios';
 
+/**
+ * iOS 18 and older: a see-through header has no edge of its own, so a list
+ * scrolled up ran behind the back button and the buttons at the top right and
+ * the two read as one. Blur it, as Settings and Mail do. iOS 26 draws its own
+ * scroll edge effect under the bar (blur and that effect together overlap, so
+ * there the blur stays off).
+ */
+const legacyIOS = process.env.EXPO_OS === 'ios' && Number.parseInt(String(Platform.Version), 10) < 26;
+
 export const tabStackOptions: StackOptions = {
   ...stackDefaults,
   headerTransparent: !opaqueHeader,
+  ...(legacyIOS ? { headerBlurEffect: 'systemChromeMaterialDark' as const } : null),
   ...(opaqueHeader ? { headerStyle: { backgroundColor: colors.bg } } : null),
   headerShadowVisible: false,
   headerTintColor: colors.tx,
@@ -62,7 +74,7 @@ export function accountHeaderLeft() {
  * screen may set it, and only to `<AccountButton />`.
  */
 export function tabStackScreenOptions({ route }: { route: { name: string } }): StackOptions {
-  return route.name === 'index' ? { ...tabStackOptions, headerLeft: accountHeaderLeft } : tabStackOptions;
+  return route.name === 'index' ? { ...tabStackOptions, ...headerLeftButtons(accountHeaderLeft) } : tabStackOptions;
 }
 
 /**
