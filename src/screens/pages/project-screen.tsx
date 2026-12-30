@@ -8,6 +8,7 @@ import { AppText } from '@/components/app-text';
 import { EmptyState } from '@/components/empty-state';
 import { ErrorState } from '@/components/error-state';
 import { GlassButton } from '@/components/glass-button';
+import { headerRightButtons } from '@/components/header-buttons';
 import { Icon } from '@/components/icon';
 import { LoadingRows } from '@/components/loading-skeleton';
 import { MarkdownView } from '@/components/markdown-view';
@@ -70,14 +71,14 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
     <>
       <Stack.Screen
         options={{
-          headerRight: data
+          ...headerRightButtons(data
             ? () => (
                 <View style={{ flexDirection: 'row', gap: 10 }}>
                   <GlassButton icon="add" label="New task" onPress={newTask} />
                   <GlassButton icon="more" label="More" onPress={() => actions.projectMenu(data, { open: false })} />
                 </View>
               )
-            : undefined,
+            : undefined),
         }}
       />
       <ScrollView

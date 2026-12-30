@@ -350,6 +350,7 @@ export function ChatScreen({ roomId }: { roomId: string }) {
       }
       onPress={openProfile}
       accessibilityHint={crew ? 'Opens the crew profile' : 'Opens the node profile'}
+      rightButtons={0}
     />
   ) : null;
 

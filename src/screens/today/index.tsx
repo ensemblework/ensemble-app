@@ -15,6 +15,7 @@ import { useAdaptive } from '@/components/adaptive';
 import { ErrorState } from '@/components/error-state';
 import { GlanceCard } from '@/components/glance-card';
 import { GlassButton } from '@/components/glass-button';
+import { headerRightButtons } from '@/components/header-buttons';
 import { Icon } from '@/components/icon';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
 import { SectionHeader } from '@/components/section-header';
@@ -90,7 +91,7 @@ export function TodayScreen() {
       <Stack.Screen
         options={{
           // The bell is Needs me, as on the web: it opens the same list as the banner.
-          headerRight: () => <GlassButton icon="bell" label={waiting > 0 ? `Needs me, ${waiting} waiting` : 'Needs me'} onPress={() => router.push('/needs-me')} />,
+          ...headerRightButtons(() => <GlassButton icon="bell" label={waiting > 0 ? `Needs me, ${waiting} waiting` : 'Needs me'} onPress={() => router.push('/needs-me')} />),
         }}
       />
       <ScrollView

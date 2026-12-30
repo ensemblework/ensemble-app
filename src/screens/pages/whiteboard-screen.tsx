@@ -19,7 +19,9 @@ import { AppText } from '@/components/app-text';
 import { ChoiceRow, ChoiceSheet } from '@/components/choice-sheet';
 import { ErrorState } from '@/components/error-state';
 import { GlassButton } from '@/components/glass-button';
+import { headerRightButtons } from '@/components/header-buttons';
 import { useHeaderOverlap } from '@/components/header-overlap';
+import { useHeaderTitleWidth } from '@/components/header-title-width';
 import { Icon } from '@/components/icon';
 import { SegmentedControl } from '@/components/segmented-control';
 import { openInTab, usePaneWidth } from '@/components/split-view';
@@ -88,7 +90,8 @@ function SaveState({ status }: { status: SaveStatus }) {
 }
 
 /** The header's title: the board's name, and under it whether what was drawn is saved. */
-function HeaderTitle({ title, status, drawing, onPress }: { title: string; status: SaveStatus | null; drawing: string | null; onPress?: () => void }) {
+function HeaderTitle({ title, status, drawing, onPress, rightButtons }: { title: string; status: SaveStatus | null; drawing: string | null; onPress?: () => void; rightButtons: number }) {
+  const maxWidth = useHeaderTitleWidth(rightButtons, 260);
   return (
     <Pressable
       accessibilityRole="button"
@@ -96,7 +99,7 @@ function HeaderTitle({ title, status, drawing, onPress }: { title: string; statu
       // Who else is drawing, for VoiceOver: the cursors over the board are not read out.
       accessibilityValue={drawing ? { text: drawing } : undefined}
       onPress={onPress}
-      style={{ alignItems: 'center', maxWidth: 260 }}>
+      style={{ alignItems: 'center', maxWidth }}>
       <AppText variant="headline" numberOfLines={1}>
         {title}
       </AppText>
@@ -516,15 +519,15 @@ export function WhiteboardScreen({ whiteboardId }: { whiteboardId: string }) {
     <Stack.Screen
       options={{
         title,
-        headerTitle: () => <HeaderTitle title={title} status={snapshot.loaded ? snapshot.status : null} drawing={othersDrawingLine(watch.people, accountId ?? null)} onPress={board ? openMenu : undefined} />,
-        headerRight: board
+        headerTitle: () => <HeaderTitle title={title} status={snapshot.loaded ? snapshot.status : null} drawing={othersDrawingLine(watch.people, accountId ?? null)} onPress={board ? openMenu : undefined} rightButtons={board ? (canAddPicture ? 2 : 1) : 0} />,
+        ...headerRightButtons(board
           ? () => (
               <View style={{ flexDirection: 'row', gap: 10 }}>
                 {canAddPicture ? <GlassButton icon="photo" label={adding ? 'Adding the picture' : 'Add picture'} disabled={adding} onPress={openPictures} /> : null}
                 <GlassButton icon="more" label="Whiteboard menu" onPress={openMenu} />
               </View>
             )
-          : undefined,
+          : undefined),
       }}
     />
   );

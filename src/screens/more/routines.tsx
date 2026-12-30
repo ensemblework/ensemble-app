@@ -8,6 +8,7 @@ import { AppText } from '@/components/app-text';
 import { EmptyState } from '@/components/empty-state';
 import { ErrorState } from '@/components/error-state';
 import { GlassButton } from '@/components/glass-button';
+import { headerRightButtons } from '@/components/header-buttons';
 import { Icon } from '@/components/icon';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
 import { usePullRefresh } from '@/components/pull-refresh';
@@ -33,7 +34,7 @@ export function RoutinesScreen() {
 
   return (
     <>
-      <Stack.Screen options={{ headerRight: () => <GlassButton icon="add" label="New routine on the web" onPress={() => openWeb(WEB.routines)} /> }} />
+      <Stack.Screen options={{ ...headerRightButtons(() => <GlassButton icon="add" label="New routine on the web" onPress={() => openWeb(WEB.routines)} />) }} />
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         style={{ backgroundColor: colors.bg }}

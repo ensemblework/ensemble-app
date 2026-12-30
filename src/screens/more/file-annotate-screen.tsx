@@ -11,6 +11,7 @@ import { useModuleOn, useShell } from '@/api/hub/shell';
 import { AppText } from '@/components/app-text';
 import { ErrorState } from '@/components/error-state';
 import { GlassButton } from '@/components/glass-button';
+import { headerRightButtons } from '@/components/header-buttons';
 import { useHeaderOverlap } from '@/components/header-overlap';
 import type { InkModeName, PageInkState } from '@/dom/page-editor/commands';
 import FileAnnotate, { type FileAnnotateHandle } from '@/dom/file-annotate/file-annotate';
@@ -144,7 +145,7 @@ function Annotation({ file, kind }: { file: FileRecord; kind: 'pdf' | 'image' | 
 
   // Draw: a finger draws too (a pen draws without it). Shown once the file is open and takes ink.
   const headerRight = inkOn && tools && pageCount > 0 ? () => <GlassButton icon="draw" label="Draw" selected={draw} onPress={() => setDraw((on) => !on)} /> : undefined;
-  const header: ReactNode = <Stack.Screen options={{ title: file.filename, headerTitle: file.filename, headerRight }} />;
+  const header: ReactNode = <Stack.Screen options={{ title: file.filename, headerTitle: file.filename, ...headerRightButtons(headerRight) }} />;
 
   const loadError = bytes.isError ? (bytes.error instanceof Error ? bytes.error.message : "The file couldn't be downloaded.") : null;
   if (loadError || failed) {

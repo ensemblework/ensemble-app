@@ -3,6 +3,7 @@ import { Pressable, View } from 'react-native';
 import { AppText } from '@/components/app-text';
 import { Icon } from '@/components/icon';
 import { withHaptic } from '@/components/haptic-press';
+import { pressFeedback } from '@/components/press-feedback';
 import { colors, radius } from '@/theme';
 
 type Props = {
@@ -39,15 +40,18 @@ export function ErrorState({ title = "Couldn't load this", body = 'Check the con
         <Pressable
           accessibilityRole="button"
           onPress={withHaptic(onRetry)}
-          style={{
-            marginTop: 12,
-            height: 44,
-            paddingHorizontal: 18,
-            borderRadius: radius.capsule,
-            backgroundColor: colors.s2,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}>
+          style={(state) => [
+            {
+              marginTop: 12,
+              height: 44,
+              paddingHorizontal: 18,
+              borderRadius: radius.capsule,
+              backgroundColor: colors.s2,
+              alignItems: 'center',
+              justifyContent: 'center',
+            },
+            pressFeedback(state),
+          ]}>
           <AppText variant="callout" style={{ fontWeight: '600' }}>
             Try again
           </AppText>

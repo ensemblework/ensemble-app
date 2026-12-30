@@ -43,6 +43,7 @@ import { AppText } from '@/components/app-text';
 import { Composer } from '@/components/composer';
 import { ErrorState } from '@/components/error-state';
 import { GlassButton } from '@/components/glass-button';
+import { headerRightButtons } from '@/components/header-buttons';
 import { GlassSurface } from '@/components/glass-surface';
 import { HeaderCapsule } from '@/components/header-capsule';
 import { useHeaderOverlap } from '@/components/header-overlap';
@@ -293,7 +294,7 @@ export function ThreadScreen() {
         options={{
           headerTitleAlign: 'center',
           headerTitle: () => (detail ? <HeaderCapsule title={title} leading={<AgentMark engine={engine} size={30} />} status={asking ? 'needs-you' : live ? 'working' : 'idle'} /> : null),
-          headerRight: () => <GlassButton icon="more" label="Thread actions" onPress={() => setMenu(true)} />,
+          ...headerRightButtons(() => <GlassButton icon="more" label="Thread actions" onPress={() => setMenu(true)} />),
         }}
       />
       <KeyboardRoom style={{ backgroundColor: colors.bg }}>

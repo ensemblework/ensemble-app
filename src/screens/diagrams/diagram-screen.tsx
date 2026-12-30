@@ -14,7 +14,9 @@ import { useAdaptive } from '@/components/adaptive';
 import { AppText } from '@/components/app-text';
 import { ErrorState } from '@/components/error-state';
 import { GlassButton } from '@/components/glass-button';
+import { headerRightButtons } from '@/components/header-buttons';
 import { useHeaderOverlap } from '@/components/header-overlap';
+import { useHeaderTitleWidth } from '@/components/header-title-width';
 import DiagramCanvas from '@/dom/diagram/diagram-canvas';
 import { useDeviceDrawingTools, useDevicePen } from '@/stores/drawing-tools';
 import { colors, space } from '@/theme';
@@ -43,9 +45,10 @@ const DOM: DOMProps = {
 };
 
 /** The header's title: the diagram's name, and under it whether its ink is saved. */
-function HeaderTitle({ title, status }: { title: string; status: SaveStatus | null }) {
+function HeaderTitle({ title, status, rightButtons }: { title: string; status: SaveStatus | null; rightButtons: number }) {
+  const maxWidth = useHeaderTitleWidth(rightButtons, 260);
   return (
-    <View style={{ alignItems: 'center', maxWidth: 260 }}>
+    <View style={{ alignItems: 'center', maxWidth }}>
       <AppText variant="headline" numberOfLines={1}>
         {title}
       </AppText>
@@ -95,8 +98,8 @@ export function DiagramScreen({ diagramId }: { diagramId: string }) {
     <Stack.Screen
       options={{
         title,
-        headerTitle: () => <HeaderTitle title={title} status={ink.status} />,
-        headerRight: diagram.data
+        headerTitle: () => <HeaderTitle title={title} status={ink.status} rightButtons={diagram.data ? 1 + (ink.tools ? 1 : 0) + (ink.setBackground ? 1 : 0) : 0} />,
+        ...headerRightButtons(diagram.data
           ? () => (
               <View style={{ flexDirection: 'row', gap: space.sm }}>
                 {ink.tools ? <GlassButton icon="draw" label="Draw" selected={ink.draw} onPress={() => ink.setDraw(!ink.draw)} /> : null}
@@ -105,7 +108,7 @@ export function DiagramScreen({ diagramId }: { diagramId: string }) {
                 <GlassButton icon="openExternal" label="Edit on the web" onPress={openWeb} />
               </View>
             )
-          : undefined,
+          : undefined),
       }}
     />
   );

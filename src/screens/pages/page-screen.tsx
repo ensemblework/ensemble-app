@@ -23,6 +23,7 @@ import { AppText } from '@/components/app-text';
 import { ErrorState } from '@/components/error-state';
 import { GlassButton } from '@/components/glass-button';
 import { GlassSurface } from '@/components/glass-surface';
+import { headerRightButtons } from '@/components/header-buttons';
 import { useHeaderOverlap } from '@/components/header-overlap';
 import { Icon } from '@/components/icon';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
@@ -101,7 +102,7 @@ export function PageScreen({ target, focusTitle = false }: { target: PageTarget;
   if (missing || (settled && record.isError && !record.data)) {
     return (
       <>
-        <Stack.Screen options={{ headerRight: () => null }} />
+        <Stack.Screen options={{ ...headerRightButtons(() => null) }} />
         <View style={{ flex: 1, justifyContent: 'center', backgroundColor: colors.bg }}>
           {missing ? (
             <PageGone
@@ -537,7 +538,7 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <Stack.Screen
         options={{
-          headerRight: () => (
+          ...headerRightButtons(() => (
             <View style={{ flexDirection: 'row', gap: 10 }}>
               {split && isTask ? (
                 <FloatingButton label="Assign to an agent" hint="Choose a run profile or an agent for this task" onPress={assign} diameter={size.iconButton}>
@@ -564,7 +565,7 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
               <GlassButton icon="share" label="Share" onPress={() => void Share.share({ message: `${savedTitle || 'Page'}: ${pageWebUrl(target)}`, url: pageWebUrl(target) })} />
               {isNotes ? null : <GlassButton icon="more" label="More" onPress={() => setMenu(true)} />}
             </View>
-          ),
+          )),
         }}
       />
       <ScrollView

@@ -3,8 +3,10 @@ import { Pressable, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
 import { GlassSurface } from '@/components/glass-surface';
+import { useHeaderTitleWidth } from '@/components/header-title-width';
 import { NodeFace } from '@/components/node-face';
 import { withHaptic } from '@/components/haptic-press';
+import { pressFeedback } from '@/components/press-feedback';
 import { colors, radius, size } from '@/theme';
 
 type Face = { shape?: string; color?: string; eyes?: string };
@@ -21,6 +23,8 @@ type Props = {
   onPress?: () => void;
   /** Spoken hint for the button, e.g. "Opens the node profile". */
   accessibilityHint?: string;
+  /** How many round buttons the screen has at the top right, so the capsule never runs under them. */
+  rightButtons?: number;
 };
 
 const STATUS = { working: colors.blue, idle: colors.green, 'needs-you': colors.amber } as const;
@@ -31,14 +35,15 @@ const STATUS_LABEL = { working: 'working', idle: 'idle', 'needs-you': 'needs you
  * Floating header capsule. With a subtitle it is the Node chat header (48 pt).
  * Without one it is the thread header (44 pt) plus a status dot.
  */
-export function HeaderCapsule({ title, subtitle, face, leading, status = 'working', onPress, accessibilityHint }: Props) {
+export function HeaderCapsule({ title, subtitle, face, leading, status = 'working', onPress, accessibilityHint, rightButtons = 1 }: Props) {
   const tall = Boolean(subtitle);
+  const maxWidth = useHeaderTitleWidth(rightButtons, tall ? 250 : 230);
   return (
     <GlassSurface
       fill="glass"
       style={{
         alignSelf: 'flex-start',
-        maxWidth: tall ? 250 : 230,
+        maxWidth,
         height: tall ? size.headerCapsule : size.headerCapsuleShort,
         borderRadius: tall ? size.headerCapsule / 2 : radius.xl,
         paddingLeft: tall ? 8 : 7,
@@ -50,7 +55,7 @@ export function HeaderCapsule({ title, subtitle, face, leading, status = 'workin
         accessibilityHint={accessibilityHint}
         disabled={!onPress}
         onPress={withHaptic(onPress)}
-        style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        style={(state) => [{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 }, pressFeedback(state)]}>
         {leading ?? <NodeFace appearance={face ?? { shape: 'orb', color: colors.blue, eyes: 'dot' }} size={tall ? 34 : 30} animated={false} />}
         <View style={{ flexShrink: 1, gap: 1 }}>
           <AppText variant="capsuleTitle" numberOfLines={1} style={{ fontWeight: tall ? '700' : '600' }}>

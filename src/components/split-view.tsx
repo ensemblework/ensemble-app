@@ -9,6 +9,7 @@ import { AccountButton } from '@/components/account-button';
 import { adaptiveFor, useAdaptive } from '@/components/adaptive';
 import { AppText } from '@/components/app-text';
 import { GlassButton } from '@/components/glass-button';
+import { headerLeftButtons, headerRightButtons } from '@/components/header-buttons';
 import { accountHeaderLeft, tabStackOptions } from '@/components/tab-stack-options';
 import { hrefPath, openAction, openDetailPath, splitTabOf, stackDepth, tabStack, type SplitTab, type StackStateLike, type TabsStateLike } from '@/components/split-paths';
 import { setTabBarAside, TAB_BAR_ON_TOP_HERE, tabBarCrowdsDetail, useTabBarCrowdsColumn } from '@/components/top-tab-bar';
@@ -400,7 +401,7 @@ export function TabRootHeader({ right, avatarSize, actionsInTitle = false }: { r
   const inSidebar = useInSidebar();
   const insets = useSafeAreaInsets();
   const crowded = useTabBarCrowdsColumn();
-  if (!inSidebar) return <Stack.Screen options={{ headerLeft: avatarSize ? () => createElement(AccountButton, { size: avatarSize }) : accountHeaderLeft, headerRight: right }} />;
+  if (!inSidebar) return <Stack.Screen options={{ ...headerLeftButtons(avatarSize ? () => createElement(AccountButton, { size: avatarSize }) : accountHeaderLeft), ...headerRightButtons(right) }} />;
   const below = crowded && right && !actionsInTitle;
   return (
     <View style={{ paddingTop: insets.top + space.xs, paddingHorizontal: space.lg, paddingBottom: space.xs, gap: space.sm }}>
@@ -518,11 +519,11 @@ type OptionsArgs = { route: { key?: string; name: string } };
  */
 export function splitStackScreenOptions(tab: SplitTab, split: boolean, firstDetailKey: string | null) {
   return ({ route }: OptionsArgs): StackScreenOptions => {
-    if (!split) return route.name === 'index' ? { ...tabStackOptions, headerLeft: accountHeaderLeft } : tabStackOptions;
+    if (!split) return route.name === 'index' ? { ...tabStackOptions, ...headerLeftButtons(accountHeaderLeft) } : tabStackOptions;
     // The empty detail draws no bar: nothing to go back to, and the list has the avatar.
     if (route.name === 'index') return { ...tabStackOptions, headerShown: false };
     if (route.key === undefined || route.key !== firstDetailKey) return tabStackOptions;
-    return { ...tabStackOptions, animation: 'none', gestureEnabled: false, headerBackVisible: false, headerLeft: () => createElement(SidebarToggle, { tab }) };
+    return { ...tabStackOptions, animation: 'none', gestureEnabled: false, headerBackVisible: false, ...headerLeftButtons(() => createElement(SidebarToggle, { tab })) };
   };
 }
 

@@ -12,6 +12,7 @@ import { Avatar } from '@/components/avatar';
 import { EmptyState } from '@/components/empty-state';
 import { ErrorState } from '@/components/error-state';
 import { GlassButton } from '@/components/glass-button';
+import { headerRightButtons } from '@/components/header-buttons';
 import { LoadingRows } from '@/components/loading-skeleton';
 import { usePullRefresh } from '@/components/pull-refresh';
 import { usePaneWidth } from '@/components/split-view';
@@ -96,7 +97,7 @@ export function RunsScreen() {
     <>
       <Stack.Screen
         options={{
-          headerRight: () => (
+          ...headerRightButtons(() => (
             <GlassButton
               icon={searching ? 'close' : 'search'}
               label={searching ? 'Close search' : 'Search runs'}
@@ -105,7 +106,7 @@ export function RunsScreen() {
                 setSearching(!searching);
               }}
             />
-          ),
+          )),
         }}
       />
       <FlashList

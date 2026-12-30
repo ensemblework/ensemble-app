@@ -5,6 +5,7 @@ import { isoWeek, recapTiles, useWeeklyRecap, type RecapLink } from '@/api/hub/r
 import { AppText } from '@/components/app-text';
 import { ErrorState } from '@/components/error-state';
 import { GlassButton } from '@/components/glass-button';
+import { headerRightButtons } from '@/components/header-buttons';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
 import { usePullRefresh } from '@/components/pull-refresh';
 import { readableContent } from '@/components/readable-column';
@@ -27,14 +28,14 @@ export function RecapScreen() {
     <>
       <Stack.Screen
         options={{
-          headerRight: () =>
+          ...headerRightButtons(() =>
             data ? (
               <GlassButton
                 icon="share"
                 label="Share recap"
                 onPress={() => void Share.share({ title: `Week ${isoWeek(data.start)}`, message: data.markdown || data.narrative }).catch(() => undefined)}
               />
-            ) : null,
+            ) : null),
         }}
       />
       <ScrollView
