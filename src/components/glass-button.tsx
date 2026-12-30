@@ -19,6 +19,13 @@ type Props = {
   selected?: boolean;
 };
 
+/** A toggle (`selected` given) clicks on or off; any other button taps. */
+function toggleHaptic(selected: boolean | undefined) {
+  if (selected === undefined) haptics.tap();
+  else if (selected) haptics.toggleOff();
+  else haptics.toggleOn();
+}
+
 /** The 44 pt round glass icon button used for back, •••, +, search and the bell. */
 export function GlassButton({ icon, onPress, label, disabled = false, selected }: Props) {
   // Its frame, for a menu it opens to sit beside it on an iPad (src/components/popover.ts).
@@ -38,7 +45,7 @@ export function GlassButton({ icon, onPress, label, disabled = false, selected }
           ref.current?.measureInWindow((x, y, width, height) => noteAnchor({ x, y, width, height }));
         }}
         onPress={() => {
-          haptics.tap();
+          toggleHaptic(selected);
           onPress?.();
         }}
         android_ripple={roundRipple}
@@ -82,7 +89,7 @@ function GroupButton({ icon, onPress, label, disabled = false, selected }: Glass
         ref.current?.measureInWindow((x, y, width, height) => noteAnchor({ x, y, width, height }));
       }}
       onPress={() => {
-        haptics.tap();
+        toggleHaptic(selected);
         onPress?.();
       }}
       android_ripple={roundRipple}

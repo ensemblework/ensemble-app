@@ -8,6 +8,7 @@ import { useNodeDirectory } from '@/api/node/nodes';
 import { AppText } from '@/components/app-text';
 import { Icon } from '@/components/icon';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
+import { usePullRefresh } from '@/components/pull-refresh';
 import { colors, radius, space } from '@/theme';
 import { relativeTime } from '@/utils/relative-time';
 
@@ -43,8 +44,10 @@ export function PinnedScreen({ nodeId, roomId }: { nodeId?: string; roomId?: str
   const loading = boot.isPending || (count > 0 && pins.isPending);
   const rows = count > 0 ? (pins.data ?? []) : [];
 
+  // Pull to refresh: a tick as the pull goes far enough, a softer one when it is in (only the pull spins).
+  const pull = usePullRefresh(() => Promise.all([boot.refetch(), pins.refetch()]));
   return (
-    <ProfilePage title="Pinned messages" refreshControl={<RefreshControl refreshing={pins.isRefetching} onRefresh={() => void Promise.all([boot.refetch(), pins.refetch()])} tintColor={colors.mu} />}>
+    <ProfilePage title="Pinned messages" refreshControl={<RefreshControl {...pull} />}>
       <AppText variant="note" style={{ marginHorizontal: 4, marginTop: space.xs, marginBottom: space.lg }}>
         {roomId ? `Everyone in this crew sees these. Up to ${max}. Choose one to go to it in the chat.` : 'Both of you see these. Choose one to go to it in the chat.'}
       </AppText>

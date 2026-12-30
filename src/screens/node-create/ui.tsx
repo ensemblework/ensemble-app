@@ -1,4 +1,3 @@
-import * as Haptics from 'expo-haptics';
 import type { ReactNode } from 'react';
 import { ActivityIndicator, Pressable, TextInput, View, type TextInputProps } from 'react-native';
 
@@ -7,6 +6,7 @@ import { Icon, type IconName } from '@/components/icon';
 import { NodeFace } from '@/components/node-face';
 import type { NodeLook } from '@/api/node/nodes-look';
 import { colors, radius, space, type as typeScale } from '@/theme';
+import { haptics } from '@/utils/haptics';
 
 /**
  * Form pieces of the Create and profile screens (`.fi4`, `.seg3`, `.start`,
@@ -137,7 +137,7 @@ export function PrimaryButton({ label, onPress, busy, disabled, tone = 'light' }
       accessibilityState={{ disabled: Boolean(off), busy: Boolean(busy) }}
       disabled={off}
       onPress={() => {
-        if (process.env.EXPO_OS === 'ios') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        haptics.lift();
         onPress();
       }}
       style={({ pressed }) => ({

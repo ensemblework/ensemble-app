@@ -6,7 +6,7 @@ import { crumbs, tooOldToBrowse, useBrowse, useMakeFolder, useTrustFolder } from
 import { AppText } from '@/components/app-text';
 import { Icon } from '@/components/icon';
 import { colors, radius, space, type } from '@/theme';
-import { haptics } from '@/utils/haptics';
+import { haptics, withToggleHaptic } from '@/utils/haptics';
 
 export type PickedFolder = { path: string; name: string; label?: string };
 
@@ -182,7 +182,7 @@ function Body({ deviceId, computerName, title = 'Choose a folder', action = 'Use
                     onSubmitEditing={() => newName.trim() && make.mutate({ parent: folder.path, name: newName.trim(), repo: newRepo }, { onSuccess: (made) => (setMaking(false), setNewName(''), setPath(made.path)) })}
                   />
                   <AppText variant="caption">Git</AppText>
-                  <Switch accessibilityLabel="Start a git repository" value={newRepo} onValueChange={setNewRepo} trackColor={{ false: colors.s3, true: colors.green }} thumbColor={colors.tx} />
+                  <Switch accessibilityLabel="Start a git repository" value={newRepo} onValueChange={withToggleHaptic(setNewRepo)} trackColor={{ false: colors.s3, true: colors.green }} thumbColor={colors.tx} />
                   <Pressable
                     accessibilityRole="button"
                     disabled={!newName.trim() || make.isPending}
@@ -231,7 +231,7 @@ function Body({ deviceId, computerName, title = 'Choose a folder', action = 'Use
                 <AppText variant="small" style={{ flex: 1 }}>
                   Start a git repository in it
                 </AppText>
-                <Switch accessibilityLabel="Start a git repository in it" value={startRepo} onValueChange={setStartRepo} trackColor={{ false: colors.s3, true: colors.green }} thumbColor={colors.tx} />
+                <Switch accessibilityLabel="Start a git repository in it" value={startRepo} onValueChange={withToggleHaptic(setStartRepo)} trackColor={{ false: colors.s3, true: colors.green }} thumbColor={colors.tx} />
               </View>
             ) : folder ? (
               <AppText variant="caption" numberOfLines={1} style={{ fontFamily: type.mono.fontFamily }}>

@@ -6,6 +6,7 @@ import { useNodeDirectory, useNodeRoutines, useRoutineActions, type NodeRoutine 
 import { AppText } from '@/components/app-text';
 import { Icon } from '@/components/icon';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
+import { usePullRefresh } from '@/components/pull-refresh';
 import { ActionMenu } from '@/screens/node-create/action-menu';
 import { SettingSwitch } from '@/screens/settings/rows';
 import { colors, radius, space } from '@/theme';
@@ -32,8 +33,10 @@ export function RoutinesScreen({ nodeId, roomId }: { nodeId?: string; roomId?: s
   const mine = (routines.data ?? []).filter((row) => (crew ? row.roomId === roomId : row.nodeId === nodeId));
   const name = node?.name ?? 'This node';
 
+  // Pull to refresh: a tick as the pull goes far enough, a softer one when it is in (only the pull spins).
+  const pull = usePullRefresh(() => routines.refetch());
   return (
-    <ProfilePage title="Routines" refreshControl={<RefreshControl refreshing={routines.isRefetching} onRefresh={() => void routines.refetch()} tintColor={colors.mu} />}>
+    <ProfilePage title="Routines" refreshControl={<RefreshControl {...pull} />}>
       <AppText variant="note" style={{ marginHorizontal: 4, marginTop: space.xs, marginBottom: space.lg }}>
         {crew ? "Routines of this crew's nodes that report here." : `Work ${name} does on its own: on a schedule, when something changes in Ensemble, or when a webhook calls.`}
       </AppText>
