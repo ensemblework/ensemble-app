@@ -11,6 +11,7 @@ import { GlassButton } from '@/components/glass-button';
 import { headerRightButtons } from '@/components/header-buttons';
 import { Icon } from '@/components/icon';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
+import { pressFeedback } from '@/components/press-feedback';
 import { usePullRefresh } from '@/components/pull-refresh';
 import { readableContent } from '@/components/readable-column';
 import { SettingSwitch } from '@/screens/settings/rows';
@@ -116,7 +117,7 @@ function RoutineCard({ routine }: { routine: Routine }) {
           accessibilityLabel={`${routine.title}, ${on ? routine.when : 'Paused'}`}
           accessibilityHint="Opens the routine"
           onPress={() => openRoutine(routine.id)}
-          style={{ flex: 1, gap: 2 }}>
+          style={(state) => [{ flex: 1, gap: 2 }, pressFeedback(state)]}>
           <AppText variant="listTitle" style={{ color: colors.tx }} numberOfLines={1}>
             {routine.title}
           </AppText>
@@ -130,7 +131,7 @@ function RoutineCard({ routine }: { routine: Routine }) {
         accessibilityRole="button"
         accessibilityLabel={[line.prefix, line.text].filter(Boolean).join(', ')}
         onPress={() => openRoutine(routine.id)}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: space.lg, marginTop: 11, paddingTop: 11, paddingBottom: 15, borderTopWidth: 1, borderTopColor: colors.line }}>
+        style={(state) => [{ flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: space.lg, marginTop: 11, paddingTop: 11, paddingBottom: 15, borderTopWidth: 1, borderTopColor: colors.line }, pressFeedback(state)]}>
         <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: LAST_RUN_DOT[lastRunTone(routine)] }} />
         <AppText variant="small" style={{ color: colors.tx2, flex: 1 }} numberOfLines={1}>
           <AppText variant="small" style={{ color: colors.mu2 }}>{line.text ? `${line.prefix} · ` : line.prefix}</AppText>

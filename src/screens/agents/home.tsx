@@ -1,8 +1,8 @@
 import { FlashList } from '@shopify/flash-list';
 import { router } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Alert, Pressable, RefreshControl, TextInput, View } from 'react-native';
-import Animated, { FadeInUp } from 'react-native-reanimated';
+import Animated, { Easing, FadeInUp, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 
 import { ApiError } from '@/api/client';
 import { useDecide, usePendingDecisions } from '@/api/hub/decisions';
@@ -14,6 +14,7 @@ import { AppText } from '@/components/app-text';
 import { AgentLogo } from '@/components/agent-logo';
 import { ErrorState } from '@/components/error-state';
 import { GlassButton } from '@/components/glass-button';
+import { withHaptic } from '@/components/haptic-press';
 import { Icon } from '@/components/icon';
 import { ListRow } from '@/components/list-row';
 import { LoadingRows } from '@/components/loading-skeleton';
@@ -111,6 +112,17 @@ export function AgentsHomeScreen() {
   useEffect(() => {
     if (threads.data) noteFresh(threads.data.map((thread) => thread.id));
   }, [threads.data, noteFresh]);
+  // Another filter: the rows under the pills fade across to the new list rather than swap at once.
+  const reduced = useReducedMotion();
+  const rowsFade = useSharedValue(1);
+  const shownView = useRef(view);
+  useEffect(() => {
+    if (shownView.current === view) return;
+    shownView.current = view;
+    if (reduced) return;
+    rowsFade.set(0.3);
+    rowsFade.set(withTiming(1, { duration: ROWS_FADE_MS, easing: Easing.out(Easing.cubic) }));
+  }, [view, reduced, rowsFade]);
   // iPad: where the floating tab bar takes the list's top row, search and + sit beside the title.
   const actionsInTitle = useColumnActionsInTitle();
   useEffect(() => () => {
@@ -296,6 +308,62 @@ export function AgentsHomeScreen() {
     <ComputerCapsule name={computer?.name ?? (devices.isError ? 'No computer' : devices.isPending ? 'Computers' : 'Pair a computer')} online={computer?.online ?? false} onPress={() => setPicking(true)} />
   );
 
+  function renderRow(item: Item) {
+    switch (item.type) {
+      case 'section':
+        return <GroupHeader title={item.title} count={item.count} tone={item.tone} detail={item.detail} icon={item.icon} onPress={item.onPress} />;
+      case 'need':
+        return (
+          <ListRow
+            title={item.item.title}
+            subtitle={item.item.subtitle}
+            subtitleTone="amber"
+            leading={<AgentMark engine={item.item.engine} size={50} status="needs-you" />}
+            actionLabel={item.item.action}
+            actionTone={item.item.action === 'Allow' ? 'light' : 'dark'}
+            onAction={() => (item.item.action === 'Allow' ? allow(item.item) : openAsk(item.item))}
+            onPress={() => openAsk(item.item)}
+          />
+        );
+      case 'apply':
+        return (
+          <ListRow
+            title={item.item.title}
+            subtitle={applySummary(item.item)}
+            subtitleTone="amber"
+            leading={<AgentLogo engine={null} kind="routine" size={50} status="needs-you" />}
+            actionLabel="Apply"
+            actionTone="dark"
+            // It leaves the list at once and comes back if Apply fails (useApply).
+            onAction={() => apply.mutate(item.item, { onError: (error) => Alert.alert("Couldn't apply it", error.message) })}
+            onPress={() => router.push('/needs-me')}
+          />
+        );
+      case 'thread':
+        return (
+          <ThreadRow
+            thread={item.thread}
+            unread={item.unread}
+            withPlace={item.withPlace}
+            child={item.child}
+            selected={openPath !== null && openPath === hrefPath(threadHref(item.thread.id))}
+            onPress={() => openDetail(threadHref(item.thread.id))}
+            onLongPress={() => actions.open(item.thread)}
+          />
+        );
+      case 'more':
+        return <ShowMoreRow count={item.count} onPress={() => setExpanded((prev) => new Set(prev).add(item.group))} />;
+      case 'bin':
+        return <BinRow thread={item.thread} onPress={() => binActions.open(item.thread)} />;
+      case 'empty':
+        return (
+          <AppText variant="callout" style={{ color: colors.mu, paddingTop: space.xxl, textAlign: 'center' }}>
+            {item.text}
+          </AppText>
+        );
+    }
+  }
+
   return (
     <>
       <TabRootHeader actionsInTitle right={headerActions} />
@@ -344,61 +412,7 @@ export function AgentsHomeScreen() {
             ) : null}
           </View>
         }
-        renderItem={({ item }) => {
-          switch (item.type) {
-            case 'section':
-              return <GroupHeader title={item.title} count={item.count} tone={item.tone} detail={item.detail} icon={item.icon} onPress={item.onPress} />;
-            case 'need':
-              return (
-                <ListRow
-                  title={item.item.title}
-                  subtitle={item.item.subtitle}
-                  subtitleTone="amber"
-                  leading={<AgentMark engine={item.item.engine} size={50} status="needs-you" />}
-                  actionLabel={item.item.action}
-                  actionTone={item.item.action === 'Allow' ? 'light' : 'dark'}
-                  onAction={() => (item.item.action === 'Allow' ? allow(item.item) : openAsk(item.item))}
-                  onPress={() => openAsk(item.item)}
-                />
-              );
-            case 'apply':
-              return (
-                <ListRow
-                  title={item.item.title}
-                  subtitle={applySummary(item.item)}
-                  subtitleTone="amber"
-                  leading={<AgentLogo engine={null} kind="routine" size={50} status="needs-you" />}
-                  actionLabel="Apply"
-                  actionTone="dark"
-                  // It leaves the list at once and comes back if Apply fails (useApply).
-                  onAction={() => apply.mutate(item.item, { onError: (error) => Alert.alert("Couldn't apply it", error.message) })}
-                  onPress={() => router.push('/needs-me')}
-                />
-              );
-            case 'thread':
-              return (
-                <ThreadRow
-                  thread={item.thread}
-                  unread={item.unread}
-                  withPlace={item.withPlace}
-                  child={item.child}
-                  selected={openPath !== null && openPath === hrefPath(threadHref(item.thread.id))}
-                  onPress={() => openDetail(threadHref(item.thread.id))}
-                  onLongPress={() => actions.open(item.thread)}
-                />
-              );
-            case 'more':
-              return <ShowMoreRow count={item.count} onPress={() => setExpanded((prev) => new Set(prev).add(item.group))} />;
-            case 'bin':
-              return <BinRow thread={item.thread} onPress={() => binActions.open(item.thread)} />;
-            case 'empty':
-              return (
-                <AppText variant="callout" style={{ color: colors.mu, paddingTop: space.xxl, textAlign: 'center' }}>
-                  {item.text}
-                </AppText>
-              );
-          }
-        }}
+        renderItem={({ item }) => <RowsFade fade={rowsFade}>{renderRow(item)}</RowsFade>}
       />
       {/* Just above the tab bar (see useAboveTabBar for why the inset already holds the bar on iOS).
           Not in the column beside a thread on an iPad: the thread has its own composer, and + opens New thread. */}
@@ -496,6 +510,15 @@ export function AgentsHomeScreen() {
   );
 }
 
+/** How long the rows take to fade across to another filter's list (ms). */
+const ROWS_FADE_MS = 240;
+
+/** The rows' fade on a change of filter: one shared value, so a recycled cell follows it too. */
+function RowsFade({ fade, children }: { fade: SharedValue<number>; children: ReactNode }) {
+  const style = useAnimatedStyle(() => ({ opacity: fade.get() }));
+  return <Animated.View style={style}>{children}</Animated.View>;
+}
+
 /** One sheet closes before the next opens (iOS presents one at a time). */
 const MODAL_SWAP_MS = 350;
 
@@ -505,8 +528,8 @@ function ComputerCapsule({ name, online, onPress }: { name: string; online: bool
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`Computer: ${name}, ${online ? 'online' : 'offline'}. Change computer`}
-      onPress={onPress}
-      style={{
+      onPress={withHaptic(onPress)}
+      style={({ pressed }) => ({
         flexShrink: 1,
         flexDirection: 'row',
         alignItems: 'center',
@@ -518,7 +541,8 @@ function ComputerCapsule({ name, online, onPress }: { name: string; online: bool
         backgroundColor: colors.s1,
         borderWidth: 1,
         borderColor: colors.line,
-      }}>
+        opacity: pressed ? 0.6 : 1,
+      })}>
       <View style={{ width: 7, height: 7, borderRadius: radius.capsule, backgroundColor: online ? colors.green : colors.mu2, boxShadow: online ? `0 0 0 3px ${colors.greenRing}` : undefined }} />
       <AppText variant="callout" numberOfLines={1} style={{ flexShrink: 1, color: colors.tx2, fontWeight: '500' }}>
         {name}
@@ -539,8 +563,10 @@ function ComposerLauncher({ bottom }: { bottom: number }) {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Ask an agent. Opens New thread"
-        onPress={() => router.push('/new-thread')}
-        style={{
+        onPress={withHaptic(() => router.push('/new-thread'))}
+        // Pressed, the composer gives a little, so the tap is felt before New thread rises.
+        style={({ pressed }) => ({
+          transform: [{ scale: pressed ? 0.98 : 1 }],
           flexDirection: 'row',
           alignItems: 'center',
           gap: space.sm,
@@ -551,7 +577,7 @@ function ComposerLauncher({ bottom }: { bottom: number }) {
           borderWidth: 1,
           borderColor: colors.glassLine,
           boxShadow: `0 10px 34px ${colors.shadow}`,
-        }}>
+        })}>
         <View style={{ width: 40, height: 40, borderRadius: radius.capsule, backgroundColor: colors.glass, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name="add" size={20} color={colors.tx2} />
         </View>

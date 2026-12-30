@@ -14,6 +14,7 @@ import { AppText } from '@/components/app-text';
 import { EmptyState } from '@/components/empty-state';
 import { ErrorState } from '@/components/error-state';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
+import { pressFeedback } from '@/components/press-feedback';
 import { usePullRefresh } from '@/components/pull-refresh';
 import { readableContent } from '@/components/readable-column';
 import { colors, radius, space } from '@/theme';
@@ -153,7 +154,7 @@ export function NeedsMeScreen() {
           accessibilityRole="button"
           accessibilityHint="Hides this note"
           onPress={() => setNotice(null)}
-          style={{ marginHorizontal: space.screen, marginTop: space.md, padding: space.md, borderRadius: radius.sm, backgroundColor: colors.s1 }}>
+          style={(state) => [{ marginHorizontal: space.screen, marginTop: space.md, padding: space.md, borderRadius: radius.sm, backgroundColor: colors.s1 }, pressFeedback(state)]}>
           <AppText variant="callout" accessibilityLiveRegion="polite">
             {notice}
           </AppText>
@@ -163,7 +164,7 @@ export function NeedsMeScreen() {
         <Pressable
           accessibilityRole="button"
           onPress={() => void refresh()}
-          style={{ marginHorizontal: space.screen, marginTop: space.md, padding: space.md, borderRadius: radius.sm, backgroundColor: colors.s1 }}>
+          style={(state) => [{ marginHorizontal: space.screen, marginTop: space.md, padding: space.md, borderRadius: radius.sm, backgroundColor: colors.s1 }, pressFeedback(state)]}>
           <AppText variant="callout">{"Some of Needs me couldn't load. Tap to try again."}</AppText>
         </Pressable>
       ) : null}
@@ -268,7 +269,7 @@ function FilterPills({ filter, counts, onChange }: { filter: NeedsMeFilter; coun
             accessibilityLabel={`${label}, ${counts[key]}`}
             onPress={() => onChange(key)}
             hitSlop={{ top: 6, bottom: 6 }}
-            style={{
+            style={(state) => [{
               minHeight: 32,
               paddingHorizontal: 13,
               paddingVertical: 5,
@@ -277,7 +278,7 @@ function FilterPills({ filter, counts, onChange }: { filter: NeedsMeFilter; coun
               backgroundColor: on ? colors.buttonLight : colors.s1,
               borderWidth: 1,
               borderColor: on ? colors.buttonLight : colors.line,
-            }}>
+            }, pressFeedback(state)]}>
             <AppText variant="chipTitle" style={{ fontWeight: '500', color: on ? colors.buttonLightText : colors.tx2 }}>{`${label} ${counts[key]}`}</AppText>
           </Pressable>
         );

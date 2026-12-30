@@ -16,6 +16,7 @@ import { ErrorState } from '@/components/error-state';
 import { GlassSurface } from '@/components/glass-surface';
 import { Icon } from '@/components/icon';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
+import { pressFeedback } from '@/components/press-feedback';
 import { readableContent } from '@/components/readable-column';
 import { openInTab } from '@/components/split-view';
 import { colors, radius, space } from '@/theme';
@@ -164,7 +165,7 @@ export function NeedsMeDetailScreen() {
                 <Pressable
                   accessibilityRole="button"
                   onPress={() => send({ decision: 'deny', scope: 'once' })}
-                  style={{ alignItems: 'center', justifyContent: 'center', minHeight: 44, marginTop: space.sm }}>
+                  style={(state) => [{ alignItems: 'center', justifyContent: 'center', minHeight: 44, marginTop: space.sm }, pressFeedback(state)]}>
                   <AppText variant="meta">Skip, let the agent decide</AppText>
                 </Pressable>
               )}
@@ -197,7 +198,7 @@ export function NeedsMeDetailScreen() {
                 haptics.tap();
                 openNodeChat(router, node.roomId, node.cardId);
               }}
-              style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 18, minHeight: 44 }}>
+              style={(state) => [{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 18, minHeight: 44 }, pressFeedback(state)]}>
               <AppText variant="rowPreview" style={{ fontWeight: '500', color: colors.tx2 }}>
                 Open chat
               </AppText>
@@ -211,7 +212,7 @@ export function NeedsMeDetailScreen() {
                 haptics.tap();
                 openThread(router, threadId);
               }}
-              style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 18, minHeight: 44 }}>
+              style={(state) => [{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 18, minHeight: 44 }, pressFeedback(state)]}>
               <AppText variant="rowPreview" style={{ fontWeight: '500', color: colors.tx2 }}>
                 Open thread
               </AppText>
