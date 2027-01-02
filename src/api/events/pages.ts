@@ -6,6 +6,9 @@ import { taskKeys } from '../hub/pages-task';
 import { projectKeys } from '../hub/projects';
 import { whiteboardKeys } from '../hub/whiteboards';
 import type { AreaEvents } from './types';
+import { diagramKeys } from '../hub/diagrams';
+import { meetingKeys } from '../hub/meetings';
+import { DIAGRAM_MODELS, PAGE_MODELS, PROJECT_MODELS, WORK_MODELS, forModels } from './models';
 
 /**
  * Pages and Boards. A `page` save from elsewhere refetches the open page: with no edits on the
@@ -30,4 +33,15 @@ export const pagesEvents: AreaEvents = {
     whiteboard: [whiteboardKeys.lists(), whiteboardKeys.details()],
   },
   node: {},
+  // Any write the pages, boards and projects show, even one whose writer sent no event (an agent editing a page).
+  models: {
+    ...forModels(PAGE_MODELS, [pageKeys.all, boardKeys.all]),
+    task: [boardKeys.all, taskKeys.all, pageKeys.directories(), projectKeys.all],
+    pageBoard: [boardKeys.all, pageKeys.directories()],
+    boardLabel: [labelKeys.all, boardKeys.all, pageKeys.all],
+    ...forModels(PROJECT_MODELS, [projectKeys.all]),
+    ...forModels(WORK_MODELS, [liveJobKeys.all, taskKeys.all]),
+    ...forModels(DIAGRAM_MODELS, [diagramKeys.all]),
+    meetingNote: [meetingKeys.all],
+  },
 };
