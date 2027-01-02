@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
 import { ErrorState } from '@/components/error-state';
 import { GlassButton } from '@/components/glass-button';
 import { Icon } from '@/components/icon';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
+import { SheetModal, useSheetModalInsets } from '@/components/sheet-modal';
 import { sheetTitle, type TraceRowView } from '@/components/trace-model';
 import { colors, radius, space } from '@/theme';
 import { haptics } from '@/utils/haptics';
@@ -33,9 +33,9 @@ type Props = {
  * to say (a long command, the rest of a thought) opens in place. View only.
  */
 export function TraceSheet({ visible, title, rows, loading = false, error = null, onRetry, footer, onClose }: Props) {
-  const insets = useSafeAreaInsets();
+  const insets = useSheetModalInsets();
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+    <SheetModal visible={visible} onRequestClose={onClose} background={colors.s1}>
       {/* Android shows this full screen, edge to edge: start below the status bar. */}
       <View style={{ flex: 1, backgroundColor: colors.s1, paddingTop: process.env.EXPO_OS === 'android' ? insets.top : 0 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingTop: space.lg, paddingBottom: space.md, borderBottomWidth: 1, borderBottomColor: colors.line }}>
@@ -64,7 +64,7 @@ export function TraceSheet({ visible, title, rows, loading = false, error = null
           ) : null}
         </ScrollView>
       </View>
-    </Modal>
+    </SheetModal>
   );
 }
 

@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
-import { Modal, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, TextInput, View } from 'react-native';
 import { KeyboardAwareScrollView, KeyboardStickyView } from 'react-native-keyboard-controller';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,6 +12,7 @@ import { CREW_TITLE_MAX, NAME_MAX, titleTaken } from '@/api/node/nodes-handle';
 import { lookRefusal, serverLook } from '@/api/node/nodes-look';
 import { AppText } from '@/components/app-text';
 import { Icon } from '@/components/icon';
+import { SheetModal, useSheetModalInsets } from '@/components/sheet-modal';
 import { openInTab } from '@/components/split-view';
 import { colors, radius, space, type as typeScale } from '@/theme';
 
@@ -379,9 +380,9 @@ function LeadControl({ isLead, name, onLead }: { isLead: boolean; name: string; 
 
 /** "Add from a template" (design 24): the role templates as a sheet over Create. */
 function TemplateSheet({ visible, templates, onClose, onPick }: { visible: boolean; templates: NodeTemplate[]; onClose: () => void; onPick: (template: NodeTemplate) => void }) {
-  const insets = useSafeAreaInsets();
+  const insets = useSheetModalInsets();
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+    <SheetModal visible={visible} onRequestClose={onClose} background={colors.s1}>
       {/* Android shows this full screen, edge to edge: start below the status bar. */}
       <View style={{ flex: 1, backgroundColor: colors.s1, paddingTop: process.env.EXPO_OS === 'android' ? insets.top : 0 }}>
         <View style={{ paddingHorizontal: space.screen, paddingTop: 18, paddingBottom: 10 }}>
@@ -413,7 +414,7 @@ function TemplateSheet({ visible, templates, onClose, onPick }: { visible: boole
           ))}
         </ScrollView>
       </View>
-    </Modal>
+    </SheetModal>
   );
 }
 
