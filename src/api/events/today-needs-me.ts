@@ -5,6 +5,7 @@ import { shellKeys } from '../hub/shell';
 import { todayKeys } from '../hub/today';
 import { workKeys } from '../hub/today-work';
 import type { AreaEvents } from './types';
+import { NEEDS_MODELS, WORK_MODELS, forModels } from './models';
 
 /**
  * Today and Needs me: decisions, the Needs me count (`shell`), Today's tasks,
@@ -38,5 +39,16 @@ export const todayNeedsMeEvents: AreaEvents = {
   node: {
     // The chats' matching open cards are read again too, by id (`rereadOpenCards` in src/api/live-events.ts).
     'node.needs': [shellKeys.all, decisionKeys.all],
+  },
+  // Any write Today and Needs me show, even one whose writer sent no event (a connector's triage, a background job).
+  models: {
+    task: [todayKeys.all, waitingKeys.all, shellKeys.all],
+    taskTransition: [todayKeys.all],
+    completionRecord: [todayKeys.all],
+    ...forModels(NEEDS_MODELS, [decisionKeys.all, shellKeys.all]),
+    ...forModels(WORK_MODELS, [workKeys.live]),
+    notification: [shellKeys.all],
+    reminder: [todayKeys.all, shellKeys.all],
+    assistantRoutine: [todayKeys.brief, applyKeys.all],
   },
 };

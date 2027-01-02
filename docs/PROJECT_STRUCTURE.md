@@ -53,7 +53,7 @@ ensemble-app/
 │   │   ├── client.ts         #   apiFetch: bearer key, errors, zod validation
 │   │   ├── sse.ts            #   Server-sent events over expo/fetch
 │   │   ├── stream-reconnect.ts # Reconnect backoff and refetch-after-reconnect
-│   │   ├── live-events.ts    #   Merges the area event maps; opens the streams; node.frame
+│   │   ├── live-events.ts    #   Merges the area event and model maps; opens the streams; node.frame, changed
 │   │   ├── events/           #   Event name → queries to refresh, one file per area (WORK_SPLIT.md)
 │   │   ├── query-client.ts   #   TanStack Query defaults
 │   │   ├── hub/              #   Ensemble endpoints: one file per area (decisions.ts is the pattern; today.ts is home + brief)

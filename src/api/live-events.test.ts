@@ -12,7 +12,11 @@ import { threadKeys } from './hub/threads';
 import { todayKeys } from './hub/today';
 import { workKeys } from './hub/today-work';
 import { watchDrawings } from './hub/drawing-notices';
-import { applyLiveEvent, AREA_EVENTS, HUB_EVENTS, mergeEventMaps, NODE_EVENTS, queriesForEvent } from './live-events';
+import { applyLiveEvent, AREA_EVENTS, changedModels, HUB_EVENTS, mergeEventMaps, NODE_EVENTS, queriesForEvent, queriesForModels } from './live-events';
+import { boardKeys } from './hub/boards';
+import { pageKeys } from './hub/pages';
+import { roleKeys } from './hub/roles';
+import { settingsKeys } from './hub/settings';
 import { nodeKeys } from './node/bootstrap';
 import { mergeNodeFrame } from './node/frames';
 
@@ -125,5 +129,25 @@ test('a whiteboard’s live frames go to the open boards and refresh nothing', (
   unwatch();
   applyLiveEvent(client, 'drawing.live', { kind: 'whiteboard', id: 'b1' });
   expect(frames.map(([event]) => event)).toEqual(['drawing.watchers', 'drawing.pointer', 'drawing.live']);
+  expect(invalidated).toEqual([]);
+});
+
+test('a changed frame refreshes the screens that show the written models, each query once', () => {
+  expect(queriesForModels(['agentDecision'])).toEqual(expect.arrayContaining([decisionKeys.all, shellKeys.all, threadKeys.details(), nodeKeys.activity()]));
+  expect(queriesForModels(['taskPage'])).toEqual(expect.arrayContaining([pageKeys.all, boardKeys.all]));
+  expect(queriesForModels(['workspaceJob'])).toEqual(expect.arrayContaining([threadKeys.list(), threadKeys.details(), runKeys.all, workKeys.live]));
+  expect(queriesForModels(['agentRole'])).toEqual(expect.arrayContaining([roleKeys.all, nodeKeys.bootstrap()]));
+  expect(queriesForModels(['task', 'task'])).toEqual(queriesForModels(['task']));
+  expect(queriesForModels(['not-a-model'])).toEqual([]);
+  expect(changedModels({ models: ['task', 3, null], ids: ['t1'] })).toEqual(['task']);
+  expect(changedModels('not a frame')).toEqual([]);
+
+  const invalidated: unknown[] = [];
+  const client = { invalidateQueries: ({ queryKey }: { queryKey: QueryKey }) => invalidated.push(queryKey) } as unknown as QueryClient;
+  applyLiveEvent(client, 'changed', { models: ['agentDecision', 'taskPage'], ids: ['d1', 'p1'] });
+  expect(invalidated).toEqual(expect.arrayContaining([decisionKeys.all, pageKeys.all]));
+  expect(invalidated).not.toContainEqual(settingsKeys.all);
+  invalidated.length = 0;
+  applyLiveEvent(client, 'changed', 'not a frame');
   expect(invalidated).toEqual([]);
 });
