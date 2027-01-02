@@ -284,7 +284,7 @@ describe('follow-up turns', () => {
       ],
       asks: [],
     };
-    expect(followUpSettings(detail)).toEqual({ engine: 'claude-code', model: null, effort: null, context: null, deviceId: 'dev', folder: '/code/app', mode: 'review', toolsOff: null, team: null });
+    expect(followUpSettings(detail)).toEqual({ engine: 'claude-code', model: null, effort: null, context: null, deviceId: 'dev', folder: '/code/app', mode: 'review', toolsOff: null, threadSkills: null, team: null });
     expect(turnBody({ engine: 'codex', model: 'gpt', deviceId: 'dev', folder: null, mode: 'ask' }, 'hi')).toEqual({ kind: 'code', engine: 'codex', model: 'gpt', instructions: 'hi', deviceId: 'dev', chat: true, surface: 'code', branchMode: 'as-is', markDone: false, mode: 'ask' });
   });
 });
@@ -298,6 +298,14 @@ describe('follow-up turns with a team', () => {
     const settings = followUpSettings(detail)!;
     expect(settings).toMatchObject({ engine: 'codex', model: 'gpt-5.5', effort: 'high', context: 'long_context', mode: 'ask', team: { on: true, roleIds: ['r1', 'r2'] }, toolsOff: ['gmail'] });
     expect(turnBody(settings, 'go on')).toMatchObject({ engine: 'codex', model: 'gpt-5.5', reasoningEffort: 'high', team: { on: true, roleIds: ['r1', 'r2'] }, toolsOff: ['gmail'] });
+  });
+
+  it('carries the thread’s skills choice on, and sends none for Ensemble’s picks', () => {
+    const detail: ThreadDetail = { thread: { id: 't', title: 'T', place, skills: { off: ['diagrams'], add: ['sk-review'] } }, turns: [turn], asks: [] };
+    const settings = followUpSettings(detail)!;
+    expect(turnBody(settings, 'go on')).toMatchObject({ threadSkills: { off: ['diagrams'], add: ['sk-review'] } });
+    expect(turnBody(withChanges(settings, { threadSkills: null }), 'x')).not.toHaveProperty('threadSkills');
+    expect(turnBody(followUpSettings({ ...detail, thread: { ...detail.thread, skills: null } })!, 'x')).not.toHaveProperty('threadSkills');
   });
 
   it('sends a team that is off, so the thread keeps it off', () => {

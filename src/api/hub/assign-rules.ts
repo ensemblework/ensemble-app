@@ -1,6 +1,7 @@
 import type { Device } from './devices';
 import { engineAssign, isCodeEngine, providerLabel, type AgentChoice, type CodeEngine, type EngineModel } from './models-view';
 import { agentFields, type ProfileFields, type RunMode, type RunPlace, type RunProfile } from './run-profiles';
+import { keptThreadSkills, type ThreadSkills } from './thread-skills-model';
 
 /**
  * Assign to an agent, as the web's dialog builds it (`apps/hub-web/components/agent/assign-dialog.tsx`,
@@ -499,6 +500,8 @@ export type ThreadTurn = {
   profile: RunProfile;
   /** The roles the thread works with as a team (the Team row); left out: none. */
   team?: { on: boolean; roleIds: readonly string[] } | null;
+  /** The thread's skills choice (the Skills row); left out: the profile's. */
+  skills?: ThreadSkills | null;
 };
 
 /** The body of `POST /api/agent/assign` for a thread's first message (`taskId` added once the thread exists). */
@@ -527,7 +530,14 @@ export function threadTurnInput(turn: ThreadTurn, instructions: string): Record<
     ...(profile.secrets?.length ? { secrets: profile.secrets } : {}),
     ...(profile.toolsOff?.length ? { toolsOff: profile.toolsOff } : {}),
     ...(profile.instructions.trim() ? { profileInstructions: profile.instructions.trim() } : {}),
+    // A new thread starts with its profile's skills unless the Skills row chose otherwise (the web's composer).
+    ...(threadSkillsFor(turn) ? { threadSkills: threadSkillsFor(turn) } : {}),
     // Every turn says its team, off included, so the thread reads it back as it was.
     ...(turn.team ? { team: { on: turn.team.on, roleIds: [...turn.team.roleIds] } } : {}),
   };
+}
+
+/** A new thread's skills: the Skills row's choice, else its profile's; null when it changes nothing. */
+export function threadSkillsFor(turn: Pick<ThreadTurn, 'skills' | 'profile'>): ThreadSkills | null {
+  return keptThreadSkills(turn.skills !== undefined ? turn.skills : (turn.profile.skills ?? null));
 }

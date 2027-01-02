@@ -3,6 +3,7 @@ import { deviceKeys } from '../hub/devices';
 import { threadKeys } from '../hub/threads';
 import type { AreaEvents } from './types';
 import { roleKeys } from '../hub/roles';
+import { skillKeys } from '../hub/thread-skills';
 import { NEEDS_MODELS, WORK_MODELS, forModels } from './models';
 
 /**
@@ -36,5 +37,8 @@ export const agentsEvents: AreaEvents = {
     device: [deviceKeys.all, codeKeys.allRepos()],
     project: [threadKeys.projects(), threadKeys.list()],
     agentRole: [roleKeys.all],
+    // The Skills choice lists the owner's skills.
+    skill: [skillKeys.all],
+    skillVersion: [skillKeys.all],
   },
 };

@@ -197,6 +197,11 @@ describe('New thread: the first message', () => {
     const body = threadTurnInput({ choice: { provider: 'codex', model: '', effort: 'default' }, deviceId: 'dev-home', folder: null, mode: 'review', profile: profile({}), team: { on: true, roleIds: ['role-lead', 'role-builder'] } }, 'Build it');
     expect(body).toMatchObject({ team: { on: true, roleIds: ['role-lead', 'role-builder'] } });
     expect(threadTurnInput({ choice: { provider: 'codex', model: '', effort: 'default' }, deviceId: 'dev-home', folder: null, mode: 'review', profile: profile({}) }, 'x')).not.toHaveProperty('team');
+    // A new thread takes its profile's skills, unless the Skills row chose otherwise.
+    const withSkills = profile({ skills: { off: ['ensemble'] } });
+    expect(threadTurnInput({ choice: { provider: 'codex', model: '', effort: 'default' }, deviceId: 'dev-home', folder: null, mode: 'review', profile: withSkills }, 'x')).toMatchObject({ threadSkills: { off: ['ensemble'] } });
+    expect(threadTurnInput({ choice: { provider: 'codex', model: '', effort: 'default' }, deviceId: 'dev-home', folder: null, mode: 'review', profile: withSkills, skills: null }, 'x')).not.toHaveProperty('threadSkills');
+    expect(threadTurnInput({ choice: { provider: 'codex', model: '', effort: 'default' }, deviceId: 'dev-home', folder: null, mode: 'review', profile: profile({}), skills: { suggest: false } }, 'x')).toMatchObject({ threadSkills: { suggest: false } });
   });
 
   it("sends the web Code tab's turn with the run profile's settings", () => {
