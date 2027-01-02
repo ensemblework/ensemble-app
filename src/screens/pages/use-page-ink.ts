@@ -84,6 +84,7 @@ export function usePageInk(options: { target: PageTarget; editable: boolean; has
   const tools = useDeviceDrawingToolsOn();
   const pencilTypes = useDeviceDrawingTools((device) => device.pencilTypes);
   const eraseMode = useDeviceDrawingTools((device) => device.eraseMode);
+  const eraserSize = useDeviceDrawingTools((device) => device.eraserSize);
   // Pencil only, and whether a pen was ever used on this device (a new page's web view knows it from the start).
   const { pencilOnly, penSeen } = useDevicePen();
   // No editor on the screen (a task with notes only): nothing to show ink in, so nothing is read.
@@ -260,8 +261,8 @@ export function usePageInk(options: { target: PageTarget; editable: boolean; has
 
   // `writes`: an editable page keeps others' marks on its words as the text changes, also with drawing tools hidden here.
   const ink = useMemo(
-    () => (active ? { frameId: inkFrameId(target), mode, pencilTypes, pencilOnly, penSeen, eraseMode, writes: editable, paper: background } : null),
-    [active, target, mode, pencilTypes, pencilOnly, penSeen, eraseMode, editable, background],
+    () => (active ? { frameId: inkFrameId(target), mode, pencilTypes, pencilOnly, penSeen, eraseMode, eraserSize, writes: editable, paper: background } : null),
+    [active, target, mode, pencilTypes, pencilOnly, penSeen, eraseMode, eraserSize, editable, background],
   );
   // A finger draws only in Draw, and with Pencil only off once a pen was seen: otherwise it scrolls the page.
   const fingerDraws = fingerDrawsFor({ pencilOnly, penSeen: penSeen || Boolean(state?.penSeen), draw: mode === 'draw' });

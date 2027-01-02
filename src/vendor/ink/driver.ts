@@ -1,13 +1,13 @@
-// Vendored from ensemblework/ensemble@5cccff8aa28a272c6779b135ff371615387e04a6 apps/hub-web/components/ink/driver.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
+// Vendored from ensemblework/ensemble@ed7e7acc74622e860708f02c2293d239fe2b3d0b apps/hub-web/components/ink/driver.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
 import { strokeRadius } from "@/vendor/drawing";
 import { inkCursor, wantsCursor } from "./cursor";
 import { FINE_POINTER } from "./fine-pointer";
-import { ERASER_RADIUS_PX, EraseGesture, type Gesture, LassoGesture, MoveGesture, type Sample, StrokeGesture, pixelsPerUnit, selectionBounds } from "./gestures";
+import { EraseGesture, type Gesture, LassoGesture, MoveGesture, type Sample, StrokeGesture, drawEraserGuide, pixelsPerUnit, selectionBounds } from "./gestures";
 import { containsPoint, padBounds } from "./geometry";
 import { penContact, penHeldTool } from "./input";
 import { penLock } from "./pen-lock";
 import type { InkStore } from "./store";
-import { displayColor } from "./theme";
+import { displayColor, eraserRadius } from "./theme";
 
 type CoalescingEvent = PointerEvent & {
   getCoalescedEvents?: () => PointerEvent[];
@@ -105,8 +105,38 @@ export function attachInput(surface: HTMLElement, store: InkStore, options: Inpu
       surface.removeAttribute("data-ink-cursor");
     }
   };
+  /**
+   * The eraser's circle under a pen hovering over a frame (an Apple Pencil over an M2 or later iPad, a pen on a
+   * tablet), so the person sees what it will erase before the tip lands: the same circle the eraser shows while it
+   * erases. A desktop pen and a mouse get the cursor instead. `null`: none shown.
+   */
+  let hoverGuide: string | null = null;
+  const clearHoverGuide = () => {
+    if (hoverGuide === null) return;
+    const guide = store.host(hoverGuide)?.guidePath();
+    if (guide?.dataset.kind === "eraser") {
+      guide.removeAttribute("d");
+      delete guide.dataset.kind;
+    }
+    hoverGuide = null;
+  };
+  const paintHoverGuide = () => {
+    const at = hovering;
+    const ui = store.ui();
+    const tool = ui.heldTool ?? ui.tool;
+    if (gesture || !at || at.type !== "pen" || desktop?.matches || tool !== "eraser" || !store.sense.penDraws(ui.mode)) return clearHoverGuide();
+    const frameId = store.frameAt(at.x, at.y);
+    const host = frameId ? store.host(frameId) : null;
+    const guide = host?.guidePath();
+    if (!frameId || !host || !guide) return clearHoverGuide();
+    if (hoverGuide !== frameId) clearHoverGuide();
+    const point = host.toFrame(at.x, at.y);
+    drawEraserGuide(guide, point.x, point.y, eraserRadius(ui.eraserSize) / pixelsPerUnit(host, at.x, at.y));
+    hoverGuide = frameId;
+  };
   const paintCursor = () => {
     cursorFrame = 0;
+    paintHoverGuide();
     const at = hovering;
     const ui = store.ui();
     if (!at || !wantsCursor(at.type, ui.mode, store.sense.penDraws(ui.mode), desktop?.matches ?? false)) return setCursor("");
@@ -122,13 +152,35 @@ export function attachInput(surface: HTMLElement, store: InkStore, options: Inpu
       size = 2 * strokeRadius(units) * pixelsPerUnit(host, at.x, at.y);
       color = displayColor(style.color, host.scheme(), tool === "highlighter");
     }
-    setCursor(inkCursor({ tool, color, size, eraserRadius: ERASER_RADIUS_PX }));
+    setCursor(inkCursor({ tool, color, size, eraserRadius: eraserRadius(ui.eraserSize) }));
   };
   /** At most once a frame: finding the frame under the pointer reads layout. */
   const queueCursor = () => {
     if (!cursorFrame && typeof requestAnimationFrame === "function") cursorFrame = requestAnimationFrame(paintCursor);
   };
-  const unsubscribeCursor = store.subscribeUi(queueCursor);
+  /**
+   * Once a pen was used on this device, the page's text is locked from the start (a sticky lock, an iPad's): the
+   * first stroke then never lands on text Scribble may take. Once per surface; a press lets it go as usual. A pen
+   * that no longer draws (Pencil types text here, drawing off) lets it go.
+   */
+  let armed = false;
+  const armLock = () => {
+    if (!lock?.sticky) return;
+    const ui = store.ui();
+    const draws = store.sense.penDraws(ui.mode);
+    if (!draws) {
+      if (lock.held && !gesture) lock.release();
+      return;
+    }
+    if (armed || !ui.penSeen) return;
+    armed = true;
+    lock.arm(surface);
+  };
+  const unsubscribeCursor = store.subscribeUi(() => {
+    armLock();
+    queueCursor();
+  });
+  armLock();
 
   /** A pen's eraser end or barrel button holds the eraser for now; the tool row and cursor show it. */
   const noteHeld = (event: PointerEvent) => {
@@ -176,7 +228,7 @@ export function attachInput(surface: HTMLElement, store: InkStore, options: Inpu
     const tool = decision.erase ? "eraser" : ui.tool;
     if (tool === "eraser") {
       store.clearSelection();
-      return new EraseGesture(store, frameId, host, input, first, ui.eraseMode);
+      return new EraseGesture(store, frameId, host, input, first, ui.eraseMode, eraserRadius(ui.eraserSize));
     }
     if (tool === "lasso") return new LassoGesture(store, frameId, host, first);
     store.clearSelection();
@@ -255,6 +307,8 @@ export function attachInput(surface: HTMLElement, store: InkStore, options: Inpu
     hovering = { x: event.clientX, y: event.clientY, type: event.pointerType };
     queueCursor();
     if (event.pointerType === "pen") penTouching.set(event.pointerId, penContact(event));
+    // The eraser takes the circle over while it erases; any other tool has no use for it.
+    clearHoverGuide();
     if (gesture) {
       // The old lift was lost: the same pointer comes down again (pens keep their id on Windows and Android),
       // a new pen or mouse pointer comes down, or a new first finger does. End that gesture and take this one.
@@ -407,6 +461,7 @@ export function attachInput(surface: HTMLElement, store: InkStore, options: Inpu
   const onLeave = (event: PointerEvent) => {
     hovering = null;
     setCursor("");
+    clearHoverGuide();
     if (event.pointerType !== "pen") return;
     penTouching.delete(event.pointerId);
     store.setHeldTool(null);
@@ -448,6 +503,7 @@ export function attachInput(surface: HTMLElement, store: InkStore, options: Inpu
     removeFromLock?.();
     unsubscribeCursor();
     if (cursorFrame) cancelAnimationFrame(cursorFrame);
+    clearHoverGuide();
     setCursor("");
   };
 }

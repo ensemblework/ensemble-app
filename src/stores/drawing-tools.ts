@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
 import { useModuleOn } from '@/api/hub/shell';
-import type { InkEraserMode } from '@/dom/page-editor/commands';
+import type { InkEraserMode, InkEraserSize } from '@/dom/page-editor/commands';
 
 /**
  * Pen and drawing tools on this device (docs/SYSTEM_DESIGN.md §3, "Drawing tools on this device"), as the web's
@@ -25,6 +25,15 @@ type DrawingToolsState = {
   /** The eraser's way (the web's per-device `eraseMode`): whole strokes by default, or the parts of strokes under it. */
   eraseMode: InkEraserMode;
   setEraseMode: (mode: InkEraserMode) => void;
+  /** The eraser's size (the web's per-device `eraserSize`): how far it reaches on screen, Medium by default. */
+  eraserSize: InkEraserSize;
+  setEraserSize: (size: InkEraserSize) => void;
+  /**
+   * The pen bar's second row, the tool in hand's options (its widths and colours, the eraser's sizes and ways), as
+   * GoodNotes shows them: shown by default; the bar's colour button folds it away and brings it back.
+   */
+  toolOptions: boolean;
+  setToolOptions: (shown: boolean) => void;
   /** The whiteboard's eraser (the web's two): Excalidraw's own, which removes whole objects, or the pixel eraser. */
   boardEraser: 'object' | 'pixel';
   setBoardEraser: (kind: 'object' | 'pixel') => void;
@@ -48,6 +57,10 @@ export const useDeviceDrawingTools = create<DrawingToolsState>()(
       setPencilTypes: (pencilTypes) => set({ pencilTypes }),
       eraseMode: 'stroke',
       setEraseMode: (eraseMode) => set({ eraseMode }),
+      eraserSize: 'medium',
+      setEraserSize: (eraserSize) => set({ eraserSize }),
+      toolOptions: true,
+      setToolOptions: (toolOptions) => set({ toolOptions }),
       boardEraser: 'object',
       setBoardEraser: (boardEraser) => set({ boardEraser }),
       pencilOnly: true,

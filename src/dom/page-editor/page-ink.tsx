@@ -15,7 +15,7 @@ import { LayoutPasses, touched, type Dirty } from '@/vendor/page-ink/layout-pass
 import { BLOCK_ID_ATTR, newBlockId, SPACE_ATTR, SPACE_MAX, SPACE_MIN, spaceHeight } from './block-ids';
 import { useInkGuard } from '../ink-host/use-ink-guard';
 
-import { ERASER_MODES, type InkEraserMode, type PageInkCommand, type PageInkState } from './commands';
+import { ERASER_MODES, type InkEraserMode, type InkEraserSize, type PageInkCommand, type PageInkState } from './commands';
 import { usePagePaper } from './page-paper';
 import type { PageInkInbox } from './page-ink-inbox';
 import { inkVars } from './theme-vars';
@@ -58,8 +58,15 @@ export type PageInkHostProps = {
   writes?: boolean;
   /** The eraser's way, this device's (kept natively): whole strokes, or the parts of strokes under it. */
   eraseMode?: InkEraserMode;
+  /** The eraser's size, this device's (kept natively). */
+  eraserSize?: InkEraserSize;
   /** The page's background (the paper behind the text and its ink), drawn on the editor's root. */
   paper?: DrawingBackground;
+  /**
+   * How far the page is zoomed (`page-zoom.ts`): the text is drawn scaled and the ink is not, so every box the ink
+   * measures is on screen and the column it scales with is the text's width on screen. 1: not zoomed.
+   */
+  zoom?: number;
   editor: Editor | null;
   /** The editor's root, the ink surface: the side margins and the room below the text take a pen too. */
   wrapper: HTMLElement | null;
@@ -88,9 +95,9 @@ export function PageInkHost(props: PageInkHostProps) {
   );
 }
 
-function PageInkBody({ frameId, mode, pencilTypes, pencilOnly, penSeen, eraseMode = 'stroke', writes, paper = 'none', editor, wrapper, body, controllerRef, inbox, onInk, onInkState, onInkBusy }: PageInkHostProps) {
+function PageInkBody({ frameId, mode, pencilTypes, pencilOnly, penSeen, eraseMode = 'stroke', eraserSize = 'medium', writes, paper = 'none', zoom = 1, editor, wrapper, body, controllerRef, inbox, onInk, onInkState, onInkBusy }: PageInkHostProps) {
   const ink = useInk();
-  useInkGuard({ mode, pencilOnly, penSeen });
+  useInkGuard({ mode, pencilOnly, penSeen, eraserSize });
   const { replace, reset, drop, releaseLost, deleteElements, relayout, undo, redo, undoDepth, setTool, toggleTool, setStyle, restyleSelection, deleteSelection, setPencilTypes, setFingerDraws } = ink;
   // The device's choice is native's (the app's key-value store); the layer's own copy follows it.
   useEffect(() => {
@@ -100,7 +107,15 @@ function PageInkBody({ frameId, mode, pencilTypes, pencilOnly, penSeen, eraseMod
   useEffect(() => {
     setEraseMode(eraseMode);
   }, [eraseMode, setEraseMode]);
-  usePagePaper(wrapper, paper);
+  usePagePaper(wrapper, paper, zoom);
+  // A new zoom is a new column on screen: the ink is placed again, as for a wider screen.
+  const zoomRef = useRef(zoom);
+  useLayoutEffect(() => {
+    if (zoomRef.current === zoom) return;
+    zoomRef.current = zoom;
+    relayout(frameId);
+  }, [zoom, relayout, frameId]);
+  const zoomOf = useCallback(() => zoomRef.current, []);
   const busy = useInkBusy();
   const lost = useLostInk(frameId);
   const latest = useRef({ onInk, onInkState, onInkBusy });
@@ -255,7 +270,7 @@ function PageInkBody({ frameId, mode, pencilTypes, pencilOnly, penSeen, eraseMod
   );
 
   if (!loaded || !editor || !wrapper || !body) return null;
-  return <PageInkFrame frameId={frameId} editor={editor} wrapper={wrapper} body={body} elements={elements} editable={writes ?? ink.mode !== 'off'} onChange={onChange} placeFreedRef={placeFreedRef} />;
+  return <PageInkFrame frameId={frameId} editor={editor} wrapper={wrapper} body={body} elements={elements} editable={writes ?? ink.mode !== 'off'} onChange={onChange} placeFreedRef={placeFreedRef} zoomOf={zoomOf} />;
 }
 
 /** A stroke's points never change while it is the same object: their box is worked out once. */
@@ -400,6 +415,7 @@ function PageInkFrame({
   editable,
   onChange,
   placeFreedRef,
+  zoomOf,
 }: {
   frameId: string;
   editor: Editor;
@@ -409,6 +425,8 @@ function PageInkFrame({
   editable: boolean;
   onChange: (changed: InkElement[], meta: { input: 'pen' | 'pointer' }) => void;
   placeFreedRef: RefObject<((element: FreedrawElement) => FreedrawElement | null) | null>;
+  /** The page's zoom now (the column on screen is the text's width times it). */
+  zoomOf: () => number;
 }) {
   const { reflow, replace } = useInk();
 
@@ -426,7 +444,8 @@ function PageInkFrame({
           blocks,
           byId: new Map(blocks.filter((block) => block.id).map((block) => [block.id!, block])),
           origin,
-          column: editor.view.dom.clientWidth || body.clientWidth,
+          // The text's width on screen: zoomed text is drawn scaled, and the boxes above are read on screen too.
+          column: (editor.view.dom.clientWidth || body.clientWidth) * zoomOf(),
           area: right > left ? { x: left - origin.left, y: outer.top - origin.top, w: right - left, h: outer.height } : null,
           boxes: new Map(),
           texts: new Map(),
@@ -435,7 +454,7 @@ function PageInkFrame({
           dirty,
         };
       }),
-    [editor, body, wrapper],
+    [editor, body, wrapper, zoomOf],
   );
   const measure = useCallback(() => passes.read(), [passes]);
 

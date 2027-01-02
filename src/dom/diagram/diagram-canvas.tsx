@@ -9,8 +9,9 @@ import { colors } from '@/theme/tokens';
 import { paperStyle } from '@/vendor/draw/paper';
 import type { DrawingBackground } from '@/vendor/shared/drawing-backgrounds';
 
+import { fingersDrawIn, usePinchZoom } from '../ink-host/pinch-zoom';
 import { useInkGuard } from '../ink-host/use-ink-guard';
-import { ERASER_MODES, type InkElementJson, type InkEraserMode, type InkModeName, type PageInkCommand, type PageInkState } from '../page-editor/commands';
+import { ERASER_MODES, type InkElementJson, type InkEraserMode, type InkEraserSize, type InkModeName, type PageInkCommand, type PageInkState } from '../page-editor/commands';
 import { inkVars } from '../page-editor/theme-vars';
 import { blockUnder, clearedBackdrop, fitScale, readPicture, type Picture } from './picture';
 
@@ -34,6 +35,8 @@ export type DiagramCanvasProps = {
   mode: InkModeName;
   /** The eraser's way, this device's (kept natively): whole strokes, or the parts of strokes under it. */
   eraseMode?: InkEraserMode;
+  /** The eraser's size, this device's (kept natively). */
+  eraserSize?: InkEraserSize;
   /** Pencil only, this device's choice (kept natively, on by default): once a pen was used here, a finger scrolls, even in Draw. */
   pencilOnly?: boolean;
   /** A pen was used on this device before (kept natively): a new web view knows it from the first touch. */
@@ -49,13 +52,17 @@ export type DiagramCanvasProps = {
   insetTop?: number;
   /** The diagram's background (the paper under its blocks and ink); none keeps the picture's own snap dots. */
   paper?: DrawingBackground;
+  /** The zoom once a pinch settles (1 is the screen's width), for the zoom badge. */
+  onZoom?: (zoom: number) => void;
+  /** Asks for 100% again (the zoom badge's tap), numbered so the same ask twice runs twice. */
+  resetZoom?: number;
   dom?: DOMProps;
 };
 
 /** Room around the picture, in CSS pixels. */
 const MARGIN = 16;
 
-export default function DiagramCanvas({ svg, ink, mode, eraseMode = 'stroke', pencilOnly, penSeen, paper = 'none', command, onInk, onInkState, onInkBusy, onInkMode, onUnreadable, insetTop = 0 }: DiagramCanvasProps) {
+export default function DiagramCanvas({ svg, ink, mode, eraseMode = 'stroke', eraserSize = 'medium', pencilOnly, penSeen, paper = 'none', command, onInk, onInkState, onInkBusy, onInkMode, onUnreadable, insetTop = 0, onZoom, resetZoom = 0 }: DiagramCanvasProps) {
   const picture = useMemo(() => readPicture(svg), [svg]);
   const cleared = useMemo(() => clearedBackdrop(svg), [svg]);
   const latest = useRef({ onUnreadable });
@@ -78,18 +85,29 @@ export default function DiagramCanvas({ svg, ink, mode, eraseMode = 'stroke', pe
     return () => observer.disconnect();
   }, [scroller]);
 
+  // Two fingers pinch and pan while a pen writes; the picture, its paper and the ink are laid out again at the zoom,
+  // so they stay crisp (the diagram's size is its scale, not a stretch).
+  const [zoomBox, setZoomBox] = useState<HTMLDivElement | null>(null);
+  const { zoom, reset } = usePinchZoom({ scroller, content: zoomBox, enabled: !fingersDrawIn(mode, pencilOnly, penSeen), onZoom });
+  const resetSeen = useRef(resetZoom);
+  useEffect(() => {
+    if (resetZoom === resetSeen.current) return;
+    resetSeen.current = resetZoom;
+    reset();
+  }, [resetZoom, reset]);
+
   // A background: the picture's own backdrop and dots go, and the paper is drawn under it at the screen's scale.
   const papered = paper === 'none' ? null : cleared;
   if (!picture) return <div style={page} />;
-  const scale = fitScale(picture, width);
+  const scale = fitScale(picture, width) * zoom;
   const paperBox = papered ? { backgroundColor: papered.colour, ...(paperStyle(paper, { theme: 'dark', zoom: scale, x: -picture.x * scale, y: -picture.y * scale }) ?? {}) } : null;
   const body = (
     <div ref={setScroller} style={page} data-diagram-canvas="">
-      <div style={{ width: picture.w * scale, height: picture.h * scale, margin: MARGIN, marginTop: MARGIN + insetTop, position: 'relative', ...paperBox }} data-paper={papered ? paper : undefined}>
+      <div ref={setZoomBox} style={{ width: picture.w * scale, height: picture.h * scale, margin: MARGIN, marginTop: MARGIN + insetTop, position: 'relative', ...paperBox }} data-paper={papered ? paper : undefined}>
         <div style={{ position: 'absolute', left: 0, top: 0, width: picture.w, height: picture.h, transform: `scale(${scale})`, transformOrigin: '0 0' }}>
           {/* The hub's own SVG (its labels escaped there), shown as markup so the ink can sit in its coordinates. */}
           <div aria-hidden style={{ width: picture.w, height: picture.h }} dangerouslySetInnerHTML={{ __html: papered ? papered.svg : svg }} />
-          {ink && scroller ? <DiagramInk frameId={ink.frameId} elements={ink.elements} eraseMode={eraseMode} mode={mode as InkMode} pencilOnly={pencilOnly} penSeen={penSeen} picture={picture} scale={scale} scroller={scroller} command={command} onInk={onInk} onInkState={onInkState} onInkBusy={onInkBusy} /> : null}
+          {ink && scroller ? <DiagramInk frameId={ink.frameId} elements={ink.elements} eraseMode={eraseMode} eraserSize={eraserSize} mode={mode as InkMode} pencilOnly={pencilOnly} penSeen={penSeen} picture={picture} scale={scale} scroller={scroller} command={command} onInk={onInk} onInkState={onInkState} onInkBusy={onInkBusy} /> : null}
         </div>
       </div>
     </div>
@@ -103,12 +121,14 @@ export default function DiagramCanvas({ svg, ink, mode, eraseMode = 'stroke', pe
 }
 
 // In its web view the canvas is the whole view; in the web preview (no web view) it fills the screen's box instead.
-const page: CSSProperties = { position: IS_DOM ? 'fixed' : 'absolute', inset: 0, overflow: 'auto', background: colors.bg, WebkitOverflowScrolling: 'touch' };
+// One finger scrolls both ways once zoomed in; the browser's own pinch stays off, as the diagram zooms itself.
+const page: CSSProperties = { position: IS_DOM ? 'fixed' : 'absolute', inset: 0, overflow: 'auto', background: colors.bg, WebkitOverflowScrolling: 'touch', touchAction: 'pan-x pan-y' };
 
 function DiagramInk({
   frameId,
   elements: given,
   eraseMode,
+  eraserSize,
   mode,
   pencilOnly,
   penSeen,
@@ -123,6 +143,7 @@ function DiagramInk({
   frameId: string;
   elements: InkElementJson[];
   eraseMode: InkEraserMode;
+  eraserSize: InkEraserSize;
   mode: InkMode;
   pencilOnly?: boolean;
   penSeen?: boolean;
@@ -135,7 +156,7 @@ function DiagramInk({
   onInkBusy?: DiagramCanvasProps['onInkBusy'];
 }) {
   const ink = useInk();
-  useInkGuard({ mode, pencilOnly, penSeen });
+  useInkGuard({ mode, pencilOnly, penSeen, eraserSize });
   const busy = useInkBusy();
   const lost = useLostInk(frameId);
   const { setEraseMode } = ink;

@@ -179,6 +179,9 @@ export type InkEraserMode = 'stroke' | 'parts';
 /** The eraser's ways the ink layer offers (both, since the web's two erasers). */
 export const ERASER_MODES: readonly InkEraserMode[] = ['stroke', 'parts'];
 
+/** How far the eraser reaches on screen (the web's `EraserSize`: Small, Medium, Large, Extra large). */
+export type InkEraserSize = 'small' | 'medium' | 'large' | 'huge';
+
 /** The native tool row's commands to the page's ink layer. */
 export type PageInkCommand =
   | { type: 'tool'; tool: InkToolName }

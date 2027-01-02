@@ -22,6 +22,7 @@ import { colors, radius, space } from '@/theme';
 import { InkBar } from '../pages/ink-bar';
 import { PageInkStatus } from '../pages/page-ink-tools';
 import { PagesSnackbar } from '../pages/pages-snackbar';
+import { ZoomBadge } from '../pages/zoom-badge';
 import { drawingScope } from '../pages/use-whiteboard-sync';
 import { useFileInk, type FileInkSummary } from './use-file-ink';
 
@@ -94,11 +95,15 @@ function Annotation({ file, kind }: { file: FileRecord; kind: 'pdf' | 'image' | 
   const [failed, setFailed] = useState<string | null>(null);
   const [pageCount, setPageCount] = useState(0);
   const [shownPage, setShownPage] = useState(0);
+  // The pages' zoom (two fingers pinch them), for the zoom badge, and the badge's ask for 100%.
+  const [zoom, setZoom] = useState(1);
+  const [resetZoom, setResetZoom] = useState(0);
   const [inkState, setInkState] = useState<PageInkState | null>(null);
   const [draw, setDraw] = useState(false);
   // Drawing tools hidden on this device (from the bar's menu, say): the marks still show, and nothing draws.
   const tools = useDeviceDrawingToolsOn();
   const eraseMode = useDeviceDrawingTools((device) => device.eraseMode);
+  const eraserSize = useDeviceDrawingTools((device) => device.eraserSize);
   // Pencil only, and whether a pen was ever used on this device (a pen seen on a page counts here too).
   const { pencilOnly, penSeen } = useDevicePen();
   const onInkState = useCallback((next: PageInkState) => {
@@ -168,6 +173,7 @@ function Annotation({ file, kind }: { file: FileRecord; kind: 'pdf' | 'image' | 
           mediaType={file.mediaType}
           mode={mode}
           eraseMode={eraseMode}
+          eraserSize={eraserSize}
           pencilOnly={pencilOnly}
           penSeen={penSeen}
           inkPagesMax={FILE_INK_PAGES_MAX}
@@ -179,6 +185,8 @@ function Annotation({ file, kind }: { file: FileRecord; kind: 'pdf' | 'image' | 
           onInk={fileInk.ink}
           onInkState={onInkState}
           onInkMode={onInkMode}
+          onZoom={setZoom}
+          resetZoom={resetZoom}
           dom={DOM}
         />
       </View>
@@ -195,6 +203,8 @@ function Annotation({ file, kind }: { file: FileRecord; kind: 'pdf' | 'image' | 
         paper="light"
         status={problem ? <PageInkStatus lost={0} problem={problem} failed={fileInk.summary.loadFailed || fileInk.summary.status === 'failed'} onShow={() => undefined} onDelete={() => undefined} onRetry={fileInk.summary.loadFailed ? fileInk.retryLoad : undefined} /> : null}
       />
+
+      <ZoomBadge zoom={zoom} onReset={() => setResetZoom((seq) => seq + 1)} top={headerHeight + space.sm} left={space.lg} />
 
       {pageCount > 1 ? (
         <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: space.xl, alignItems: 'center' }}>

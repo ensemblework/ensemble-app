@@ -1,4 +1,4 @@
-// Vendored from ensemblework/ensemble@5cccff8aa28a272c6779b135ff371615387e04a6 apps/hub-web/components/ink/store.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
+// Vendored from ensemblework/ensemble@ed7e7acc74622e860708f02c2293d239fe2b3d0b apps/hub-web/components/ink/store.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
 import { type AnchorFrame, type Placement, type StrokePlace, anchorElement, framesOf, freeElement, isTombstone, pointsBounds, strokeShape } from "@/vendor/drawing";
 import {
   type Bounds,
@@ -17,10 +17,20 @@ import { framePoints, framePolylines, frameBounds, placeStroke, rescaleStroke, s
 import { type BarPlace, DEFAULT_BAR } from "./bar";
 import { InkHistory, type InkChange, changeOf, same } from "./history";
 import { type InkMode, PenSense, penRemembered, rememberPen } from "./input";
-import { DEFAULT_STYLES, type DrawingTool, type EraseMode, type InkScheme, type InkTool, type ToolStyle } from "./theme";
+import { DEFAULT_ERASER_SIZE, DEFAULT_STYLES, type DrawingTool, type EraseMode, type EraserSize, type InkScheme, type InkTool, type ToolStyle, isEraserSize } from "./theme";
 
 /** `source`: the change is a step undone or redone (absent for the person's own drawing, erasing and moving). */
 export type InkChangeMeta = { input: "pen" | "pointer"; source?: "undo" | "redo" };
+
+/** Where a frame's changes are sent: its host's `onChange`, or the outlet its sync registered (`connect`). */
+export type InkSend = (changed: InkElement[], meta: InkChangeMeta) => void;
+
+/**
+ * What `undoOne` and `redoOne` did: true, a step was applied; false, the step changed nothing now and is forgotten;
+ * `"refused"`, the step touches a frame whose changes can go nowhere (no Frame mounted, no outlet), so nothing was
+ * applied and the step stays where it was.
+ */
+export type InkStepResult = boolean | "refused";
 
 /** A finished (or moved) stroke as the host's `anchorFor` sees it, in frame units. */
 export type InkStrokeShape = {
@@ -108,6 +118,8 @@ export type InkUiState = {
   bar: BarPlace;
   /** The eraser's way, remembered on this device: whole strokes (default), or the parts of strokes under it. */
   eraseMode: EraseMode;
+  /** The eraser's size, remembered on this device: how far it reaches on screen (`ERASER_SIZES`). */
+  eraserSize: EraserSize;
   /** A tool the pen's own buttons hold for now (its eraser end, its barrel button held); `tool` stays as picked. */
   heldTool: InkTool | null;
   styles: Readonly<Record<DrawingTool, ToolStyle>>;
@@ -145,6 +157,16 @@ const EMPTY: ReadonlySet<string> = new Set();
 const STYLES_KEY = "ensemble.ink.styles";
 const PENCIL_TYPES_KEY = "ensemble.ink.pencilTypes";
 const ERASE_MODE_KEY = "ensemble.ink.eraseMode";
+const ERASER_SIZE_KEY = "ensemble.ink.eraserSize";
+
+function loadEraserSize(): EraserSize {
+  try {
+    const stored = typeof localStorage !== "undefined" ? localStorage.getItem(ERASER_SIZE_KEY) : null;
+    return isEraserSize(stored) ? stored : DEFAULT_ERASER_SIZE;
+  } catch {
+    return DEFAULT_ERASER_SIZE;
+  }
+}
 
 function loadEraseMode(): EraseMode {
   try {
@@ -186,8 +208,13 @@ function loadStyles(): Record<DrawingTool, ToolStyle> {
  */
 export class InkStore {
   readonly sense: PenSense;
-  private readonly history = new InkHistory();
+  // A frame undo was keeping is let go once the last step that mentions it leaves the history.
+  private readonly history = new InkHistory((frameIds) => {
+    for (const frameId of frameIds) this.forgetIfIdle(frameId);
+  });
   private readonly frames = new Map<string, FrameRecord>();
+  /** Each frame's sync, registered by whoever holds it (`connect`), for undo and redo while no Frame is mounted. */
+  private readonly outlets = new Map<string, InkSend>();
   private readonly uiListeners = new Set<() => void>();
   private uiState: InkUiState;
   private drag: Point | null = null;
@@ -214,6 +241,7 @@ export class InkStore {
       previousTool: null,
       heldTool: null,
       eraseMode: "stroke",
+      eraserSize: DEFAULT_ERASER_SIZE,
       bar: DEFAULT_BAR,
       styles: { ...DEFAULT_STYLES },
       penSeen: false,
@@ -235,7 +263,7 @@ export class InkStore {
     this.sense.penSeen = this.sense.penSeen || penSeen;
     const pencilTypes = loadPencilTypes();
     this.sense.penTypes = pencilTypes && this.uiState.pencilText;
-    this.setUi({ penSeen, styles: loadStyles(), pencilTypes, eraseMode: loadEraseMode() });
+    this.setUi({ penSeen, styles: loadStyles(), pencilTypes, eraseMode: loadEraseMode(), eraserSize: loadEraserSize() });
   }
 
   // ---------------------------------------------------------------- subscriptions
@@ -262,7 +290,9 @@ export class InkStore {
 
   /**
    * Drops a frame nobody shows or watches and undo never mentions (a page of a long document scrolled past),
-   * so its ink does not stay in memory. Mounting it again reads its elements from the host as before.
+   * so its ink does not stay in memory. Mounting it again reads its elements from the host as before. Checked
+   * whenever one of those goes: a frame unmounts or is unwatched, the sync changes a frame (`replace`, `reset`,
+   * `drop`), or the last step mentioning it leaves the history.
    */
   private forgetIfIdle(frameId: string): void {
     const record = this.frames.get(frameId);
@@ -318,6 +348,24 @@ export class InkStore {
     let count = 0;
     for (const record of this.frames.values()) if (record.host) count += 1;
     this.setUi({ frameCount: count });
+  }
+
+  /**
+   * Registers where a frame's changes go while no Frame for it is mounted: its sync's `update`, held by a host part
+   * that outlives the Frame (`useInkOutlet`). An undo or redo on that frame is sent there; without a Frame or an
+   * outlet it is refused and waits. Returns the unregister.
+   */
+  connect(frameId: string, send: InkSend): () => void {
+    this.outlets.set(frameId, send);
+    return () => {
+      if (this.outlets.get(frameId) === send) this.outlets.delete(frameId);
+    };
+  }
+
+  /** Where a frame's changes are sent now: its Frame's host while one is mounted (none for a read-only one), else its outlet. */
+  private sendFor(frameId: string): InkSend | undefined {
+    const host = this.frames.get(frameId)?.host;
+    return host ? host.onChange?.bind(host) : this.outlets.get(frameId);
   }
 
   detach(frameId: string, host: InkFrameHost): void {
@@ -408,6 +456,7 @@ export class InkStore {
     this.rebuild(record);
     this.pruneSelection(frameId);
     this.publish(frameId);
+    this.forgetIfIdle(frameId);
   }
 
   /** Replaces a frame's elements whole (the page was read again). Undo forgets the frame's old steps. */
@@ -419,6 +468,7 @@ export class InkStore {
     this.rebuild(record);
     this.pruneSelection(frameId);
     this.publish(frameId);
+    this.forgetIfIdle(frameId);
   }
 
   /**
@@ -434,6 +484,7 @@ export class InkStore {
     this.rebuild(record);
     this.pruneSelection(frameId);
     this.publish(frameId);
+    this.forgetIfIdle(frameId);
   }
 
   private rebuild(record: FrameRecord): void {
@@ -542,8 +593,8 @@ export class InkStore {
   // ---------------------------------------------------------------- edits
 
   /**
-   * Applies the person's own changed elements to a frame, emits them to the host, and records one undo
-   * step unless `record` is false.
+   * Applies the person's own changed elements to a frame, emits them to the host (or, with no Frame mounted, to
+   * the frame's outlet), and records one undo step unless `record` is false.
    */
   commit(frameId: string, changed: readonly InkElement[], options: { input: InkChangeMeta["input"]; record?: boolean; source?: InkChangeMeta["source"] }): void {
     if (!changed.length) return;
@@ -563,7 +614,7 @@ export class InkStore {
     this.pruneSelection(frameId);
     this.publish(frameId);
     try {
-      record.host?.onChange?.([...changed], { input: options.input, ...(options.source ? { source: options.source } : {}) });
+      this.sendFor(frameId)?.([...changed], { input: options.input, ...(options.source ? { source: options.source } : {}) });
     } catch (error) {
       // The ink stays on the canvas and in undo; the host's failure is its own.
       console.error("The ink host's onChange failed.", error);
@@ -577,13 +628,16 @@ export class InkStore {
   /**
    * Undoes the last step that still changes something. A step whose fields are all as it would set them (a
    * collaborator already erased the stroke I recoloured) is passed over and forgotten, so it never reaches
-   * redo, where it could bring back their erase.
+   * redo, where it could bring back their erase. A step on a frame whose changes can go nowhere now is refused:
+   * it stays on top, nothing older is undone, and false comes back.
    */
   undo(): boolean {
     for (let step = this.history.undo(); step; step = this.history.undo()) {
-      if (this.applyStep([...step].reverse(), "before")) {
+      const applied = this.applyStep([...step].reverse(), "before");
+      if (applied === "refused") this.history.keepUndo();
+      if (applied) {
         this.syncHistory();
-        return true;
+        return applied === true;
       }
       this.history.dropRedo();
     }
@@ -593,9 +647,11 @@ export class InkStore {
 
   redo(): boolean {
     for (let step = this.history.redo(); step; step = this.history.redo()) {
-      if (this.applyStep(step, "after")) {
+      const applied = this.applyStep(step, "after");
+      if (applied === "refused") this.history.keepRedo();
+      if (applied) {
         this.syncHistory();
-        return true;
+        return applied === true;
       }
       this.history.dropUndo();
     }
@@ -606,36 +662,41 @@ export class InkStore {
   /**
    * The layer's last step only, for a host that keeps one history with its own edits: false (and the step
    * forgotten) when it changes nothing now, so the host passes over it instead of the layer undoing an older
-   * step that sits below the host's own.
+   * step that sits below the host's own; `"refused"` (and the step kept) when its frame's changes can go nowhere
+   * now, so the host keeps its own entry too.
    */
-  undoOne(): boolean {
+  undoOne(): InkStepResult {
     const step = this.history.undo();
     if (!step) return false;
-    const changed = this.applyStep([...step].reverse(), "before");
-    if (!changed) this.history.dropRedo();
+    const applied = this.applyStep([...step].reverse(), "before");
+    if (applied === "refused") this.history.keepUndo();
+    else if (!applied) this.history.dropRedo();
     this.syncHistory();
-    return changed;
+    return applied;
   }
 
-  redoOne(): boolean {
+  redoOne(): InkStepResult {
     const step = this.history.redo();
     if (!step) return false;
-    const changed = this.applyStep(step, "after");
-    if (!changed) this.history.dropUndo();
+    const applied = this.applyStep(step, "after");
+    if (applied === "refused") this.history.keepRedo();
+    else if (!applied) this.history.dropUndo();
     this.syncHistory();
-    return changed;
+    return applied;
   }
 
   /**
    * Applies one side of a step to the elements as they are now, and says whether anything changed. An element
    * deleted since the step is left alone unless the step itself drew or erased it; one that comes back from a
    * tombstone is rebuilt from the step's copy of it; a change whose fields already have its values is skipped.
+   * A step on a frame with neither a Frame mounted nor an outlet is refused whole, before anything is applied:
+   * its change would show here and never reach the sync, so it would be gone after a reload.
    */
-  private applyStep(changes: readonly InkChange[], side: "before" | "after"): boolean {
+  private applyStep(changes: readonly InkChange[], side: "before" | "after"): InkStepResult {
+    if (changes.some((change) => !this.frames.get(change.frameId)?.host && !this.outlets.has(change.frameId))) return "refused";
     const byFrame = new Map<string, InkElement[]>();
     for (const change of changes) {
-      const record = this.frames.get(change.frameId);
-      if (!record?.host) continue;
+      const record = this.record(change.frameId);
       const patch = side === "before" ? change.before : change.after;
       const current = record.elements.get(change.id);
       const toggles = "isDeleted" in patch;
@@ -695,6 +756,18 @@ export class InkStore {
     try {
       if (mode === "parts") localStorage.setItem(ERASE_MODE_KEY, mode);
       else localStorage.removeItem(ERASE_MODE_KEY);
+    } catch {
+      // A preference; losing it is fine.
+    }
+  }
+
+  /** The eraser's size on this device (kept, as the eraser's way is). */
+  setEraserSize(size: EraserSize): void {
+    if (!isEraserSize(size) || size === this.uiState.eraserSize) return;
+    this.setUi({ eraserSize: size });
+    try {
+      if (size === DEFAULT_ERASER_SIZE) localStorage.removeItem(ERASER_SIZE_KEY);
+      else localStorage.setItem(ERASER_SIZE_KEY, size);
     } catch {
       // A preference; losing it is fine.
     }
