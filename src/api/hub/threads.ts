@@ -8,6 +8,7 @@ import { decideKey, decisionKeys, takeOutOfNeedsMe, type Decision } from './deci
 import { engineAssign, isCodeEngine, type EngineModel } from './models-view';
 import type { TeamChoice } from './roles-model';
 import { shellKeys } from './shell';
+import { keptThreadSkills, ThreadSkillsSchema, type ThreadSkills } from './thread-skills-model';
 import { mockAgents } from '@/mocks/agents';
 
 /**
@@ -194,6 +195,8 @@ export const ThreadDetailSchema = z
         team: TeamChoiceSchema.nullable().optional(),
         /** Connected-app tools the latest turn left off: the next message carries them on. */
         toolsOff: z.array(z.string()).nullable().optional(),
+        /** The skills choice the latest turn ran with (ensemble #672): the next message carries it on. */
+        skills: ThreadSkillsSchema.nullable().optional().catch(undefined),
         /** A role's thread: its lead's thread, and the role. */
         parent: z.object({ id: z.string(), title: z.string() }).loose().nullable().optional(),
         role: z.object({ id: z.string(), name: z.string() }).loose().nullable().optional(),
@@ -358,6 +361,8 @@ export type TurnSettings = {
   team?: TeamChoice | null;
   /** Connected-app tools the thread leaves off; carried on from turn to turn. */
   toolsOff?: readonly string[] | null;
+  /** The thread's skills choice (Ensemble's off, the owner's added, suggestions off); carried on from turn to turn. */
+  threadSkills?: ThreadSkills | null;
 };
 
 /** The body of `POST /api/agent/assign` for one message in a thread (as the web's Code tab builds it). */
@@ -377,6 +382,7 @@ export function turnBody(settings: TurnSettings, instructions: string) {
     markDone: false,
     mode: settings.mode,
     ...(settings.toolsOff?.length ? { toolsOff: [...settings.toolsOff] } : {}),
+    ...(keptThreadSkills(settings.threadSkills) ? { threadSkills: keptThreadSkills(settings.threadSkills) } : {}),
     ...(settings.team ? { team: { on: settings.team.on, roleIds: [...settings.team.roleIds] } } : {}),
   };
 }
@@ -406,6 +412,7 @@ export function followUpSettings(detail: ThreadDetail): TurnSettings | null {
     folder: detail.thread.place.folder,
     mode: turnMode(last),
     toolsOff: detail.thread.toolsOff ?? null,
+    threadSkills: keptThreadSkills(detail.thread.skills),
     team: child ? null : (detail.thread.team ?? null),
   };
 }

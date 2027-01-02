@@ -6,6 +6,7 @@ import { mockAssignSettings, saveMockAssignSettings } from '@/mocks/assign';
 import { apiFetch } from '../client';
 import { config } from '../config';
 import { isCodeEngine, providerLabel, type AgentChoice } from './models-view';
+import { ThreadSkillsSchema, threadSkillsKey } from './thread-skills-model';
 
 /**
  * Run profiles: up to three saved sets of Assign options, one of them the default (Quick assign), as on
@@ -50,6 +51,8 @@ const RunProfileShape = z.object({
     pullRequest: PullRequestSchema.nullable().default(null),
     secrets: z.array(z.string()).optional(),
     toolsOff: z.array(z.string()).optional(),
+    /** Skills for Code threads that start with this profile (ensemble #672). */
+    skills: ThreadSkillsSchema.nullable().optional().catch(undefined),
     team: z.object({ on: z.boolean(), roleIds: z.array(z.string()) }).loose().optional(),
     target: z.enum(['computer', 'cloud']).optional().catch(undefined),
     cloud: z.object({ environment: z.string().optional(), base: z.string().optional(), pullRequest: z.boolean().optional() }).loose().optional(),
@@ -251,6 +254,7 @@ const KEYS: (keyof ProfileFields)[] = [
   'instructions',
   'pullRequest',
   'toolsOff',
+  'skills',
   'team',
   'target',
   'cloud',
@@ -262,6 +266,7 @@ function comparable(row: Partial<ProfileFields>, key: keyof ProfileFields): unkn
   if (key === 'fast') return row.fast === true || null;
   if (key === 'pullRequest') return row.pullRequest ? `${row.pullRequest.base}:${row.pullRequest.merge}` : null;
   if (key === 'toolsOff') return [...(row.toolsOff ?? [])].sort().join('\n') || null;
+  if (key === 'skills') return threadSkillsKey(row.skills);
   if (key === 'target') return row.target === 'cloud' ? 'cloud' : null;
   if (key === 'team') return row.team?.on && row.team.roleIds.length ? [...row.team.roleIds].sort().join('\n') : null;
   if (key === 'cloud') return row.target === 'cloud' ? JSON.stringify([row.cloud?.environment?.trim() || null, row.cloud?.base?.trim() || null, row.cloud?.pullRequest ?? null]) : null;

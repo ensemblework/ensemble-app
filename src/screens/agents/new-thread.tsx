@@ -14,6 +14,8 @@ import { agentOptions, fitChoice, isCodeEngine, modelOf, pickerEngineModel, type
 import { useRoles } from '@/api/hub/roles';
 import { teamToSend, type TeamChoice } from '@/api/hub/roles-model';
 import { defaultProfile, profileAgent, quickProfile, useAssignSettings, type RunMode, type RunProfile } from '@/api/hub/run-profiles';
+import { useEnsembleSkills } from '@/api/hub/thread-skills';
+import { keptThreadSkills, type ThreadSkills } from '@/api/hub/thread-skills-model';
 import type { ThreadImage } from '@/api/hub/threads';
 import { AppText } from '@/components/app-text';
 import { ChoiceRow, ChoiceSheet } from '@/components/choice-sheet';
@@ -33,6 +35,7 @@ import { chosenComputer, useComputerChoice } from './computer-store';
 import { NewThreadFolderSheet } from './new-thread-folder';
 import { useRecentFolders } from './new-thread-recent';
 import { useTeamMemory } from './team-memory';
+import { SkillsField, SkillsSheet } from './skills-sheet';
 import { TeamField, TeamSheet } from './team-sheet';
 
 /**
@@ -79,9 +82,12 @@ export function NewThreadScreen() {
   const [profileId, setProfileId] = useState<string | null>(null);
   const [picked, setPicked] = useState<AgentChoice | null>(null);
   const [mode, setMode] = useState<RunMode | null>(null);
-  const [picker, setPicker] = useState<'folder' | 'agent' | 'tuning' | 'computer' | 'team' | null>(null);
+  const [picker, setPicker] = useState<'folder' | 'agent' | 'tuning' | 'computer' | 'team' | 'skills' | null>(null);
   // undefined: not changed here (the team this phone started its last thread with, else the profile's).
   const [teamPick, setTeamPick] = useState<TeamChoice | undefined>(undefined);
+  // undefined: not changed here (the profile's choice); null: as Ensemble picks them.
+  const [skillsPick, setSkillsPick] = useState<ThreadSkills | null | undefined>(undefined);
+  const ensembleSkills = useEnsembleSkills();
   const [browsing, setBrowsing] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -111,6 +117,9 @@ export function NewThreadScreen() {
   const profileTeam = profile?.team?.on && profile.team.roleIds.length ? { on: true, roleIds: [...profile.team.roleIds] } : null;
   const team: TeamChoice = teamPick ?? profileTeam ?? lastTeam;
   const teamShown = roleList.length > 0;
+  // The skills: picked here, else the profile's. No Skills row where the space has the Skills module off.
+  const skills: ThreadSkills | null = skillsPick !== undefined ? skillsPick : keptThreadSkills(profile?.skills ?? null);
+  const skillsShown = Boolean(ensembleSkills.data);
 
   const recent = computer ? (recentByDevice[computer.id] ?? []) : [];
   const profileFolder = profile?.place?.kind === 'folder' && profile.deviceId === computer?.id ? (profile.place.path ?? null) : null;
@@ -142,6 +151,8 @@ export function NewThreadScreen() {
     // The profile's agent, mode and folder (its own computer's) take over from earlier picks.
     setPicked(null);
     setMode(null);
+    // The profile's skills take over from a choice made here.
+    setSkillsPick(undefined);
     // A profile with a team brings it; one without leaves the team as it was.
     if (next.team?.on && next.team.roleIds.length) setTeamPick(undefined);
     if (next.place?.kind === 'folder' && next.deviceId === computer?.id && next.place.path) setFolder(next.place.path);
@@ -163,6 +174,7 @@ export function NewThreadScreen() {
         mode: runMode,
         profile,
         ...(teamShown ? { team: teamToSend(team, roleList) } : {}),
+        ...(skillsShown ? { skills } : {}),
       },
       {
         onSuccess: ({ threadId }) => {
@@ -351,6 +363,12 @@ export function NewThreadScreen() {
           </Field>
         ) : null}
 
+        {skillsShown ? (
+          <Field label="Skills" optional>
+            <SkillsField value={skills} onPress={() => setPicker('skills')} />
+          </Field>
+        ) : null}
+
         <Field label="Run mode">
           <SegmentedControl
             variant="solid"
@@ -417,6 +435,7 @@ export function NewThreadScreen() {
       <ModelPickerSheet visible={picker === 'agent'} agents={agents} value={choice} subtitle={computer ? `On ${computer.name}` : undefined} onPick={(next) => next && setPicked(next)} onClose={() => setPicker(null)} />
       {choice ? <EffortSheet visible={picker === 'tuning'} value={choice} model={chosenModel} subtitle={chosenModel?.label} onChange={setPicked} onClose={() => setPicker(null)} /> : null}
       <TeamSheet visible={picker === 'team'} value={team} roles={roleList} scope="new" loading={roles.isPending} onChange={setTeamPick} onClose={() => setPicker(null)} />
+      <SkillsSheet visible={picker === 'skills'} value={skills} scope="new" onChange={setSkillsPick} onClose={() => setPicker(null)} />
       <ChoiceSheet visible={picker === 'computer'} title="Computer" onClose={() => setPicker(null)}>
         {(devices.data ?? []).map((row, index) => (
           <ChoiceRow

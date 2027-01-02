@@ -33,6 +33,7 @@ import {
   type RunMode,
   type TurnSettings,
 } from '@/api/hub/threads';
+import { useEnsembleSkills } from '@/api/hub/thread-skills';
 import { useAgentProjects, useDeleteThread, useRenameThread } from '@/api/hub/threads-actions';
 import { AgentLogo } from '@/components/agent-logo';
 import { ChoiceRow, ChoiceSheet } from '@/components/choice-sheet';
@@ -67,6 +68,7 @@ import { useSeenThreads } from './seen-threads';
 import { AgentReply, ArtifactsRow, AskCard, ChangesRow, CiLine, MyMessage, NoteLine, type AskAnswer } from './thread-parts';
 import { changesTurn, chatItems, pullRequestUrl, type ChatItem } from './thread-model';
 import { ThreadActivity } from './thread-activity';
+import { SkillsChip, SkillsSheet } from './skills-sheet';
 import { ComposerChip, TeamChip, TeamSheet } from './team-sheet';
 import { leadsTeam, RoleBanner, TeamPanelSheet, TeamStrip } from './thread-team';
 import { AgentTraceSheet, ChangesSheet, TerminalSheet } from './thread-sheets';
@@ -129,11 +131,13 @@ export function ThreadScreen() {
   // Kept with the thread they were made in: another thread opened in the same pane starts from its own last turn.
   const [changesFor, setChangesFor] = useState<{ threadId: string; value: Partial<TurnSettings> } | null>(null);
   const changes = changesFor?.threadId === threadId ? changesFor.value : null;
-  const [settingFor, setSettingFor] = useState<{ threadId: string; sheet: 'agent' | 'tuning' | 'mode' | 'team' | 'panel' } | null>(null);
+  const [settingFor, setSettingFor] = useState<{ threadId: string; sheet: 'agent' | 'tuning' | 'mode' | 'team' | 'skills' | 'panel' } | null>(null);
   const setting = settingFor?.threadId === threadId ? settingFor.sheet : null;
-  const setSetting = (sheet: 'agent' | 'tuning' | 'mode' | 'team' | 'panel' | null) => setSettingFor(sheet ? { threadId, sheet } : null);
+  const setSetting = (sheet: 'agent' | 'tuning' | 'mode' | 'team' | 'skills' | 'panel' | null) => setSettingFor(sheet ? { threadId, sheet } : null);
   const roles = useRoles();
   const roleList = roles.data ?? [];
+  // Ensemble's skills: none (null) when the space has the Skills module off, and then no Skills chip.
+  const ensembleSkills = useEnsembleSkills(Boolean(detail));
   const devices = useDevices();
   const subscriptions = useSubscriptions(Boolean(detail));
   const threads = useThreads();
@@ -391,6 +395,7 @@ export function ThreadScreen() {
                 ) : null}
                 <ComposerChip label={`Permissions, ${modeTitle}`} text={modeTitle} leading={<Icon name="ask" size={13} color={colors.mu} />} onPress={() => setSetting('mode')} />
                 {teamShown ? <TeamChip value={team} roles={roleList} onPress={() => setSetting('team')} /> : null}
+                {ensembleSkills.data ? <SkillsChip value={next.threadSkills ?? null} onPress={() => setSetting('skills')} /> : null}
               </ScrollView>
             ) : null}
             {attached ? (
@@ -463,6 +468,7 @@ export function ThreadScreen() {
         ))}
       </ChoiceSheet>
       <TeamSheet visible={setting === 'team'} value={team} roles={roleList} scope="thread" loading={roles.isPending} onChange={(picked) => change({ team: picked })} onClose={() => setSetting(null)} />
+      <SkillsSheet visible={setting === 'skills'} value={next?.threadSkills ?? null} scope="thread" onChange={(picked) => change({ threadSkills: picked })} onClose={() => setSetting(null)} />
       <TeamPanelSheet visible={setting === 'panel'} detail={detail} leadName={teamLead(detail?.thread.team, roleList)?.name ?? null} onClose={() => setSetting(null)} />
       {showTerminal ? (
         <TerminalSheet
