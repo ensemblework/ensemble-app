@@ -5,6 +5,7 @@ import { KeyboardAwareScrollView, KeyboardStickyView } from 'react-native-keyboa
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ApiError } from '@/api/client';
+import type { NodeRole } from '@/api/node/bootstrap';
 import { useNodeDirectory, useUpdateNode, type NodeInfo } from '@/api/node/nodes';
 import { handleProblem, nameProblem, refusedField } from '@/api/node/nodes-handle';
 import { lookRefusal } from '@/api/node/nodes-look';
@@ -43,10 +44,10 @@ export function NodeEditScreen({ nodeId, focus }: { nodeId: string; focus?: stri
       </View>
     );
   }
-  return <EditForm node={node} others={directory.data?.nodes.filter((row) => row.id !== node.id) ?? []} focusInstructions={focus === 'instructions'} onDone={close} />;
+  return <EditForm node={node} others={directory.data?.nodes.filter((row) => row.id !== node.id) ?? []} roles={directory.data?.roles} focusInstructions={focus === 'instructions'} onDone={close} />;
 }
 
-function EditForm({ node, others, focusInstructions, onDone }: { node: NodeInfo; others: NodeInfo[]; focusInstructions: boolean; onDone: () => void }) {
+function EditForm({ node, others, roles, focusInstructions, onDone }: { node: NodeInfo; others: NodeInfo[]; roles: readonly NodeRole[] | undefined; focusInstructions: boolean; onDone: () => void }) {
   const insets = useSafeAreaInsets();
   const update = useUpdateNode();
   const [form, setForm] = useState<NodeForm>(() => formOf(node));
@@ -116,6 +117,7 @@ function EditForm({ node, others, focusInstructions, onDone }: { node: NodeInfo;
           }}
           errors={errors}
           slugFollowsName={false}
+          roles={roles}
         />
         <InstructionsField value={form.charter} onChange={(charter) => setForm({ ...form, charter })} hint="It reads these with every message." autoFocus={focusInstructions} />
         <Field label="Chat model" hint="Included models use your monthly Ensemble credits. Your own API keys and AI plans on a paired computer are listed too.">

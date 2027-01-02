@@ -6,6 +6,7 @@ import { AppText } from '@/components/app-text';
 import { ChoiceRow, ChoiceSheet } from '@/components/choice-sheet';
 import { Icon } from '@/components/icon';
 import { colors, space } from '@/theme';
+import { sameFolder } from '@/utils/folder-key';
 import { haptics } from '@/utils/haptics';
 
 type Props = {
@@ -31,8 +32,8 @@ type Props = {
  */
 export function NewThreadFolderSheet({ visible, computerName, repos, reposError, recent, value, onPick, onBrowse, onClose }: Props) {
   const known = repos ?? [];
-  const recentRows = recent.map((path) => known.find((row) => row.path === path) ?? { path, name: repoName(path), branch: null });
-  const rest = known.filter((row) => !recent.includes(row.path));
+  const recentRows = recent.map((path) => known.find((row) => sameFolder(row.path, path)) ?? { path, name: repoName(path), branch: null });
+  const rest = known.filter((row) => !recent.some((path) => sameFolder(path, row.path)));
   // iOS presents the folder browser only once this sheet has gone (`onDismiss`); elsewhere at once.
   const browseNext = useRef(false);
   const pick = (path: string | null) => {
@@ -54,11 +55,11 @@ export function NewThreadFolderSheet({ visible, computerName, repos, reposError,
       }}>
       {recentRows.length ? <Group title="Recent" /> : null}
       {recentRows.map((row, index) => (
-        <ChoiceRow key={`recent-${row.path}`} first={index === 0} title={row.name} detail={row.branch ? `${row.path} · ${row.branch}` : row.path} leading={<Icon name="clock" size={17} color={colors.tx2} />} selected={row.path === value} onPress={() => pick(row.path)} />
+        <ChoiceRow key={`recent-${row.path}`} first={index === 0} title={row.name} detail={row.branch ? `${row.path} · ${row.branch}` : row.path} leading={<Icon name="clock" size={17} color={colors.tx2} />} selected={sameFolder(row.path, value)} onPress={() => pick(row.path)} />
       ))}
       {rest.length ? <Group title={`On ${computerName}`} /> : null}
       {rest.map((row, index) => (
-        <ChoiceRow key={row.path} first={index === 0} title={row.name} detail={row.branch ? `${row.path} · ${row.branch}` : row.path} leading={<Icon name="folder" size={17} color={colors.blue} />} selected={row.path === value} onPress={() => pick(row.path)} />
+        <ChoiceRow key={row.path} first={index === 0} title={row.name} detail={row.branch ? `${row.path} · ${row.branch}` : row.path} leading={<Icon name="folder" size={17} color={colors.blue} />} selected={sameFolder(row.path, value)} onPress={() => pick(row.path)} />
       ))}
       {reposError ? (
         <AppText variant="caption" style={{ paddingHorizontal: space.xl, paddingVertical: space.sm, color: colors.red }}>
