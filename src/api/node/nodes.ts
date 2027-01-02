@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 import { apiFetch } from '../client';
 import { config } from '../config';
-import { nodeKeys, useNodeBootstrap, type Bootstrap } from './bootstrap';
+import { NodeRoleSchema, nodeKeys, useNodeBootstrap, type Bootstrap } from './bootstrap';
 import { readLook } from './nodes-look';
 import { mockNodeStore } from './nodes-mock';
 
@@ -188,6 +188,8 @@ export const NodeDirectorySchema = z
     rooms: z.array(RoomSchema),
     models: ModelsSchema.optional(),
     limits: z.object({ crewNodes: z.number(), pins: z.number().optional() }).loose().optional(),
+    /** The owner's Roles in Ensemble, which a node's Role field offers (ensemble #668). */
+    roles: z.array(NodeRoleSchema).optional().catch(undefined),
     templates: z
       .object({ nodes: z.array(NodeTemplateSchema).default([]), crews: z.array(CrewTemplateSchema).default([]) })
       .loose()

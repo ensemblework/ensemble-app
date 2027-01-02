@@ -9,6 +9,7 @@ import { useNodeDirectory } from '@/api/node/nodes';
 import { AppText } from '@/components/app-text';
 import { Icon, type IconName } from '@/components/icon';
 import { LoadingSkeleton } from '@/components/loading-skeleton';
+import { usePullRefresh } from '@/components/pull-refresh';
 import { colors, radius, space } from '@/theme';
 
 import { showNotice } from './confirm';
@@ -57,8 +58,10 @@ export function NodeCapturesScreen({ nodeId }: { nodeId: string }) {
     }
   };
 
+  // Pull to refresh: a tick as the pull goes far enough, a softer one when it is in (only the pull spins).
+  const pull = usePullRefresh(() => captures.refetch());
   return (
-    <ProfilePage title="Captures" refreshControl={<RefreshControl refreshing={captures.isRefetching} onRefresh={() => void captures.refetch()} tintColor={colors.mu} />}>
+    <ProfilePage title="Captures" refreshControl={<RefreshControl {...pull} />}>
       <AppText variant="note" style={{ marginHorizontal: 4, marginTop: space.xs, marginBottom: space.lg }}>
         {`Screenshots and videos ${name} took on your computers. One that may show something private waits on a card in its chat until you check it.`}
       </AppText>

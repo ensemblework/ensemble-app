@@ -58,7 +58,7 @@ Type scale (`type` in `src/theme/typography.ts`, used through `<AppText variant=
 | Area | Follows | Signature pieces |
 | --- | --- | --- |
 | Node and Crew | Grok Bot iPhone app | Floating glass round buttons, floating header capsule (avatar + name + @handle), rounded bubbles (peach for you), file chips, capsule composer with + / mic / orange send, search as a round button in the top bar (the owner moved it from the mockup's floating capsule) |
-| Agents | Cursor (list), Orca (grouped lists, new-thread sheet, glance cards), the web Code tab (projects and folders, Bin), and the Claude and ChatGPT iPhone apps (everything in the chat: replies on the whole canvas, trace rows and the trace sheet) | Minimal rows with the agent's logo + status dot, Allow card, replies on the whole canvas (no bubble) with one short trace row per run of thinking and tool calls ("Worked for 2m 38s ›") |
+| Agents | Cursor (list), Orca (grouped lists, new-thread sheet, glance cards), the web Code tab (projects and folders, Bin), and the Claude and ChatGPT iPhone apps (everything in the chat: replies on the whole canvas, trace rows and the trace sheet) | Rows with the agent's logo + status dot, each group's rows on one raised card (`CardCell`: `s1`, a hairline from the text's edge between rows, Needs you's card edged in amber), search and New thread in one glass capsule (`GlassButtonGroup`), Allow card, replies on the whole canvas (no bubble) with one short trace row per run of thinking and tool calls ("Worked for 2m 38s ›") |
 | Pages & Boards | Notion iOS app | Page tree with monochrome line icons, property rows, one board column per swipe |
 | Today, More, Settings | Ensemble web, laid out for a phone | Glance chips, amber banner, grouped lists |
 
@@ -71,6 +71,7 @@ Built (in `src/components/`):
 | `AppText` | `app-text.tsx` | Text with a type variant |
 | `Icon` | `icon.tsx` | One Lucide icon on every platform ("Icons" below). The map holds every icon the app draws, grouped by area, each with an SF Symbol and a Material name for native menus; add a missing one at the end of your area's group |
 | `GlassSurface` | `glass-surface.tsx` | Liquid glass on iOS 26, blur on older iOS, translucent fill on Android |
+| `GlassButtonGroup` | `glass-button.tsx` | Two or three header buttons in one 44 pt glass capsule (Agents home: search and New thread), each with its own label, haptic and popover anchor |
 | `GlassButton` | `glass-button.tsx` | 44 pt round glass icon button with haptics. Dims while held; on Android it also ripples inside its circle |
 | `Avatar` | `avatar.tsx` | A person: their Ensemble picture (`avatar` id, drawn by `PersonaAvatar`, `persona-avatar.tsx`), else their initials on orange ("AS", Ensemble's rule in `src/utils/person-avatar.ts`); or an agent (`kind="agent"`), which draws the agent's real logo through `AgentLogo` (never letters; `routine` is the routine mark, Repeat). Optional status dot |
 | `AccountButton` | `account-button.tsx` | The signed-in person's avatar at the top left of each tab's own screen (`useMe()`); opens the account sheet. The tab stacks put it there (`tabStackScreenOptions`); a deeper screen has the native back button instead |
@@ -109,6 +110,8 @@ Built (in `src/components/`):
 | `MemberCluster` | `member-cluster.tsx` | A crew's avatar: up to four member faces in the corners of a square (58/39 in Chats, 40/24 in the crew chat header, 120/68 on the crew profile) |
 | `ImageStack`, `ImageGrid` | `image-stack.tsx` | Photos in an Agents thread: up to three cards fanned out, the count and a caption beside them. `ImageGrid`, a Node chat's pictures (DESIGN_SPEC §6.3): one at its shape (at most 260 pt), two to four as 120 pt squares, "+N" past four. Tapping hands the pictures to the system, never an in-app viewer |
 | `ScreenPlaceholder` | `screen-placeholder.tsx` | Stand-in for unbuilt screens |
+| `haptics`, `withToggleHaptic` | `src/utils/haptics.ts` | Every haptic in the app: `tap`, `select`, `tick` (a gesture far enough to act), `lift`, `drop`, `toggleOn`, `toggleOff`, `success`, `warning`, `error`. The iPhone plays the Taptic Engine's feedback; Android plays the system's own haptic constants (`performAndroidHapticsAsync`), crisp clicks rather than a vibration. `withToggleHaptic` gives an Android switch its click (the iPhone's switch has its own) |
+| `SwipeRow` | `src/screens/agents/home-rows.tsx` | Agents home's thread rows swipe as Mail's do: right to Pin or Unpin, left to Delete, or Stop while the agent works; a tick when far enough to stay open |
 | `withHaptic` | `haptic-press.ts` | Wraps a press handler with a subtle haptic (`tap`, or `select` for a choice); undefined stays undefined |
 | `usePullRefresh` | `pull-refresh.ts` | Pull to refresh: the spinner only for the pull, a soft tick when the data is in. `refreshControl={<RefreshControl {...pull} />}` |
 | Stack options | `tab-stack-options.ts` | `stackDefaults` (empty title, so no screen ever shows a route name such as "[pageId]"), `tabStackScreenOptions` (every tab's Stack: the avatar on the tab's own screen, the native back button deeper), `pushOptions`, `sheetOptions` |

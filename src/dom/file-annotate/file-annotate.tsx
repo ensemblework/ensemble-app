@@ -8,10 +8,11 @@ import { IS_DOM, useDOMImperativeHandle, type DOMImperativeFactory, type DOMProp
 import { getDocument, type PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Ref } from 'react';
 
-import { ERASER_MODES, type InkElementJson, type InkEraserMode, type InkModeName, type PageInkCommand, type PageInkState } from '@/dom/page-editor/commands';
+import { ERASER_MODES, type InkElementJson, type InkEraserMode, type InkEraserSize, type InkModeName, type PageInkCommand, type PageInkState } from '@/dom/page-editor/commands';
 import { inkVars } from '@/dom/page-editor/theme-vars';
 import { colors } from '@/theme/tokens';
 import { parsePptx, type PptxDeck } from '@/vendor/files/pptx';
+import { fingersDrawIn } from '@/dom/ink-host/pinch-zoom';
 import { useInkGuard } from '@/dom/ink-host/use-ink-guard';
 import { InkLayer, useInk, useInkBusy, type InkElement, type InkMode } from '@/vendor/ink';
 
@@ -50,6 +51,8 @@ export type FileAnnotateProps = {
   mode: InkModeName;
   /** The eraser's way, this device's (kept natively): whole strokes, or the parts of strokes under it. */
   eraseMode?: InkEraserMode;
+  /** The eraser's size, this device's (kept natively). */
+  eraserSize?: InkEraserSize;
   /** Pencil only, this device's choice (kept natively, on by default): once a pen was used here, a finger scrolls, even in Draw. */
   pencilOnly?: boolean;
   /** A pen was used on this device before (kept natively): a new web view knows it from the first touch. */
@@ -70,6 +73,10 @@ export type FileAnnotateProps = {
   /** A stroke, erase, lasso or move in progress. */
   onInkBusy?: (busy: boolean) => void;
   onInkMode?: (mode: InkModeName) => void;
+  /** The zoom once a pinch settles (1 fits the width), for the zoom badge. */
+  onZoom?: (zoom: number) => void;
+  /** Asks for 100% again (the zoom badge's tap), numbered so the same ask twice runs twice. */
+  resetZoom?: number;
   dom?: DOMProps;
   ref?: Ref<FileAnnotateHandle>;
 };
@@ -91,9 +98,9 @@ export default function FileAnnotate(props: FileAnnotateProps) {
   );
 }
 
-function FileAnnotateBody({ fileId, kind, mediaType, mode, eraseMode = 'stroke', pencilOnly, penSeen, inkPagesMax, onReady, onOpened, onFailed, onPageNear, onPageShown, onInk, onInkState, onInkBusy, ref }: FileAnnotateProps) {
+function FileAnnotateBody({ fileId, kind, mediaType, mode, eraseMode = 'stroke', eraserSize = 'medium', onZoom, resetZoom = 0, pencilOnly, penSeen, inkPagesMax, onReady, onOpened, onFailed, onPageNear, onPageShown, onInk, onInkState, onInkBusy, ref }: FileAnnotateProps) {
   const ink = useInk();
-  useInkGuard({ mode: mode as InkMode, pencilOnly, penSeen });
+  useInkGuard({ mode: mode as InkMode, pencilOnly, penSeen, eraserSize });
   const { replace, reset, drop, undo, redo, setTool, toggleTool, setFingerDraws, setStyle, restyleSelection, deleteSelection, setEraseMode } = ink;
   useEffect(() => {
     setEraseMode(eraseMode);
@@ -302,10 +309,24 @@ function FileAnnotateBody({ fileId, kind, mediaType, mode, eraseMode = 'stroke',
   // as it changes; a PDF's pages are drawn again at the zoom once the pinch has settled, stretched until then.
   const [zoom, setZoom] = useState(1);
   const [renderZoom, setRenderZoom] = useState(1);
+  const zoomed = useRef({ onZoom });
+  useLayoutEffect(() => {
+    zoomed.current = { onZoom };
+  });
   useEffect(() => {
-    const timer = setTimeout(() => setRenderZoom(zoom), ZOOM_SETTLE_MS);
+    const timer = setTimeout(() => {
+      setRenderZoom(zoom);
+      zoomed.current.onZoom?.(zoom);
+    }, ZOOM_SETTLE_MS);
     return () => clearTimeout(timer);
   }, [zoom]);
+  // The zoom badge's tap: back to the width of the screen.
+  const resetSeen = useRef(resetZoom);
+  useEffect(() => {
+    if (resetZoom === resetSeen.current) return;
+    resetSeen.current = resetZoom;
+    setZoom(1);
+  }, [resetZoom]);
   // Where a pinch wants the pages after its zoom is laid out: the point of the page that was under the fingers put
   // back under them (or, between pages, the content point scaled), so a pinch zooms about the fingers.
   type Anchor = { page: number; fx: number; fy: number; x: number; y: number } | { scroll: { left: number; top: number } };
@@ -334,7 +355,8 @@ function FileAnnotateBody({ fileId, kind, mediaType, mode, eraseMode = 'stroke',
   useLayoutEffect(() => {
     zoomRef.current = zoom;
   }, [zoom]);
-  const fingersDraw = mode === 'draw';
+  // Two fingers zoom unless a finger draws: in Draw only with Pencil only off, or before any pen was seen here.
+  const fingersDraw = fingersDrawIn(mode, pencilOnly, penSeen);
   useEffect(() => {
     const node = scrollerRef.current;
     if (!node || fingersDraw) return;

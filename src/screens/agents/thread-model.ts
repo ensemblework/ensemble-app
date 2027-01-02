@@ -3,6 +3,7 @@ import { COMPUTER_TOOLS } from '@/api/hub/decisions-view';
 import type { Ask, ChangedFile, RunStep, ThreadSummary, Turn, TurnFile, TurnResult, TurnRun } from '@/api/hub/threads';
 import { isLive } from '@/api/hub/threads';
 import { durationWords, splitSystemLines, traceLabel, type TraceLabel, type TraceStep } from '@/components/trace-model';
+import { folderKey } from '@/utils/folder-key';
 
 export { durationWords };
 
@@ -219,7 +220,7 @@ export function homeGroups(
     const item = node(thread);
     if (!keep(item)) continue;
     const { project, place } = thread;
-    const key = project ? `project:${project.id}` : place.folder ? `folder:${place.deviceId ?? ''}:${place.folder}` : 'none';
+    const key = project ? `project:${project.id}` : place.folder ? `folder:${place.deviceId ?? ''}:${folderKey(place.folder)}` : 'none';
     const group = groups.get(key) ?? {
       key,
       kind: project ? 'project' : place.folder ? 'folder' : 'none',

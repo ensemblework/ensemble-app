@@ -22,6 +22,8 @@ type Props = {
   actionTone?: 'light' | 'dark';
   onAction?: () => void;
   onPress?: () => void;
+  /** On a raised card (Agents home's groups): pressed, it lights up one step higher than the card. */
+  onCard?: boolean;
 };
 
 /**
@@ -29,7 +31,7 @@ type Props = {
  * The action button sits beside the row's own button, not inside it, so screen
  * readers reach both and the web does not nest one button in another.
  */
-export function ListRow({ title, subtitle, subtitleTone = 'muted', time, badge, badgeTone = 'amber', leading, actionLabel, actionTone = 'light', onAction, onPress }: Props) {
+export function ListRow({ title, subtitle, subtitleTone = 'muted', time, badge, badgeTone = 'amber', leading, actionLabel, actionTone = 'light', onAction, onPress, onCard = false }: Props) {
   return (
     <View style={{ minHeight: size.listRow, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 4 }}>
       <Pressable
@@ -55,7 +57,7 @@ export function ListRow({ title, subtitle, subtitleTone = 'muted', time, badge, 
           paddingRight: space.xs,
           borderRadius: radius.md,
           borderCurve: 'continuous',
-          backgroundColor: pressed ? colors.s1 : 'transparent',
+          backgroundColor: pressed ? (onCard ? colors.s2 : colors.s1) : 'transparent',
           transform: [{ scale: pressed ? 0.985 : 1 }],
         })}>
         {leading}

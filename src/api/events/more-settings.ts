@@ -5,6 +5,7 @@ import { runKeys } from '../hub/runs';
 import { settingsKeys } from '../hub/settings';
 import { shellKeys } from '../hub/shell';
 import type { AreaEvents } from './types';
+import { WORK_MODELS, forModels } from './models';
 
 /**
  * More, Settings and the account sheet. Hub events
@@ -25,4 +26,11 @@ export const moreSettingsEvents: AreaEvents = {
     device: [deviceKeys.all],
   },
   node: {},
+  models: {
+    ...forModels(WORK_MODELS, [runKeys.all]),
+    assistantRoutine: [routineKeys.all],
+    document: [documentKeys.all],
+    device: [deviceKeys.all],
+    notification: [shellKeys.all],
+  },
 };

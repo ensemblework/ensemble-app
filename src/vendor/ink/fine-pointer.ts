@@ -1,4 +1,4 @@
-// Vendored from ensemblework/ensemble@5cccff8aa28a272c6779b135ff371615387e04a6 apps/hub-web/components/ink/fine-pointer.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
+// Vendored from ensemblework/ensemble@ed7e7acc74622e860708f02c2293d239fe2b3d0b apps/hub-web/components/ink/fine-pointer.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
 import { useSyncExternalStore } from "react";
 
 /** A desktop's pointer: it hovers and is fine (a mouse or trackpad). Touch and pen-only devices are not. */

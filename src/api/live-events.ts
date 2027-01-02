@@ -54,11 +54,40 @@ export function queriesForEvent(event: string): readonly QueryKey[] {
   return HUB_EVENTS[event] ?? NODE_EVENTS[event] ?? [];
 }
 
+/** Written model → the queries that show it, from every area (the hub's `changed` frame, ensemble #661). */
+export const MODEL_EVENTS = mergeEventMaps(AREA_EVENTS.map((area) => area.models ?? {}));
+
+/** The queries a `changed` frame makes stale, once each. */
+export function queriesForModels(models: readonly string[]): QueryKey[] {
+  const seen = new Set<string>();
+  const keys: QueryKey[] = [];
+  for (const model of models) {
+    for (const key of MODEL_EVENTS[model] ?? []) {
+      const id = JSON.stringify(key);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      keys.push(key);
+    }
+  }
+  return keys;
+}
+
+/** The `changed` frame's models, read defensively: anything else names none. */
+export function changedModels(data: unknown): string[] {
+  const models = data && typeof data === 'object' ? (data as { models?: unknown }).models : undefined;
+  return Array.isArray(models) ? models.filter((model): model is string => typeof model === 'string') : [];
+}
+
 const TicketSchema = z.object({ ticket: z.string().min(1) }).loose();
 
 /** Apply one stream event: invalidate the mapped queries, or merge a frame. */
 export function applyLiveEvent(client: QueryClient, event: string, data: unknown): void {
   if (event === 'ping' || event === 'message') return;
+  // Any write a screen shows, told by the hub once it commits, even where its writer sent no event of its own.
+  if (event === 'changed') {
+    for (const queryKey of queriesForModels(changedModels(data))) void client.invalidateQueries({ queryKey });
+    return;
+  }
   // Node messages and frames patch the room's caches (src/api/node/frames.ts); a frame stops here.
   if (applyNodeStreamEvent(client, event, data)) return;
   // An open whiteboard fetches the rows it names (src/api/hub/drawing-notices.ts).

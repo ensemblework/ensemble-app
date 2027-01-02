@@ -1,4 +1,4 @@
-// Vendored from ensemblework/ensemble@5cccff8aa28a272c6779b135ff371615387e04a6 apps/hub-web/components/ink/gestures.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
+// Vendored from ensemblework/ensemble@ed7e7acc74622e860708f02c2293d239fe2b3d0b apps/hub-web/components/ink/gestures.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
 import { type FreedrawElement, type Point, bump, createFreedraw, ensembleData, indexAbove, isFreedraw, isHighlighter } from "./element";
 import { boundsOf, containsPoint, fractionInside, intersects, padBounds, placeCopies } from "./geometry";
 import type { InkFrameHost, InkStore } from "./store";
@@ -38,8 +38,15 @@ export interface Gesture {
   cancel(): void;
 }
 
-/** Eraser reach on screen, whatever the zoom. */
+/** Eraser reach on screen, whatever the zoom, at its default size (`ERASER_SIZES` in theme.ts has the others). */
 export const ERASER_RADIUS_PX = 10;
+
+/** The eraser's circle on a frame's guide path, `r` frame units about `x`, `y` (while it erases, or under a hovering pen). */
+export function drawEraserGuide(guide: SVGPathElement, x: number, y: number, r: number): void {
+  guide.dataset.kind = "eraser";
+  guide.removeAttribute("transform");
+  guide.setAttribute("d", `M ${x - r} ${y} a ${r} ${r} 0 1 0 ${2 * r} 0 a ${r} ${r} 0 1 0 ${-2 * r} 0 Z`);
+}
 /** A lasso selects a stroke when at least this share of its points is inside. */
 export const LASSO_SHARE = 0.5;
 
@@ -108,9 +115,14 @@ export class StrokeGesture implements Gesture {
     const live = host.livePath();
     if (live) {
       delete live.dataset.pending;
-      live.setAttribute("fill", displayColor(style.color, host.scheme(), this.highlighter));
+      const fill = displayColor(style.color, host.scheme(), this.highlighter);
+      const changed = live.getAttribute("fill") !== fill;
+      live.setAttribute("fill", fill);
       if (this.highlighter) live.setAttribute("fill-opacity", String(HIGHLIGHTER_OPACITY / 100));
       else live.removeAttribute("fill-opacity");
+      // A new colour: the path goes back in at its own place, so the browser draws it afresh. iPad's web view could
+      // otherwise paint the stroke in progress in the colour before until the pen lifted. It holds no points yet.
+      if (changed && live.parentNode) live.parentNode.insertBefore(live, live.nextSibling);
     }
   }
 
@@ -249,9 +261,11 @@ export class EraseGesture implements Gesture {
     private readonly input: Input,
     first: Sample,
     private readonly mode: EraseMode = "stroke",
+    /** Its reach on screen, in CSS pixels (the eraser's size). */
+    radiusPx: number = ERASER_RADIUS_PX,
   ) {
     this.map = frozenMapping(host, first.clientX, first.clientY);
-    this.radius = ERASER_RADIUS_PX / pixelsPerUnit(host, first.clientX, first.clientY);
+    this.radius = radiusPx / pixelsPerUnit(host, first.clientX, first.clientY);
     this.last = this.map(first.clientX, first.clientY);
     this.sweep(this.last, this.last);
   }
@@ -336,9 +350,7 @@ export class EraseGesture implements Gesture {
     if (guide) {
       const { x, y } = this.last;
       const r = this.radius;
-      guide.dataset.kind = "eraser";
-      guide.removeAttribute("transform");
-      guide.setAttribute("d", `M ${x - r} ${y} a ${r} ${r} 0 1 0 ${2 * r} 0 a ${r} ${r} 0 1 0 ${-2 * r} 0 Z`);
+      drawEraserGuide(guide, x, y, r);
     }
     // What is left of each cut stroke, drawn live over the frame while its original is hidden.
     const group = this.host.cutGroup?.();

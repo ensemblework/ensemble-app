@@ -30,6 +30,7 @@ import { LoadingSkeleton } from '@/components/loading-skeleton';
 import { MarkdownView } from '@/components/markdown-view';
 import { readableContent } from '@/components/readable-column';
 import { usePaneWidth } from '@/components/split-view';
+import { fingersDrawIn } from '@/dom/ink-host/pinch-zoom';
 import type { PageEditorHandle, PageEditorState, PageMentionTarget, PageSuggestion } from '@/dom/page-editor/commands';
 import { colors, radius, size, space, type } from '@/theme';
 import { goBackOr } from '@/utils/go-back';
@@ -51,6 +52,7 @@ import { PageProperties } from './page-properties';
 import { PagesSnackbar } from './pages-snackbar';
 import { insertRows, mentionRows, slashRows, type SuggestionRow } from './page-suggestions';
 import { SuggestionList } from './suggestion-list';
+import { ZoomBadge } from './zoom-badge';
 import { INK_LOAD_FAILED, usePageInk } from './use-page-ink';
 import { drawingScope } from './use-whiteboard-sync';
 
@@ -263,6 +265,29 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
     metrics.current.insetTop = headerHeight;
     if (!metrics.current.scrolled) metrics.current.scrollY = -headerHeight;
   }, [headerHeight]);
+  // Zoom (docs/SYSTEM_DESIGN.md §3, "Zoom"): two fingers pinch the page's text and ink while a pen writes. The
+  // editor zooms itself across; down, it asks this scroll to move so the point under the fingers stays there.
+  const [zoom, setZoom] = useState(1);
+  const [resetZoom, setResetZoom] = useState(0);
+  const [pinching, setPinching] = useState(false);
+  // A pinch whose end never arrived (the web view went away under it) gives scrolling back.
+  useEffect(() => {
+    if (!pinching) return;
+    const timer = setTimeout(() => setPinching(false), 4000);
+    return () => clearTimeout(timer);
+  }, [pinching]);
+  const onZoom = useCallback((next: number, scrollBy: number) => {
+    setZoom(next);
+    const from = metrics.current.scrollY;
+    // After the editor's new height has reached the scroll (its box grows or shrinks with the zoom).
+    setTimeout(() => scroll.current?.scrollTo({ y: Math.max(-metrics.current.insetTop, from + scrollBy), animated: false }), 60);
+  }, []);
+  const backTo100 = useCallback(() => {
+    const at = metrics.current.scrollY;
+    setResetZoom((seq) => seq + 1);
+    setTimeout(() => scroll.current?.scrollTo({ y: Math.max(-metrics.current.insetTop, at / Math.max(1, zoom)), animated: false }), 60);
+    setZoom(1);
+  }, [zoom]);
   // The screen's height and where the text starts: a short page's editor fills the rest.
   const [viewport, setViewport] = useState(0);
   const [editorTop, setEditorTop] = useState(0);
@@ -572,7 +597,8 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
         ref={scroll}
         // A stroke in progress holds the page still (a pen drag never scrolls it; the device check confirms the default),
         // and Draw holds it for the whole session: a finger then draws, and Done gives scrolling back.
-        scrollEnabled={pageInk.scrollable}
+        // Two fingers pinching hold it still too (the editor zooms and pans under them).
+        scrollEnabled={pageInk.scrollable && !pinching}
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
@@ -668,6 +694,11 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
               onInkBusy={pageInk.onInkBusy}
               onInkMode={pageInk.onInkMode}
               onInkLoaded={pageInk.onInkLoaded}
+              // Two fingers zoom unless a finger draws (Draw with Pencil only off, or no pen seen yet).
+              zoomable={!(pageInk.ink && fingersDrawIn(pageInk.ink.mode, pageInk.ink.pencilOnly, pageInk.ink.penSeen))}
+              resetZoom={resetZoom}
+              onZoom={onZoom}
+              onPinch={setPinching}
             />
           ) : (
             <EditorSkeleton />
@@ -745,9 +776,9 @@ function PageBody({ target, focusTitle, onDeleted }: { target: PageTarget; focus
         onCommand={pageInk.command}
         onDone={() => pageInk.setDraw(false)}
         status={inkStatus}
-        compactTop
         onBackground={pageInk.setBackground ? () => setPaperSheet(true) : undefined}
       />
+      <ZoomBadge zoom={zoom} onReset={backTo100} top={headerOverlap + space.sm} left={Math.max(insets.left, space.md)} />
       {pageInk.setBackground ? <BackgroundSheet visible={paperSheet} value={pageInk.background} onPick={pageInk.setBackground} onClose={() => setPaperSheet(false)} /> : null}
 
       {target.kind === 'project' || target.kind === 'meeting' ? null : (

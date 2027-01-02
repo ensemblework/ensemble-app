@@ -154,12 +154,12 @@ export function MoreOptions({ model, settings }: { model: CustomForm; settings: 
 
               <View style={{ gap: space.xs }}>
                 {model.sandboxSwitch ? (
-                  <SwitchRow icon="lock" label="Sandbox (beta)" detail={model.sandboxNote ?? 'The sandbox is being rebuilt and may stop some agents from running.'} value={form.sandbox} onChange={(sandbox) => patch({ sandbox })} />
+                  <SwitchRow icon="lock" label="Sandbox" detail={model.sandboxNote ?? 'Keeps keys, sign-ins and Ensemble’s data closed and lets ordinary work through.'} value={form.sandbox} onChange={(sandbox) => patch({ sandbox })} />
                 ) : (
                   <View style={{ flexDirection: 'row', gap: space.md, minHeight: 44, alignItems: 'center' }}>
                     <Icon name="lock" size={16} color={colors.tx2} />
                     <View style={{ flex: 1, gap: 2 }}>
-                      <AppText variant="settingLabel">Sandbox (beta)</AppText>
+                      <AppText variant="settingLabel">Sandbox</AppText>
                       <AppText variant="caption">{model.device && !model.acceptsWeb ? `${model.device.name} decides.` : (model.sandboxNote ?? 'None here: runs directly.')}</AppText>
                     </View>
                   </View>

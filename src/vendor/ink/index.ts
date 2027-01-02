@@ -1,4 +1,4 @@
-// Vendored from ensemblework/ensemble@5cccff8aa28a272c6779b135ff371615387e04a6 apps/hub-web/components/ink/index.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
+// Vendored from ensemblework/ensemble@ed7e7acc74622e860708f02c2293d239fe2b3d0b apps/hub-web/components/ink/index.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
 import { InkFrame } from "./frame";
 import { InkRoot } from "./root";
 import { InkSurface } from "./surface";
@@ -24,7 +24,7 @@ export const InkLayer = {
   ToolRow: InkToolRow,
 };
 
-export { useInk, useInkBusy, useLostInk } from "./context";
+export { useInk, useInkBusy, useInkOutlet, useLostInk } from "./context";
 export { useInkSurface } from "./surface";
 export { defaultInkTap } from "./driver";
 export { FINE_POINTER, useFinePointer } from "./fine-pointer";
@@ -37,8 +37,8 @@ export type { InkRootProps } from "./root";
 export type { InkSurfaceProps } from "./surface";
 export type { InkToolRowProps } from "./tool-row";
 export type { InkMode } from "./input";
-export type { InkAnchorFrame, InkChangeMeta, InkStrokeShape, InkUiState } from "./store";
+export type { InkAnchorFrame, InkChangeMeta, InkStepResult, InkStrokeShape, InkUiState } from "./store";
 export type { Placement } from "./geometry";
 export type { EnsembleData } from "./element";
 export type { Bounds, FreedrawElement, InkAnchor, InkElement, Point } from "./element";
-export type { EraseMode, InkTool } from "./theme";
+export type { EraseMode, EraserSize, InkTool } from "./theme";

@@ -15,4 +15,8 @@ export const nodeCreateEvents: AreaEvents = {
     'node.status': [nodeKeys.bootstrap()],
     'node.routine': [nodeCreateKeys.routines()],
   },
+  // A node's role is one of the owner's Roles in Ensemble, which the bootstrap lists (ensemble #668).
+  models: {
+    agentRole: [nodeKeys.bootstrap()],
+  },
 };

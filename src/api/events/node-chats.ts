@@ -1,5 +1,6 @@
 import { nodeKeys } from '../node/bootstrap';
 import type { AreaEvents } from './types';
+import { NEEDS_MODELS, NODE_MODELS, forModels } from './models';
 
 /**
  * Node chats: the chats list, messages and what waits for me.
@@ -27,5 +28,10 @@ export const nodeChatsEvents: AreaEvents = {
     'node.needs': [nodeKeys.activity()],
     'node.files': [],
     'node.cards': [],
+  },
+  // What waits in the chats: a node's run or card moving on, a run approval asked or answered.
+  models: {
+    ...forModels(NODE_MODELS, [nodeKeys.activity()]),
+    ...forModels(NEEDS_MODELS, [nodeKeys.activity()]),
   },
 };

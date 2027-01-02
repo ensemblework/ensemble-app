@@ -18,14 +18,15 @@ function refreshFailed(result: unknown): boolean {
 
 /**
  * Pull to refresh for a screen's scroll view or list: the spinner shows only
- * for the pull (not for live-event or background refetches), then a soft tick
- * when the new data is in, or an error buzz when it could not load. Spread it
+ * for the pull (not for live-event or background refetches). A crisp tick as
+ * the pull goes far enough to refresh, a soft one when the new data is in, or an error buzz when it could not load. Spread it
  * into a `RefreshControl`: `refreshControl={<RefreshControl {...pull} />}`.
  */
 export function usePullRefresh(load: () => Promise<unknown>) {
   const [refreshing, setRefreshing] = useState(false);
   function onRefresh() {
     setRefreshing(true);
+    haptics.tick();
     load()
       .then(
         (result) => (refreshFailed(result) ? haptics.error() : haptics.select()),

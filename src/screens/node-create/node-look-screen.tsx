@@ -92,6 +92,7 @@ export function NodeLookScreen() {
         errors={errors}
         slugFollowsName={!draft.edited.includes('slug')}
         placeholders={{ name: template?.name, role: template?.role }}
+        roles={directory.data?.roles}
       />
       <View style={{ marginTop: 12 }}>
         <PrimaryButton label="Continue" tone="dark" onPress={next} />

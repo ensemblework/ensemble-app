@@ -2,6 +2,8 @@ import { codeKeys } from '../hub/code';
 import { deviceKeys } from '../hub/devices';
 import { threadKeys } from '../hub/threads';
 import type { AreaEvents } from './types';
+import { roleKeys } from '../hub/roles';
+import { NEEDS_MODELS, WORK_MODELS, forModels } from './models';
 
 /**
  * Agents: threads, their turns and paired computers.
@@ -26,4 +28,13 @@ export const agentsEvents: AreaEvents = {
     device: [deviceKeys.all, codeKeys.allRepos()],
   },
   node: {},
+  // A run moving on, a question asked or answered, a thread moved to a project: the list and the open thread.
+  models: {
+    task: [threadKeys.list(), threadKeys.bin()],
+    ...forModels(WORK_MODELS, [threadKeys.list(), threadKeys.details()]),
+    ...forModels(NEEDS_MODELS, [threadKeys.details()]),
+    device: [deviceKeys.all, codeKeys.allRepos()],
+    project: [threadKeys.projects(), threadKeys.list()],
+    agentRole: [roleKeys.all],
+  },
 };

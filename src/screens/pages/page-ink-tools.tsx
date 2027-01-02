@@ -5,12 +5,12 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import { AppText } from '@/components/app-text';
 import { GlassSurface } from '@/components/glass-surface';
 import { Icon, type IconName } from '@/components/icon';
-import type { InkDrawingTool, InkModeName, InkToolName, PageInkCommand, PageInkState } from '@/dom/page-editor/commands';
+import type { InkDrawingTool, InkEraserSize, InkModeName, InkToolName, PageInkCommand, PageInkState } from '@/dom/page-editor/commands';
 import { ActionMenu, type MenuGroup, type MenuItem } from '@/screens/node-create/action-menu';
 import { colors, radius, space } from '@/theme';
 import { haptics } from '@/utils/haptics';
 import { darkInk, strokeSvgPath } from '@/vendor/drawing';
-import { HIGHLIGHTER_COLORS, HIGHLIGHTER_WIDTHS, PEN_COLORS, PEN_WIDTHS } from '@/vendor/ink/theme';
+import { allWidthsFor, ERASER_SIZES, HIGHLIGHTER_COLORS, HIGHLIGHTER_PALETTE, HIGHLIGHTER_WIDTHS, PEN_COLORS, PEN_PALETTE, PEN_WIDTHS, paletteFor } from '@/vendor/ink/theme';
 
 import { EraserGlyph, HighlighterGlyph, LassoGlyph, PenGlyph, type EraserMode } from './ink-glyphs';
 
@@ -227,10 +227,12 @@ export type InkRowProps = {
   pencilOnly?: { on: boolean; onChange: (on: boolean) => void };
   /** The eraser's way on this device (kept natively) and its choice; picking one also takes up the eraser. */
   erase?: { mode: EraserMode; onChange: (mode: EraserMode) => void };
+  /** The eraser's size on this device (kept natively), shown on the options button while the eraser is in hand. */
+  eraserSize?: InkEraserSize;
 };
 
 /** The pen bar, as a row or (at the left or right edge) a column. */
-export function PageInkRow({ state, mode, layout, vertical = false, paletteOpen, onPalette, onCommand, onDone, onMinimise, onHide, onBackground, paper, moves, grip, pencilTypes, pencilOnly, erase }: InkRowProps) {
+export function PageInkRow({ state, mode, layout, vertical = false, paletteOpen, onPalette, onCommand, onDone, onMinimise, onHide, onBackground, paper, moves, grip, pencilTypes, pencilOnly, erase, eraserSize }: InkRowProps) {
   const styled = styledTool(state);
   const style = state.styles[styled];
   const modes = state.eraserModes ?? ['stroke'];
@@ -299,17 +301,21 @@ export function PageInkRow({ state, mode, layout, vertical = false, paletteOpen,
             <InkWidths state={state} onCommand={onCommand} paper={paper} gap={GAP} />
           </>
         ) : (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`${paletteName} colour and width`}
-            accessibilityState={{ expanded: paletteOpen }}
+          <OptionsButton
+            label={inHand === 'eraser' ? 'Eraser size and way' : `${paletteName} colour and width`}
+            open={paletteOpen}
+            vertical={vertical}
+            width={w}
             onPress={() => {
               haptics.tap();
               onPalette(!paletteOpen);
-            }}
-            style={{ width: w, height: TARGET, alignItems: 'center', justifyContent: 'center' }}>
-            <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: shownInk(style.color, styled, paper), borderWidth: 2, borderColor: paletteOpen ? colors.blue : paper === 'light' && darkOnGlass(style.color) ? colors.mu : colors.line }} />
-          </Pressable>
+            }}>
+            {inHand === 'eraser' ? (
+              <EraserSizeDot size={eraserSize ?? 'medium'} color={colors.tx} />
+            ) : (
+              <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: shownInk(style.color, styled, paper), borderWidth: 2, borderColor: paletteOpen ? colors.tx : paper === 'light' && darkOnGlass(style.color) ? colors.mu : colors.glassLine }} />
+            )}
+          </OptionsButton>
         )}
         {layout.dividers && (layout.undo || layout.redo) ? <Divider vertical={vertical} /> : null}
         {layout.undo || layout.redo ? (
@@ -436,7 +442,7 @@ export function barMenu({
 export function InkPill({ state, paper, eraser = 'stroke', onExpand, accessibilityActions, onAccessibilityAction }: { state: PageInkState; paper?: InkPaper; eraser?: EraserMode; onExpand: () => void; accessibilityActions?: readonly { name: string; label: string }[]; onAccessibilityAction?: (event: AccessibilityActionEvent) => void }) {
   const styled = styledTool(state);
   const style = state.styles[styled];
-  const colourName = (styled === 'highlighter' ? HIGHLIGHTER_COLORS : PEN_COLORS).find((swatch) => swatch.color === style.color)?.name ?? '';
+  const colourName = (styled === 'highlighter' ? HIGHLIGHTER_PALETTE : PEN_PALETTE).find((swatch) => swatch.color === style.color)?.name ?? '';
   const glyph =
     state.tool === 'pen' ? (
       <PenGlyph color={colors.tx} ink={shownInk(style.color, 'pen', paper)} />
@@ -482,14 +488,15 @@ export function styleCommands(state: PageInkState, change: { color?: string; wid
   return commands;
 }
 
-function InkSwatches({ state, onCommand, paper, gap = 0 }: { state: PageInkState; onCommand: (command: PageInkCommand) => void; paper?: InkPaper; gap?: number }) {
+function InkSwatches({ state, onCommand, paper, gap = 0, all = false, maxWidth }: { state: PageInkState; onCommand: (command: PageInkCommand) => void; paper?: InkPaper; gap?: number; all?: boolean; maxWidth?: number }) {
   const styled = styledTool(state);
   const style = state.styles[styled];
-  const colours = styled === 'highlighter' ? HIGHLIGHTER_COLORS : PEN_COLORS;
+  // The quick five in the bar; every colour on offer in the tool's options (the web's palette).
+  const colours = all ? paletteFor(styled) : styled === 'highlighter' ? HIGHLIGHTER_COLORS : PEN_COLORS;
   const restyle = state.tool === 'lasso' && state.selection > 0;
   const label = restyle ? (state.selection === 1 ? 'Selected stroke' : 'Selected strokes') : styled === 'highlighter' ? 'Highlighter' : 'Pen';
   return (
-    <View accessibilityRole="radiogroup" accessibilityLabel={`${label} colour`} style={{ flexDirection: 'row', gap }}>
+    <View accessibilityRole="radiogroup" accessibilityLabel={`${label} colour`} style={{ flexDirection: 'row', flexWrap: all ? 'wrap' : 'nowrap', gap, maxWidth }}>
       {colours.map((swatch) => (
         <Pressable
           key={swatch.color}
@@ -528,10 +535,11 @@ function WidthSample({ width, color, tool }: { width: number; color: string; too
   );
 }
 
-function InkWidths({ state, onCommand, paper, gap = 0 }: { state: PageInkState; onCommand: (command: PageInkCommand) => void; paper?: InkPaper; gap?: number }) {
+function InkWidths({ state, onCommand, paper, gap = 0, all = false }: { state: PageInkState; onCommand: (command: PageInkCommand) => void; paper?: InkPaper; gap?: number; all?: boolean }) {
   const styled = styledTool(state);
   const style = state.styles[styled];
-  const widths = styled === 'highlighter' ? HIGHLIGHTER_WIDTHS : PEN_WIDTHS;
+  // The quick widths in the bar; every width on offer in the tool's options.
+  const widths = all ? allWidthsFor(styled) : styled === 'highlighter' ? HIGHLIGHTER_WIDTHS : PEN_WIDTHS;
   return (
     <View accessibilityRole="radiogroup" accessibilityLabel={`${styled === 'highlighter' ? 'Highlighter' : 'Pen'} width`} style={{ flexDirection: 'row', gap }}>
       {widths.map((choice) => (
@@ -560,6 +568,126 @@ export function PageInkPalette({ state, onCommand, paper, vertical = false }: { 
         <InkSwatches state={state} onCommand={onCommand} paper={paper} />
         {vertical ? null : <Divider />}
         <InkWidths state={state} onCommand={onCommand} paper={paper} />
+      </View>
+    </GlassSurface>
+  );
+}
+
+/** Each eraser size's circle in the bar and its options: smaller than its reach, to scale among themselves. */
+const SIZE_DOT: Record<InkEraserSize, number> = { small: 3, medium: 5.5, large: 8.5, huge: 11.5 };
+
+/** The eraser's size as a circle (the options button while the eraser is in hand, and each size's choice). */
+export function EraserSizeDot({ size, color }: { size: InkEraserSize; color: string }) {
+  const r = SIZE_DOT[size];
+  return (
+    <Svg width={26} height={26} viewBox="0 0 26 26">
+      <Circle cx={13} cy={13} r={r} fill={color} fillOpacity={0.16} stroke={color} strokeWidth={1.5} />
+    </Svg>
+  );
+}
+
+/**
+ * The bar's options button (GoodNotes' colour dot with its chevron): the pen's colour, or the eraser's size, and a
+ * small chevron saying the tool's options show (up) or are folded away (down). One tap folds or shows them.
+ */
+function OptionsButton({ label, open, vertical, width, onPress, children }: { label: string; open: boolean; vertical: boolean; width: number; onPress: () => void; children: ReactNode }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ expanded: open }}
+      onPress={onPress}
+      style={({ pressed }) => ({ width, height: TARGET, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2, borderRadius: radius.sm, backgroundColor: pressed ? colors.s2 : 'transparent' })}>
+      {children}
+      {vertical ? null : (
+        <View style={{ transform: [{ rotate: open ? '180deg' : '0deg' }] }}>
+          <Icon name="chevronDown" size={12} color={colors.mu} />
+        </View>
+      )}
+    </Pressable>
+  );
+}
+
+export type ToolOptionsProps = {
+  state: PageInkState;
+  onCommand: (command: PageInkCommand) => void;
+  paper?: InkPaper;
+  /** A column (the bar at a side, or no room for a row): the choices stack. */
+  vertical?: boolean;
+  /** The room beside the bar: colours wrap onto more rows within it. */
+  maxWidth?: number;
+  /** The eraser's way and size on this device (kept natively); choosing either takes up the eraser. */
+  erase?: { mode: EraserMode; size: InkEraserSize; onMode: (mode: EraserMode) => void; onSize: (size: InkEraserSize) => void };
+};
+
+/**
+ * The tool in hand's options, the bar's second row (GoodNotes' second toolbar row): for a pen or highlighter (or the
+ * lasso's strokes) every width and every colour on offer, for the eraser its sizes and its two ways. Nothing for the
+ * lasso with nothing selected. It floats beside the bar as the palette did, on the side away from its edge.
+ */
+export function ToolOptions({ state, onCommand, paper, vertical = false, maxWidth, erase }: ToolOptionsProps) {
+  const inHand = state.heldTool ?? state.tool;
+  if (inHand === 'lasso' && state.selection === 0) return null;
+  const across = vertical ? 'column' : 'row';
+  if (inHand === 'eraser') {
+    const modes = state.eraserModes ?? ['stroke'];
+    const size = erase?.size ?? 'medium';
+    return (
+      <GlassSurface style={{ borderRadius: radius.md }}>
+        <View style={{ padding: ROW_PADDING, gap: GAP, flexDirection: across, alignItems: 'center', flexWrap: 'wrap', maxWidth }}>
+          <View accessibilityRole="radiogroup" accessibilityLabel="Eraser size" style={{ flexDirection: across, gap: GAP }}>
+            {ERASER_SIZES.map((choice) => (
+              <Pressable
+                key={choice.size}
+                accessibilityRole="radio"
+                accessibilityLabel={choice.name}
+                accessibilityState={{ selected: choice.size === size }}
+                onPress={() => {
+                  haptics.select();
+                  erase?.onSize(choice.size);
+                }}
+                style={{ width: TARGET, height: TARGET, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm, backgroundColor: choice.size === size ? colors.s3 : 'transparent' }}>
+                <EraserSizeDot size={choice.size} color={choice.size === size ? colors.tx : colors.tx2} />
+              </Pressable>
+            ))}
+          </View>
+          {modes.length > 1 ? (
+            <>
+              <Divider vertical={vertical} />
+              <View accessibilityRole="radiogroup" accessibilityLabel="Eraser" style={{ flexDirection: across, gap: GAP }}>
+                {modes.map((kind) => {
+                  const chosen = (erase?.mode ?? 'stroke') === kind;
+                  return (
+                    <Pressable
+                      key={kind}
+                      accessibilityRole="radio"
+                      accessibilityLabel={ERASER_NAMES[kind]}
+                      accessibilityState={{ selected: chosen }}
+                      onPress={() => {
+                        haptics.select();
+                        erase?.onMode(kind);
+                      }}
+                      style={{ height: TARGET, paddingHorizontal: space.sm, flexDirection: 'row', alignItems: 'center', gap: space.xs, borderRadius: radius.sm, backgroundColor: chosen ? colors.s3 : 'transparent' }}>
+                      <EraserGlyph color={chosen ? colors.tx : colors.tx2} mode={kind} size={20} />
+                      <AppText variant="caption" style={{ color: chosen ? colors.tx : colors.tx2 }}>
+                        {kind === 'parts' ? 'Parts' : 'Whole strokes'}
+                      </AppText>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </>
+          ) : null}
+        </View>
+      </GlassSurface>
+    );
+  }
+  return (
+    <GlassSurface style={{ borderRadius: radius.md }}>
+      <View style={{ padding: ROW_PADDING, gap: GAP, flexDirection: across, alignItems: vertical ? 'center' : 'flex-start', flexWrap: vertical ? 'nowrap' : 'wrap', maxWidth }}>
+        <InkWidths state={state} onCommand={onCommand} paper={paper} gap={GAP} all />
+        {vertical ? null : <Divider />}
+        <InkSwatches state={state} onCommand={onCommand} paper={paper} gap={GAP} all maxWidth={maxWidth ? Math.max(TARGET * 6, maxWidth - 2 * ROW_PADDING) : undefined} />
       </View>
     </GlassSurface>
   );
@@ -617,7 +745,11 @@ function ToolButton({ label, hint, selected, vertical, width = TARGET, onPress, 
         alignItems: 'center',
         justifyContent: 'center',
         borderRadius: radius.sm,
-        backgroundColor: selected ? colors.tagBlueBg : pressed ? colors.s2 : 'transparent',
+        // The tool in hand sits on a raised tile (GoodNotes' white tile, in the app's dark glass).
+        backgroundColor: selected ? colors.s3 : pressed ? colors.s2 : 'transparent',
+        borderWidth: 1,
+        borderColor: selected ? colors.glassLine : 'transparent',
+        transform: [{ scale: pressed ? 0.94 : 1 }],
       }}>
       {/* The tool in hand lifts out of the tray; upright at a side it stays put (it would rise into the next one). */}
       <View style={{ transform: selected && !vertical ? [{ translateY: -4 }] : [] }}>{children}</View>

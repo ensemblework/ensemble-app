@@ -13,10 +13,11 @@ import { colors } from '@/theme/tokens';
 import type { InkElement, InkMode } from '@/vendor/ink';
 import type { DrawingBackground } from '@/vendor/shared/drawing-backgrounds';
 
-import type { InkElementJson, InkEraserMode, InkModeName, PageEditorHandle, PageEditorState, PageInkState, PageMentionTarget, PageSuggestion } from './commands';
+import type { InkElementJson, InkEraserMode, InkEraserSize, InkModeName, PageEditorHandle, PageEditorState, PageInkState, PageMentionTarget, PageSuggestion } from './commands';
 import { applySuggestion, editorState, indent, insertBlock, insertPageLink, outdent, setBlock, setHighlight, startMention, toggleMark, unsetHighlight } from './editor-commands';
 import { pageExtensions, type EditorHandlers } from './extensions';
 import { themeVars } from './theme-vars';
+import { pinchPreview, pinchSettle, type PinchStart } from './page-zoom';
 import { rememberOriginals, toEditorDoc, toPageDoc, type Originals, type PageDocument, type PageNode } from './page-doc';
 import { PageInkHost, type PageInkController } from './page-ink';
 import { PageInkInbox, PageInkParts } from './page-ink-inbox';
@@ -74,7 +75,7 @@ export type PageEditorProps = {
    * `draw`: the page's Draw control, so a finger draws too; `off`: read only). Absent, the page has no ink and none
    * of it runs (its code still loads with the editor). Its elements come through the handle (`inkLoad`).
    */
-  ink?: { frameId: string; mode: InkModeName; pencilTypes?: boolean; pencilOnly?: boolean; penSeen?: boolean; eraseMode?: InkEraserMode; writes?: boolean; paper?: DrawingBackground } | null;
+  ink?: { frameId: string; mode: InkModeName; pencilTypes?: boolean; pencilOnly?: boolean; penSeen?: boolean; eraseMode?: InkEraserMode; eraserSize?: InkEraserSize; writes?: boolean; paper?: DrawingBackground } | null;
   /** The person drew, erased or moved ink: whole elements, `version + 1`, for the sync. */
   onInk?: (changed: InkElementJson[], input: 'pen' | 'pointer') => void | Promise<void>;
   /** The ink's tool state, for the native tool row. */
@@ -85,6 +86,14 @@ export type PageEditorProps = {
   onInkMode?: (mode: InkModeName) => void | Promise<void>;
   /** Every part of the whole send `generation` (`inkLoad`) has landed: native stops sending it again. */
   onInkLoaded?: (generation: number) => void | Promise<void>;
+  /** Two fingers pinch to zoom the page (`page-zoom.ts`); off while a finger draws. */
+  zoomable?: boolean;
+  /** Asks for 100% again (the zoom badge's tap), numbered so the same ask twice runs twice. */
+  resetZoom?: number;
+  /** The zoom settled: native scrolls down by `scrollBy` so the point under the fingers stays there. */
+  onZoom?: (zoom: number, scrollBy: number) => void | Promise<void>;
+  /** Two fingers are pinching: native holds its scrolling still meanwhile. */
+  onPinch?: (pinching: boolean) => void | Promise<void>;
   ref?: Ref<PageEditorHandle>;
   dom?: DOMProps;
 };
@@ -104,13 +113,18 @@ function isValidBlock(schema: Schema, block: PageNode) {
  * Android, plain DOM on web). It loads and emits Ensemble page JSON (`page-doc.ts`); the native
  * screen around it draws the title, properties and toolbar.
  */
+/** Scrolls a zoomed page across (the web view scrolls it that way; native scrolls it down). */
+function scrollAcross(node: HTMLElement, left: number): void {
+  node.scrollLeft = left;
+}
+
 /** This editor's own id (`onReady`): a new one per start of the editor, not per version of the text. */
 function newEditorInstance(): string {
   return Math.random().toString(36).slice(2, 12);
 }
 
 export default function PageEditor(props: PageEditorProps) {
-  const { content, contentKey, editable = true, placeholder, emptyPlaceholder, inset = {}, ink, ref, dom: _dom, ...callbacks } = props;
+  const { content, contentKey, editable = true, placeholder, emptyPlaceholder, inset = {}, ink, zoomable = false, resetZoom = 0, ref, dom: _dom, ...callbacks } = props;
   // The latest callbacks, for the handlers the editor registered when it was made.
   const latest = useRef(callbacks);
   // Writing spaces are offered with drawings on (the page has an ink layer) and while it can be written.
@@ -323,6 +337,118 @@ export default function PageEditor(props: PageEditorProps) {
     [],
   );
 
+  // Zoom (page-zoom.ts): two fingers pinch; the text is drawn scaled inside its box, which is laid out at the
+  // zoomed size, and the ink is drawn at the zoom by its own layout. At 100% nothing is set, as before zoom.
+  const [zoom, setZoom] = useState(1);
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
+  const [textBox, setTextBox] = useState<HTMLDivElement | null>(null);
+  // The text's own width (the room at 100%) and height, as laid out unscaled.
+  const [textWidth, setTextWidth] = useState(0);
+  const [textHeight, setTextHeight] = useState(0);
+  const sideInset = inset.horizontal ?? 22;
+  useEffect(() => {
+    if (!scroller || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => setTextWidth(Math.max(0, scroller.clientWidth - 2 * sideInset)));
+    observer.observe(scroller);
+    return () => observer.disconnect();
+  }, [scroller, sideInset]);
+  useEffect(() => {
+    if (!textBox || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => setTextHeight(textBox.offsetHeight));
+    observer.observe(textBox);
+    return () => observer.disconnect();
+  }, [textBox]);
+  const zoomed = zoom !== 1 && textWidth > 0;
+  // Where the scroll across goes once a zoom is laid out.
+  const pendingScroll = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const left = pendingScroll.current;
+    if (left === null || !scroller) return;
+    pendingScroll.current = null;
+    scrollAcross(scroller, left);
+  }, [zoom, scroller]);
+  const resetSeen = useRef(resetZoom);
+  useEffect(() => {
+    if (resetZoom === resetSeen.current) return;
+    resetSeen.current = resetZoom;
+    pendingScroll.current = 0;
+    setZoom(1);
+  }, [resetZoom]);
+  const zoomRef = useRef(zoom);
+  useLayoutEffect(() => {
+    zoomRef.current = zoom;
+  }, [zoom]);
+  useEffect(() => {
+    const box = body.current;
+    if (!zoomable || !scroller || !box || typeof window === 'undefined') return;
+    let start: PinchStart | null = null;
+    let now: { distance: number; clientX: number; clientY: number } | null = null;
+    // Fingers only: a pen's touches (iPad's `touchType: "stylus"`) never pinch.
+    const fingers = (event: TouchEvent) => Array.from(event.touches).filter((touch) => (touch as Touch & { touchType?: string }).touchType !== 'stylus');
+    const at = (touches: Touch[]) => {
+      const [a, b] = [touches[0]!, touches[1]!];
+      return { distance: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), clientX: (a.clientX + b.clientX) / 2, clientY: (a.clientY + b.clientY) / 2 };
+    };
+    const finish = () => {
+      if (!start) return;
+      const began = start;
+      start = null;
+      box.style.removeProperty('transform');
+      box.style.removeProperty('transform-origin');
+      box.style.removeProperty('will-change');
+      void latest.current.onPinch?.(false);
+      if (!now) return;
+      const settled = pinchSettle(began, now, textWidth);
+      now = null;
+      pendingScroll.current = settled.scrollLeft;
+      setZoom(settled.zoom);
+      void latest.current.onZoom?.(settled.zoom, settled.scrollBy);
+    };
+    const onStart = (event: TouchEvent) => {
+      const touches = fingers(event);
+      if (touches.length !== 2 || event.touches.length !== 2 || textWidth <= 0) return;
+      const point = at(touches);
+      if (point.distance < 1) return;
+      const rect = box.getBoundingClientRect();
+      start = { ...point, zoom: zoomRef.current, scrollLeft: scroller.scrollLeft, left: rect.left, top: rect.top };
+      now = null;
+      box.style.setProperty('transform-origin', '0 0');
+      box.style.setProperty('will-change', 'transform');
+      void latest.current.onPinch?.(true);
+      if (event.cancelable) event.preventDefault();
+    };
+    const onMove = (event: TouchEvent) => {
+      if (!start) return;
+      const touches = fingers(event);
+      if (touches.length < 2) return;
+      if (event.cancelable) event.preventDefault();
+      now = at(touches);
+      const preview = pinchPreview(start, now);
+      box.style.setProperty('transform', `translate(${preview.x}px, ${preview.y}px) scale(${preview.scale})`);
+    };
+    const onEnd = (event: TouchEvent) => {
+      if (start && fingers(event).length < 2) finish();
+    };
+    // iOS's own page zoom stays off: the page zooms here.
+    const onGesture = (event: Event) => event.preventDefault();
+    const active = { capture: true, passive: false } as const;
+    window.addEventListener('touchstart', onStart, active);
+    window.addEventListener('touchmove', onMove, active);
+    window.addEventListener('touchend', onEnd, true);
+    window.addEventListener('touchcancel', onEnd, true);
+    window.addEventListener('gesturestart', onGesture, active);
+    window.addEventListener('gesturechange', onGesture, active);
+    return () => {
+      finish();
+      window.removeEventListener('touchstart', onStart, active);
+      window.removeEventListener('touchmove', onMove, active);
+      window.removeEventListener('touchend', onEnd, true);
+      window.removeEventListener('touchcancel', onEnd, true);
+      window.removeEventListener('gesturestart', onGesture, active);
+      window.removeEventListener('gesturechange', onGesture, active);
+    };
+  }, [zoomable, scroller, textWidth]);
+
   // The height of the text and the insets around it. The root itself can be taller (it fills
   // the web view, so a tap anywhere below the text writes): measuring it would never let the
   // native box shrink again.
@@ -360,8 +486,10 @@ export default function PageEditor(props: PageEditorProps) {
     ...(IS_DOM ? { minHeight: '100vh' } : null),
     paddingTop: insetTop,
     paddingBottom: insetBottom,
-    paddingLeft: inset.horizontal ?? 22,
-    paddingRight: inset.horizontal ?? 22,
+    paddingLeft: sideInset,
+    paddingRight: sideInset,
+    // Zoomed, the root is as wide as the zoomed text, so its paper and its taps reach the whole page.
+    ...(zoomed ? { width: 'max-content', minWidth: '100%', minHeight: IS_DOM ? `${100 / zoom}vh` : undefined } : null),
   } as CSSProperties;
 
   // A tap below the text (the bottom inset, and on a short page the rest of the screen) writes at
@@ -375,7 +503,11 @@ export default function PageEditor(props: PageEditorProps) {
     writeAtEnd(editor);
   };
 
+  // Zoomed, the text's box is laid out at the zoomed size and the text inside it drawn scaled (crisp once still);
+  // the ink's frame sits in the box unscaled, drawn at the zoom by its own layout. One finger scrolls across.
+  const bodyStyle: CSSProperties | undefined = zoomed ? { position: 'relative', width: textWidth * zoom, height: textHeight * zoom } : ink ? { position: 'relative' } : undefined;
   return (
+    <div ref={setScroller} className="ens-page-zoom" style={zoomed ? ({ width: '100%', flexShrink: 0, overflowX: 'auto', overflowY: 'hidden', touchAction: 'pan-x pan-y', WebkitOverflowScrolling: 'touch' } as CSSProperties) : { width: '100%', flexShrink: 0 }}>
     <div
       ref={attachRoot}
       className="ens-page-editor"
@@ -384,8 +516,10 @@ export default function PageEditor(props: PageEditorProps) {
       <div
         ref={attachBody}
         // The ink's frame is placed in the text's box.
-        style={ink ? { position: 'relative' } : undefined}>
-        <EditorContent editor={editor} />
+        style={bodyStyle}>
+        <div ref={setTextBox} style={zoomed ? { width: textWidth, transform: `scale(${zoom})`, transformOrigin: '0 0' } : undefined}>
+          <EditorContent editor={editor} />
+        </div>
       </div>
       {ink ? (
         <PageInkHost
@@ -395,6 +529,8 @@ export default function PageEditor(props: PageEditorProps) {
           pencilOnly={ink.pencilOnly ?? true}
           penSeen={ink.penSeen ?? false}
           eraseMode={ink.eraseMode ?? 'stroke'}
+          eraserSize={ink.eraserSize ?? 'medium'}
+          zoom={zoomed ? zoom : 1}
           writes={ink.writes}
           paper={ink.paper ?? 'none'}
           editor={editor}
@@ -408,6 +544,7 @@ export default function PageEditor(props: PageEditorProps) {
           onModeChange={(mode) => void latest.current.onInkMode?.(mode)}
         />
       ) : null}
+    </div>
     </div>
   );
 }

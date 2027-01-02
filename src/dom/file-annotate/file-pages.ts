@@ -54,7 +54,7 @@ export function base64Parts(base64: string, size: number): string[] {
 
 /** The zoom a pinch reaches: from the page fitted to the screen up to three times that. */
 export const ZOOM_MIN = 1;
-export const ZOOM_MAX = 3;
+export const ZOOM_MAX = 5;
 /** How long after a pinch's last change the pages are drawn again at the new zoom. */
 export const ZOOM_SETTLE_MS = 250;
 

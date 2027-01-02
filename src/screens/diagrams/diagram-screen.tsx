@@ -18,6 +18,7 @@ import { headerRightButtons } from '@/components/header-buttons';
 import { useHeaderOverlap } from '@/components/header-overlap';
 import { useHeaderTitleWidth } from '@/components/header-title-width';
 import DiagramCanvas from '@/dom/diagram/diagram-canvas';
+import { ZoomBadge } from '@/screens/pages/zoom-badge';
 import { useDeviceDrawingTools, useDevicePen } from '@/stores/drawing-tools';
 import { colors, space } from '@/theme';
 import { DRAWING_BACKGROUND_LABELS } from '@/vendor/shared/drawing-backgrounds';
@@ -87,6 +88,10 @@ export function DiagramScreen({ diagramId }: { diagramId: string }) {
   const [paperSheet, setPaperSheet] = useState(false);
   // The eraser's way is this device's (Settings has none: the bar's eraser options choose it).
   const eraseMode = useDeviceDrawingTools((device) => device.eraseMode);
+  const eraserSize = useDeviceDrawingTools((device) => device.eraserSize);
+  // The picture's zoom (two fingers pinch it), for the zoom badge, and the badge's ask for 100%.
+  const [zoom, setZoom] = useState(1);
+  const [resetZoom, setResetZoom] = useState(0);
   // Pencil only, and whether a pen was ever used on this device.
   const { pencilOnly, penSeen } = useDevicePen();
 
@@ -172,6 +177,7 @@ export function DiagramScreen({ diagramId }: { diagramId: string }) {
             ink={ink.ink}
             mode={ink.mode}
             eraseMode={eraseMode}
+            eraserSize={eraserSize}
             pencilOnly={pencilOnly}
             penSeen={penSeen}
             paper={ink.drawings ? ink.background : 'none'}
@@ -181,6 +187,8 @@ export function DiagramScreen({ diagramId }: { diagramId: string }) {
             onInkBusy={ink.onInkBusy}
             onInkMode={ink.onInkMode}
             onUnreadable={() => setUnreadable(true)}
+            onZoom={setZoom}
+            resetZoom={resetZoom}
             // A bar at the top floats under the header; the picture starts below it from the start, so nothing moves.
             insetTop={ink.tools && barPlace.edge === 'top' ? INK_ROW_ROOM : 0}
             dom={DOM}
@@ -204,6 +212,7 @@ export function DiagramScreen({ diagramId }: { diagramId: string }) {
         status={status}
         onBackground={ink.setBackground ? () => setPaperSheet(true) : undefined}
       />
+      <ZoomBadge zoom={zoom} onReset={() => setResetZoom((seq) => seq + 1)} top={headerOverlap + space.sm + (ink.tools && barPlace.edge === 'top' ? INK_ROW_ROOM : 0)} left={Math.max(insets.left, barMargin)} />
       {ink.setBackground ? <BackgroundSheet visible={paperSheet} value={ink.background} onPick={ink.setBackground} onClose={() => setPaperSheet(false)} /> : null}
 
       <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, height: 120, bottom: insets.bottom + 10 }}>
