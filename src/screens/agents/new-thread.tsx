@@ -26,6 +26,7 @@ import { SegmentedControl } from '@/components/segmented-control';
 import { openInTab } from '@/components/split-view';
 import { colors, radius, space, type } from '@/theme';
 import { goBackOr } from '@/utils/go-back';
+import { sameFolder } from '@/utils/folder-key';
 import { haptics } from '@/utils/haptics';
 
 import { chosenComputer, useComputerChoice } from './computer-store';
@@ -115,7 +116,7 @@ export function NewThreadScreen() {
   const profileFolder = profile?.place?.kind === 'folder' && profile.deviceId === computer?.id ? (profile.place.path ?? null) : null;
   const standIn = recent[0] ?? profileFolder ?? repos.data?.[0]?.path ?? null;
   const folderPath = folder === undefined ? standIn : folder;
-  const folderRow = folderPath ? (repos.data?.find((row) => row.path === folderPath) ?? { path: folderPath, name: repoName(folderPath), branch: null }) : null;
+  const folderRow = folderPath ? (repos.data?.find((row) => sameFolder(row.path, folderPath)) ?? { path: folderPath, name: repoName(folderPath), branch: null }) : null;
   // Until the folder list has loaded (or the person picked one), sending would start in a new workspace folder they did not choose.
   const folderKnown = folder !== undefined || repos.isSuccess || repos.isError || recent.length > 0;
   const canStart = Boolean(prompt.trim()) && Boolean(computer) && Boolean(choice) && Boolean(profile) && folderKnown && !start.isPending;

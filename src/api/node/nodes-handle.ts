@@ -9,7 +9,7 @@
 export const SPECIAL_HANDLES: readonly string[] = ['everyone', 'nodes'];
 export const HANDLE_MAX = 24;
 export const NAME_MAX = 60;
-export const ROLE_MAX = 40;
+export const ROLE_MAX = 80;
 export const CHARTER_MAX = 8000;
 export const CREW_TITLE_MAX = 80;
 

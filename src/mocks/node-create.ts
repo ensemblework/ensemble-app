@@ -101,6 +101,11 @@ const directory: NodeDirectory = {
   ],
   models: { default: 'gpt-5-mini', options: [] },
   limits: { crewNodes: 24 },
+  roles: [
+    { id: 'role-researcher', name: 'Researcher', summary: 'Finds and checks sources.' },
+    { id: 'role-reviewer', name: 'Reviewer', summary: 'Reads changes and says what to fix.' },
+    { id: 'role-orchestrator', name: 'Orchestrator', summary: 'Leads a crew and splits the work.', leads: true },
+  ],
   templates: {
     nodes: [
       template('assistant', 'Assistant', 'assistant', 'assistant', 'Your personal assistant: tasks, pages, plans and errands in Ensemble, and work on your computer.', { shape: 'orb', color: '#D7B56F', eyes: 'dot' }),

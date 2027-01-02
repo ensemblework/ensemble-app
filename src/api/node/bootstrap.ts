@@ -73,6 +73,20 @@ export const NodeRoomSchema = z
   .loose();
 export type NodeRoom = z.infer<typeof NodeRoomSchema>;
 
+/**
+ * One of the owner's Roles in Ensemble (Skills › Roles): the one set nodes, crews and Ensemble's teams share.
+ * A node's role is one of them; a name that is not one yet becomes a new role there when the node is saved.
+ */
+export const NodeRoleSchema = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+    summary: z.string().catch(''),
+    leads: z.boolean().optional(),
+  })
+  .loose();
+export type NodeRole = z.infer<typeof NodeRoleSchema>;
+
 export const BootstrapSchema = z
   .object({
     me: z.object({ id: z.string(), name: z.string().nullable(), email: z.string(), verified: z.boolean() }).loose(),
@@ -80,6 +94,8 @@ export const BootstrapSchema = z
     rooms: z.array(NodeRoomSchema),
     /** `reactions`: the eight emoji the server takes (`REACTIONS` in node/routes.ts). */
     limits: z.object({ reactions: z.array(z.string()).optional() }).loose().optional(),
+    /** The owner's Roles (`nodeRoleOptions` in node/node-roles.ts); missing from a server before ensemble #668. */
+    roles: z.array(NodeRoleSchema).optional().catch(undefined),
   })
   .loose();
 export type Bootstrap = z.infer<typeof BootstrapSchema>;
