@@ -2,7 +2,7 @@
   "expo": {
     "name": "Ensemble",
     "slug": "ensemble-app",
-    "version": "0.4.4",
+    "version": "0.4.5",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "ensemble",
@@ -21,7 +21,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.ensemblework.app",
-      "versionCode": 10
+      "versionCode": 11
     },
     "web": {
       "favicon": "./assets/images/favicon.png",

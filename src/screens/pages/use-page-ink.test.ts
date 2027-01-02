@@ -132,7 +132,7 @@ test('ready before the web view registered its handle: the ink is sent again unt
   const editor = handle();
   setLoaded([stroke('a'), stroke('gone', true)]);
   const { result } = await renderHook(() => usePageInk(props(editor)));
-  expect(result.current.ink).toEqual({ frameId: 'page:p-1:0', mode: 'pen', pencilTypes: false, pencilOnly: true, penSeen: false, eraseMode: 'stroke', writes: true, paper: 'none' });
+  expect(result.current.ink).toEqual({ frameId: 'page:p-1:0', mode: 'pen', pencilTypes: false, pencilOnly: true, penSeen: false, eraseMode: 'stroke', eraserSize: 'medium', writes: true, paper: 'none' });
   // onReady arrives first: the send goes nowhere (no handle yet).
   await act(async () => result.current.onEditorReady('e1'));
   expect(editor.loads()).toEqual([]);

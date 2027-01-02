@@ -1,4 +1,4 @@
-// Vendored from ensemblework/ensemble@5cccff8aa28a272c6779b135ff371615387e04a6 packages/drawing/src/anchor.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
+// Vendored from ensemblework/ensemble@ed7e7acc74622e860708f02c2293d239fe2b3d0b packages/drawing/src/anchor.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
 import { QUOTE_MAX } from "./limits";
 import type { Anchor, AnchorLine, BlockAnchor, DrawingElement, EnsembleData, NodeAnchor, Point, StoredElement, TextAnchor } from "./types";
 import { storableSlice } from "./validate";

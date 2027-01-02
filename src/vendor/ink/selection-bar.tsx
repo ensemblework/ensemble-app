@@ -1,4 +1,4 @@
-// Vendored from ensemblework/ensemble@5cccff8aa28a272c6779b135ff371615387e04a6 apps/hub-web/components/ink/selection-bar.tsx by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
+// Vendored from ensemblework/ensemble@ed7e7acc74622e860708f02c2293d239fe2b3d0b apps/hub-web/components/ink/selection-bar.tsx by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
 import { Trash2 } from "@/dom/page-editor/ink-icons";
 import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";

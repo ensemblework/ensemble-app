@@ -10,9 +10,10 @@ const PROPS = ['background-image', 'background-size', 'background-position', 'ba
  * the editor's own CSS background (its root reaches into the side margins and the room below the text, so a
  * background is always under the text and the ink, writing spaces included), with the web's tiles
  * (`src/vendor/draw/paper.ts`) in the dark page's colours. Ruled patterns take the text's line height and put a rule
- * just under the first line's baseline; `data-paper-ruled` keeps the blocks on the rules (editor.css).
+ * just under the first line's baseline; `data-paper-ruled` keeps the blocks on the rules (editor.css). A zoomed page
+ * (`zoom`, the text drawn scaled, its root not) gets its paper at the zoom, so the rules stay under the lines.
  */
-export function usePagePaper(wrapper: HTMLElement | null, kind: DrawingBackground) {
+export function usePagePaper(wrapper: HTMLElement | null, kind: DrawingBackground, zoom = 1) {
   useLayoutEffect(() => {
     if (!wrapper || kind === 'none') return;
     wrapper.setAttribute('data-paper', kind);
@@ -24,13 +25,17 @@ export function usePagePaper(wrapper: HTMLElement | null, kind: DrawingBackgroun
       const box = wrapper.getBoundingClientRect();
       const text = prose?.getBoundingClientRect() ?? box;
       const style = prose ? getComputedStyle(prose) : null;
-      const size = style ? parseFloat(style.fontSize) || 16 : 16;
-      const lineHeight = style ? parseFloat(style.lineHeight) || size * 1.55 : size * 1.55;
+      // The text's own sizes (the rules' spacing, as editor.css lays the text out), and the same on screen.
+      const ownSize = style ? parseFloat(style.fontSize) || 16 : 16;
+      const ownLineHeight = style ? parseFloat(style.lineHeight) || ownSize * 1.55 : ownSize * 1.55;
+      const size = ownSize * zoom;
+      const lineHeight = ownLineHeight * zoom;
       const first = prose?.firstElementChild?.getBoundingClientRect().top ?? text.top;
       // A rule just under the first line's baseline: the line's middle plus half the text's size.
       const rule = first - box.top + (lineHeight + size) / 2 + size * 0.1;
       const paper = paperStyle(kind, {
         theme: 'dark',
+        zoom,
         x: text.left - box.left,
         y: ruled(kind) ? rule - lineHeight : first - box.top,
         lineHeight: ruled(kind) ? lineHeight : undefined,
@@ -42,8 +47,8 @@ export function usePagePaper(wrapper: HTMLElement | null, kind: DrawingBackgroun
       wrapper.style.setProperty('background-size', paper.backgroundSize);
       wrapper.style.setProperty('background-position', paper.backgroundPosition);
       wrapper.style.setProperty('background-repeat', paper.backgroundRepeat);
-      wrapper.style.setProperty('--paper-lh', `${lineHeight}px`);
-      wrapper.style.setProperty('--paper-fs', `${size}px`);
+      wrapper.style.setProperty('--paper-lh', `${ownLineHeight}px`);
+      wrapper.style.setProperty('--paper-fs', `${ownSize}px`);
     };
     draw();
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(draw);
@@ -57,5 +62,5 @@ export function usePagePaper(wrapper: HTMLElement | null, kind: DrawingBackgroun
       wrapper.removeAttribute('data-paper');
       wrapper.removeAttribute('data-paper-ruled');
     };
-  }, [wrapper, kind]);
+  }, [wrapper, kind, zoom]);
 }

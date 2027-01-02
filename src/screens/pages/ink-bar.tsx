@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { AccessibilityInfo, Platform, StyleSheet, View, type AccessibilityActionEvent, type LayoutChangeEvent } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
@@ -13,7 +13,8 @@ import { haptics } from '@/utils/haptics';
 import type { IconName } from '@/components/icon';
 
 import { barOrigin, defaultPlace, dockedPlace, isVertical, MOVE_ACTIONS, placeAt, placeKey, snapPlace, useInkBarPlaces, type BarArea, type BarContext, type BarEdge, type BarPlace, type Size } from './ink-bar-place';
-import { barLayout, InkGrip, InkPill, offersPencilTypes, PageInkPalette, PageInkRow, styledTool, type InkPaper } from './page-ink-tools';
+import { expected, shownState, stillPending, type PendingCommand } from './ink-optimistic';
+import { barLayout, InkGrip, InkPill, offersPencilTypes, PageInkRow, styledTool, toolAfterTap, ToolOptions, type InkPaper } from './page-ink-tools';
 import { showPagesSnackbar } from './pages-snackbar';
 
 /**
@@ -68,12 +69,34 @@ export type InkBarProps = {
   /** Lost marks, ink not saved: floats beside the bar. */
   status?: ReactNode;
   paper?: InkPaper;
-  /** The page's title shares the top: the bar keeps its colours folded there. */
-  compactTop?: boolean;
   onBackground?: () => void;
 };
 
-export function InkBar({ context, area: givenArea, shown, state, mode, onCommand, onDone, status, paper, compactTop = false, onBackground }: InkBarProps) {
+export function InkBar({ context, area: givenArea, shown, state: layerState, mode, onCommand: sendToLayer, onDone, status, paper, onBackground }: InkBarProps) {
+  // What the bar draws: the layer's state with the picks it sent and the layer has not shown yet (ink-optimistic.ts).
+  const [pending, setPending] = useState<PendingCommand[]>([]);
+  const [now, setNow] = useState(0);
+  const waiting = layerState ? stillPending(layerState, pending, now) : [];
+  const state = layerState && waiting.length ? shownState(layerState, waiting) : layerState;
+  // A command that never shows is let go after a while: look again then.
+  useEffect(() => {
+    if (!waiting.length) return;
+    const timer = setTimeout(() => setNow(Date.now()), 1000);
+    return () => clearTimeout(timer);
+  }, [waiting.length, pending]);
+  const onCommand = useCallback(
+    (command: PageInkCommand) => {
+      const base = layerState ? shownState(layerState, pending) : null;
+      const ahead = base ? expected(base, command, command.type === 'toggleTool' ? toolAfterTap(base, base.tool) : undefined) : null;
+      if (ahead) {
+        const at = Date.now();
+        setNow(at);
+        setPending((list) => [...list.filter((entry) => at - entry.at < 1000), { at, command: ahead }]);
+      }
+      sendToLayer(command);
+    },
+    [layerState, pending, sendToLayer],
+  );
   const { split } = useAdaptive();
   // Hosts make the area each render: the bar moves only when a side of it does.
   const area = useMemo(
@@ -90,13 +113,15 @@ export function InkBar({ context, area: givenArea, shown, state, mode, onCommand
   const reduced = useReducedMotion();
   const [screen, setScreen] = useState<Size | null>(null);
   const [bar, setBar] = useState<Size | null>(null);
-  const [paletteOpen, setPaletteOpen] = useState(false);
+  // The tool's options (the bar's second row) show unless folded away, remembered on this device.
+  const paletteOpen = useDeviceDrawingTools((device) => device.toolOptions);
+  const setToolOptions = useDeviceDrawingTools((device) => device.setToolOptions);
+  const setPaletteOpen = setToolOptions;
   // At a side the tools stand in a column only with room for one; else they sit at the bottom.
   const areaHeight = screen ? screen.height - area.top - area.bottom : 0;
   const place = useMemo(() => (screen ? dockedPlace(chosen, areaHeight) : chosen), [screen, chosen, areaHeight]);
   const vertical = isVertical(place.edge);
   const barShown = shown && Boolean(state);
-  if (paletteOpen && (!barShown || folded)) setPaletteOpen(false);
 
   // "Pencil types text here": a page's text on an iPad, once a pen was seen (the web's rule), kept on this device.
   const pencilOffered = Boolean(state && offersPencilTypes(state, IPAD));
@@ -105,15 +130,18 @@ export function InkBar({ context, area: givenArea, shown, state, mode, onCommand
   // The eraser's way, this device's (the web's per-device `eraseMode`), given to the ink layer by the host.
   const eraseMode = useDeviceDrawingTools((device) => device.eraseMode);
   const setEraseMode = useDeviceDrawingTools((device) => device.setEraseMode);
+  const eraserSize = useDeviceDrawingTools((device) => device.eraserSize);
+  const setEraserSize = useDeviceDrawingTools((device) => device.setEraserSize);
   const eraserModes = state?.eraserModes?.length ?? 1;
   // Pencil only, this device's (on by default): once a pen was seen, a finger scrolls and only the pen draws.
   const pencilOnly = useDeviceDrawingTools((device) => device.pencilOnly);
   const setPencilOnly = useDeviceDrawingTools((device) => device.setPencilOnly);
   const pencilSwitch = Boolean(state?.penSeen);
   const room = screen ? (vertical ? screen.height - area.top - area.bottom : screen.width - area.left - area.right) : 0;
+  // Colours and widths live in the tool's options row (GoodNotes' second row), never inline in the bar.
   const layout = useMemo(
-    () => barLayout({ room, vertical, draw: mode === 'draw', inlineAllowed: !(compactTop && place.edge === 'top'), tool: state ? styledTool(state) : 'pen', eraserModes, pencilSwitch }),
-    [room, vertical, mode, compactTop, place.edge, state, eraserModes, pencilSwitch],
+    () => barLayout({ room, vertical, draw: mode === 'draw', inlineAllowed: false, tool: state ? styledTool(state) : 'pen', eraserModes, pencilSwitch }),
+    [room, vertical, mode, state, eraserModes, pencilSwitch],
   );
 
   const x = useSharedValue(0);
@@ -237,7 +265,32 @@ export function InkBar({ context, area: givenArea, shown, state, mode, onCommand
           ? { left: (bar?.width ?? 0) + BESIDE, ...(towardsEnd ? { bottom: 0 } : { top: 0 }), alignItems: 'flex-start' as const }
           : { right: (bar?.width ?? 0) + BESIDE, ...(towardsEnd ? { bottom: 0 } : { top: 0 }), alignItems: 'flex-end' as const };
   const besideWidth = screen ? Math.max(0, (vertical ? screen.width - area.left - area.right - (bar?.width ?? 0) : screen.width - area.left - area.right) - BESIDE) : 0;
-  const palette = paletteOpen && barShown && !folded && state ? <PageInkPalette state={state} onCommand={onCommand} paper={paper} vertical={vertical || besideWidth < 400} /> : null;
+  // Choosing the eraser's size or way takes up the eraser (the web's rule for its way).
+  const takeEraser = () => {
+    if (state && state.tool !== 'eraser') onCommand({ type: 'tool', tool: 'eraser' });
+  };
+  const palette =
+    paletteOpen && barShown && !folded && state ? (
+      <ToolOptions
+        state={state}
+        onCommand={guard(onCommand)}
+        paper={paper}
+        vertical={vertical && besideWidth < 2 * 44 * 3}
+        maxWidth={besideWidth}
+        erase={{
+          mode: eraserModes > 1 ? eraseMode : 'stroke',
+          size: eraserSize,
+          onMode: guard((way) => {
+            setEraseMode(way);
+            takeEraser();
+          }),
+          onSize: guard((size) => {
+            setEraserSize(size);
+            takeEraser();
+          }),
+        }}
+      />
+    ) : null;
   // A side bar's palette and status sit beside it; at the top or bottom they stack, the palette nearest the bar.
   const besideChildren =
     place.edge === 'bottom' ? (
@@ -284,7 +337,6 @@ export function InkBar({ context, area: givenArea, shown, state, mode, onCommand
         onCommand={guard(onCommand)}
         onDone={guard(onDone)}
         onMinimise={() => {
-          setPaletteOpen(false);
           setFolded(context, true);
           AccessibilityInfo.announceForAccessibility('Drawing tools minimised.');
         }}
@@ -295,6 +347,7 @@ export function InkBar({ context, area: givenArea, shown, state, mode, onCommand
         pencilTypes={pencilOffered ? { on: pencilOn, onChange: guard(setPencilOn) } : undefined}
         pencilOnly={{ on: pencilOnly, onChange: guard(setPencilOnly) }}
         erase={{ mode: eraseMode, onChange: guard(setEraseMode) }}
+        eraserSize={eraserSize}
         moves={MOVE_ACTIONS.map(({ edge, title, label }) => ({ title, label, icon: DOCK_ICONS[edge], checked: edge === place.edge, onPress: () => moveTo(edge) }))}
       />
     )

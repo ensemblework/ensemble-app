@@ -1,9 +1,9 @@
-// Vendored from ensemblework/ensemble@5cccff8aa28a272c6779b135ff371615387e04a6 apps/hub-web/components/ink/context.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
-import { createContext, use, useCallback, useMemo, useSyncExternalStore } from "react";
+// Vendored from ensemblework/ensemble@ed7e7acc74622e860708f02c2293d239fe2b3d0b apps/hub-web/components/ink/context.ts by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
+import { createContext, use, useCallback, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import type { FreedrawElement, InkAnchor, InkElement } from "./element";
 import type { InkMode } from "./input";
-import type { InkStore, InkUiState } from "./store";
-import type { DrawingTool, EraseMode, InkScheme, InkTool, ToolStyle } from "./theme";
+import type { InkSend, InkStepResult, InkStore, InkUiState } from "./store";
+import type { DrawingTool, EraseMode, EraserSize, InkScheme, InkTool, ToolStyle } from "./theme";
 
 export type InkActions = {
   setMode(mode: InkMode): void;
@@ -14,6 +14,8 @@ export type InkActions = {
   setFingerDraws(on: boolean): void;
   /** The eraser's way on this device: whole strokes, or the parts of strokes under it. */
   setEraseMode(mode: EraseMode): void;
+  /** The eraser's size on this device: how far it reaches on screen. */
+  setEraserSize(size: EraserSize): void;
   /** "Pencil types text here" on this device (offered where Root has `pencilText`). */
   setPencilTypes(on: boolean): void;
   /** Undo for the person: the host's history when Root has one (`history`), otherwise the layer's own. */
@@ -21,10 +23,12 @@ export type InkActions = {
   redo(): void;
   /**
    * The layer's own last step only, for a host that keeps one history with its edits. False when there was none
-   * or it changes nothing now (it is then forgotten, so the host passes over it).
+   * or it changes nothing now (it is then forgotten, so the host passes over it); `"refused"` when its frame's
+   * changes can go nowhere now (no Frame mounted, no outlet): nothing changed and the step waits, so the host
+   * keeps its entry.
    */
-  undoInk(): boolean;
-  redoInk(): boolean;
+  undoInk(): InkStepResult;
+  redoInk(): InkStepResult;
   /** Moves elements by frame-unit offsets in one undo step (free ink carried by a host's own move). */
   moveElements(frameId: string, moves: ReadonlyArray<{ id: string; dx: number; dy: number }>): void;
   deleteSelection(): void;
@@ -99,6 +103,21 @@ function themeNow(): InkScheme {
 /** The Hub's light or dark theme (`data-theme` on the root element, set by `applyAppearance`). */
 export function useHubScheme(): InkScheme {
   return useSyncExternalStore(subscribeTheme, themeNow, () => "light");
+}
+
+/**
+ * Where a frame's changes go while its Frame is not mounted: the sync's `update`, from the host part that holds
+ * the sync and outlives the Frame (a page's body, a diagram's provider). An undo or redo of that frame's ink is
+ * then sent there instead of refused. Pass undefined where the person cannot write.
+ */
+export function useInkOutlet(frameId: string, send: InkSend | undefined): void {
+  const { store } = useInkContext();
+  const latest = useRef(send);
+  useLayoutEffect(() => {
+    latest.current = send;
+  });
+  const on = send !== undefined;
+  useLayoutEffect(() => (on ? store.connect(frameId, (changed, meta) => latest.current?.(changed, meta)) : undefined), [frameId, on, store]);
 }
 
 /** A frame's lost ink, kept current as the host's layout changes. For a "N marks lost their place" notice. */

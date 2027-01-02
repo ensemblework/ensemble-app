@@ -1,4 +1,4 @@
-// Vendored from ensemblework/ensemble@5cccff8aa28a272c6779b135ff371615387e04a6 apps/hub-web/components/ink/root.tsx by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
+// Vendored from ensemblework/ensemble@ed7e7acc74622e860708f02c2293d239fe2b3d0b apps/hub-web/components/ink/root.tsx by scripts/sync-ink.mjs. Do not edit: change the web, then sync.
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type InkActions, InkContext, type InkHostHistory } from "./context";
 import type { InkMode } from "./input";
@@ -94,6 +94,7 @@ export function InkRoot({ children, mode, defaultMode = "pen", onModeChange, sho
       setStyle: (tool, patch) => store.setStyle(tool, patch),
       setFingerDraws: (on) => store.setFingerDraws(on),
       setEraseMode: (mode) => store.setEraseMode(mode),
+      setEraserSize: (size) => store.setEraserSize(size),
       setPencilTypes: (on) => store.setPencilTypes(on),
       undo: () => (historyRef.current ? historyRef.current.undo() : void store.undo()),
       redo: () => (historyRef.current ? historyRef.current.redo() : void store.redo()),
